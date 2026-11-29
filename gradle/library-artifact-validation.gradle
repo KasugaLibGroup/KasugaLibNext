@@ -1,0 +1,31 @@
+// Validate an explicitly supplied final JAR without rebuilding its Shadow output.
+def externalLibraryArtifact = providers.gradleProperty('kasugaLibraryArtifact')
+if (externalLibraryArtifact.isPresent()) {
+    def supplied = rootProject.file(externalLibraryArtifact.get())
+    def expectedVersion = rootProject.kasugaPublicationVersion.toString()
+    tasks.withType(org.gradle.api.publish.maven.tasks.AbstractPublishToMaven).configureEach {
+        doFirst {
+            if (!supplied.isFile()) throw new GradleException("Missing assembled library JAR: ${supplied}")
+            new java.util.zip.ZipFile(supplied).withCloseable { zip ->
+                def metadata = zip.getEntry('META-INF/neoforge.mods.toml')
+                if (zip.getEntry('lib/kasuga/KasugaLib.class') == null || metadata == null) {
+                    throw new GradleException('The supplied library artifact must contain the aggregate implementation and mod metadata.')
+                }
+                def text = zip.getInputStream(metadata).getText('UTF-8')
+                // Read fields from the canonical generated [[mods]] table only;
+                // a dependency, comment or companion's version cannot validate Kasuga.
+                def modTables = text.split(/(?m)^\h*\[\[mods\]\]\h*(?:#.*)?$/).drop(1)
+                        .collect { it.split(/(?m)^\h*\[/, 2)[0] }
+                def kasugaTables = modTables.findAll {
+                    it =~ /(?m)^\h*modId\h*=\h*["']kasuga_lib["']\h*(?:#.*)?$/
+                }
+                def versions = kasugaTables.size() == 1 ?
+                        (kasugaTables.first() =~ /(?m)^\h*version\h*=\h*["']([^"'\r\n]+)["']\h*(?:#.*)?$/)
+                                .collect { match -> match[1] } : []
+                if (versions != [expectedVersion]) {
+                    throw new GradleException("The supplied library JAR's kasuga_lib mod does not have publication version ${expectedVersion}.")
+                }
+            }
+        }
+    }
+}

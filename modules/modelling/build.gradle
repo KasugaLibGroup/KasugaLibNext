@@ -754,11 +754,6 @@ publishing {
             from components.java
         }
     }
-    repositories {
-        maven {
-            url "file://${project.projectDir}/repo"
-        }
-    }
 }
 
 shadowJar {

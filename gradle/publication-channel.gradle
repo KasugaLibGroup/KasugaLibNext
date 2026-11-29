@@ -1,0 +1,173 @@
+import java.net.URI
+import org.gradle.api.credentials.PasswordCredentials
+import org.gradle.api.publish.maven.MavenPublication
+import org.gradle.api.publish.maven.tasks.PublishToMavenRepository
+import org.gradle.authentication.http.BasicAuthentication
+
+enum KasugaPublicationChannel {
+    NIGHTLY, ALPHA, BETA, RC, INTERNAL, RELEASE;
+
+    static KasugaPublicationChannel parse(String value) {
+        try {
+            return valueOf(value.trim().toUpperCase(Locale.ROOT))
+        } catch (IllegalArgumentException ignored) {
+            throw new GradleException("Unknown channel '${value}'; use nightly, alpha, beta, rc, internal or release.")
+        }
+    }
+}
+
+// The included Gradle-plugin build reads the same defaults as the main build.
+def defaults = new Properties()
+def defaultsFile = rootProject.findProperty('kasugaPublicationPropertiesFile') ?: rootProject.file('gradle.properties')
+if (defaultsFile.isFile()) defaultsFile.withInputStream { defaults.load(it) }
+def propertyValue = { String name, String fallback = '' ->
+    providers.gradleProperty(name).getOrElse(defaults.getProperty(name, fallback)).trim()
+}
+def channel = KasugaPublicationChannel.parse(propertyValue('kasugaChannel', propertyValue('channel', 'nightly')))
+def channelName = channel.name().toLowerCase(Locale.ROOT)
+def baseVersion = propertyValue('mod_version', '1.0.0')
+if (!(baseVersion ==~ /[0-9]+\.[0-9]+\.[0-9]+/)) {
+    throw new GradleException('mod_version must be a base major.minor.patch version; channel suffixes are generated automatically.')
+}
+def serial = propertyValue('kasugaSerial', propertyValue('snapshot_serial', '1'))
+def buildId = propertyValue('kasugaBuildId', propertyValue('git_version', 'local'))
+def publicationVersion
+switch (channel) {
+    case KasugaPublicationChannel.NIGHTLY:
+    case KasugaPublicationChannel.INTERNAL:
+        if (!(buildId ==~ /[A-Za-z0-9][A-Za-z0-9._-]*/)) {
+            throw new GradleException('Nightly/internal kasugaBuildId must contain only letters, digits, dots, underscores or hyphens.')
+        }
+        publicationVersion = "${baseVersion}-${channelName}-${buildId}"
+        break
+    case KasugaPublicationChannel.ALPHA:
+    case KasugaPublicationChannel.BETA:
+    case KasugaPublicationChannel.RC:
+        if (!(serial ==~ /0|[1-9][0-9]*/)) {
+            throw new GradleException('snapshot_serial must be a non-negative integer for alpha, beta and rc.')
+        }
+        publicationVersion = "${baseVersion}-${channelName}.${serial}"
+        break
+    case KasugaPublicationChannel.RELEASE:
+        publicationVersion = "${baseVersion}-release"
+        break
+}
+publicationVersion = publicationVersion.toString()
+
+// Keep the four repository groups; the server uses singular names.
+def repositoryChannels = [nightly: 'nightly', alpha: 'snapshot', beta: 'snapshot',
+                          rc: 'snapshot', internal: 'internal', release: 'release']
+def repositoryType = repositoryChannels[channelName]
+// Do not silently ignore an old override and publish to the default server.
+[kasugaMavenAlphaUrl: 'kasugaMavenSnapshotUrl', kasugaMavenBetaUrl: 'kasugaMavenSnapshotUrl',
+ kasugaMavenSnapshotsUrl: 'kasugaMavenSnapshotUrl', kasugaMavenReleasesUrl: 'kasugaMavenReleaseUrl',
+ kasugaMavenInternalsUrl: 'kasugaMavenInternalUrl'].each { oldName, newName ->
+    if (propertyValue(oldName)) throw new GradleException("Use ${newName} instead of ${oldName} for the current repository names.")
+}
+def repositoryUrls = repositoryChannels.values().toSet().collectEntries { name ->
+    [(name): propertyValue("kasugaMaven${name.capitalize()}Url")]
+}
+def configuredUrls = repositoryUrls.findAll { name, url -> url }
+def duplicates = configuredUrls.groupBy { name, url -> url.replaceAll('/+$', '') }.findAll { url, entries -> entries.size() > 1 }
+if (duplicates) {
+    throw new GradleException('The four repository groups must have distinct URLs; two configured groups point to the same repository.')
+}
+def repositoryUrl = repositoryUrls[repositoryType]
+def repositoryName = "kasuga${repositoryType.capitalize()}".toString()
+def urlProperty = "kasugaMaven${repositoryType.capitalize()}Url".toString()
+def repositoryUri = null
+if (repositoryUrl) {
+    try {
+        repositoryUri = new URI(repositoryUrl)
+    } catch (java.net.URISyntaxException ignored) {
+        throw new GradleException('The selected channel repository must have a valid absolute URL.')
+    }
+}
+if (repositoryUri && !(repositoryUri.scheme in ['https', 'http', 'file'])) {
+    throw new GradleException('Channel repository URLs must use HTTPS, HTTP or file (for local verification).')
+}
+if (repositoryUri && !repositoryUri.absolute) {
+    throw new GradleException('Channel repository URLs must be absolute.')
+}
+if (repositoryUri && (repositoryUri.userInfo || repositoryUri.query || repositoryUri.fragment)) {
+    throw new GradleException('Use a repository base URL without credentials, query or fragment; use named Gradle credential properties for authentication.')
+}
+if (repositoryUri?.scheme in ['https', 'http'] && !repositoryUri.host) {
+    throw new GradleException('HTTP(S) channel repository URLs must have a host.')
+}
+if (repositoryUri?.scheme == 'file' && (!repositoryUri.path?.startsWith('/') || repositoryUri.opaque)) {
+    throw new GradleException('File channel repository URLs must be absolute file paths.')
+}
+def allowInsecure = propertyValue('kasugaMavenAllowInsecureProtocol', 'false').toBoolean()
+if (repositoryUri?.scheme == 'http' && !allowInsecure) {
+    throw new GradleException('HTTP publishing requires explicit kasugaMavenAllowInsecureProtocol=true.')
+}
+
+rootProject.ext.kasugaPublicationChannel = channelName
+rootProject.ext.kasugaPublicationVersion = publicationVersion
+rootProject.ext.kasugaPublicationRepository = repositoryType
+rootProject.ext.kasugaPublicationRepositoryName = repositoryName
+rootProject.ext.kasugaPublicationRepositoryUrl = repositoryUrl
+rootProject.ext.kasugaPublicationUrlProperty = urlProperty
+
+allprojects { p ->
+    p.ext.mod_version = publicationVersion
+    p.version = publicationVersion
+    // A companion's base API floor must also accept this base's prereleases.
+    if (p.findProperty('kasuga_lib_version_range')?.toString()?.trim() == "[${baseVersion},)") {
+        p.ext.kasuga_lib_version_range = "[${baseVersion}-alpha.0,)".toString()
+    }
+    p.tasks.withType(Jar).configureEach {
+        archiveVersion.set(publicationVersion)
+        manifest.attributes('Kasuga-Channel': channelName, 'Kasuga-Publication-Version': publicationVersion)
+    }
+    p.pluginManager.withPlugin('maven-publish') {
+        p.afterEvaluate {
+            p.version = publicationVersion
+            p.publishing.publications.withType(MavenPublication).configureEach {
+                version = publicationVersion
+                pom.properties.put('kasuga.channel', channelName)
+                pom.properties.put('kasuga.baseVersion', baseVersion)
+                pom.properties.put('kasuga.repository', repositoryType)
+                if (channel in [KasugaPublicationChannel.NIGHTLY, KasugaPublicationChannel.INTERNAL]) pom.properties.put('kasuga.buildId', buildId)
+                if (channel in [KasugaPublicationChannel.ALPHA, KasugaPublicationChannel.BETA, KasugaPublicationChannel.RC]) pom.properties.put('kasuga.serial', serial)
+            }
+            // Register exactly one channel destination; dependency repositories
+            // remain independent of these publishing repositories.
+            p.publishing.repositories.clear()
+            if (repositoryUri) {
+                p.publishing.repositories.maven {
+                    name = repositoryName
+                    url = repositoryUri
+                    allowInsecureProtocol = allowInsecure
+                    if (repositoryUri.scheme in ['https', 'http']) {
+                        credentials(PasswordCredentials)
+                        authentication { basic(BasicAuthentication) }
+                    }
+                }
+            }
+            p.tasks.named('publish').configure {
+                doFirst {
+                    if (!repositoryUri) {
+                        throw new GradleException("Set ${urlProperty} before publishing channel ${channelName}.")
+                    }
+                }
+            }
+            p.tasks.withType(PublishToMavenRepository).configureEach {
+                // Gradle discards getRepository() during configuration-cache
+                // serialization; snapshot the destination while configuring.
+                def destination = repository
+                def matchesChannel = repositoryUri != null && destination?.name == repositoryName &&
+                        destination.url.normalize() == repositoryUri.normalize()
+                onlyIf('Only the selected channel repository may receive publications') { matchesChannel }
+                doFirst {
+                    if (channelName in ['nightly', 'internal'] && buildId == 'local' && repositoryUri?.scheme in ['https', 'http']) {
+                        throw new GradleException('Remote nightly/internal publication requires an explicit non-local kasugaBuildId.')
+                    }
+                }
+            }
+        }
+    }
+}
+
+logger.lifecycle("Kasuga publication: ${publicationVersion}, channel=${channelName}, repository=${repositoryType} (${repositoryUrl ?: 'not configured'})")

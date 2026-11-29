@@ -18,7 +18,7 @@ class KasugaShaderPlugin implements Plugin<Project> {
         }
 
         def shaderProject = project.rootProject.findProject(':modules:shader')
-        def shaderVersion = project.findProperty('mod_version') ?: '1.0.0'
+        def shaderVersion = project.findProperty('kasugaVersion') ?: project.findProperty('mod_version') ?: '1.0.0'
         def shaderDependency = shaderProject != null ? shaderProject : "lib.kasuga:shader:${shaderVersion}"
         project.dependencies.add(shader.implementationConfigurationName, shaderDependency)
 

@@ -4,6 +4,8 @@ plugins {
     id 'net.neoforged.moddev' version '2.0.107' apply false
 }
 
+apply from: 'gradle/publication-channel.gradle'
+
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
 def lombokCoordinate = "org.projectlombok:lombok:${providers.gradleProperty('lombok_version').get()}"
@@ -68,4 +70,34 @@ tasks.register('renderingReleaseCheck') {
             ':modules:modelling:javadocJar',
             ':modules:library:assemble'
     )
+}
+
+// Publish the aggregate, public DI and consumer tools; generator stays internal.
+def kasugaPublicationProjects = [':modules:library', ':modules:inject', ':modules:utils', ':modules:resource-compiler', ':modules:shader']
+def channelRepositoryUrl = kasugaPublicationRepositoryUrl.toString()
+def channelRepositoryName = kasugaPublicationRepositoryName.toString()
+def channelUrlProperty = kasugaPublicationUrlProperty.toString()
+def publicationChannel = kasugaPublicationChannel.toString()
+
+tasks.register('publishKasugaToMavenLocal') {
+    group = 'publishing'
+    description = 'Publishes the aggregate library and its consumer tools with the selected channel version to Maven Local.'
+    dependsOn kasugaPublicationProjects.collect { "${it}:publishMavenJavaPublicationToMavenLocal" }
+    dependsOn gradle.includedBuild('gradle-plugin').task(':publishToMavenLocal')
+}
+
+tasks.register('publishKasugaChannel') {
+    group = 'publishing'
+    description = 'Publishes the aggregate library and consumer tools to the single selected channel repository.'
+    if (channelRepositoryUrl) {
+        dependsOn kasugaPublicationProjects.collect {
+            "${it}:publishMavenJavaPublicationTo${channelRepositoryName.capitalize()}Repository"
+        }
+        dependsOn gradle.includedBuild('gradle-plugin').task(':publish')
+    }
+    doFirst {
+        if (!channelRepositoryUrl) {
+            throw new GradleException("Set ${channelUrlProperty} before publishing channel ${publicationChannel}.")
+        }
+    }
 }

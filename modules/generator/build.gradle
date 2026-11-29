@@ -2,8 +2,9 @@ plugins {
     id 'java'
 }
 
-group = 'lib.kasuga.generator'
-version = 'unspecified'
+// Internal template generator; intentionally has no Maven publication.
+group = mod_group_id
+version = mod_version
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 

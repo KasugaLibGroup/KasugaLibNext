@@ -256,11 +256,6 @@ publishing {
             from components.java
         }
     }
-    repositories {
-        maven {
-            url "file://${project.projectDir}/repo"
-        }
-    }
 }
 
 import builder.kasuga.MicronautServiceShadowTransformer

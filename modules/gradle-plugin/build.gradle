@@ -1,10 +1,14 @@
 plugins {
     id 'java-gradle-plugin'
     id 'groovy'
+    id 'maven-publish'
 }
 
+ext.kasugaPublicationPropertiesFile = file('../../gradle.properties')
+apply from: '../../gradle/publication-channel.gradle'
+
 group = 'kasuga.build'
-version = '1.0.0'
+version = kasugaPublicationVersion
 
 repositories {
     mavenCentral()

@@ -307,11 +307,6 @@ publishing {
             from components.java
         }
     }
-    repositories {
-        maven {
-            url "file://${project.projectDir}/repo"
-        }
-    }
 }
 
 tasks.withType(JavaCompile).configureEach {

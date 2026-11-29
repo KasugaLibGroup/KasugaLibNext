@@ -83,3 +83,9 @@ jar {
         )
     }
 }
+
+publishing {
+    publications {
+        register('mavenJava', MavenPublication) { from components.java }
+    }
+}
