@@ -12,15 +12,26 @@ import lib.kasuga.scripting.discovery.ScriptThreadGroup;
 import lib.kasuga.scripting.module.PackageRegistry;
 import lib.kasuga.scripting.module.ResolvedPackage;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
 import org.slf4j.Logger;
 
 import javax.annotation.Nullable;
 import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 
 public class ScriptRuntime implements ScopedResourcePackListener {
     private static final Logger LOGGER = LogUtils.getLogger();
+    private final @Nullable MinecraftServer server;
+    private final Map<UUID, ServerGame.BlockClick> blockClicks = new HashMap<>();
+    private final Set<ServerGame> serverGames = ConcurrentHashMap.newKeySet();
     private final ScopedResourceManager resourceManager;
     private volatile ScriptThreadGroup rootThreadGroup;
     private ScriptPackage rootPackage;
@@ -35,6 +46,7 @@ public class ScriptRuntime implements ScopedResourcePackListener {
     PackageRegistry packageRegistry;
 
     public ScriptRuntime(@Nullable MinecraftServer server, ScopedResourceManager resourceManager) {
+        this.server = server;
         this.resourceManager = resourceManager;
     }
 
@@ -99,7 +111,18 @@ public class ScriptRuntime implements ScopedResourcePackListener {
             if (closed || reloadSequence != requested) { newGroup.shutdown(); return; }
             rootPackage = newPackage; rootThreadGroup = newGroup;
         }
-        try { newPackage.start(newGroup); }
+        try {
+            newPackage.start(newGroup, (thread, engine) -> {
+                if (server == null) return;
+                ServerGame game = new ServerGame(server, blockClicks);
+                serverGames.add(game);
+                thread.onTermination(() -> {
+                    serverGames.remove(game);
+                    game.close();
+                });
+                engine.registerGlobal("ServerGame", game);
+            });
+        }
         catch (RuntimeException failure) {
             synchronized (this) { if (rootThreadGroup == newGroup) rootThreadGroup = null; }
             newGroup.shutdown(); throw failure;
@@ -126,7 +149,23 @@ public class ScriptRuntime implements ScopedResourcePackListener {
     }
 
     public void tick() {
+        if (server != null) blockClicks.values().removeIf(click -> server.getTickCount() - click.tick() > 4);
         ScriptThreadGroup group = rootThreadGroup;
         if (group != null) group.dispatchTick();
+    }
+
+    public void recordBlockClick(ServerPlayer player, BlockPos position) {
+        if (server != null) blockClicks.put(player.getUUID(), new ServerGame.BlockClick(position.immutable(), server.getTickCount()));
+    }
+
+    void recordItemUse(ServerPlayer player, ItemStack stack) {
+        for (ServerGame game : serverGames) game.recordItemUse(player, stack);
+    }
+
+    boolean preventsFallDamage(ServerPlayer player) {
+        for (ServerGame game : serverGames) {
+            if (game.preventsFallDamage(player)) return true;
+        }
+        return false;
     }
 }

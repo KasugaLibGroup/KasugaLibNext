@@ -20,6 +20,7 @@ import org.lwjgl.opengl.GL11;
 import java.util.LinkedHashMap;
 import java.util.Objects;
 import java.util.function.Supplier;
+import java.util.function.BiConsumer;
 
 /** Sequential detached world views, rendered before the ordinary main view. */
 public final class MinecraftWorldViews {
@@ -158,7 +159,9 @@ public final class MinecraftWorldViews {
 
     public static Matrix4f projection(float farPlane) {
         WorldCameraView view = currentView();
-        return view.projection(.05f, farPlane, new Matrix4f());
+        Matrix4f matrix = view.projection(.05f, farPlane, new Matrix4f());
+        active.projectionModifier.accept(view, matrix);
+        return matrix;
     }
 
     /** Drop world references and camera attachments on disconnect/dimension change; retain subscriptions. */
@@ -182,6 +185,7 @@ public final class MinecraftWorldViews {
         private final String id;
         private final Supplier<WorldCameraView> provider;
         private CameraRenderSettings settings;
+        private BiConsumer<WorldCameraView, Matrix4f> projectionModifier = (view, matrix) -> {};
         private final boolean optionalPose;
         private boolean settingsChanged;
         private WorldViewRenderSession session;
@@ -200,6 +204,11 @@ public final class MinecraftWorldViews {
         public boolean isClosed() { return closed; }
         public java.util.Optional<Throwable> failure() { return java.util.Optional.ofNullable(failure); }
         public boolean isEnabled() { return enabled && !closed; }
+        public void setProjectionModifier(BiConsumer<WorldCameraView, Matrix4f> modifier) {
+            RenderSystem.assertOnRenderThread();
+            if (closed) throw new IllegalStateException("Camera closed");
+            projectionModifier = Objects.requireNonNull(modifier);
+        }
         public CameraRenderSettings renderSettings() { RenderSystem.assertOnRenderThread(); return settings; }
         /** Rebuild the owned renderer/assets/shader on the next available frame, after current callbacks finish. */
         public void updateRenderSettings(CameraRenderSettings settings) {

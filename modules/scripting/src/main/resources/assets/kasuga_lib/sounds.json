@@ -1,0 +1,4 @@
+{
+  "energy_pulse": {"sounds": ["kasuga_lib:script/energy_pulse"]},
+  "energy_latch": {"sounds": ["kasuga_lib:script/energy_latch"]}
+}

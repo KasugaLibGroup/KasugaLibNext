@@ -145,10 +145,14 @@ public final class MinecraftCameras {
         var access = (PlayerCameraAccessor) mc.gameRenderer;
         var camera = access.kasuga$playerCamera();
         var position = camera.getPosition();
-        float fov = Float.isNaN(playerFov) ? mc.options.fov().get() : playerFov;
+        float fov = playerVerticalFov();
         return new WorldCameraView(position.x, position.y, position.z, camera.getYRot(), camera.getXRot(), camera.getRoll(),
                 Math.clamp(fov, Math.nextUp(0f), Math.nextDown(180f)),
                 Math.max(1, mc.getWindow().getWidth()), Math.max(1, mc.getWindow().getHeight()));
+    }
+
+    public static float playerVerticalFov() {
+        return playerFov > 0 && playerFov < 180 ? playerFov : Minecraft.getInstance().options.fov().get();
     }
 
     /** Mixin entry: retain the actual native projection FOV without firing the host's FOV event twice. */
