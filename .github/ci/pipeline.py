@@ -53,11 +53,11 @@ def run(args, cwd=ROOT, timeout=None):
     subprocess.run([str(a) for a in args], cwd=cwd, check=True, timeout=timeout)
 
 
-def gradle(args, cwd=ROOT, timeout=None):
+def gradle(args, cwd=ROOT, timeout=None, workers=2):
     launcher = ROOT / ('gradlew.bat' if os.name == 'nt' else 'gradlew')
     if os.name != 'nt':
         launcher.chmod(launcher.stat().st_mode | 0o100)
-    command = [launcher, *args, '--console=plain', '--max-workers=2']
+    command = [launcher, *args, '--console=plain', f'--max-workers={workers}']
     if os.name == 'nt':
         command = ['cmd.exe', '/d', '/c', *command]
     run(command, cwd, timeout)
@@ -108,7 +108,7 @@ def build(args):
     destination.mkdir(parents=True, exist_ok=True)
     url_property = f'kasugaMaven{plan["repository"].capitalize()}Url'
     gradle(['build', 'renderingReleaseCheck', 'publishKasugaChannel', *properties(plan),
-            f'-P{url_property}={destination.as_uri()}'])
+            '-PkasugaCiTestHeap=2g', f'-P{url_property}={destination.as_uri()}'], workers=1)
 
 
 def native(args):

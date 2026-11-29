@@ -1,3 +1,5 @@
+import java.time.Duration
+
 plugins {
     id 'java-library'
     id 'idea'
@@ -23,6 +25,10 @@ tasks.register('ciPublicationPlan') {
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
 def lombokCoordinate = "org.projectlombok:lombok:${providers.gradleProperty('lombok_version').get()}"
+def ciTestHeap = providers.gradleProperty('kasugaCiTestHeap').orNull
+if (ciTestHeap != null && !(ciTestHeap ==~ /[1-9][0-9]*[mMgG]/)) {
+    throw new GradleException('kasugaCiTestHeap must be a JVM heap size such as 2g.')
+}
 
 // Every subproject gets a UNIQUE jar name derived from its gradle project name. moddev derives the run
 // module-layer module name from the jar file name, so two jars sharing a name (e.g. several
@@ -30,6 +36,15 @@ def lombokCoordinate = "org.projectlombok:lombok:${providers.gradleProperty('lom
 // `mod_id` is the shared neoforge MOD id (kasuga_lib) — it must NOT be used as the jar (archive) name.
 // Per-module `base { archivesName = ... }` overrides are therefore unnecessary and removed.
 subprojects {
+    if (ciTestHeap != null) {
+        tasks.withType(Test).configureEach {
+            // FML registry bootstrapping exceeds Gradle's default test heap.
+            // An exhausted test worker must fail instead of leaving CI waiting.
+            maxHeapSize = ciTestHeap
+            jvmArgs '-XX:+ExitOnOutOfMemoryError'
+            timeout = Duration.ofMinutes(15)
+        }
+    }
     plugins.withId('base') {
         base {
             archivesName = "kasuga-${project.name}"

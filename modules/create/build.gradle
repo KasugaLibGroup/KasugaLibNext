@@ -90,6 +90,13 @@ test {
     useJUnitPlatform()
 }
 
+// NeoForge's ephemeral JUnit server has no overworld. Loconautics' persistence
+// listener assumes a real level and aborts that server before the registration
+// tests can receive it. Keep the addon in development runs, outside this fixture.
+configurations.testRuntimeClasspath {
+    exclude group: 'curse.maven', module: 'createloconautics-1793084'
+}
+
 // Exercise optional Mixin selection without bootstrapping the FML test engine.
 tasks.register('createCompatTest', Test) {
     group = 'verification'
