@@ -27,6 +27,8 @@ repositories {
 
 useModProject(project(':modules:scripting'))
 useModProject(project(':modules:modelling'))
+useModProject(project(':modules:iris-compat'))
+useModProject(project(':modules:geometry'))
 useModProject(project(':modules:render-core'))
 useModProject(project(':modules:render-opengl'))
 useModProject(project(':modules:core'))
@@ -149,6 +151,8 @@ dependencies {
     api project(":modules:shader")
     shadowLibrary project(":modules:shader")
 
+    api project(':modules:geometry')
+    shadowLibrary project(':modules:geometry')
     api project(':modules:render-core')
     api project(':modules:render-opengl')
     api project(':modules:formula')
@@ -176,7 +180,7 @@ dependencies {
     contentTestingAnnotationProcessor 'io.micronaut:micronaut-inject-java:4.9.10'
 
     implementation("com.simibubi.create:create-${minecraft_version}:${create_version}:slim") { transitive = false }
-    implementation("net.createmod.ponder:Ponder-NeoForge-${minecraft_version}:${ponder_version}")
+    implementation("net.createmod.ponder:ponder-neoforge:${ponder_version}+mc${minecraft_version}")
     compileOnly("dev.engine-room.flywheel:flywheel-neoforge-api-${minecraft_version}:${flywheel_version}")
     runtimeOnly("dev.engine-room.flywheel:flywheel-neoforge-${minecraft_version}:${flywheel_version}")
     implementation("com.tterrag.registrate:Registrate:${registrate_version}")

@@ -19,11 +19,12 @@ repositories {
     maven { url = "https://maven.createmod.net" } // Create, Ponder, Flywheel
     maven { url = "https://maven.ithundxr.dev/snapshots" } // Registrate
     flatDir {
-        dir 'libs'
+        dirs 'libs', project(':modules:iris-compat').file('libs')
     }
 }
 
 useModProject(project(":modules:core"))
+useModProject(project(':modules:geometry'))
 useModProject(project(':modules:render-core'))
 useModProject(project(':modules:render-opengl'))
 // Keep data-driven's classes and resources in the same union mod layer as modelling and core, but do
@@ -127,6 +128,10 @@ tasks.named('sourcesJar').configure {
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
 }
 
+// ModDev reads and finalizes the mod source sets during IntelliJ sync after this project is evaluated.
+Project irisCompat = evaluationDependsOn(':modules:iris-compat')
+SourceSet irisMain = irisCompat.sourceSets.main
+
 neoForge {
     // Specify the version of NeoForge to use.
     version = project.neo_version
@@ -207,6 +212,12 @@ neoForge {
                 systemProperty 'kasuga.qjDemo', 'true'
             if (providers.gradleProperty('kasugaTestModelEmitters').isPresent())
                 systemProperty 'kasuga.testModelEmitters', providers.gradleProperty('kasugaTestModelEmitters').get()
+            if (providers.gradleProperty('kasugaTestModelDepthBias').isPresent())
+                systemProperty 'kasuga.testModelDepthBias', providers.gradleProperty('kasugaTestModelDepthBias').get()
+            if (providers.gradleProperty('kasugaTestWorldLights').isPresent())
+                systemProperty 'kasuga.testWorldLights', providers.gradleProperty('kasugaTestWorldLights').get()
+            if (providers.gradleProperty('kasugaTestModelLifecycle').isPresent())
+                systemProperty 'kasuga.testModelLifecycle', providers.gradleProperty('kasugaTestModelLifecycle').get()
             if (providers.gradleProperty('kasugaTestModelLiveSync').isPresent())
                 systemProperty 'kasuga.testModelLiveSync', providers.gradleProperty('kasugaTestModelLiveSync').get()
 
@@ -338,6 +349,8 @@ neoForge {
             if (modelCaptureFrame.isPresent()) {
                 systemProperty 'kasuga.captureModelFrame', modelCaptureFrame.get()
             }
+            systemProperty 'kasuga.testBlockShapes',
+                    providers.gradleProperty('kasugaTestBlockShapes').getOrElse('false')
 
             logLevel = org.slf4j.event.Level.DEBUG
         }
@@ -348,6 +361,7 @@ neoForge {
             sourceSet(sourceSets.main)
             sourceSet(sourceSets.contentTesting)
             sourceSet(sourceSets.gameTest)
+            sourceSet(irisMain)
         }
     }
 
@@ -411,9 +425,6 @@ dependencies {
 
     implementation project(":modules:annotations")
 
-    // Source: https://mvnrepository.com/artifact/com.twelvemonkeys/twelvemonkeys
-    implementation("com.twelvemonkeys:twelvemonkeys:3.13.1")
-
     annotationProcessor 'io.micronaut:micronaut-inject-java:4.9.10'
 
     gameTestAnnotationProcessor 'io.micronaut:micronaut-inject-java:4.9.10'
@@ -458,21 +469,25 @@ dependencies {
     renderHarnessImplementation 'org.lwjgl:lwjgl-glfw:3.3.3'
     renderHarnessImplementation 'org.lwjgl:lwjgl-opengl:3.3.3'
 
-    compileOnly("org.projectlombok:lombok:1.18.42")
-    annotationProcessor("org.projectlombok:lombok:1.18.42")
-
-    testCompileOnly("org.projectlombok:lombok:1.18.42")
-    testAnnotationProcessor("org.projectlombok:lombok:1.18.42")
-
-    compileOnly("libs:iris:neoforge-mc1.21.1-1.8.12")
-    compileOnly("libs:sodium:neoforge-mc1.21.1-0.6.13")
+    compileOnly files('libs/sodium-neoforge-mc1.21.1-0.8.14-beta.2-mod.jar')
+    // Only the opted-in Iris smoke fixtures inspect Iris internals directly.
+    contentTestingCompileOnly(project(':modules:iris-compat'))
+    contentTestingCompileOnly("libs:iris:neoforge-mc1.21.1-1.8.14-beta.1")
     // Optional renderer integrations belong to development runs only. Keeping
     // them on localRuntime preserves the client test setup without publishing
     // the non-resolvable flatDir coordinates to downstream consumers.
     if (providers.gradleProperty('kasugaRendererMods').getOrElse('true').toBoolean()) {
-        localRuntime("libs:iris:neoforge-mc1.21.1-1.8.12")
-        localRuntime("libs:sodium:neoforge-mc1.21.1-0.6.13")
+        localRuntime("libs:iris:neoforge-mc1.21.1-1.8.14-beta.1")
+        localRuntime("libs:sodium:neoforge-mc1.21.1-0.8.14-beta.2")
     }
+}
+
+// Bundle the adapter without adding it to modelling's main compile classpath.
+tasks.named('jar', Jar).configure {
+    from(irisMain.output)
+}
+tasks.named('shadowJar').configure {
+    from(irisMain.output)
 }
 
 // The gameTest source set re-declares its resource dir (srcDir 'src/gameTest/resources') on top of Gradle's

@@ -4,10 +4,18 @@
   "plugin": "lib.kasuga.create.compat.CreateMixinPlugin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
+    "AbstractContraptionEntityAccessor",
+    "CarriageBogeyAccessor",
+    "CarriageContraptionEntityMixin",
+    "CarriageContraptionMixin",
     "CarriageDeviceMixin",
+    "CarriageMixin",
     "EdgeDataMixin",
+    "EntityMixin",
     "GlobalRailwayManagerMixin",
+    "OrientedContraptionEntityMixin",
     "SignalPropagatorMixin",
+    "StationBlockEntityMixin",
     "TrackGraphAccessor",
     "TrackGraphMixin",
     "TrainMixin"
@@ -19,8 +27,12 @@
     "requireAnnotations": true
   },
   "client": [
+    "client.AbstractEntityVisualAccessor",
     "client.BezierConnectionMixin",
-    "client.ModernBezierSegmentsMixin",
-    "client.ModernBezierGirdersMixin"
+    "client.CarriageContraptionEntityRendererMixin",
+    "client.CarriageContraptionVisualMixin",
+    "client.ContraptionInteractionShapeMixin",
+    "client.ModernBezierGirdersMixin",
+    "client.ModernBezierSegmentsMixin"
   ]
 }

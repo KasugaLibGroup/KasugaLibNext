@@ -1,6 +1,8 @@
 package lib.kasuga.rendering.models.uml.dynamic;
 
 import lib.kasuga.rendering.models.uml.dynamic.morph.MorphInstance;
+import lib.kasuga.rendering.models.uml.backend.DepthBias;
+import lib.kasuga.rendering.models.uml.backend.ModelLightingMode;
 import lib.kasuga.rendering.models.uml.dynamic.morph.MorphResult;
 import lib.kasuga.rendering.models.uml.dynamic.animation.scope.AnimationRenderPort;
 import lib.kasuga.rendering.models.uml.dynamic.animation.scope.RenderSampleContext;
@@ -31,6 +33,7 @@ import org.joml.Vector4f;
 
 import java.util.BitSet;
 import java.util.Map;
+import java.util.Objects;
 
 @Getter
 public class ModelInstance implements AutoCloseable {
@@ -54,6 +57,24 @@ public class ModelInstance implements AutoCloseable {
     private MeshMode meshMode;
 
     private float ambientLightEnhancement = DEFAULT_AMBIENT_LIGHT_ENHANCEMENT;
+
+    private DepthBias depthBias = DepthBias.NONE;
+
+    private ModelLightingMode lightingMode = ModelLightingMode.PBR;
+
+    /** Selects instance-local lighting without changing materials, geometry or animation ownership. */
+    public void setLightingMode(ModelLightingMode lightingMode) {
+        this.lightingMode = Objects.requireNonNull(lightingMode, "lightingMode");
+    }
+
+    /**
+     * Sets an instance-local raster depth offset. Ordinary models keep {@link DepthBias#NONE};
+     * overlays may opt into {@link DepthBias#DECAL}. Set on the render thread before drawing.
+     * This does not change transforms, picking or collision, and is not persisted across reloads.
+     */
+    public void setDepthBias(DepthBias depthBias) {
+        this.depthBias = Objects.requireNonNull(depthBias, "depthBias");
+    }
 
     /**
      * Optional pose driver — the animation source that advances this instance's pose one tick at a time.
@@ -122,6 +143,11 @@ public class ModelInstance implements AutoCloseable {
                 throw failure;
             }
         }
+    }
+
+    /** Creates an instance for animation and physics without allocating renderer material state. */
+    public static ModelInstance forSimulation(Model model, @Nullable Transform root) {
+        return new ModelInstance(model, root, null, null, null, null);
     }
 
     /** Lazily composes the common posing driver; playback controls install it when requested. */

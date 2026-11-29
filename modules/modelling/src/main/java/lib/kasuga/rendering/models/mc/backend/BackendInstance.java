@@ -9,10 +9,11 @@ import lib.kasuga.rendering.models.mc.backend.data_type.KasugaShaderInstance;
 import lib.kasuga.rendering.models.mc.backend.transform.BoneTransformTBO;
 import lib.kasuga.rendering.models.mc.backend.transform.TransformFeedbackProgram;
 import lib.kasuga.rendering.models.mc.backend.vbuffer.IVertexBuffer;
-import lib.kasuga.rendering.models.mc.backend.vbuffer.IrisVertexBuffer;
 import lib.kasuga.rendering.models.mc.backend.vbuffer.VanillaVertexBuffer;
 import lib.kasuga.rendering.models.mc.compat.iris.IrisCompat;
 import lib.kasuga.rendering.models.uml.dynamic.ModelInstance;
+import lib.kasuga.rendering.models.uml.backend.DepthBias;
+import lib.kasuga.rendering.models.uml.backend.gpu.PolygonOffsetScope;
 import lombok.Getter;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.RenderType;
@@ -24,6 +25,7 @@ import org.joml.Matrix4f;
 
 import java.util.EnumMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 
 /** GPU resources for one model, split into independently stateful alpha passes. */
@@ -46,16 +48,26 @@ public class BackendInstance implements AutoCloseable {
     private final BoneTransformTBO tbo;
     private final Matrix4f matrixCache = new Matrix4f();
     private Object renderFrameToken;
+    @Nullable
+    private ModelLighting lighting;
+
+    void setLighting(ModelLighting lighting) {
+        this.lighting = Objects.requireNonNull(lighting, "lighting");
+    }
+
+    ModelLighting lighting() {
+        return lighting != null ? lighting : ModelLighting.world(model.getLightingMode(), null);
+    }
 
     void renderInFrame(Object token) { renderFrameToken = token; }
 
-    private void updateData(FlatModelData data) {
+    private void updateData(FlatModelData data, boolean updatePackedLighting) {
         if (renderFrameToken == null) {
             if (model.checkForUpdate()) model.update();
         } else {
             model.prepareRenderFrame(renderFrameToken);
         }
-        data.updateModel(false);
+        data.updateModel(false, updatePackedLighting);
         if (tbo != null) tbo.updateForVersion();
     }
 
@@ -137,10 +149,10 @@ public class BackendInstance implements AutoCloseable {
         }
     }
 
-    boolean prepareForGlobalBatch(ModelRenderPass pass) {
+    boolean prepareForGlobalBatch(ModelRenderPass pass, boolean updatePackedLighting) {
         RenderPart part = parts.get(pass);
         if (part == null) return false;
-        updateData(part.data);
+        updateData(part.data, updatePackedLighting);
         part.lastUsedBuffer = null;
         return true;
     }
@@ -182,7 +194,7 @@ public class BackendInstance implements AutoCloseable {
         GLContext context = part.getContext();
         IVertexBuffer buffer = part.getBuffer();
         if (context == null || buffer == null) return false;
-        updateData(part.data);
+        updateData(part.data, true);
         buffer.updateGpuBuffer(part.data.getDirtyVertices(), part.lastUsedBuffer != buffer);
         part.lastUsedBuffer = buffer;
         part.data.getDirtyVertices().clear();
@@ -193,6 +205,14 @@ public class BackendInstance implements AutoCloseable {
     void drawPreparedBuffer(ModelRenderPass pass, PoseStack.Pose pose, RenderType renderType,
                             Matrix4f modelViewMatrix, Matrix4f projectionMatrix,
                             float emissiveStrength, float ambientLightEnhancement, int oitMode) {
+        drawPreparedBuffer(pass, pose, renderType, modelViewMatrix, projectionMatrix,
+                emissiveStrength, ambientLightEnhancement, oitMode, model.getDepthBias());
+    }
+
+    void drawPreparedBuffer(ModelRenderPass pass, PoseStack.Pose pose, RenderType renderType,
+                            Matrix4f modelViewMatrix, Matrix4f projectionMatrix,
+                            float emissiveStrength, float ambientLightEnhancement, int oitMode,
+                            DepthBias depthBias) {
         RenderPart part = parts.get(pass);
         if (part == null) return;
 
@@ -217,7 +237,11 @@ public class BackendInstance implements AutoCloseable {
             // Every context's enter() sets default/custom uniforms, applies
             // the shader and binds the VAO (including Iris' skinned attributes).
             // Reapplying here repeats that work and can undo the OIT rebind.
-            try { buffer.getVertexBuffer().draw(); }
+            // Apply after shader setup (including Iris overrides), then restore before
+            // clearRenderState. Every replay of prepared transparency uses the same policy.
+            try (var ignored = PolygonOffsetScope.apply(depthBias)) {
+                buffer.getVertexBuffer().draw();
+            }
             finally {
                 buffer.markSubmitted();
                 if (tbo != null) tbo.markSubmitted();
@@ -232,7 +256,7 @@ public class BackendInstance implements AutoCloseable {
     }
 
     public static boolean isIrisEnabled() {
-        return IrisCompat.isUsingShaderPack();
+        return IrisCompat.isUsingShaderPack() && IrisCompat.supportsModelRendering();
     }
 
     public static VertexFormat getFormat() {
@@ -267,6 +291,7 @@ public class BackendInstance implements AutoCloseable {
         kasugaShader.setCurrentPose(pose);
         kasugaShader.setEmissiveStrength(emissiveStrength);
         kasugaShader.setAmbientLightEnhancement(ambientLightEnhancement);
+        kasugaShader.setLighting(lighting());
         kasugaShader.setLightData(data.getLightmap(), data.getOverlay());
         kasugaShader.setAlphaMode(pass.shaderAlphaMode());
         kasugaShader.setOitMode(oitMode);
@@ -304,7 +329,7 @@ public class BackendInstance implements AutoCloseable {
         @Nullable
         private final VanillaGpuSkinningContext vanillaContext;
         @Nullable
-        private final IrisVertexBuffer irisBuffer;
+        private final IVertexBuffer irisBuffer;
         private final VanillaVertexBuffer vanillaBuffer;
         @Nullable
         private final TransformFeedbackProgram program;
@@ -316,19 +341,19 @@ public class BackendInstance implements AutoCloseable {
                 this.program = null;
                 this.irisContext = null;
                 this.vanillaContext = null;
-                this.irisBuffer = !nativeOnly && isIrisInstalled()
-                        ? new IrisVertexBuffer(data, getFormat(true), 10000, 64, executor) : null;
+                this.irisBuffer = !nativeOnly && IrisCompat.supportsModelRendering()
+                        ? IrisCompat.createVertexBuffer(data, getFormat(true), 10000, 64, executor) : null;
                 this.cpuContext = new CpuSkinningContext(this::getVertexBuffer, null);
                 return;
             }
 
             this.cpuContext = null;
-            if (!nativeOnly && isIrisInstalled()) {
+            if (!nativeOnly && IrisCompat.supportsModelRendering()) {
                 this.program = new TransformFeedbackProgram(SKINNING_PROGRAM_LOCATION,
                         data::getBuffer, bufOffsets, data.getVertexSize());
                 this.irisContext = new IrisGpuSkinningContext(getFormat(true),
                         this::getVertexBuffer, null, tbo, program);
-                this.irisBuffer = new IrisVertexBuffer(data, getFormat(true),
+                this.irisBuffer = IrisCompat.createVertexBuffer(data, getFormat(true),
                         10000, 64, executor);
             } else {
                 this.program = null;

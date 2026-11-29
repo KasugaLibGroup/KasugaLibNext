@@ -9,6 +9,7 @@ import lib.kasuga.rendering.models.mc.compat.iris.IrisCompat;
 import lib.kasuga.rendering.models.mc.util.RotHelper;
 import lib.kasuga.rendering.models.uml.backend.Backend;
 import lib.kasuga.rendering.models.uml.backend.BackendContext;
+import lib.kasuga.rendering.models.uml.backend.DepthBias;
 import lib.kasuga.rendering.models.uml.bridge.Bridge;
 import lib.kasuga.rendering.models.uml.dynamic.ModelInstance;
 import lib.kasuga.rendering.models.uml.dynamic.animation.scope.FrameInputSnapshot;
@@ -85,7 +86,8 @@ public class MCBackend extends Backend<MCBridge, BackendInstance, MCBackendConte
     @Override
     public void add(Object key, MCBridge bridge, ModelInstance instance) {
         super.add(key, bridge, instance);
-        if (lib.kasuga.rendering.models.mc.dynamic.ModelParticleRuntime.module(instance) != null)
+        if (lib.kasuga.rendering.models.mc.dynamic.ModelParticleRuntime.module(instance) != null
+                || lib.kasuga.rendering.models.mc.dynamic.ModelLightRuntime.module(instance) != null)
             lib.kasuga.rendering.models.mc.dynamic.MinecraftModelRuntime.register(instance);
     }
 
@@ -113,6 +115,7 @@ public class MCBackend extends Backend<MCBridge, BackendInstance, MCBackendConte
         // schedule mode → view distance → frustum. Culled instances neither
         // sample animation nor touch GPU buffers this frame.
         ModelInstance model = renderable.getModelInstance();
+        if (model.isClosed()) return;
         BackendTransform transform = renderable.beforeRender(context);
         if (!passesSchedule(model, transform, context)) return;
 
@@ -148,7 +151,7 @@ public class MCBackend extends Backend<MCBridge, BackendInstance, MCBackendConte
                 if (transform.isAppliesTransform()) {
                     transform.applyTransform(poseStack);
                 }
-                lightData = transform.getLightAndBrightness(context.getLevel());
+                lightData = resolveLightData(transform, context);
                 overlay = transform.getOverlay();
                 emissive = transform.emissiveStrength;
             } else {
@@ -158,7 +161,16 @@ public class MCBackend extends Backend<MCBridge, BackendInstance, MCBackendConte
                 emissive = 1f;
             }
 
+            MCBackendContext.ItemLighting itemLighting = context.getItemLighting();
+            if (itemLighting != null) {
+                lightData = new LightData(0, 0, itemLighting.packedLight(), 1f);
+                overlay = itemLighting.packedOverlay();
+            }
+
             BackendInstance instance = renderable.apply();
+            instance.setLighting(itemLighting == null
+                    ? ModelLighting.world(model.getLightingMode(), context.getLevel())
+                    : ModelLighting.item(model.getLightingMode()));
             instance.renderInFrame(renderFrameToken);
             float ambientLightEnhancement = effectiveAmbientLightEnhancement(
                     model, BackendInstance.isIrisEnabled());
@@ -166,7 +178,7 @@ public class MCBackend extends Backend<MCBridge, BackendInstance, MCBackendConte
             if (prepared != null) {
                 if (instance.prepareDraw(pass)) {
                     prepared.add(new PreparedModelDraw(instance, poseStack.last().copy(),
-                            emissive, ambientLightEnhancement));
+                            emissive, ambientLightEnhancement, model.getDepthBias(), instance.lighting()));
                 }
             } else if (pass != ModelRenderPass.TRANSLUCENT && globalBatcher.isCollecting()
                     && globalBatcher.submit(instance, pass, poseStack.last().pose(), poseStack.last().normal(),
@@ -196,20 +208,34 @@ public class MCBackend extends Backend<MCBridge, BackendInstance, MCBackendConte
     }
 
     record PreparedModelDraw(BackendInstance instance, PoseStack.Pose pose,
-                             float emissive, float ambientLightEnhancement) {
+                             float emissive, float ambientLightEnhancement,
+                             DepthBias depthBias, ModelLighting lighting) {
+        PreparedModelDraw(BackendInstance instance, PoseStack.Pose pose,
+                          float emissive, float ambientLightEnhancement, DepthBias depthBias) {
+            this(instance, pose, emissive, ambientLightEnhancement, depthBias, instance.lighting());
+        }
+
         void draw(MCBackendContext context, int mode) {
             draw(context, RenderState.getRenderType(false, ModelRenderPass.OPAQUE), mode);
         }
 
         void draw(MCBackendContext context, RenderType renderType, int mode) {
+            instance.setLighting(lighting);
             instance.drawPreparedBuffer(ModelRenderPass.TRANSLUCENT, pose, renderType,
                     context.getModelViewMatrix(), context.getProjectionMatrix(),
-                    emissive, ambientLightEnhancement, mode);
+                    emissive, ambientLightEnhancement, mode, depthBias);
         }
     }
 
     static float effectiveAmbientLightEnhancement(ModelInstance model, boolean irisEnabled) {
         return irisEnabled ? 1f : model.getAmbientLightEnhancement();
+    }
+
+    static LightData resolveLightData(BackendTransform transform, MCBackendContext context) {
+        MCBackendContext.ItemLighting itemLighting = context.getItemLighting();
+        return itemLighting == null
+                ? transform.getLightAndBrightness(context.getLevel())
+                : new LightData(0, 0, itemLighting.packedLight(), 1f);
     }
 
     /**
@@ -337,6 +363,10 @@ public class MCBackend extends Backend<MCBridge, BackendInstance, MCBackendConte
         }
 
         try {
+            if (IrisCompat.isUsingShaderPack() && !IrisCompat.supportsModelRendering()) {
+                if (!getRenderingObjects().isEmpty()) IrisCompat.reportUnsupportedModelFormat();
+                return;
+            }
             if (pass == ModelRenderPass.TRANSLUCENT && layeredTransparency.handled()) return;
             if (pass == ModelRenderPass.TRANSLUCENT && oitRenderer.render(this, context)) {
                 return;
@@ -453,7 +483,8 @@ public class MCBackend extends Backend<MCBridge, BackendInstance, MCBackendConte
                 .anyMatch(context -> context.getModelInstance() == model);
         if (!stillMounted) {
             getScheduler().detach(model);
-            if (lib.kasuga.rendering.models.mc.dynamic.ModelParticleRuntime.module(model) != null)
+            if (lib.kasuga.rendering.models.mc.dynamic.ModelParticleRuntime.module(model) != null
+                    || lib.kasuga.rendering.models.mc.dynamic.ModelLightRuntime.module(model) != null)
                 lib.kasuga.rendering.models.mc.dynamic.MinecraftModelRuntime.unregister(model);
         }
     }
