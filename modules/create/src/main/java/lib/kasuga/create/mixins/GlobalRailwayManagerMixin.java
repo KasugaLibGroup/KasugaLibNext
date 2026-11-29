@@ -14,6 +14,9 @@ import lib.kasuga.create.content.train.graph.RailwayManager;
 import lib.kasuga.create.content.train.sync.CarriageExtraBogeySync;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.ServerLevel;
+import net.neoforged.neoforge.common.NeoForge;
+import lib.kasuga.create.content.train.event.PhysicalRailContactsEvent;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.common.util.Lazy;
@@ -84,6 +87,14 @@ public class GlobalRailwayManagerMixin {
         if(level.dimension() != Level.OVERWORLD)
             return;
         railwayManager.get().getData().onEarlyGlobalTick(level);
+    }
+
+    // Each graph has propagated boundary changes before tickTrains starts.
+    @Inject(method = "tick", at = @At(value = "INVOKE",
+            target = "Lcom/simibubi/create/content/trains/GlobalRailwayManager;tickTrains(Lnet/minecraft/world/level/Level;)V"))
+    private void kasuga$collectPhysicalContacts(Level level, CallbackInfo ci) {
+        if (level instanceof ServerLevel serverLevel)
+            NeoForge.EVENT_BUS.post(new PhysicalRailContactsEvent(serverLevel.getServer()));
     }
 
     /** 设备状态同步：订阅扫描 + 脏标记 flush，只在服务端 level tick 里跑。 */

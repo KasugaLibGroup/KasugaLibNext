@@ -12,10 +12,19 @@ class LibraryModMetadataTest {
 
     @Test
     void aggregateMetadataLoadsAllMixinConfigs() throws IOException {
-        String metadata = resource("META-INF/neoforge.mods.toml");
+        String metadata = resource("META-INF/neoforge.mods.toml").replace("\r\n", "\n");
 
         assertTrue(metadata.contains("config=\"kasuga_lib.mixins.json\""));
-        assertTrue(metadata.contains("config=\"kasuga_lib_create.mixins.json\""));
+        assertTrue(metadata.contains("config=\"kasuga_lib_create.mixins.json\"\nrequiredMods=[\"create\"]"));
+    }
+
+    @Test
+    void createPluginControlsOptionalTrainMixins() throws IOException {
+        String config = resource("kasuga_lib_create.mixins.json");
+
+        assertTrue(config.contains("lib.kasuga.create.compat.CreateMixinPlugin"));
+        assertTrue(config.contains("drive.LoconauticsGhostMixin"));
+        assertTrue(config.contains("drive.SimurailBogeyMixin"));
     }
 
     @Test

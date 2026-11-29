@@ -5,6 +5,7 @@ import com.simibubi.create.content.trains.entity.Train;
 import com.simibubi.create.content.trains.graph.*;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
+import lib.kasuga.create.CreateModBeans;
 import lib.kasuga.create.content.train.device.TrainDeviceProvider;
 import lib.kasuga.create.content.train.graph.*;
 import lib.kasuga.create.mixins.TrainMixin;
@@ -18,6 +19,7 @@ import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 @Singleton()
+@CreateModBeans
 public class CustomTrackSegmentPropagator{
     @Inject()
     RailwayManager railwayManager;
@@ -35,6 +37,7 @@ public class CustomTrackSegmentPropagator{
 
         TrackGraphSync sync = Create.RAILWAYS.sync;
 
+        data.removeSegment(featureName, boundary.getGroupId(direction));
         boundary.setSegment(direction, segmentId);
 
         walk(
@@ -47,9 +50,7 @@ public class CustomTrackSegmentPropagator{
                     TrackNode node = val.getFirst();
                     CustomBoundary newBoundary = (CustomBoundary) val.getSecond();
                     UUID currentGroup = newBoundary.getGroupId(newBoundary.isPrimary(node));
-                    if(data.hasSegment(featureName, currentGroup)){
-                        data.removeSegment(featureName, currentGroup);
-                    }
+                    data.removeSegment(featureName, currentGroup);
                     newBoundary.setSegmentAndUpdate(newBoundary.isPrimary(node), segmentId);
                     sync.pointAdded(graph, newBoundary);
                     return true;
@@ -63,7 +64,8 @@ public class CustomTrackSegmentPropagator{
                     return true;
                 },
                 (immediateBoundary)->{
-                    immediateBoundary.setSegment(!direction, segmentId);
+                    data.removeSegment(featureName, immediateBoundary.getGroupId(!direction));
+                    immediateBoundary.setSegmentAndUpdate(!direction, segmentId);
                 },
                 false
         );
@@ -103,6 +105,8 @@ public class CustomTrackSegmentPropagator{
         GraphExtraData extraData = data.withGraph(graph);
 
         for(boolean front : Iterate.trueAndFalse){
+            // A section bounded on the same edge has no intervening edge data to retire it.
+            data.removeSegment(featureName, customBoundary.getGroupId(front));
             if (customBoundary.shouldUpdate(front))
                 continue;
             walk(
@@ -194,7 +198,8 @@ public class CustomTrackSegmentPropagator{
             Predicate<EdgeExtraData> nonBoundaryCallback,
             boolean forCollection
     ) {
-        // This method is copied and edited from Create mod https://github.com/Creators-of-Create/Create/blob/mc1.18/dev/src/main/java/com/simibubi/create/content/trains/signal/SignalPropagator.java#L91
+        // Adapted from Create (Copyright (c) 2019 simibubi, MIT). See META-INF/licenses/kasuga_lib/rail-compat/Create-1.18.txt.
+        // https://github.com/Creators-of-Create/Create/blob/mc1.18/dev/src/main/java/com/simibubi/create/content/trains/signal/SignalPropagator.java#L91
         Set<TrackEdge> visited = new HashSet<>();
 
         GraphExtraData graphExtraData = railwayManager.getData().withGraph(graph);

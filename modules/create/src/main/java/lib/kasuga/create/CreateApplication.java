@@ -4,7 +4,10 @@ import com.mojang.logging.LogUtils;
 import com.simibubi.create.Create;
 import io.micronaut.context.annotation.Context;
 import jakarta.annotation.PostConstruct;
-import net.minecraft.world.level.Level;
+import lib.kasuga.create.content.train.device.TrainDeviceRegistry;
+import lib.kasuga.create.content.train.drive.TrainDynamicsSystem;
+import lib.kasuga.create.content.train.event.CarriageEvents;
+import net.neoforged.neoforge.common.NeoForge;
 import org.slf4j.Logger;
 
 @Context
@@ -16,7 +19,9 @@ public class CreateApplication {
     }
     @PostConstruct
     public void init() {
-//        CreateReg.invoke();
+        NeoForge.EVENT_BUS.register(CarriageEvents.class);
+        var dynamics = TrainDynamicsSystem.TYPE;
+        TrainDeviceRegistry.register(dynamics.id(), dynamics);
         // Initialize the application
         logger.info("KasugaLibApplicationCreate initialized v2.");
         logger.info("Create ID:" + Create.ID);

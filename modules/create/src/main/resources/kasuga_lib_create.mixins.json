@@ -10,6 +10,8 @@
     "CarriageContraptionMixin",
     "CarriageDeviceMixin",
     "CarriageMixin",
+    "CarriageAxleMixin",
+    "AxleTravelMixin",
     "EdgeDataMixin",
     "EntityMixin",
     "GlobalRailwayManagerMixin",
@@ -18,6 +20,13 @@
     "StationBlockEntityMixin",
     "TrackGraphAccessor",
     "TrackGraphMixin",
+    "drive.SimurailBogeyMixin",
+    "drive.LoconauticsDriverMixin",
+    "drive.LoconauticsGhostMixin",
+    "drive.LoconauticsAxleMixin",
+    "drive.LoconauticsDynamicsAccess",
+    "drive.LoconauticsCcMixin",
+    "drive.LoconauticsPropulsionMixin",
     "TrainMixin"
   ],
   "injectors": {

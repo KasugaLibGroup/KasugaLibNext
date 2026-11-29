@@ -88,6 +88,12 @@ configurations {
 
 test {
     useJUnitPlatform()
+    // Booting NeoForge and the installed train addons exceeds the default test worker heap.
+    maxHeapSize = '3g'
+    if (providers.environmentVariable('TDS_ADAPTER_CSV').isPresent()) {
+        outputs.upToDateWhen { false }
+        outputs.doNotCacheIf('The adapter scenario writes an external CSV') { true }
+    }
 }
 
 useGenerator()

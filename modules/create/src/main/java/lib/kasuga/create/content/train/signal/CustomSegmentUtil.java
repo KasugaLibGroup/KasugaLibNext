@@ -7,6 +7,7 @@ import com.simibubi.create.content.trains.graph.TrackGraph;
 import com.simibubi.create.content.trains.signal.TrackEdgePoint;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
+import lib.kasuga.create.CreateModBeans;
 import lib.kasuga.create.content.train.graph.EdgeExtraData;
 import lib.kasuga.create.content.train.graph.GraphExtraData;
 import lib.kasuga.create.content.train.graph.RailwayData;
@@ -16,6 +17,7 @@ import net.minecraft.resources.ResourceLocation;
 import java.util.UUID;
 
 @Singleton()
+@CreateModBeans
 public class CustomSegmentUtil {
     @Inject() private RailwayManager railwayManager;
     public UUID getSegmentIdAt(
@@ -30,20 +32,19 @@ public class CustomSegmentUtil {
         if(!extraData.hasCustomBoundaryInThisEdge(featureName)){
             return getEffectiveCircuit(graph,extraData,featureName);
         }
-        CustomBoundary firstCircuit = edgeData.next(boundaryType,0);
-        if(firstCircuit == null){
-            return null;
-        }
-        UUID current = firstCircuit.getGroupId(false);
-
-        for (TrackEdgePoint trackEdgePoint : edgeData.getPoints()) {
-            if (!(trackEdgePoint instanceof CustomBoundary customBoundary))
+        CustomBoundary previous = null;
+        for (TrackEdgePoint point : edgeData.getPoints()) {
+            if (point.getType() != boundaryType || !(point instanceof CustomBoundary boundary))
                 continue;
-            if (customBoundary.getLocationOn(edge) >= position)
-                return current;
-            current = customBoundary.getGroupId(true);
+            double offset = boundary.getLocationOn(edge) - position;
+            // Use the boundary's own orientation for a contact exactly on the joint.
+            if (Math.abs(offset) <= 1e-9)
+                return boundary.getGroupId(true);
+            if (offset > 0)
+                return boundary.getGroupId(boundary.isPrimary(edge.node1));
+            previous = boundary;
         }
-        return current;
+        return previous == null ? null : previous.getGroupId(previous.isPrimary(edge.node2));
     }
 
     public CustomTrackSegment getSegment(
@@ -70,9 +71,7 @@ public class CustomSegmentUtil {
     }
 
     public static UUID getEffectiveCircuit(TrackGraph graph, EdgeExtraData extraData, ResourceLocation featureName){
-        return !extraData.hasBoundaryFeature(featureName) ? null : (
-                extraData.getBoundaryFeature(featureName) == EdgeExtraData.passiveBoundaryGroup ?
-                        graph.id : extraData.getBoundaryFeature(featureName)
-        );
+        UUID group = extraData.getBoundaryFeature(featureName);
+        return EdgeExtraData.passiveBoundaryGroup.equals(group) ? null : group;
     }
 }

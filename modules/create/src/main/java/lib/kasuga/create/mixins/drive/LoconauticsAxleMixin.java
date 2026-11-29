@@ -1,0 +1,43 @@
+package lib.kasuga.create.mixins.drive;
+
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
+import com.lycoris.loconautics.trainphysics.SableTrain;
+import com.lycoris.loconautics.trainphysics.drive.SableTrainDriver;
+import com.lycoris.loconautics.trainphysics.drive.TrainRailAdvance;
+import com.lycoris.loconautics.trainphysics.rail.RailCarriage;
+import com.lycoris.loconautics.trainphysics.state.CreateTrainShadow;
+import com.lycoris.loconautics.trainphysics.state.SableTrainRegistry;
+import lib.kasuga.create.content.train.device.AxleTravel;
+import lib.kasuga.create.content.train.device.TrainDeviceManager;
+import net.minecraft.world.phys.Vec3;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+
+@Mixin(value = {TrainRailAdvance.class, SableTrainDriver.class}, remap = false)
+public abstract class LoconauticsAxleMixin {
+    // Both paths advance the on-track bogey cursors, including the pivot of a partially derailed car.
+    @WrapOperation(method = {"advanceRail(Lcom/lycoris/loconautics/trainphysics/SableTrain$Car;DLnet/minecraft/world/phys/Vec3;)V",
+            "driveConstraintPivot"},
+            at = @At(value = "INVOKE", target = "Lcom/lycoris/loconautics/trainphysics/rail/RailCarriage;tick()Lnet/minecraft/world/phys/Vec3;"))
+    private static Vec3 kasuga$moveBogey(RailCarriage rail, Operation<Vec3> move, @Local(argsOnly = true) SableTrain.Car car) {
+        var cart = SableTrainRegistry.bySubLevel(car.subLevelId());
+        if (cart == null || cart.isGhost() || cart.isDerailed()) return move.call(rail);
+        var shadow = CreateTrainShadow.of(cart.id());
+        if (shadow == null) return move.call(rail);
+        if (!car.bogeys().isEmpty() && car.bogeys().stream().noneMatch(b -> b.rail() == rail && !cart.isBogeyOffTrack(b.localPos())))
+            return move.call(rail);
+        var owner = TrainDeviceManager.getManager(shadow);
+        var front = (AxleTravel) rail.leading();
+        var back = (AxleTravel) rail.trailing();
+        var previousFront = front.kasuga$setAxleOwner(owner);
+        var previousBack = back.kasuga$setAxleOwner(owner);
+        try {
+            return move.call(rail);
+        } finally {
+            back.kasuga$setAxleOwner(previousBack);
+            front.kasuga$setAxleOwner(previousFront);
+        }
+    }
+}

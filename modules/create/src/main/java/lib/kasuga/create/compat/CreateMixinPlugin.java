@@ -17,6 +17,14 @@ public final class CreateMixinPlugin implements IMixinConfigPlugin {
     @Override public void onLoad(String mixinPackage) {}
     @Override public String getRefMapperConfig() { return null; }
     @Override public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
+        if (mixinClassName.contains(".mixins.drive.")) {
+            String resource = targetClassName.replace('.', '/') + ".class";
+            try (var input = MixinService.getService().getResourceAsStream(resource)) {
+                return input != null;
+            } catch (IOException error) {
+                throw new IllegalStateException("Cannot inspect optional railway target " + targetClassName, error);
+            }
+        }
         if (mixinClassName.endsWith(".BezierConnectionMixin")) return legacy();
         if (mixinClassName.endsWith(".ModernBezierSegmentsMixin") || mixinClassName.endsWith(".ModernBezierGirdersMixin")) return !legacy();
         return true;

@@ -10,6 +10,7 @@ import com.simibubi.create.content.trains.signal.TrackEdgePoint;
 import lib.kasuga.create.compat.createconsist.TrainAssemblies;
 import lib.kasuga.create.compat.createconsist.TrainAssemblyChanged;
 import lib.kasuga.create.content.train.device.sync.TrainDeviceSyncManager;
+import lib.kasuga.create.content.train.drive.TrainDrivingControl;
 import lib.kasuga.structure.Pair;
 import net.createmod.catnip.data.Couple;
 import net.minecraft.core.BlockPos;
@@ -37,6 +38,34 @@ public class TrainDeviceManager {
     public static final int CURRENT_FORMAT = 1;
 
     private final Train train;
+    private final TrainDrivingControl drivingControl = new TrainDrivingControl();
+
+    private List<Runnable> pendingAxles;
+
+    public boolean isCollectingAxles() {
+        return pendingAxles != null;
+    }
+
+    /** A ghost shadow may roll its rail cursors back after a complete Create train tick. */
+    public List<Runnable> collectAxlePassages(Runnable motion) {
+        var previous = pendingAxles;
+        pendingAxles = new ArrayList<>();
+        try {
+            motion.run();
+            return pendingAxles;
+        } finally {
+            pendingAxles = previous;
+        }
+    }
+
+    public void notifyAxlePassage(AxlePassageSensor sensor, boolean towardsPrimary) {
+        if (pendingAxles == null) sensor.onAxlePassage(this, towardsPrimary);
+        else pendingAxles.add(() -> sensor.onAxlePassage(this, towardsPrimary));
+    }
+
+    public TrainDrivingControl drivingControl() {
+        return drivingControl;
+    }
 
     public TrainDeviceManager(Train train) {
         this.train = train;

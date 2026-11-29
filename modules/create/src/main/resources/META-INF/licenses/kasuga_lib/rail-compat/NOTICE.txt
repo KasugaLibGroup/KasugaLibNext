@@ -1,0 +1,23 @@
+Rail integration dependencies
+
+Create supplies the track graph, travelling points, carriage and train APIs used by the TDS mixins. Loconautics supplies the shadow-train, Ghost, propulsion and CC transmission APIs. The CC adapter preserves the native door and steering operations. The Simurail adapter reads wheel contacts and modifies bogey control outputs. Physical contact collection uses Sable sub-levels. Integration tests use Sable Companion geometry and the Aeronautics runtime. The Loconautics test cart is resolved from the installed mod by its resource ID.
+
+CustomTrackSegmentPropagator.walk adapts the track graph traversal in Create's 1.18 SignalPropagator. GraphWalker.walk and SegmentPropagator.walk also contain traversal code shared with SignalPropagator. The original copyright and MIT terms are in Create-1.18.txt.
+https://github.com/Creators-of-Create/Create/blob/mc1.18/dev/src/main/java/com/simibubi/create/content/trains/signal/SignalPropagator.java
+
+Upstream versions and license sources
+
+Create 6.0.10 — code MIT, assets reserved
+https://github.com/Creators-of-Create/Create/blob/mc1.21.1-6.0.10/LICENSE.md
+Loconautics 0.1.4BETA — code MIT, art reserved
+https://github.com/Creators-of-Locomotion/Create-Loconautics/blob/19ed5d255d89805aa9aff0dac0a11c1732712e4a/LICENSE
+Simurail 0.1.5 — MIT
+https://github.com/Crystaelix/Create-Simurail/blob/29e70a28060335a0bf773ae75affc7f58851ae73/LICENSE
+Aeronautics 1.3.3 — code MIT, assets reserved (LICENSE.md in release)
+https://www.curseforge.com/minecraft/mc-mods/create-aeronautics/files/9711672
+Sable 2.0.6 — PolyForm Shield 1.0.0 (LICENSE.md in release)
+https://www.curseforge.com/minecraft/mc-mods/sable/files/9043865
+Sable Companion 1.6.0 — MIT (LICENSE in release)
+https://github.com/ryanhcode/sable-companion
+
+Each adjacent text is the upstream license for the named dependency.

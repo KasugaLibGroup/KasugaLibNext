@@ -2,6 +2,7 @@ package lib.kasuga.create.mixins;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
 import com.simibubi.create.content.trains.entity.Train;
 import com.simibubi.create.content.trains.entity.TravellingPoint;
 import com.simibubi.create.content.trains.graph.DimensionPalette;
@@ -10,6 +11,7 @@ import com.simibubi.create.content.trains.signal.TrackEdgePoint;
 import lib.kasuga.create.content.train.device.TrainDeviceManager;
 import lib.kasuga.create.content.train.device.TrainDeviceProvider;
 import lib.kasuga.create.content.train.device.sync.TrainDeviceSyncManager;
+import lib.kasuga.create.content.train.drive.CreateDriveAdapter;
 import lib.kasuga.structure.Pair;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -39,12 +41,43 @@ public abstract class TrainMixin implements TrainDeviceProvider {
 
     @Shadow protected abstract void updateNavigationTarget(Level level, double distance);
 
+    @Unique private double kasuga$initialSpeed;
+
+    @Inject(method = "tick", at = @At("HEAD"))
+    private void kasuga$captureInitialSpeed(Level level, CallbackInfo ci) {
+        kasuga$initialSpeed = speed;
+    }
+
     @WrapOperation(
             method = "tick",
             at = @At(value = "INVOKE", target = "Lcom/simibubi/create/content/trains/entity/Train;tickPassiveSlowdown()V")
     )
-    public void doTickPassiveSlowdown(Train train, Operation<Train> original) {
-        if (kasuga$manager == null || !kasuga$manager.cancelSlowdown()) {
+    public void doTickPassiveSlowdown(Train train, Operation<Void> original,
+                                     @Local(argsOnly = true) Level level) {
+        // GhostCreateStep also ticks its Create shadow to move the rail cursors.
+        // Its speed already includes the Loconautics drive command.
+        if (kasuga$manager == null || CreateDriveAdapter.isLoconauticsShadow(train)) {
+            original.call(train);
+            return;
+        }
+        if (!level.isClientSide) {
+            var next = CreateDriveAdapter.step(
+                    kasuga$manager, level.getGameTime(), kasuga$initialSpeed);
+            if (next.isPresent()) {
+                double demand = next.getAsDouble();
+                // Navigation has just computed this tick's permitted direction and movement.
+                if (train.navigation.destination != null) {
+                    demand = speed >= 0 ? Math.clamp(demand, 0, speed) : Math.clamp(demand, speed, 0);
+                } else if (train.getCurrentStation() != null && train.runtime.schedule != null
+                        && !train.runtime.paused && !train.runtime.completed) {
+                    demand = 0;
+                }
+                original.call(train); // also resets Create's manualTick bookkeeping
+                speed = demand;
+                return;
+            }
+        }
+        if (!kasuga$manager.cancelSlowdown()) {
             original.call(train);
         }
 
