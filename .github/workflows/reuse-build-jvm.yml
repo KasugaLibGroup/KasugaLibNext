@@ -32,6 +32,9 @@ jobs:
           artifact-ids: ${{ inputs.plan-artifact-id }}
           path: build/ci-plan
           merge-multiple: true
+      - name: Check publication and artifact regressions
+        shell: bash
+        run: python -m unittest discover -s .github/ci -p 'test_*.py'
       - shell: bash
         run: python .github/ci/pipeline.py build --destination build/ci-base-repository
       - id: upload

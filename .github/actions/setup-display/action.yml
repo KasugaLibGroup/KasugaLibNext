@@ -1,0 +1,7 @@
+name: Setup Linux software display
+description: Xvfb and Mesa for headless client and OpenGL checks
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: sudo apt-get update && sudo apt-get install --no-install-recommends -y xvfb xauth libgl1-mesa-dri libglx-mesa0 mesa-utils

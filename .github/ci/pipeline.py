@@ -57,7 +57,10 @@ def gradle(args, cwd=ROOT, timeout=None):
     launcher = ROOT / ('gradlew.bat' if os.name == 'nt' else 'gradlew')
     if os.name != 'nt':
         launcher.chmod(launcher.stat().st_mode | 0o100)
-    run([launcher, *args, '--console=plain', '--max-workers=2'], cwd, timeout)
+    command = [launcher, *args, '--console=plain', '--max-workers=2']
+    if os.name == 'nt':
+        command = ['cmd.exe', '/d', '/c', *command]
+    run(command, cwd, timeout)
 
 
 def read_plan(path):
@@ -395,6 +398,8 @@ def version_key(value):
 
 def publish(args):
     plan, manifest = verify_bundle(args.bundle)
+    if args.repository != plan['repository']:
+        raise ValueError('Publication destination and repository concurrency group differ')
     verified = json.loads(Path(args.verification).read_text())
     if not verified['success'] or verified['bundle_sha256'] != digest(Path(args.bundle) / 'manifest.json'):
         raise ValueError('Publication has no matching verification gate')

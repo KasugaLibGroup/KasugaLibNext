@@ -8,6 +8,8 @@ from threading import Thread
 import unittest
 from unittest.mock import patch
 import xml.etree.ElementTree as ET
+from types import SimpleNamespace
+from zipfile import ZipFile
 
 import pipeline
 
@@ -20,6 +22,48 @@ def metadata(version):
 
 
 class PublicationTest(unittest.TestCase):
+    def test_assembly_updates_checksums_and_rejects_tampering(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            plan = {'source_sha': 'a' * 40, 'version': '1.0.0-beta.3'}
+            repository = root / 'repository'
+            for group, artifact in pipeline.COORDINATES:
+                folder = repository / pipeline.coordinate_path(group, artifact, plan['version'])
+                folder.mkdir(parents=True)
+                (folder / f'{artifact}-{plan["version"]}.pom').write_text(
+                    '<project xmlns="http://maven.apache.org/POM/4.0.0">'
+                    f'<version>{plan["version"]}</version></project>')
+            jar = repository / pipeline.library_path(plan)
+            with ZipFile(jar, 'w') as archive:
+                archive.writestr('lib/kasuga/KasugaLib.class', b'test-fixture')
+                archive.writestr('META-INF/neoforge.mods.toml',
+                                 '[[mods]]\nmodId="kasuga_lib"\nversion="1.0.0-beta.3"\n')
+                for name in ['kasuga_lib.mixins.json', 'kasuga_lib_create.mixins.json', 'kasuga_lib_iris.mixins.json']:
+                    archive.writestr(name, '{}')
+            Path(str(jar) + '.sha1').write_text('stale-checksum')
+            natives = []
+            for platform, filename in pipeline.PLATFORMS.items():
+                native = root / platform
+                file = native / 'native' / platform / filename
+                file.parent.mkdir(parents=True)
+                file.write_bytes(platform.encode())
+                pipeline.write_json(native / 'native-manifest.json', dict(plan, platform=platform,
+                                                                         sha256=pipeline.digest(file)))
+                natives.append(native)
+            args = SimpleNamespace(plan='unused', destination=root / 'bundle',
+                                   repository=repository, natives=natives)
+            with patch.object(pipeline, 'read_plan', return_value=plan):
+                pipeline.assemble(args)
+                pipeline.verify_bundle(args.destination)
+                final = args.destination / 'maven' / pipeline.library_path(plan)
+                self.assertEqual(hashlib.sha1(final.read_bytes()).hexdigest(),
+                                 Path(str(final) + '.sha1').read_text())
+                self.assertEqual(final.read_bytes(),
+                                 (args.destination / 'downloads/kasuga-library-1.0.0-beta.3-all.jar').read_bytes())
+                final.write_bytes(b'corrupted-after-verification')
+                with self.assertRaises(ValueError):
+                    pipeline.verify_bundle(args.destination)
+
     def test_metadata_preserves_history_and_does_not_downgrade_latest(self):
         old = metadata('1.0.1-release')
         merged = pipeline.merge_metadata(old, metadata('1.0.0-release'))

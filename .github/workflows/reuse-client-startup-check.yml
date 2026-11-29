@@ -38,9 +38,7 @@ jobs:
           artifact-ids: ${{ inputs.bundle-artifact-id }}
           path: build/ci-bundle
           merge-multiple: true
-      - name: Setup virtual display and software OpenGL
-        shell: bash
-        run: sudo apt-get update && sudo apt-get install --no-install-recommends -y xvfb xauth libgl1-mesa-dri libglx-mesa0 mesa-utils
+      - uses: ./.github/actions/setup-display
       - name: Start isolated client with final JAR
         shell: bash
         env:

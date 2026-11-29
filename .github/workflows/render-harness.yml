@@ -37,8 +37,7 @@ jobs:
         with:
           gradle-home-cache-strict-match: false
           cache-read-only: ${{ github.event_name == 'pull_request' }}
-      - name: Install display and software OpenGL
-        run: sudo apt-get update && sudo apt-get install --no-install-recommends -y xvfb xauth libgl1-mesa-dri libglx-mesa0 mesa-utils
+      - uses: ./.github/actions/setup-display
       - name: Run production GL regression without Minecraft
         run: xvfb-run -a ./gradlew :modules:modelling:renderGlTest --console=plain
       - name: Upload correctness report and failure images

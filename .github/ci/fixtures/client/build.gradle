@@ -11,17 +11,20 @@ repositories {
     maven { url = 'https://maven.createmod.net' }
     maven { url = 'https://maven.ithundxr.dev/snapshots' }
 }
+configurations { probeMods }
 dependencies {
-    runtimeOnly files(providers.gradleProperty('libraryJar').get())
+    probeMods files(providers.gradleProperty('libraryJar').get())
     if (compat.contains('create')) {
-        runtimeOnly('com.simibubi.create:create-1.21.1:6.0.10-280:slim') { transitive = false }
-        runtimeOnly 'net.createmod.ponder:ponder-neoforge:1.0.82+mc1.21.1'
-        runtimeOnly 'dev.engine-room.flywheel:flywheel-neoforge-1.21.1:1.0.6'
-        runtimeOnly 'com.tterrag.registrate:Registrate:MC1.21-1.3.0+67'
+        probeMods('com.simibubi.create:create-1.21.1:6.0.10-280:slim') { transitive = false }
+        probeMods 'net.createmod.ponder:ponder-neoforge:1.0.82+mc1.21.1'
+        probeMods 'dev.engine-room.flywheel:flywheel-neoforge-1.21.1:1.0.6'
+        probeMods 'com.tterrag.registrate:Registrate:MC1.21-1.3.0+67'
     }
     if (compat.contains('iris')) {
-        runtimeOnly files(new File(sourceRoot, 'modules/iris-compat/libs/iris-neoforge-mc1.21.1-1.8.14-beta.1.jar'))
-        runtimeOnly files(new File(sourceRoot, 'modules/modelling/libs/sodium-neoforge-mc1.21.1-0.8.14-beta.2-mod.jar'))
+        probeMods files(new File(sourceRoot, 'modules/iris-compat/libs/iris-neoforge-mc1.21.1-1.8.14-beta.1.jar'))
+        // The original distribution includes nested compatibility libraries;
+        // the -mod JAR is only the compile-time surface used by modelling.
+        probeMods files(new File(sourceRoot, 'modules/modelling/libs/sodium-neoforge-mc1.21.1-0.8.14-beta.2.jar'))
     }
 }
 neoForge {
@@ -45,6 +48,12 @@ tasks.register('prepareProbeClient') {
         def config = file('run/config/fml.toml')
         config.parentFile.mkdirs()
         config.text = 'earlyWindowControl = false\n'
+        // Exercise installed-mod discovery, including nested JarJar dependencies.
+        // Putting a service-wrapper mod on the dev classpath can make JarJar
+        // select the wrapper itself instead of its nested implementation.
+        def mods = file('run/mods')
+        delete(mods)
+        copy { from configurations.probeMods; into mods }
     }
 }
 tasks.matching { it.name in ['runClient', 'prepareClientRun'] }.configureEach {

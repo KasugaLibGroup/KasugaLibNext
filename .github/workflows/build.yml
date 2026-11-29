@@ -14,125 +14,18 @@ on:
       - '.gitignore'
       - 'LICENSE.txt'
 
+permissions:
+  contents: read
+  actions: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx3g -XX:+UseParallelGC"
-
 jobs:
-  build:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup JDK 21
-        uses: actions/setup-java@v4
-        with:
-          java-version: '21'
-          distribution: 'temurin'
-
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          # Allow reusing older caches (not just exact key matches) and
-          # let pushes write cache entries so non-default branches don't cold-start.
-          gradle-home-cache-strict-match: false
-          cache-read-only: ${{ github.event_name == 'pull_request' }}
-
-      # This is needed to be able to run ./gradlew below
-      # You can run `git update-index --chmod +x gradlew` then remove this step.
-      - name: Make Gradle wrapper executable
-        if: runner.os != 'Windows'
-        run: chmod +x ./gradlew
-
-      # Linux is the primary reference runner: full multi-project compile, tests, javadoc, release check, and Linux Box3D native
-      - name: Full build with Gradle (Linux)
-        if: runner.os == 'Linux'
-        run: ./gradlew build renderingReleaseCheck
-
-      # Windows and macOS only build the vendored Box3D C JNI library for the universal jar package.
-      # Full logic and cross-platform render harness tests run in render-harness.yml.
-      - name: Build Box3D native library (Windows)
-        if: runner.os == 'Windows'
-        run: .\gradlew.bat :modules:modelling:buildBox3D
-
-      - name: Build Box3D native library (macOS)
-        if: runner.os == 'macOS'
-        run: ./gradlew :modules:modelling:buildBox3D
-
-      - name: Upload Box3D native library
-        uses: actions/upload-artifact@v4
-        with:
-          name: box3d-native-${{ runner.os }}-${{ runner.arch }}
-          path: modules/modelling/build/native/box3d/resources/native
-          if-no-files-found: error
-
-      - name: Upload modelling jar
-        # One platform's jar is enough as the base for the universal jar -
-        # native libraries for all three platforms are merged in package-universal.
-        if: runner.os == 'Linux'
-        uses: actions/upload-artifact@v4
-        with:
-          name: kasuga-modelling-base
-          path: modules/modelling/build/libs/kasuga-modelling-*.jar
-          if-no-files-found: error
-
-  # Package a single jar containing the box3d native libraries for all
-  # platforms without re-running the Gradle/NeoForge pipeline.
-  package-universal:
-    needs: build
-    runs-on: ubuntu-latest
-    steps:
-      - name: Setup JDK
-        uses: actions/setup-java@v4
-        with:
-          java-version: '21'
-          distribution: 'temurin'
-
-      - name: Download modelling jar
-        uses: actions/download-artifact@v4
-        with:
-          name: kasuga-modelling-base
-          path: build/modelling-base
-
-      - name: Download all Box3D native libraries
-        uses: actions/download-artifact@v4
-        with:
-          pattern: box3d-native-*
-          path: build/box3d-universal/native
-          merge-multiple: true
-
-      - name: Merge native libraries into universal jar
-        shell: bash
-        run: |
-          set -euo pipefail
-          jar_file=$(find build/modelling-base -name 'kasuga-modelling-*.jar' | head -n1)
-          echo "Merging native libraries into ${jar_file}"
-          # Native artifacts are downloaded under build/box3d-universal/native/<classifier>/,
-          # and the runtime looks them up at /native/<os>-<arch>/<lib>, so the "native"
-          # directory itself must be kept as the top-level entry inside the jar.
-          jar uf "${jar_file}" -C build/box3d-universal .
-          mv "${jar_file}" build/kasuga-modelling-universal.jar
-
-      - name: Verify native libraries are inside the universal jar
-        shell: bash
-        run: |
-          set -euo pipefail
-          found=$(jar tf build/kasuga-modelling-universal.jar | grep -cE '^native/.+\.(dll|so|dylib)$')
-          echo "Native libraries bundled: ${found}"
-          test "${found}" -ge 3
-          jar tf build/kasuga-modelling-universal.jar | grep -E '^native/.+\.(dll|so|dylib)$' | sort
-
-      - name: Upload universal modelling jar
-        uses: actions/upload-artifact@v4
-        with:
-          name: kasuga-modelling-universal
-          path: build/kasuga-modelling-universal.jar
-          if-no-files-found: error
+  distribution:
+    uses: ./.github/workflows/reuse-distribution.yml
+    with:
+      source-sha: ${{ github.sha }}
+      channel: nightly
+      publish: false

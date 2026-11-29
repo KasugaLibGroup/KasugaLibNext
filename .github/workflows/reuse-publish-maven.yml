@@ -59,7 +59,8 @@ jobs:
         env:
           REPOSILITE_NAME: ${{ secrets.reposilite-name }}
           REPOSILITE_TOKEN: ${{ secrets.reposilite-token }}
-        run: python .github/ci/pipeline.py publish --verification build/ci-verification/verification.json --destination build/publication-receipt.json
+          REPOSITORY: ${{ inputs.repository }}
+        run: python .github/ci/pipeline.py publish --repository "$REPOSITORY" --verification build/ci-verification/verification.json --destination build/publication-receipt.json
       - id: upload
         if: always()
         uses: actions/upload-artifact@v4
