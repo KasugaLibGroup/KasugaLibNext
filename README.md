@@ -62,6 +62,8 @@ The manual and artifact checks for a release candidate are recorded in
 Documentation:
 ==========
 
+The [KasugaLibNext website repository](https://github.com/KasugaLibGroup/KasugaLibNext-Website) contains the standalone site, bilingual documentation snapshot, and rendering showcase.
+
 - [Documentation home](doc/README.en.md) / [中文](doc/README.md): overview of getting started, guides, API references, explanations and project metadata.
 - [Getting started](doc/getting-started/README.en.md) / [中文](doc/getting-started/README.md): dependencies, minimal example project, and installation/deployment.
 - [Guides](doc/guides/README.en.md) / [中文](doc/guides/README.md): data-driven walkthroughs, world display, world lights, model collision/LOD, proxy integration, Nebula demo and verification.

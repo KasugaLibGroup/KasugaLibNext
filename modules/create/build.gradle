@@ -88,6 +88,9 @@ configurations {
 
 test {
     useJUnitPlatform()
+    // NeoForge loads the Create addon registries inside the test worker JVM.
+    maxHeapSize = '2g'
+    timeout = java.time.Duration.ofMinutes(5)
 }
 
 useGenerator()
@@ -271,7 +274,6 @@ dependencies {
 
     testImplementation 'org.junit.jupiter:junit-jupiter:5.7.1'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
-    testImplementation "net.neoforged:testframework:${project.neo_version}"
 }
 
 // This block of code expands all declared replace properties in the specified resource targets.

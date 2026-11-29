@@ -216,6 +216,16 @@ neoForge {
                 systemProperty 'kasuga.testModelDepthBias', providers.gradleProperty('kasugaTestModelDepthBias').get()
             if (providers.gradleProperty('kasugaTestWorldLights').isPresent())
                 systemProperty 'kasuga.testWorldLights', providers.gradleProperty('kasugaTestWorldLights').get()
+            def film = providers.gradleProperty('kasugaFilm')
+            if (film.isPresent()) {
+                systemProperty 'kasuga.film', film.get()
+                systemProperty 'kasuga.film.preview', providers.gradleProperty('kasugaFilmPreview').getOrElse('false')
+                systemProperty 'kasuga.film.ffmpeg', providers.gradleProperty('kasugaFilmFfmpeg').getOrElse('ffmpeg')
+                systemProperty 'kasuga.film.quit', providers.gradleProperty('kasugaFilmQuit').getOrElse('true')
+                systemProperty 'kasuga.film.world', providers.gradleProperty('kasugaFilmWorld').getOrElse('film-stage')
+                def shaderpack = providers.gradleProperty('kasugaFilmShaderpack')
+                if (shaderpack.isPresent()) systemProperty 'kasuga.film.shaderpack', shaderpack.get()
+            }
             if (providers.gradleProperty('kasugaTestModelLifecycle').isPresent())
                 systemProperty 'kasuga.testModelLifecycle', providers.gradleProperty('kasugaTestModelLifecycle').get()
             if (providers.gradleProperty('kasugaTestModelLiveSync').isPresent())

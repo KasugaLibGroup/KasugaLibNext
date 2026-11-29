@@ -16,7 +16,8 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # A manual rerun can target an older commit in the same pull request.
+  cancel-in-progress: ${{ github.run_attempt == '1' }}
 
 env:
   GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx3g -XX:+UseParallelGC"
@@ -55,6 +56,7 @@ jobs:
       # Linux is the primary reference runner: full multi-project compile, tests, javadoc, release check, and Linux Box3D native
       - name: Full build with Gradle (Linux)
         if: runner.os == 'Linux'
+        timeout-minutes: 15
         run: ./gradlew build renderingReleaseCheck
 
       # Windows and macOS only build the vendored Box3D C JNI library for the universal jar package.

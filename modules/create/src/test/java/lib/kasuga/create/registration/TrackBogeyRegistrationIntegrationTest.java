@@ -8,17 +8,16 @@ import lib.kasuga.create.registration.track.TrackMaterialMetadataIndex;
 import lib.kasuga.registration.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.MinecraftServer;
-import net.neoforged.testframework.junit.EphemeralTestServerProvider;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.fml.loading.FMLEnvironment;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-@ExtendWith(EphemeralTestServerProvider.class)
+// NeoForge's JUnit launch populates these registries during mod loading.
 class TrackBogeyRegistrationIntegrationTest {
     private static final Registry REGISTRY = KasugaLibApplication.REGISTRY;
     private static final ResourceLocation TRACK_MATERIAL_ID = id("standard");
@@ -33,7 +32,7 @@ class TrackBogeyRegistrationIntegrationTest {
     private static final ResourceLocation CW2_STYLE_ID = id("test");
 
     @Test
-    void registersTrackMaterialBlockAndItem(MinecraftServer server) {
+    void registersTrackMaterialBlockAndItem() {
         assertTrue(BuiltInRegistries.BLOCK.containsKey(TRACK_ID));
         assertTrue(BuiltInRegistries.ITEM.containsKey(TRACK_ID));
         assertTrue(BuiltInRegistries.BLOCK.containsKey(TIELESS_TRACK_ID));
@@ -51,7 +50,7 @@ class TrackBogeyRegistrationIntegrationTest {
     }
 
     @Test
-    void registersBogeyDependenciesAsOneCommittedCatalog(MinecraftServer server) {
+    void registersBogeyDependenciesAsOneCommittedCatalog() {
         var size = com.simibubi.create.content.trains.bogey.BogeySizes.all().get(BOGEY_SIZE_ID);
         var block = BuiltInRegistries.BLOCK.get(BOGEY_BLOCK_ID);
         var style = AllBogeyStyles.BOGEY_STYLES.get(BOGEY_STYLE_ID);
@@ -71,7 +70,8 @@ class TrackBogeyRegistrationIntegrationTest {
     }
 
     @Test
-    void dedicatedServerCommitsOnceWithoutClientBridge(MinecraftServer server) {
+    void dedicatedServerCommitsOnceWithoutClientBridge() {
+        assertEquals(Dist.DEDICATED_SERVER, FMLEnvironment.dist);
         CreateRegistrationState state = REGISTRY.getAttachment(CreateRegistrationState.class).orElseThrow();
         assertEquals(CreateRegistrationState.Status.COMMITTED, state.status());
         assertEquals(1, state.preparationCount());

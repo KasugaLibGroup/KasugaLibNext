@@ -1,0 +1,6 @@
+name = "@kasuga/portal-chambers"
+engine = "kasuga_lib_javet:javet"
+version = "1.0.0"
+
+[entry]
+common = ["chambers"]

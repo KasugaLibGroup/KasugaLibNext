@@ -1,0 +1,16 @@
+{
+  "type": "kasuga_demo:dustlight_stage",
+  "generator": {
+    "type": "minecraft:flat",
+    "settings": {
+      "biome": "minecraft:the_void",
+      "lakes": false,
+      "features": false,
+      "structure_overrides": [],
+      "layers": [
+        {"height": 1, "block": "minecraft:bedrock"},
+        {"height": 63, "block": "minecraft:stone"}
+      ]
+    }
+  }
+}

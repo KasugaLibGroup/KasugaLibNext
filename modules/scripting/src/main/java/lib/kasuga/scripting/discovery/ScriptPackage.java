@@ -64,24 +64,33 @@ public class ScriptPackage {
     }
 
     public void start(ScriptThreadGroup parentGroup) {
-        startInternal(parentGroup, null);
+        start(parentGroup, null);
+    }
+
+    @FunctionalInterface
+    public interface EngineSetup {
+        void install(ScriptThread thread, ScriptEngine engine) throws ScriptException;
+    }
+
+    public void start(ScriptThreadGroup parentGroup, @Nullable EngineSetup setup) {
+        startInternal(parentGroup, null, setup);
     }
 
     /** Opt-in logical-side startup. Legacy start() retains its physical-side contract. */
     public void startManaged(ScriptThreadGroup parentGroup, ScriptBlockRegistry registry,
                              Function<ScriptPackage, ResourceUri> identities, LogicalSide side, boolean explicitlyTrusted) {
         if (side == LogicalSide.BOTH) throw new IllegalArgumentException("Concrete logical script side required");
-        startInternal(parentGroup, new ManagedStart(registry, identities, side, explicitlyTrusted));
+        startInternal(parentGroup, new ManagedStart(registry, identities, side, explicitlyTrusted), null);
     }
 
     private record ManagedStart(ScriptBlockRegistry registry, Function<ScriptPackage, ResourceUri> identities,
                                 LogicalSide side, boolean trusted) {}
 
-    private void startInternal(ScriptThreadGroup parentGroup, @Nullable ManagedStart managed) {
+    private void startInternal(ScriptThreadGroup parentGroup, @Nullable ManagedStart managed, @Nullable EngineSetup setup) {
         if (!isRunnable()) {
             for (ScriptPackage child : children) {
                 if (!child.isRunnable()) continue;
-                child.startInternal(parentGroup, managed);
+                child.startInternal(parentGroup, managed, setup);
             }
             return;
         }
@@ -120,6 +129,14 @@ public class ScriptPackage {
                     managed.identities().apply(this), managed.trusted(), 1024);
         } catch (RuntimeException failure) { thread.shutdown(); throw failure; }
         AtomicBoolean failed = new AtomicBoolean();
+        if (setup != null) thread.recordCall(() -> {
+            try {
+                setup.install(thread, engineInstance);
+            } catch (ScriptException | RuntimeException error) {
+                failed.set(true);
+                LOGGER.error("Failed to install script APIs for package '{}'", groupName, error);
+            }
+        });
         if (session != null) thread.recordCall(() -> {
             try { session.install(); } catch (RuntimeException error) { failed.set(true); session.failPreparation(error); }
         });
@@ -147,7 +164,7 @@ public class ScriptPackage {
 
         for (ScriptPackage child : children) {
             if (!child.isRunnable()) continue;
-            child.startInternal(threadGroup, managed);
+            child.startInternal(threadGroup, managed, setup);
         }
     }
 
