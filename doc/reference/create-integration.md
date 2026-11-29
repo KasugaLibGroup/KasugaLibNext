@@ -247,7 +247,17 @@ flowchart LR
 | `ContraptionInteractionShapes` | `interaction` | 静态辅助：`shape(...)` 对实现 `ContraptionShapeProvider` 的方块传入 `ContraptionBlockView`，普通方块保留原调用；`pick(...)` 遍历结构内非传送门隐藏的 `ContraptionShapeProvider` 方块并对扩展 `VoxelShape` 执行局部射线裁剪，同时保留距离最近的原生命中结果。 |
 | `ContraptionInteractionShapeMixin` | `mixins.client` | 混入 `ContraptionHandlerClient#rayTraceContraption`：包装选区形状查询并注入返回阶段，使锚点位于射线格之外的扩展形状也能被正确命中。 |
 
-## 5. 通用配置与默认开关
+## 5. 车体表面雾效
+
+水雾和雪雾沿 Create 车体的车顶和侧壁向外渐淡。撞上车体的雨滴表现为悬浮的水雾。扬沙集中在车身下缘。雾层随车体一起移动和转动。原版雪花和沙尘粒子从外侧碰撞面发射，继承发射点的运动后散开。默认在露天生效，全局下雨时根据实体所在生物群系选择雾效。车速在 0.12 格/刻及以下时默认不出雾或颗粒，约 0.65 格/刻时达到该天气下的最大量。
+
+客户端在 `NeoForge.EVENT_BUS` 上监听 `lib.kasuga.create.content.contraption.event.ModifyContraptionWeatherEffectEvent`。附近可渲染的车体每刻都会收到事件，晴天和静止时也会触发。监听器可以用 `getEntity()` 和 `getSpeed()` 获取车体及其平移速度。
+
+- `setMode(...)` 选择 `OFF`、`WATER_MIST`、`SNOW_MIST` 或 `BLOWING_SAND`。
+- `setFogAmount(...)` 控制雾量。`setParticleAmount(...)` 单独控制原版雪花或沙尘粒子量。两者范围都是 `0` 到 `1`。
+- `setRequiresSkyExposure(false)` 允许在遮挡下发射。晴天强制开启时，选择对应模式并为所需的通道设置正数。
+
+## 6. 通用配置与默认开关
 
 `CreateConfig`（`config/kasuga_lib-common.toml`）与 `KasugaLibCreateApi`（在模组构造期、配置加载前覆写生成默认值）共同控制模块开关：
 
