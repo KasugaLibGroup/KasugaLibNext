@@ -251,6 +251,8 @@ flowchart LR
 
 水雾和雪雾沿 Create 车体的车顶和侧壁向外渐淡。撞上车体的雨滴表现为悬浮的水雾。扬沙集中在车身下缘。雾层随车体一起移动和转动。原版雪花和沙尘粒子从外侧碰撞面发射，继承发射点的运动后散开。默认在露天生效，全局下雨时根据实体所在生物群系选择雾效。车速在 0.12 格/刻及以下时默认不出雾或颗粒，约 0.65 格/刻时达到该天气下的最大量。
 
+![实机截图：雨中行驶的 Create 车厢，车顶及侧壁外覆水雾](images/contraption-water-mist.jpg)
+
 客户端在 `NeoForge.EVENT_BUS` 上监听 `lib.kasuga.create.content.contraption.event.ModifyContraptionWeatherEffectEvent`。附近可渲染的车体每刻都会收到事件，晴天和静止时也会触发。监听器可以用 `getEntity()` 和 `getSpeed()` 获取车体及其平移速度。
 
 - `setMode(...)` 选择 `OFF`、`WATER_MIST`、`SNOW_MIST` 或 `BLOWING_SAND`。
