@@ -55,6 +55,7 @@ jobs:
       # Linux is the primary reference runner: full multi-project compile, tests, javadoc, release check, and Linux Box3D native
       - name: Full build with Gradle (Linux)
         if: runner.os == 'Linux'
+        timeout-minutes: 15
         run: ./gradlew build renderingReleaseCheck
 
       # Windows and macOS only build the vendored Box3D C JNI library for the universal jar package.
