@@ -13,6 +13,7 @@ This section holds recipes and examples for readers arriving with a concrete tas
 | [Model Collision, Chunk Lifecycle, and Distant Rendering](world-model-collision-and-lod.md) | Animated entity collision, chunk unload/reattach lifecycle, Create contraption LOD, and verification entry points |
 | [Offscreen Output and Multi-Camera Rendering](offline-rendering.md) | API, startup, and operating reference; standalone windows and FBO consumption |
 | [Nebula Warp Flight Demo](nebula-demo.md) | Managed MRT, OBJ/PBR, volumetric smoke, shared camera clock, and 4K60 recording |
+| [Website film capture](film-capture.en.md) | Dustlight, Gravity Reversal, Tidal and Homecoming: stages, frame clock, shader packs and FFmpeg output |
 | [Data-driven getting started: from an empty directory to a moving block](data-driven/intro.md) | From an empty directory to a block that moves: the two phases, the minimal path, and common errors |
 | [Path 1: adding content with data-driven files (organization and best practices)](data-driven/guide-content.md) | Add blocks, items, groups, state machines, and animation clips with JSON alone, without writing Java |
 | [Extension guide: what you have to write Java for (How-to)](data-driven/guide-extension.md) | Custom TypeHandlers and adding capabilities to data-driven |

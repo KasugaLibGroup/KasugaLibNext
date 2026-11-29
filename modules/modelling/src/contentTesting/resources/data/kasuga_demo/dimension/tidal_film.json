@@ -1,0 +1,17 @@
+{
+  "type": "kasuga_demo:tidal_stage",
+  "generator": {
+    "type": "minecraft:flat",
+    "settings": {
+      "biome": "minecraft:plains",
+      "lakes": false,
+      "features": false,
+      "structure_overrides": [],
+      "layers": [
+        {"height": 1, "block": "minecraft:bedrock"},
+        {"height": 61, "block": "minecraft:stone"},
+        {"height": 3, "block": "minecraft:water"}
+      ]
+    }
+  }
+}
