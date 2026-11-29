@@ -1,0 +1,12 @@
+pluginManagement {
+    def version = providers.gradleProperty('kasugaVersion').get()
+    repositories {
+        maven { url = uri(providers.gradleProperty('kasugaRepository').get()) }
+        gradlePluginPortal()
+    }
+    plugins {
+        id 'builder.kasuga.resource-compiler' version version
+        id 'builder.kasuga.shader' version version
+    }
+}
+rootProject.name = 'ci-consumer'

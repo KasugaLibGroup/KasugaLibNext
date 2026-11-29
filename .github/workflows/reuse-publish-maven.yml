@@ -1,0 +1,70 @@
+name: Publish verified Kasuga files to Reposilite
+on:
+  workflow_call:
+    inputs:
+      source-sha:
+        type: string
+        required: true
+      plan-artifact-id:
+        type: string
+        required: true
+      bundle-artifact-id:
+        type: string
+        required: true
+      verification-artifact-id:
+        type: string
+        required: true
+      repository:
+        type: string
+        required: true
+    secrets:
+      reposilite-name:
+        required: true
+      reposilite-token:
+        required: true
+    outputs:
+      artifact-id:
+        value: ${{ jobs.node.outputs.artifact-id }}
+permissions:
+  contents: read
+  actions: read
+jobs:
+  node:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      GRADLE_OPTS: '-Dorg.gradle.jvmargs=-Xmx3g'
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+    concurrency:
+      group: kasuga-maven-${{ inputs.repository }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source-sha }}
+      - uses: ./.github/actions/setup-kasuga
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ inputs.bundle-artifact-id }}
+          path: build/ci-bundle
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ inputs.verification-artifact-id }}
+          path: build/ci-verification
+          merge-multiple: true
+      - name: Upload fixed files and merge Maven metadata
+        shell: bash
+        env:
+          REPOSILITE_NAME: ${{ secrets.reposilite-name }}
+          REPOSILITE_TOKEN: ${{ secrets.reposilite-token }}
+        run: python .github/ci/pipeline.py publish --verification build/ci-verification/verification.json --destination build/publication-receipt.json
+      - id: upload
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: publication-receipt-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/publication-receipt.json
+          if-no-files-found: error
+          retention-days: 14

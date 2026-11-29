@@ -1,0 +1,55 @@
+name: Verify all distribution evidence
+on:
+  workflow_call:
+    inputs:
+      source-sha:
+        type: string
+        required: true
+      plan-artifact-id:
+        type: string
+        required: true
+      bundle-artifact-id:
+        type: string
+        required: true
+      evidence-artifact-ids:
+        type: string
+        required: true
+    outputs:
+      artifact-id:
+        value: ${{ jobs.node.outputs.artifact-id }}
+permissions:
+  contents: read
+  actions: read
+jobs:
+  node:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      GRADLE_OPTS: '-Dorg.gradle.jvmargs=-Xmx3g'
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source-sha }}
+      - uses: ./.github/actions/setup-kasuga
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ inputs.bundle-artifact-id }}
+          path: build/ci-bundle
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ inputs.evidence-artifact-ids }}
+          path: build/ci-evidence
+          merge-multiple: true
+      - shell: bash
+        run: python .github/ci/pipeline.py gate --evidence build/ci-evidence --destination build/verification.json
+      - id: upload
+        name: Upload node result
+        uses: actions/upload-artifact@v4
+        with:
+          name: verification-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/verification.json
+          if-no-files-found: error
+          retention-days: 14

@@ -6,6 +6,20 @@ plugins {
 
 apply from: 'gradle/publication-channel.gradle'
 
+// CI reads the same publication policy as Gradle instead of duplicating version rules.
+def ciPublicationPlan = [version: kasugaPublicationVersion.toString(),
+        channel: kasugaPublicationChannel.toString(), repository: kasugaPublicationRepository.toString()]
+def ciPlanFileProperty = providers.gradleProperty('kasugaCiPlanFile')
+def ciPlanFile = ciPlanFileProperty.isPresent() ? rootProject.file(ciPlanFileProperty.get()) : null
+tasks.register('ciPublicationPlan') {
+    doLast {
+        if (ciPlanFile == null) throw new GradleException('Set kasugaCiPlanFile to export the CI publication plan.')
+        def destination = ciPlanFile
+        destination.parentFile.mkdirs()
+        destination.text = groovy.json.JsonOutput.toJson(ciPublicationPlan)
+    }
+}
+
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
 def lombokCoordinate = "org.projectlombok:lombok:${providers.gradleProperty('lombok_version').get()}"

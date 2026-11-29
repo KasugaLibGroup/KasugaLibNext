@@ -1,0 +1,7 @@
+modLoader="javafml"
+loaderVersion="[1,)"
+license="All Rights Reserved"
+[[mods]]
+modId="kasuga_ci_probe"
+version="1"
+displayName="Kasuga CI startup probe"

@@ -1,0 +1,20 @@
+plugins {
+    id 'java'
+    id 'builder.kasuga.resource-compiler'
+    id 'builder.kasuga.shader'
+}
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+repositories {
+    exclusiveContent {
+        forRepository { maven { url = uri(providers.gradleProperty('kasugaRepository').get()) } }
+        filter { includeGroup 'lib.kasuga' }
+    }
+    mavenCentral()
+}
+def kasugaVersion = providers.gradleProperty('kasugaVersion').get()
+dependencies {
+    implementation("lib.kasuga:library:${kasugaVersion}") { transitive = false }
+    implementation("lib.kasuga:inject:${kasugaVersion}") { transitive = false }
+    implementation 'io.micronaut:micronaut-inject:4.9.10'
+}
+sourceSets.main.resources.srcDir('src/compiled/resources')

@@ -1,0 +1,67 @@
+name: Check final Kasuga client startup
+on:
+  workflow_call:
+    inputs:
+      source-sha:
+        type: string
+        required: true
+      plan-artifact-id:
+        type: string
+        required: true
+      bundle-artifact-id:
+        type: string
+        required: true
+      compat:
+        type: string
+        required: true
+    outputs:
+      artifact-id:
+        value: ${{ jobs.node.outputs.artifact-id }}
+permissions:
+  contents: read
+  actions: read
+jobs:
+  node:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      GRADLE_OPTS: '-Dorg.gradle.jvmargs=-Xmx3g'
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source-sha }}
+      - uses: ./.github/actions/setup-kasuga
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ inputs.bundle-artifact-id }}
+          path: build/ci-bundle
+          merge-multiple: true
+      - name: Setup virtual display and software OpenGL
+        shell: bash
+        run: sudo apt-get update && sudo apt-get install --no-install-recommends -y xvfb xauth libgl1-mesa-dri libglx-mesa0 mesa-utils
+      - name: Start isolated client with final JAR
+        shell: bash
+        env:
+          COMPAT: ${{ inputs.compat }}
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: xvfb-run -a python .github/ci/pipeline.py client-check --compat "$COMPAT" --destination "build/evidence-client-$COMPAT.json"
+      - id: upload
+        name: Upload node result
+        uses: actions/upload-artifact@v4
+        with:
+          name: client-evidence-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.compat }}
+          path: build/evidence-client-*.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload client diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: client-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.compat }}
+          path: |
+            .github/ci/fixtures/client/run/logs/
+            .github/ci/fixtures/client/run/crash-reports/
+            .github/ci/fixtures/client/run/result.json
+          if-no-files-found: warn

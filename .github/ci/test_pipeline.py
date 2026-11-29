@@ -1,0 +1,108 @@
+"""Release regressions: preserve metadata, resume uploads, reject conflicting content."""
+import hashlib
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+from pathlib import Path
+import tempfile
+from threading import Thread
+import unittest
+from unittest.mock import patch
+import xml.etree.ElementTree as ET
+
+import pipeline
+
+
+def metadata(version):
+    return f'''<metadata><groupId>lib.kasuga</groupId><artifactId>library</artifactId>
+    <versioning><latest>{version}</latest><release>{version}</release>
+    <versions><version>{version}</version></versions><lastUpdated>20261130000000</lastUpdated>
+    </versioning></metadata>'''.encode()
+
+
+class PublicationTest(unittest.TestCase):
+    def test_metadata_preserves_history_and_does_not_downgrade_latest(self):
+        old = metadata('1.0.1-release')
+        merged = pipeline.merge_metadata(old, metadata('1.0.0-release'))
+        root = ET.fromstring(merged)
+        self.assertEqual('1.0.1-release', root.findtext('versioning/latest'))
+        self.assertEqual(['1.0.1-release', '1.0.0-release'],
+                         [n.text for n in root.findall('versioning/versions/version')])
+        self.assertEqual(merged, pipeline.merge_metadata(merged, metadata('1.0.0-release')))
+        self.assertGreater(pipeline.version_key('1.0.0-beta.10'), pipeline.version_key('1.0.0-beta.9'))
+
+    def test_metadata_rejects_another_coordinate(self):
+        with self.assertRaises(ValueError):
+            pipeline.merge_metadata(metadata('1.0.0-beta.1'), metadata('1.0.0-beta.2').replace(b'library', b'other'))
+
+    def test_http_upload_resume_conflict_and_timeout(self):
+        files, puts = {}, []
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                if self.path not in files:
+                    self.send_response(404)
+                    self.end_headers()
+                    return
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(files[self.path])
+
+            def do_PUT(self):
+                self.assert_header = self.headers.get('Authorization') is not None
+                puts.append(self.path)
+                if self.path in files:
+                    self.send_response(409)
+                else:
+                    files[self.path] = self.rfile.read(int(self.headers['Content-Length']))
+                    self.send_response(200)
+                self.end_headers()
+
+        server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        worker = Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        try:
+            remote = pipeline.Reposilite('nightly', 'test-name', 'synthetic-test-value')
+            remote.base = f'http://127.0.0.1:{server.server_port}/'
+            self.assertEqual('uploaded', remote.put('lib/test.jar', b'fixed-binary'))
+            self.assertEqual('reused', remote.put('lib/test.jar', b'fixed-binary'))
+            self.assertEqual(['lib/test.jar'], [p.lstrip('/') for p in puts])
+            with self.assertRaises(ValueError):
+                remote.put('lib/test.jar', b'conflicting-binary')
+            # A timeout after the server stored a file must not cause a second upload.
+            request = remote.request
+
+            def timeout(method, path, data=None, checksums=False):
+                status, result = request(method, path, data, checksums)
+                return (0, b'') if method == 'PUT' else (status, result)
+
+            with patch.object(remote, 'request', side_effect=timeout):
+                self.assertEqual('uploaded', remote.put('lib/timeout.jar', b'complete-after-timeout'))
+            self.assertEqual(2, len(puts))
+        finally:
+            server.shutdown()
+            server.server_close()
+            worker.join()
+
+    def test_gate_rejects_evidence_for_different_binary(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'manifest.json').write_text('{}')
+            evidence = root / 'evidence'
+            evidence.mkdir()
+            pipeline.write_json(evidence / 'consumer.json', {
+                'check': 'consumer', 'success': True, 'source_sha': 'a' * 40,
+                'version': '1.0.0-beta.3', 'bundle_sha256': 'wrong-binary'})
+            args = type('Args', (), {'bundle': root, 'evidence': evidence,
+                                    'destination': root / 'verified.json'})()
+            with patch.object(pipeline, 'verify_bundle', return_value=({'source_sha': 'a' * 40,
+                                                                       'version': '1.0.0-beta.3'}, {})):
+                with self.assertRaises(ValueError):
+                    pipeline.gate(args)
+            self.assertFalse((root / 'verified.json').exists())
+
+
+if __name__ == '__main__':
+    unittest.main()

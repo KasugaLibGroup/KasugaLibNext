@@ -1,0 +1,8 @@
+plugins { id 'application' }
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+repositories { mavenCentral() }
+dependencies {
+    runtimeOnly files(providers.gradleProperty('libraryJar').get())
+    runtimeOnly 'org.slf4j:slf4j-api:2.0.16'
+}
+application.mainClass = 'probe.NativeProbe'

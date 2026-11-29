@@ -1,0 +1,160 @@
+name: Reusable Kasuga distribution pipeline
+on:
+  workflow_call:
+    inputs:
+      source-sha:
+        type: string
+        required: true
+      channel:
+        type: string
+        default: nightly
+      serial:
+        type: string
+        default: '1'
+      publish:
+        type: boolean
+        default: false
+    secrets:
+      reposilite-name:
+        required: false
+      reposilite-token:
+        required: false
+permissions:
+  contents: read
+  actions: read
+jobs:
+  prepare:
+    uses: ./.github/workflows/reuse-prepare.yml
+    with:
+      source-sha: ${{ inputs.source-sha }}
+      channel: ${{ inputs.channel }}
+      serial: ${{ inputs.serial }}
+  build:
+    needs: prepare
+    uses: ./.github/workflows/reuse-build-jvm.yml
+    with:
+      source-sha: ${{ inputs.source-sha }}
+      plan-artifact-id: ${{ needs.prepare.outputs.artifact-id }}
+  native-linux:
+    needs: prepare
+    uses: ./.github/workflows/reuse-native-build.yml
+    with:
+      source-sha: ${{ inputs.source-sha }}
+      plan-artifact-id: ${{ needs.prepare.outputs.artifact-id }}
+      platform: linux-x86_64
+  native-windows:
+    needs: prepare
+    uses: ./.github/workflows/reuse-native-build.yml
+    with:
+      source-sha: ${{ inputs.source-sha }}
+      plan-artifact-id: ${{ needs.prepare.outputs.artifact-id }}
+      platform: windows-x86_64
+  native-macos:
+    needs: prepare
+    uses: ./.github/workflows/reuse-native-build.yml
+    with:
+      source-sha: ${{ inputs.source-sha }}
+      plan-artifact-id: ${{ needs.prepare.outputs.artifact-id }}
+      platform: macos-aarch64
+  assemble:
+    needs: [prepare, build, native-linux, native-windows, native-macos]
+    uses: ./.github/workflows/reuse-assemble.yml
+    with:
+      source-sha: ${{ inputs.source-sha }}
+      plan-artifact-id: ${{ needs.prepare.outputs.artifact-id }}
+      base-artifact-id: ${{ needs.build.outputs.artifact-id }}
+      linux-artifact-id: ${{ needs.native-linux.outputs.artifact-id }}
+      windows-artifact-id: ${{ needs.native-windows.outputs.artifact-id }}
+      macos-artifact-id: ${{ needs.native-macos.outputs.artifact-id }}
+  consumer:
+    needs: [prepare, assemble]
+    uses: ./.github/workflows/reuse-consumer-check.yml
+    with:
+      source-sha: ${{ inputs.source-sha }}
+      plan-artifact-id: ${{ needs.prepare.outputs.artifact-id }}
+      bundle-artifact-id: ${{ needs.assemble.outputs.artifact-id }}
+  jni-linux:
+    needs: [prepare, assemble]
+    uses: ./.github/workflows/reuse-native-check.yml
+    with:
+      source-sha: ${{ inputs.source-sha }}
+      plan-artifact-id: ${{ needs.prepare.outputs.artifact-id }}
+      bundle-artifact-id: ${{ needs.assemble.outputs.artifact-id }}
+      platform: linux-x86_64
+  jni-windows:
+    needs: [prepare, assemble]
+    uses: ./.github/workflows/reuse-native-check.yml
+    with:
+      source-sha: ${{ inputs.source-sha }}
+      plan-artifact-id: ${{ needs.prepare.outputs.artifact-id }}
+      bundle-artifact-id: ${{ needs.assemble.outputs.artifact-id }}
+      platform: windows-x86_64
+  jni-macos:
+    needs: [prepare, assemble]
+    uses: ./.github/workflows/reuse-native-check.yml
+    with:
+      source-sha: ${{ inputs.source-sha }}
+      plan-artifact-id: ${{ needs.prepare.outputs.artifact-id }}
+      bundle-artifact-id: ${{ needs.assemble.outputs.artifact-id }}
+      platform: macos-aarch64
+  client-none:
+    needs: [prepare, assemble]
+    uses: ./.github/workflows/reuse-client-startup-check.yml
+    with:
+      source-sha: ${{ inputs.source-sha }}
+      plan-artifact-id: ${{ needs.prepare.outputs.artifact-id }}
+      bundle-artifact-id: ${{ needs.assemble.outputs.artifact-id }}
+      compat: none
+  client-create:
+    needs: [prepare, assemble]
+    uses: ./.github/workflows/reuse-client-startup-check.yml
+    with:
+      source-sha: ${{ inputs.source-sha }}
+      plan-artifact-id: ${{ needs.prepare.outputs.artifact-id }}
+      bundle-artifact-id: ${{ needs.assemble.outputs.artifact-id }}
+      compat: create
+  client-iris:
+    needs: [prepare, assemble]
+    uses: ./.github/workflows/reuse-client-startup-check.yml
+    with:
+      source-sha: ${{ inputs.source-sha }}
+      plan-artifact-id: ${{ needs.prepare.outputs.artifact-id }}
+      bundle-artifact-id: ${{ needs.assemble.outputs.artifact-id }}
+      compat: iris
+  client-create-iris:
+    needs: [prepare, assemble]
+    uses: ./.github/workflows/reuse-client-startup-check.yml
+    with:
+      source-sha: ${{ inputs.source-sha }}
+      plan-artifact-id: ${{ needs.prepare.outputs.artifact-id }}
+      bundle-artifact-id: ${{ needs.assemble.outputs.artifact-id }}
+      compat: create-iris
+  verification:
+    needs: [prepare, assemble, consumer, jni-linux, jni-windows, jni-macos, client-none, client-create, client-iris, client-create-iris]
+    uses: ./.github/workflows/reuse-verification-gate.yml
+    with:
+      source-sha: ${{ inputs.source-sha }}
+      plan-artifact-id: ${{ needs.prepare.outputs.artifact-id }}
+      bundle-artifact-id: ${{ needs.assemble.outputs.artifact-id }}
+      evidence-artifact-ids: ${{ needs.consumer.outputs.artifact-id }},${{ needs.jni-linux.outputs.artifact-id }},${{ needs.jni-windows.outputs.artifact-id }},${{ needs.jni-macos.outputs.artifact-id }},${{ needs.client-none.outputs.artifact-id }},${{ needs.client-create.outputs.artifact-id }},${{ needs.client-iris.outputs.artifact-id }},${{ needs.client-create-iris.outputs.artifact-id }}
+  publish:
+    if: inputs.publish
+    needs: [prepare, assemble, verification]
+    uses: ./.github/workflows/reuse-publish-maven.yml
+    with:
+      source-sha: ${{ inputs.source-sha }}
+      plan-artifact-id: ${{ needs.prepare.outputs.artifact-id }}
+      bundle-artifact-id: ${{ needs.assemble.outputs.artifact-id }}
+      verification-artifact-id: ${{ needs.verification.outputs.artifact-id }}
+      repository: ${{ needs.prepare.outputs.repository }}
+    secrets:
+      reposilite-name: ${{ secrets.reposilite-name }}
+      reposilite-token: ${{ secrets.reposilite-token }}
+  repository-check:
+    needs: [prepare, assemble, publish]
+    uses: ./.github/workflows/reuse-repository-check.yml
+    with:
+      source-sha: ${{ inputs.source-sha }}
+      plan-artifact-id: ${{ needs.prepare.outputs.artifact-id }}
+      bundle-artifact-id: ${{ needs.assemble.outputs.artifact-id }}
+      receipt-artifact-id: ${{ needs.publish.outputs.artifact-id }}

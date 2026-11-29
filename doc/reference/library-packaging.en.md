@@ -145,3 +145,5 @@ Create/Iris remain optional. Create config gating and deferred event registratio
 # Assemble only the shaded all-in-one library JAR (*-all.jar)
 ./gradlew :modules:library:shadowJar
 ```
+
+[CI builds and Maven publication](ci-publication.en.md)

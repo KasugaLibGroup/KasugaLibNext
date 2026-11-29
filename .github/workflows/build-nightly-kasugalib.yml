@@ -1,0 +1,38 @@
+name: build nightly for kasugalib
+on:
+  schedule:
+    - cron: '17 20 * * *'
+  workflow_dispatch:
+  # Registers this new workflow on the development branch without changing master.
+  push:
+    branches: [dev/build]
+    paths: [.github/workflows/build-nightly-kasugalib.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  credentials:
+    if: github.event_name != 'push'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Verify organizational credentials are available
+        env:
+          REPOSILITE_NAME: ${{ secrets.KUAYUE_MAVEN_USERNAME }}
+          REPOSILITE_TOKEN: ${{ secrets.KUAYUE_MAVEN_PASSWORD }}
+        run: |
+          python3 - <<'PYCODE'
+          import os
+          if not os.environ.get('REPOSILITE_NAME') or not os.environ.get('REPOSILITE_TOKEN'):
+              raise SystemExit('Organizational Maven secrets are unavailable to this repository')
+          print('Maven credentials are available')
+          PYCODE
+  nightly:
+    needs: credentials
+    uses: ./.github/workflows/reuse-distribution.yml
+    with:
+      source-sha: ${{ github.sha }}
+      channel: nightly
+      publish: true
+    secrets:
+      reposilite-name: ${{ secrets.KUAYUE_MAVEN_USERNAME }}
+      reposilite-token: ${{ secrets.KUAYUE_MAVEN_PASSWORD }}

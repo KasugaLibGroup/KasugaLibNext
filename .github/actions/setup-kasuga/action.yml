@@ -1,0 +1,15 @@
+name: Setup Kasuga build tools
+description: JDK 21, Python and the repository Gradle wrapper cache
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@v4
+      with:
+        java-version: '21'
+        distribution: temurin
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - uses: gradle/actions/setup-gradle@v4
+      with:
+        cache-read-only: ${{ github.event_name == 'pull_request' }}

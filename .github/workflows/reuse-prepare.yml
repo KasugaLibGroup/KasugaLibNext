@@ -1,0 +1,52 @@
+name: Prepare Kasuga publication
+on:
+  workflow_call:
+    inputs:
+      source-sha:
+        type: string
+        required: true
+      channel:
+        type: string
+        default: nightly
+      serial:
+        type: string
+        default: '1'
+    outputs:
+      artifact-id:
+        value: ${{ jobs.node.outputs.artifact-id }}
+      version:
+        value: ${{ jobs.node.outputs.version }}
+      repository:
+        value: ${{ jobs.node.outputs.repository }}
+permissions:
+  contents: read
+  actions: read
+jobs:
+  node:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      GRADLE_OPTS: '-Dorg.gradle.jvmargs=-Xmx3g'
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      version: ${{ steps.plan.outputs.version }}
+      repository: ${{ steps.plan.outputs.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source-sha }}
+      - uses: ./.github/actions/setup-kasuga
+      - id: plan
+        shell: bash
+        env:
+          CHANNEL: ${{ inputs.channel }}
+          SERIAL: ${{ inputs.serial }}
+        run: python .github/ci/pipeline.py prepare --channel "$CHANNEL" --serial "$SERIAL" --destination build/ci-plan
+      - id: upload
+        name: Upload node result
+        uses: actions/upload-artifact@v4
+        with:
+          name: plan-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/ci-plan
+          if-no-files-found: error
+          retention-days: 14

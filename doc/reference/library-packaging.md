@@ -145,3 +145,5 @@ Create/Iris 保持可选兼容。Create 配置门控及事件类延迟注册已�
 # 单独生成库聚合 shadowJar（*-all.jar）
 ./gradlew :modules:library:shadowJar
 ```
+
+[CI 构建与 Maven 发布](ci-publication.md)
