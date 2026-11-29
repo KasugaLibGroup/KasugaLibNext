@@ -25,9 +25,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate.StructureBlockInfo;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.level.LevelEvent;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
@@ -40,7 +38,6 @@ import java.util.Map;
 import java.util.UUID;
 
 /** Renders the server's simplified snapshots after native entity rendering and against the same terrain depth. */
-@EventBusSubscriber(modid = KasugaLib.MODID, value = Dist.CLIENT)
 public final class ContraptionLodClient implements AutoCloseable {
     private static final ResourceLocation ID = ResourceLocation.fromNamespaceAndPath(KasugaLib.MODID, "create/contraption_lod");
     private static ContraptionLodClient active;

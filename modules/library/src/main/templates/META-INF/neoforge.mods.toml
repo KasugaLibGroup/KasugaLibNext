@@ -25,6 +25,7 @@ config="${mod_id}_iris.mixins.json"
 
 [[mixins]]
 config="${mod_id}_create.mixins.json"
+requiredMods=["create"]
 
 # A list of mods - how many allowed here is determined by the individual mod loader
 [[mods]] #mandatory

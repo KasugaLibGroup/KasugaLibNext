@@ -2,12 +2,63 @@ package lib.kasuga.create.compat;
 
 import org.junit.jupiter.api.Test;
 import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.MethodNode;
+
+import java.io.ByteArrayInputStream;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class CreateMixinPluginTest {
+    @Test void missingCreateSkipsEveryCreateMixinIncludingVanillaTargets() {
+        var plugin = new CreateMixinPlugin(name -> null);
+        assertFalse(plugin.shouldApplyMixin("com.simibubi.create.content.trains.track.BezierConnection",
+                "lib.kasuga.create.mixins.client.BezierConnectionMixin"));
+        assertFalse(plugin.shouldApplyMixin("net.minecraft.world.entity.Entity",
+                "lib.kasuga.create.mixins.EntityMixin"));
+        assertFalse(plugin.shouldApplyMixin("com.simibubi.create.content.trains.entity.Carriage",
+                "lib.kasuga.create.mixins.CarriageMixin"));
+        assertFalse(plugin.shouldApplyMixin("com.simibubi.create.content.trains.track.BezierConnection",
+                "lib.kasuga.create.mixins.client.ModernBezierSegmentsMixin"));
+    }
+
+    @Test void installedCreateKeepsBothCurveLayoutsAndGeneralMixinsEnabled() {
+        for (boolean legacy : new boolean[] {true, false}) {
+            byte[] curve = curveClass(legacy
+                    ? "()[Lcom/simibubi/create/content/trains/track/BezierConnection$SegmentAngles;"
+                    : "()Lcom/simibubi/create/content/trains/track/BezierConnection$SegmentAngles;");
+            var plugin = new CreateMixinPlugin(name -> new ByteArrayInputStream(
+                    name.endsWith("/Create.class") ? new byte[] {1} : curve));
+            assertEquals(legacy, plugin.shouldApplyMixin("curve", "client.BezierConnectionMixin"));
+            assertEquals(!legacy, plugin.shouldApplyMixin("curve", "client.ModernBezierSegmentsMixin"));
+            assertEquals(!legacy, plugin.shouldApplyMixin("curve", "client.ModernBezierGirdersMixin"));
+            assertTrue(plugin.shouldApplyMixin("entity", "EntityMixin"));
+        }
+    }
+
+    @Test void installedCreateWithMissingOrUnsupportedCurveApiStillFailsClearly() {
+        var missing = new CreateMixinPlugin(name -> name.endsWith("/Create.class")
+                ? new ByteArrayInputStream(new byte[] {1}) : null);
+        assertThrows(IllegalStateException.class,
+                () -> missing.shouldApplyMixin("curve", "client.BezierConnectionMixin"));
+        byte[] unsupported = curveClass("()I");
+        var broken = new CreateMixinPlugin(name -> new ByteArrayInputStream(
+                name.endsWith("/Create.class") ? new byte[] {1} : unsupported));
+        assertThrows(IllegalStateException.class,
+                () -> broken.shouldApplyMixin("curve", "client.BezierConnectionMixin"));
+    }
+
+    private static byte[] curveClass(String descriptor) {
+        var writer = new ClassWriter(0);
+        writer.visit(Opcodes.V21, Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT,
+                "com/simibubi/create/content/trains/track/BezierConnection", null, "java/lang/Object", null);
+        writer.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT,
+                "getBakedSegments", descriptor, null, null).visitEnd();
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
     @Test void selectsBothSupportedCurveLayoutsWithoutDisablingTheRailOffset() {
         var node = new ClassNode();
         node.methods.add(new MethodNode(Opcodes.ACC_PUBLIC, "getBakedSegments",

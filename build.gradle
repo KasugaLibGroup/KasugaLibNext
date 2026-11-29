@@ -55,6 +55,7 @@ tasks.register('renderingReleaseCheck') {
     dependsOn(
             gradle.includedBuild('gradle-plugin').task(':test'),
             ':modules:shader:test',
+            ':modules:create:createCompatTest',
             ':modules:shader:assemble',
             ':modules:geometry:test',
             ':modules:geometry:assemble',

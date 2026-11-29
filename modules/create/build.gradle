@@ -90,6 +90,21 @@ test {
     useJUnitPlatform()
 }
 
+// Exercise optional Mixin selection without bootstrapping the FML test engine.
+tasks.register('createCompatTest', Test) {
+    group = 'verification'
+    description = 'Checks Create presence and supported curve APIs in a plain JVM.'
+    dependsOn tasks.named('compileTestJava')
+    testClassesDirs = sourceSets.test.output.classesDirs
+    include '**/CreateMixinPluginTest.class', '**/CreateAutoSubscriberIsolationTest.class'
+    classpath = files(sourceSets.main.output.classesDirs, sourceSets.test.output.classesDirs,
+            configurations.testRuntimeClasspath.filter { file ->
+                ['junit-jupiter-', 'junit-platform-', 'opentest4j-', 'apiguardian-api-',
+                 'asm-', 'asm-tree-', 'sponge-mixin-'].any { file.name.startsWith(it) }
+            })
+    useJUnitPlatform { includeEngines 'junit-jupiter' }
+}
+
 useGenerator()
 
 
