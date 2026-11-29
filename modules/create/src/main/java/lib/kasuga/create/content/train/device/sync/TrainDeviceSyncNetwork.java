@@ -1,6 +1,7 @@
 package lib.kasuga.create.content.train.device.sync;
 
-import com.simibubi.create.Create;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import io.micronaut.context.annotation.Context;
 import jakarta.annotation.PostConstruct;
 import jakarta.inject.Inject;
@@ -21,7 +22,7 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 @CreateModBeans
 public class TrainDeviceSyncNetwork {
 
-    private static final String PROTOCOL_VERSION = "1";
+    private static final String PROTOCOL_VERSION = "2";
 
     @Inject()
     @Named("modEventBus")
@@ -29,12 +30,13 @@ public class TrainDeviceSyncNetwork {
 
     @PostConstruct
     public void init() {
-        TrainDeviceSyncClient.installTrainResolver(id -> Create.RAILWAYS.trains.get(id));
+        NeoForge.EVENT_BUS.addListener((ServerStoppedEvent event) -> TrainDeviceSyncManager.get().clearAll());
         modEventBus.addListener(this::onRegisterPayloads);
     }
 
     private void onRegisterPayloads(RegisterPayloadHandlersEvent event) {
         PayloadRegistrar registrar = event.registrar(PROTOCOL_VERSION);
+        registrar.playToServer(TrainDeviceResyncRequest.TYPE, TrainDeviceResyncRequest.CODEC, TrainDeviceResyncRequest::handle);
         registrar.playToClient(
                 TrainDeviceSyncPayload.TYPE,
                 TrainDeviceSyncPayload.CODEC,

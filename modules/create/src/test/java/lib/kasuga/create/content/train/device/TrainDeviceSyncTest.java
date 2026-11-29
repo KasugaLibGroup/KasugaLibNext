@@ -67,6 +67,7 @@ class TrainDeviceSyncTest {
         TrainDeviceSyncPayload decoded = TrainDeviceSyncPayload.CODEC.decode(buffer);
 
         assertEquals(TrainDeviceSyncPayload.Op.DELTA, decoded.op());
+        assertEquals(3, decoded.baseSequence());
         assertEquals(List.of("b"), decoded.removedKeys());
         assertEquals("9", decoded.changed().getString("a"));
     }

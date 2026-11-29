@@ -42,6 +42,10 @@ public final class TrainDeviceState {
         return train != null && TrainDeviceSyncClient.isTracking(train.id);
     }
 
+    public static void invalidate(UUID trainId, ResourceLocation systemId) {
+        TrainDeviceSyncClient.invalidate(trainId, systemId);
+    }
+
     public static void clearAll() {
         TrainDeviceSyncClient.clearAll();
     }

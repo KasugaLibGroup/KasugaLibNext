@@ -5,6 +5,7 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -77,17 +78,20 @@ class TrainDeviceRegistrationGuardTest {
     }
 
     @Test
-    void writeFailsFastOnUnregisteredSystemsInsteadOfSilentlyDroppingThem() {
+    void aDeviceThatBypassedRegistrationDoesNotBlockOtherDevices() {
         TrainDeviceManager manager = new TrainDeviceManager(null);
         TrainDeviceSystemType<DummyDevice> unregistered = unregistered("smuggled");
         // 下游理论上可以绕过 getOrCreateSystem 直接塞进容器（字段是 protected）。
         manager.systems.put(unregistered, unregistered.create(manager));
 
+        ResourceLocation healthyId = id("healthy");
+        var healthy = TrainDeviceSystemType.of(DummyDevice::new);
+        TrainDeviceRegistry.register(healthyId, healthy);
+        manager.getOrCreateSystem(healthy);
         CompoundTag tag = new CompoundTag();
-        assertThrows(IllegalStateException.class, () -> manager.write(tag),
-                "写下去必然丢数据时要中止写档，不能静默跳过");
-        assertTrue(tag.getList("TrainDeviceSystems", Tag.TAG_COMPOUND).isEmpty(),
-                "抛异常时不能留下半份存档");
+        assertDoesNotThrow(() -> manager.write(tag));
+        assertTrue(tag.getList("TrainDeviceSystems", Tag.TAG_COMPOUND).stream()
+                .anyMatch(entry -> ((CompoundTag) entry).getString("Type").equals(healthyId.toString())));
     }
 
     @Test

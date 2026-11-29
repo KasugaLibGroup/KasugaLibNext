@@ -41,7 +41,7 @@ public class TrainDeviceManager {
     public TrainDeviceManager(Train train) {
         this.train = train;
         this.systems.putAll(TrainDeviceRegistry.createInitialContextDevices(this));
-        this.baselineCarriageIds = TrainAssemblies.carriageIds(train);
+        resetConsistBaseline();
     }
 
     private boolean cachedCancelSlowdown = false;
@@ -90,11 +90,12 @@ public class TrainDeviceManager {
     /** 读档失败（已原样保留）的类型：既不会补建默认实例，也不允许被新实例顶掉。 */
     private final Set<TrainDeviceSystemType<?>> unreadableTypes = new HashSet<>();
 
-    /** 每个设备最近一次读档时的原始条目：写档失败时用它原样回写，绝不丢条目。 */
-    private final Map<TrainDeviceSystemType<?>, CompoundTag> rawOnRead = new LinkedHashMap<>();
+    /** 每个活设备最近一次完整序列化的条目，初始值来自读档。 */
+    private final Map<TrainDeviceSystemType<?>, CompoundTag> lastSerialized = new LinkedHashMap<>();
 
     /** 上一次已知的编组（车厢 UUID 序列），用于下一 tick 开头的重映射。 */
-    private List<UUID> baselineCarriageIds = List.of();
+    @Nullable private List<UUID> baselineCarriageIds;
+    private boolean identitiesUnavailable;
 
     /** 编组变化信号（世界事件里只置位，动作推到下一 tick）。 */
     private boolean consistDirty = false;
@@ -117,14 +118,15 @@ public class TrainDeviceManager {
         Map<TrainDeviceSystemType<?>, TrainDeviceSystem> existing = new LinkedHashMap<>(this.systems);
         List<CompoundTag> preserved = new ArrayList<>();
         this.systems.clear();
+        this.preservedSystems.clear();
         this.unreadableTypes.clear();
-        this.rawOnRead.clear();
+        this.lastSerialized.clear();
         this.failureLog.clear();
 
         if (!tag.contains(TAG_SYSTEMS)) {
             // 升级前的存档，或列车 NBT 被其它模组重建过：没有设备数据，全部按上下文设备重建。
             for (TrainDeviceSystemType<?> type : TrainDeviceRegistry.CONTEXT) {
-                this.systems.put(type, existing.getOrDefault(type, type.create(this)));
+                this.systems.put(type, existing.computeIfAbsent(type, key -> key.create(this)));
             }
             LOGGER.info("列车 {} 的存档中没有设备数据，已重建 {} 个上下文设备", describeTrain(), this.systems.size());
             resetConsistBaseline();
@@ -162,11 +164,10 @@ public class TrainDeviceManager {
                         typeId, describeTrain(), e);
                 preserved.add(raw);
                 this.unreadableTypes.add(type);
-                this.rawOnRead.put(type, raw);
                 continue;
             }
             this.systems.put(type, system);
-            this.rawOnRead.put(type, raw);
+            this.lastSerialized.put(type, raw);
         }
 
         // 存档里缺的上下文设备自动补建（老版本 read() 会把它们清掉）；读档失败的类型不补建。
@@ -189,45 +190,46 @@ public class TrainDeviceManager {
      * 写档。<b>绝不静默丢条目</b>：
      * <ul>
      *     <li>读不懂 / 未注册的历史条目原样回写；</li>
-     *     <li>单条设备写失败时回写它读档时的原始 NBT（磁盘数据不丢，内存里的改动不落盘并记 error）；</li>
-     *     <li>既没有注册 id 又没有原始 NBT 可回退（即写下去必然丢数据）时直接抛异常，不静默跳过。</li>
+     *     <li>设备写失败时沿用最近的完整条目；首次写失败只跳过该设备，本实例下次保存会重试；</li>
+     *     <li>绕过注册校验放入的设备同样隔离，并记录错误，以免影响其他设备。</li>
      * </ul>
      */
     public void write(CompoundTag tag) {
-        tag.putInt(TAG_FORMAT, CURRENT_FORMAT);
         ListTag systemList = new ListTag();
         for (Map.Entry<TrainDeviceSystemType<?>, TrainDeviceSystem> entry : this.systems.entrySet()) {
             TrainDeviceSystemType<?> type = entry.getKey();
             ResourceLocation id = TrainDeviceRegistry.getKey(type);
-            if (id == null) {
-                throw new IllegalStateException("列车 " + describeTrain() + " 上的设备类型 "
-                        + entry.getValue().getClass().getName()
-                        + " 没有注册 id，写档必定丢数据，已中止（原始 NBT 未被覆盖）");
+            if (id == null || TrainDeviceRegistry.get(id) != type) {
+                LOGGER.error("列车 {} 的设备 {} 已失去注册绑定，跳过本次序列化", describeTrain(), type);
+                CompoundTag previous = lastSerialized.get(type);
+                if (previous != null) systemList.add(previous.copy());
+                continue;
             }
             CompoundTag systemTag = new CompoundTag();
             systemTag.putString(TAG_SYSTEM_TYPE, id.toString());
             try {
                 entry.getValue().write(systemTag);
             } catch (Exception e) {
-                CompoundTag raw = this.rawOnRead.get(type);
-                if (raw == null) {
-                    throw new IllegalStateException("设备 " + id + " 在列车 " + describeTrain()
-                            + " 上写档失败，且没有读档时的原始 NBT 可回退，已中止写档（不覆盖磁盘数据）", e);
+                CompoundTag previous = lastSerialized.get(type);
+                if (previous == null) {
+                    LOGGER.error("列车 {} 的新设备 {} 首次序列化失败，本轮跳过，下次保存重试", describeTrain(), id, e);
+                } else {
+                    LOGGER.error("列车 {} 的设备 {} 序列化失败，沿用上次完整条目", describeTrain(), id, e);
+                    systemList.add(previous.copy());
                 }
-                LOGGER.error("设备 {} 在列车 {} 上写档失败，已回写读档时的原始 NBT（本次改动未落盘）",
-                        id, describeTrain(), e);
-                systemList.add(raw.copy());
                 continue;
             }
             if (this.unreadableTypes.contains(type)) {
                 LOGGER.error("设备 {} 在列车 {} 上同时存在读档失败的原条目与新实例，两份都会保留",
                         id, describeTrain());
             }
+            lastSerialized.put(type, systemTag.copy());
             systemList.add(systemTag);
         }
         for (CompoundTag preserved : this.preservedSystems) {
             systemList.add(preserved.copy());
         }
+        tag.putInt(TAG_FORMAT, CURRENT_FORMAT);
         tag.put(TAG_SYSTEMS, systemList);
     }
 
@@ -306,7 +308,7 @@ public class TrainDeviceManager {
             return (T) existing;
         }
         ResourceLocation id = TrainDeviceRegistry.getKey(type);
-        if(id == null) {
+        if(id == null || TrainDeviceRegistry.get(id) != type) {
             throw new IllegalStateException("设备类型未注册：" + type + "（列车 " + describeTrain()
                     + "），调用点：" + describeCaller());
         }
@@ -422,7 +424,7 @@ public class TrainDeviceManager {
 
     /** 上一轮已知的编组，供诊断与单测。 */
     public List<UUID> getBaselineCarriageIds() {
-        return List.copyOf(baselineCarriageIds);
+        return baselineCarriageIds == null ? List.of() : baselineCarriageIds;
     }
 
     /** 编组是否与基线一致；不一致时的重映射动作推到下一 tick 开头。 */
@@ -440,62 +442,55 @@ public class TrainDeviceManager {
         if (train == null) {
             return;
         }
-        List<UUID> current = TrainAssemblies.carriageIds(train);
-        if (!consistDirty && current.equals(baselineCarriageIds)) {
-            return;
-        }
-        String problem = describeIdentityProblem(baselineCarriageIds, current);
-        if (problem != null) {
-            // 记一次基线，避免同一状况每 tick 反复打印；设备状态一处都不动。
-            baselineCarriageIds = List.copyOf(current);
-            consistDirty = false;
-            if (failureLog.shouldLog("consist#identity", System.currentTimeMillis())) {
-                LOGGER.error("列车 {} 的编组身份不可用（{}），已跳过本轮重映射：不合成 UUID、不清空设备状态",
-                        describeTrain(), problem);
-            } else {
-                LOGGER.debug("列车 {} 的编组身份仍不可用（{}），继续跳过重映射", describeTrain(), problem);
-            }
-            return;
-        }
-        TrainAssemblyChanged change = TrainAssemblyChanged.of(train.id, baselineCarriageIds, current);
-        baselineCarriageIds = List.copyOf(current);
+        observeConsist(train.id, TrainAssemblies.carriageIds(train));
+    }
+
+    void observeConsist(UUID trainId, List<UUID> current) {
         consistDirty = false;
-        if (change.isNoop()) {
+        if (!identitiesUnavailable && current.equals(baselineCarriageIds)) {
             return;
         }
-        LOGGER.debug("列车 {} 编组变化：{}", describeTrain(), change);
-        for (Map.Entry<TrainDeviceSystemType<?>, TrainDeviceSystem> entry : this.systems.entrySet()) {
-            TrainDeviceSystem system = entry.getValue();
-            safeInvoke(entry.getKey(), "onConsistChanged", () -> system.onConsistChanged(change));
+        String problem = describeIdentityProblem(current);
+        TrainAssemblyChanged change = null;
+        if (problem != null) {
+            if (identitiesUnavailable) {
+                return;
+            }
+            identitiesUnavailable = true;
+            LOGGER.warn("列车 {} 的编组身份不可用：{}", trainId, problem);
+        } else {
+            if (baselineCarriageIds != null && !baselineCarriageIds.equals(current)) {
+                change = TrainAssemblyChanged.of(trainId, baselineCarriageIds, current);
+            }
+            identitiesUnavailable = false;
+            baselineCarriageIds = List.copyOf(current);
+        }
+        TrainAssemblyChanged mapping = change;
+        for (var entry : systems.entrySet()) {
+            safeInvoke(entry.getKey(), "onConsistObserved",
+                    () -> entry.getValue().onConsistObserved(problem == null, mapping));
         }
     }
 
-    /**
-     * @return 身份不可用的原因（缺失 / 重复）；{@code null} 表示两份序列都完整且唯一
-     */
     @Nullable
-    private static String describeIdentityProblem(List<UUID> before, List<UUID> after) {
-        String problem = describeIdentityProblem("之前", before);
-        return problem != null ? problem : describeIdentityProblem("当前", after);
-    }
-
-    @Nullable
-    private static String describeIdentityProblem(String side, List<UUID> ids) {
+    private static String describeIdentityProblem(List<UUID> ids) {
         Set<UUID> seen = new HashSet<>();
         for (int i = 0; i < ids.size(); i++) {
             UUID id = ids.get(i);
             if (id == null) {
-                return side + "编组第 " + i + " 节车厢没有 KasugaCarriageId";
+                return "编组第 " + i + " 节车厢没有 KasugaCarriageId";
             }
             if (!seen.add(id)) {
-                return side + "编组第 " + i + " 节车厢的 id 与前面重复（" + id + "）";
+                return "编组第 " + i + " 节车厢的 id 与前面重复（" + id + "）";
             }
         }
         return null;
     }
 
     private void resetConsistBaseline() {
-        this.baselineCarriageIds = TrainAssemblies.carriageIds(train);
+        List<UUID> ids = TrainAssemblies.carriageIds(train);
+        baselineCarriageIds = train != null && describeIdentityProblem(ids) == null ? List.copyOf(ids) : null;
+        identitiesUnavailable = false;
         this.consistDirty = false;
     }
 

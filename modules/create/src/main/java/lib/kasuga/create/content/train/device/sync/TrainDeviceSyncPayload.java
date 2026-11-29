@@ -1,6 +1,7 @@
 package lib.kasuga.create.content.train.device.sync;
 
 import com.mojang.logging.LogUtils;
+import com.simibubi.create.Create;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
@@ -29,6 +30,7 @@ public record TrainDeviceSyncPayload(
         @Nullable ResourceLocation systemId,
         Op op,
         int sequence,
+        int baseSequence,
         CompoundTag changed,
         List<String> removedKeys
 ) implements CustomPacketPayload {
@@ -53,16 +55,21 @@ public record TrainDeviceSyncPayload(
     }
 
     public static TrainDeviceSyncPayload full(UUID trainId, int sequence, ResourceLocation systemId, CompoundTag snapshot) {
-        return new TrainDeviceSyncPayload(trainId, systemId, Op.FULL, sequence, snapshot.copy(), List.of());
+        return new TrainDeviceSyncPayload(trainId, systemId, Op.FULL, sequence, 0, snapshot.copy(), List.of());
     }
 
     public static TrainDeviceSyncPayload delta(UUID trainId, int sequence, ResourceLocation systemId,
                                                CompoundTag changed, List<String> removedKeys) {
-        return new TrainDeviceSyncPayload(trainId, systemId, Op.DELTA, sequence, changed, removedKeys);
+        return delta(trainId, sequence, sequence - 1, systemId, changed, removedKeys);
+    }
+
+    public static TrainDeviceSyncPayload delta(UUID trainId, int sequence, int baseSequence, ResourceLocation systemId,
+                                               CompoundTag changed, List<String> removedKeys) {
+        return new TrainDeviceSyncPayload(trainId, systemId, Op.DELTA, sequence, baseSequence, changed, removedKeys);
     }
 
     public static TrainDeviceSyncPayload clear(UUID trainId, int sequence) {
-        return new TrainDeviceSyncPayload(trainId, null, Op.CLEAR, sequence, new CompoundTag(), List.of());
+        return new TrainDeviceSyncPayload(trainId, null, Op.CLEAR, sequence, 0, new CompoundTag(), List.of());
     }
 
     private static void encode(FriendlyByteBuf buffer, TrainDeviceSyncPayload payload) {
@@ -72,6 +79,7 @@ public record TrainDeviceSyncPayload(
         if (payload.op == Op.CLEAR) {
             return;
         }
+        if (payload.op == Op.DELTA) buffer.writeVarInt(payload.baseSequence);
         buffer.writeResourceLocation(payload.systemId);
         buffer.writeNbt(payload.changed);
         buffer.writeVarInt(payload.removedKeys.size());
@@ -89,6 +97,7 @@ public record TrainDeviceSyncPayload(
         if (op == Op.CLEAR) {
             return clear(trainId, sequence);
         }
+        int baseSequence = op == Op.DELTA ? buffer.readVarInt() : 0;
         ResourceLocation systemId = buffer.readResourceLocation();
         CompoundTag changed = buffer.readNbt();
         int removed = buffer.readVarInt();
@@ -96,7 +105,7 @@ public record TrainDeviceSyncPayload(
         for (int i = 0; i < removed; i++) {
             removedKeys.add(buffer.readUtf());
         }
-        return new TrainDeviceSyncPayload(trainId, systemId, op, sequence, changed, removedKeys);
+        return new TrainDeviceSyncPayload(trainId, systemId, op, sequence, baseSequence, changed, removedKeys);
     }
 
     /** 客户端处理入口：只接受客户端方向的包，服务端收到就丢弃并记 debug。 */
@@ -105,7 +114,8 @@ public record TrainDeviceSyncPayload(
             LOGGER.debug("忽略非客户端方向的设备同步包 {}", payload.trainId);
             return;
         }
-        context.enqueueWork(() -> TrainDeviceSyncClient.apply(payload));
+        context.enqueueWork(() -> TrainDeviceSyncClient.apply(payload,
+                id -> Create.RAILWAYS.sided(context.player().level()).trains.get(id)));
     }
 
     @Override

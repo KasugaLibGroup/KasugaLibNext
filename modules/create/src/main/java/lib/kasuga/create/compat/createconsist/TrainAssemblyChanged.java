@@ -28,8 +28,20 @@ public record TrainAssemblyChanged(
     public TrainAssemblyChanged {
         before = before == null ? List.of() : List.copyOf(before);
         after = after == null ? List.of() : List.copyOf(after);
+        oldToNewIndex = oldToNewIndex.clone();
+        newToOldIndex = newToOldIndex.clone();
         movedOut = movedOut == null ? List.of() : List.copyOf(movedOut);
         movedIn = movedIn == null ? List.of() : List.copyOf(movedIn);
+    }
+
+    @Override
+    public int[] oldToNewIndex() {
+        return oldToNewIndex.clone();
+    }
+
+    @Override
+    public int[] newToOldIndex() {
+        return newToOldIndex.clone();
     }
 
     /**

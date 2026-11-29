@@ -7,13 +7,16 @@ import lib.kasuga.create.content.train.device.TrainDeviceRegistry;
 import lib.kasuga.create.content.train.device.TrainDeviceSystem;
 import lib.kasuga.create.content.train.device.TrainDeviceSystemType;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.Tag;
+import net.neoforged.neoforge.network.PacketDistributor;
 import net.minecraft.resources.ResourceLocation;
 import org.slf4j.Logger;
 
 import javax.annotation.Nullable;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.function.Consumer;
 import java.util.UUID;
 import java.util.function.Function;
 
@@ -21,27 +24,12 @@ import java.util.function.Function;
  * 客户端每列车一份的设备状态镜像。
  *
  * <p>只保存原始同步 tag，不持有 Train 实例；查询走 {@link TrainDeviceState}。
- * 镜像按「每列车单调递增的 sequence」丢弃过期包，30 秒没有更新即视为失效并清理，
- * 因此断线重连、维度切换后不需要额外的清理逻辑。</p>
+ * 订阅结束时由 CLEAR 清理。设备增量只能应用在发送方指定的完整基线上。</p>
  */
 public final class TrainDeviceSyncClient {
 
     private static final Logger LOGGER = LogUtils.getLogger();
-
-    /** 超过这个时间没有更新的列车镜像会被丢弃（重连后由 FULL 自然覆盖）。 */
-    public static final long STALE_MILLIS = 30_000L;
-
     private static final Map<UUID, TrainMirror> MIRROR = new HashMap<>();
-
-    /**
-     * 本地 Train 的解析入口，由 {@code TrainDeviceSyncNetwork} 在运行时装上（避免本类直接依赖
-     * Create 的静态管理器，让镜像逻辑能脱离游戏运行时单测）。
-     */
-    private static Function<UUID, Train> trainResolver = id -> null;
-
-    public static void installTrainResolver(Function<UUID, Train> resolver) {
-        trainResolver = resolver == null ? id -> null : resolver;
-    }
 
     private TrainDeviceSyncClient() {
     }
@@ -49,57 +37,69 @@ public final class TrainDeviceSyncClient {
     private static final class TrainMirror {
         final Map<ResourceLocation, CompoundTag> systems = new HashMap<>();
         int sequence = Integer.MIN_VALUE;
-        long updatedAt = System.currentTimeMillis();
+        final Map<ResourceLocation, Integer> revisions = new HashMap<>();
+        final Set<ResourceLocation> awaitingFull = new HashSet<>();
     }
 
-    /** 收到同步包（已切到客户端主线程）。 */
     public static void apply(TrainDeviceSyncPayload payload) {
+        apply(payload, id -> null);
+    }
+
+    static void apply(TrainDeviceSyncPayload payload, Function<UUID, Train> trainResolver) {
+        apply(payload, trainResolver, request -> PacketDistributor.sendToServer(request));
+    }
+
+    static void apply(TrainDeviceSyncPayload payload, Function<UUID, Train> trainResolver,
+                      Consumer<TrainDeviceResyncRequest> requestFull) {
         UUID trainId = payload.trainId();
+        TrainMirror mirror = MIRROR.get(trainId);
+        if (mirror != null && payload.sequence() <= mirror.sequence) return;
         if (payload.op() == TrainDeviceSyncPayload.Op.CLEAR) {
             MIRROR.remove(trainId);
             return;
         }
-
-        TrainMirror mirror = MIRROR.computeIfAbsent(trainId, id -> new TrainMirror());
-        if (payload.sequence() <= mirror.sequence) {
-            return;
+        ResourceLocation systemId = payload.systemId();
+        if (systemId == null) return;
+        if (mirror == null) {
+            mirror = new TrainMirror();
+            MIRROR.put(trainId, mirror);
         }
         mirror.sequence = payload.sequence();
-        mirror.updatedAt = System.currentTimeMillis();
-
-        ResourceLocation systemId = payload.systemId();
-        if (systemId == null) {
-            return;
-        }
+        CompoundTag tag;
         if (payload.op() == TrainDeviceSyncPayload.Op.FULL) {
-            mirror.systems.put(systemId, payload.changed().copy());
+            tag = payload.changed().copy();
+            mirror.awaitingFull.remove(systemId);
         } else {
-            CompoundTag merged = mirror.systems.getOrDefault(systemId, new CompoundTag()).copy();
-            for (String key : payload.removedKeys()) {
-                merged.remove(key);
+            Integer revision = mirror.revisions.get(systemId);
+            if (revision == null || revision != payload.baseSequence()) {
+                invalidate(trainId, systemId, requestFull);
+                return;
             }
-            for (String key : payload.changed().getAllKeys()) {
-                Tag value = payload.changed().get(key);
-                if (value != null) {
-                    merged.put(key, value.copy());
-                }
-            }
-            mirror.systems.put(systemId, merged);
+            tag = TrainDeviceSyncDiff.apply(mirror.systems.get(systemId),
+                    new TrainDeviceSyncDiff(payload.changed(), payload.removedKeys()));
         }
-        pushToLocalDevice(trainId, systemId, mirror.systems.get(systemId));
+        mirror.systems.put(systemId, tag);
+        mirror.revisions.put(systemId, payload.sequence());
+        pushToLocalDevice(trainResolver.apply(trainId), systemId, tag.copy());
+    }
+
+    /** Discard an invalid baseline and immediately request a replacement, even on an idle train. */
+    public static void invalidate(UUID trainId, ResourceLocation systemId) {
+        invalidate(trainId, systemId, request -> PacketDistributor.sendToServer(request));
+    }
+
+    static void invalidate(UUID trainId, ResourceLocation systemId, Consumer<TrainDeviceResyncRequest> requestFull) {
+        TrainMirror mirror = MIRROR.get(trainId);
+        if (mirror == null || !mirror.awaitingFull.add(systemId)) return;
+        mirror.systems.remove(systemId);
+        mirror.revisions.remove(systemId);
+        requestFull.accept(new TrainDeviceResyncRequest(trainId, systemId));
     }
 
     @Nullable
     public static CompoundTag getOrNull(UUID trainId, ResourceLocation systemId) {
         TrainMirror mirror = MIRROR.get(trainId);
-        if (mirror == null) {
-            return null;
-        }
-        if (System.currentTimeMillis() - mirror.updatedAt > STALE_MILLIS) {
-            MIRROR.remove(trainId);
-            return null;
-        }
-        CompoundTag tag = mirror.systems.get(systemId);
+        CompoundTag tag = mirror == null ? null : mirror.systems.get(systemId);
         return tag == null ? null : tag.copy();
     }
 
@@ -112,11 +112,7 @@ public final class TrainDeviceSyncClient {
         MIRROR.clear();
     }
 
-    private static void pushToLocalDevice(UUID trainId, ResourceLocation systemId, @Nullable CompoundTag tag) {
-        if (tag == null) {
-            return;
-        }
-        Train train = trainResolver.apply(trainId);
+    private static void pushToLocalDevice(@Nullable Train train, ResourceLocation systemId, CompoundTag tag) {
         if (train == null) {
             return;
         }

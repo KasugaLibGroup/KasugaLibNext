@@ -4,6 +4,8 @@ import lib.kasuga.create.compat.createconsist.TrainAssemblyChanged;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -90,5 +92,37 @@ class TrainAssemblyChangedTest {
         assertThrows(IllegalArgumentException.class,
                 () -> TrainAssemblyChanged.of(TRAIN, List.of(A, A), List.of(A)),
                 "两节车厢身份相同说明身份有问题，直接拒绝，不允许把状态串到一起");
+    }
+
+    @Test
+    void managerRetainsOnlyReliableBaselinesAndNotifiesOnRecovery() {
+        var manager = new TrainDeviceManager(null);
+        List<Boolean> observations = new ArrayList<>();
+        List<TrainAssemblyChanged> changes = new ArrayList<>();
+        var type = TrainDeviceSystemType.of(m -> new TrainDeviceSystem(m) {
+            @Override
+            public void onConsistObserved(boolean reliable, TrainAssemblyChanged change) {
+                observations.add(reliable);
+                super.onConsistObserved(reliable, change);
+            }
+
+            @Override
+            public void onConsistChanged(TrainAssemblyChanged change) {
+                changes.add(change);
+            }
+        });
+        manager.systems.put(type, type.create(manager));
+        manager.observeConsist(TRAIN, Arrays.asList(A, null));
+        manager.observeConsist(TRAIN, List.of(A, B));
+        assertTrue(changes.isEmpty());
+        manager.observeConsist(TRAIN, Arrays.asList(null, B));
+        manager.observeConsist(TRAIN, List.of(B, B));
+        assertEquals(List.of(A, B), manager.getBaselineCarriageIds());
+        manager.observeConsist(TRAIN, List.of(B, A));
+        manager.observeConsist(TRAIN, List.of(B, A));
+        assertEquals(List.of(false, true, false, true), observations);
+        assertEquals(1, changes.size());
+        changes.getFirst().oldToNewIndex()[0] = -1; // A device cannot corrupt the next observer's mapping.
+        assertArrayEquals(new int[]{1, 0}, changes.getFirst().oldToNewIndex());
     }
 }

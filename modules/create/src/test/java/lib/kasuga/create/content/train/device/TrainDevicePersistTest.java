@@ -228,6 +228,49 @@ class TrainDevicePersistTest {
     }
 
     @Test
+    void failedSaveKeepsLatestCompleteSnapshotAndOtherDevicesAdvance() {
+        var type = register("updated", false);
+        var other = register("healthy_writer", false);
+        var id = TrainDeviceRegistry.getKey(type);
+        CompoundTag initial = new CompoundTag();
+        initial.putInt("Value", 21);
+        var manager = new TrainDeviceManager(null);
+        manager.read(tagWith(entry(id, initial)));
+        var device = manager.getSystem(type);
+        device.value = 42;
+        CompoundTag first = new CompoundTag();
+        manager.write(first);
+        // Caller owns the output tag; mutating it must not alter the fallback.
+        findByType(first, id).getCompound("Data").putInt("Value", -1);
+        device.value = 43;
+        device.failOnWrite = true;
+        manager.getOrCreateSystem(other).value = 8;
+        CompoundTag second = new CompoundTag();
+        manager.write(second);
+        assertEquals(42, findByType(second, id).getCompound("Data").getInt("Value"));
+        assertEquals(8, findByType(second, TrainDeviceRegistry.getKey(other)).getCompound("Data").getInt("Value"));
+        device.failOnWrite = false;
+        manager.write(second);
+        assertEquals(43, findByType(second, id).getCompound("Data").getInt("Value"));
+    }
+
+    @Test
+    void newDeviceThatFailsOnceCanBeSavedOnTheNextAttempt() {
+        var type = register("first_failure", false);
+        var manager = new TrainDeviceManager(null);
+        var device = manager.getOrCreateSystem(type);
+        var id = TrainDeviceRegistry.getKey(type);
+        device.value = 17;
+        device.failOnWrite = true;
+        CompoundTag out = new CompoundTag();
+        manager.write(out);
+        assertNull(findByType(out, id));
+        device.failOnWrite = false;
+        manager.write(out);
+        assertEquals(17, findByType(out, id).getCompound("Data").getInt("Value"));
+    }
+
+    @Test
     void readFailureBlocksReplacingThatEntryWithAFreshInstance() {
         TrainDeviceSystemType<ValueDevice> type = TrainDeviceSystemType.of(manager -> {
             ValueDevice device = new ValueDevice(manager);

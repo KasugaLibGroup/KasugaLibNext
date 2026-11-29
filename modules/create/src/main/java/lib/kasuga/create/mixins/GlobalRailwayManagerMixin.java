@@ -107,6 +107,6 @@ public class GlobalRailwayManagerMixin {
     /** 列车注销（拆解/重定位替换）：通知客户端清掉镜像。 */
     @Inject(method = "removeTrain", at=@At("TAIL"), require = 0)
     public void onRemoveTrain(UUID trainId, CallbackInfo ci){
-        TrainDeviceSyncManager.get().clearTrain(trainId);
+        if ((Object) this == Create.RAILWAYS) TrainDeviceSyncManager.get().clearTrain(trainId);
     }
 }

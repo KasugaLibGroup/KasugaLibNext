@@ -173,6 +173,16 @@ public class TrainDeviceSystem {
     public void onConsistChanged(TrainAssemblyChanged change) {
     }
 
+    /**
+     * Called on a consist change, identity loss or recovery. Geometry-derived devices can
+     * rescan the train here. A mapping exists only between two known, distinct consists.
+     */
+    public void onConsistObserved(boolean identitiesReliable, @Nullable TrainAssemblyChanged mapping) {
+        if (mapping != null) {
+            onConsistChanged(mapping);
+        }
+    }
+
     private String describeType() {
         TrainDeviceSystemType<?> current = type;
         if (current == null) {
