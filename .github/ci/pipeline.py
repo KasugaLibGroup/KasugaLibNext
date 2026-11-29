@@ -343,7 +343,10 @@ class Reposilite:
             if existing is not None and not mutable:
                 raise ValueError(f'Existing Maven file differs: {path}')
             status, _ = self.request('PUT', path, data, checksums=mutable)
-            if status not in (0, 200, 201, 204, 409, 429, 500, 502, 503, 504):
+            # A gateway timeout may arrive after Reposilite stored the body.
+            # Verify the actual file before retrying or reporting failure.
+            if status not in (0, 200, 201, 204, 409, 429, 500, 502, 503, 504,
+                              520, 521, 522, 523, 524):
                 raise ValueError(f'Maven PUT failed ({status}): {path}')
             if self.get(path) == data:
                 return 'uploaded'

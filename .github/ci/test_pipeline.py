@@ -125,6 +125,14 @@ class PublicationTest(unittest.TestCase):
             with patch.object(remote, 'request', side_effect=timeout):
                 self.assertEqual('uploaded', remote.put('lib/timeout.jar', b'complete-after-timeout'))
             self.assertEqual(2, len(puts))
+            # Cloudflare can report an origin timeout after the PUT was stored.
+            def gateway_timeout(method, path, data=None, checksums=False):
+                status, result = request(method, path, data, checksums)
+                return (524, b'') if method == 'PUT' else (status, result)
+
+            with patch.object(remote, 'request', side_effect=gateway_timeout):
+                self.assertEqual('uploaded', remote.put('lib/gateway.jar', b'stored-before-524'))
+            self.assertEqual(3, len(puts))
         finally:
             server.shutdown()
             server.server_close()

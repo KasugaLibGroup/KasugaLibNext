@@ -37,6 +37,8 @@ flowchart LR
 
 The client probe is a separate fixture and is excluded from the library. After reaching the title screen, it verifies the running Kasuga context and expected adapters, writes JSON and stops. Timeout, premature exit or a missing success result fails the check. This does not represent full gameplay or every hardware driver.
 
+The JVM build uses one Gradle worker and a 2 GiB test heap, exits test processes on OOM and limits each test task to 15 minutes. Create JUnit runtime isolates Loconautics because its persistence listener requires an overworld, which NeoForge ephemeral test servers do not provide. Development runs retain the addon, and all test cases remain enabled.
+
 ## Organization secrets
 
 The nightly entry explicitly maps `KUAYUE_MAVEN_USERNAME` and `KUAYUE_MAVEN_PASSWORD` to the Reposilite token name and secret for HTTP Basic. The reusable call chain forwards these as reposilite-name/token only to publication. Build and test nodes receive no Maven write credentials.
@@ -47,7 +49,7 @@ Organization secret access must include the KasugaLibNext repository. Reposilite
 
 The publisher uploads verified artifact bytes without running Gradle again. The primary coordinate remains lib.kasuga:library:<full-version>, with identical Maven and download JAR bytes. Generator stays internal; the Gradle implementation and four plugin markers are published together.
 
-Identical existing files are reused; different files fail. A 409 or timeout requires a download comparison. A failed receipt records partial publication; retries use the same plan, bundle and evidence to upload missing files. Failures do not automatically delete published versions.
+Identical existing files are reused; different files fail. A 409, connection timeout or gateway error such as Cloudflare 524 requires a download comparison. The server may have stored the body before the response timed out; matching content allows publication to continue. A failed receipt records partial publication; retries use the same plan, bundle and evidence to upload missing files. Failures do not automatically delete published versions.
 
 Standard Reposilite PUT has no transaction across publications, so files may be partially visible during upload. After fixed files are complete, the publisher merges maven-metadata.xml and preserves prior versions. An offline index containing only this build must not replace repository history. Publication is serialized per repository group, and this CI should be the sole writer for Kasuga coordinates to avoid metadata races across systems. Keep redeployment=false.
 

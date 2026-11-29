@@ -37,6 +37,8 @@ flowchart LR
 
 所有游戏检查的测试探针属于独立 fixture，不进入 library JAR。客户端到达主菜单、Kasuga context 已运行且预期适配被装配后输出 JSON 并退出；超时、提前退出或缺少成功结果均失败。此检查不代表完整游玩或所有硬件驱动验收。
 
+JVM 构建使用单个 Gradle worker 和 2 GiB 测试堆，测试进程在 OOM 时退出，单个测试任务设置 15 分钟超时。普通 Create JUnit 运行时隔离 Loconautics：其持久化监听器要求真实 overworld，而 NeoForge 临时测试服务器没有世界；开发运行仍保留该模组，测试用例完整保留。
+
 ## 组织 secret
 
 nightly 入口显式接收组织中已配置的 `KUAYUE_MAVEN_USERNAME` 和 `KUAYUE_MAVEN_PASSWORD`，分别对应 Reposilite token 的 name 和 secret，以 HTTP Basic 使用；通过 `reposilite-name/token` 逐层传到发布节点。构建和测试节点没有 Maven 写入凭据。
@@ -47,7 +49,7 @@ nightly 入口显式接收组织中已配置的 `KUAYUE_MAVEN_USERNAME` 和 `KUA
 
 发布节点只上传已验证 artifact 中的字节，不重跑 Gradle 构建。主坐标仍为 `lib.kasuga:library:<完整版本>`，Maven 主 JAR 与下载附件相同。generator 不发布；Gradle 插件及四个 marker 一起发布。
 
-已有文件内容一致时复用，不一致时失败；409 和超时必须下载核对，不能直接当作成功。失败 receipt 记录部分发布状态，重试复用同一 plan、bundle 和证据，补齐缺失文件。普通失败不自动删除远端版本。
+已有文件内容一致时复用，不一致时失败；409、连接超时和 Cloudflare 524 等网关错误必须下载核对，不能直接当作成功。服务器可能已保存文件但未及时返回响应，核对一致即可继续。失败 receipt 记录部分发布状态，重试复用同一 plan、bundle 和证据，补齐缺失文件。普通失败不自动删除远端版本。
 
 Reposilite 标准 PUT 不提供多制品事务，上传途中可能部分可见。全部固定版本文件完成后，发布器合并 `maven-metadata.xml`，保留旧版本；不能把临时仓库中只有本次版本的索引覆盖到远端。每个仓库组的发布串行，Kasuga Maven 路径应由这个 CI 统一写入，避免其他系统并行修改索引。建议保留 `redeployment=false`。
 
