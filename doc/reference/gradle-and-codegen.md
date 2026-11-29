@@ -1,6 +1,6 @@
 # Gradle 插件、代码生成与资源编译参考
 
-KasugaLibNext 通过 `settings.gradle` 中的 included build `./modules/gradle-plugin`（坐标 `kasuga.build:gradle-plugin:1.0.0`）提供四个 Gradle 插件，分别配合 `:modules:generator`、`:modules:resource-compiler` 与 `:modules:shader` 完成多模块代码合并、注册代码生成、资源编译与 GLSL shader 生成。
+KasugaLibNext 通过 `settings.gradle` 中的 included build `./modules/gradle-plugin`（坐标 `kasuga.build:gradle-plugin:<version>`）提供四个 Gradle 插件，分别配合 `:modules:generator`、`:modules:resource-compiler` 与 `:modules:shader` 完成多模块代码合并、注册代码生成、资源编译与 GLSL shader 生成。
 
 > 另见 [Java Shader DSL 参考](shader-dsl.md#gradle-shader-生成) 中关于 `ShaderProgramProvider` 与 DSL 编译规则的说明，以及 [库打包与多版本结构](library-packaging.md) 中各插件在 `:modules:library` 等发行包上的实际组合方式。
 
@@ -9,11 +9,19 @@ KasugaLibNext 通过 `settings.gradle` 中的 included build `./modules/gradle-p
 | 插件 ID | 实现类 | 依赖插件 / 配置 | 核心产出 / 扩展 |
 | --- | --- | --- | --- |
 | `builder.kasuga.monorepo` | `builder.kasuga.KasugaMonorepoPlugin` | NeoForge ModDev（`neoForge.mods`）、`processResources`、可选 `shadowJar` | `useModProject(project, includeContentTesting)`、`processResources` 并行 JSON 深度合并 |
-| `builder.kasuga.generator` | `builder.kasuga.KasugaGeneratorPlugin` | `:modules:generator`（或 `lib.kasuga:generator:1.0.0`） | `useGenerator()` 辅助闭包、`codeTemplate` 源集、`runGenerator` 任务 |
-| `builder.kasuga.resource-compiler` | `builder.kasuga.KasugaResourceCompilerPlugin` | `:modules:resource-compiler`（或 `lib.kasuga:resource-compiler:1.0.0`） | `compileResources` 任务（`resources/` -> `src/compiled/resources`） |
-| `builder.kasuga.shader` | `builder.kasuga.KasugaShaderPlugin` | `:modules:shader`（或 `lib.kasuga:shader:${mod_version}`） | `shader` 源集（`src/shader/{java,resources}`）、`generateKasugaShaders` 任务 |
+| `builder.kasuga.generator` | `builder.kasuga.KasugaGeneratorPlugin` | 内部 `:modules:generator`，不解析 Maven | `useGenerator()`、`codeTemplate`、`runGenerator`；外部无模板时跳过 |
+| `builder.kasuga.resource-compiler` | `builder.kasuga.KasugaResourceCompilerPlugin` | `:modules:resource-compiler`（或 `lib.kasuga:resource-compiler:<kasugaVersion>`） | `compileResources` 任务（`resources/` -> `src/compiled/resources`） |
+| `builder.kasuga.shader` | `builder.kasuga.KasugaShaderPlugin` | `:modules:shader`（或 `lib.kasuga:shader:<kasugaVersion>`） | `shader` 源集（`src/shader/{java,resources}`）、`generateKasugaShaders` 任务 |
 
 此外，插件包还提供 Shadow 资源转换器 `builder.kasuga.MicronautServiceShadowTransformer`，配合 `com.gradleup.shadow`（`9.0.2`）重定向 `META-INF/micronaut/**` 路径。
+
+## 插件制品与消费方式
+
+四个插件共用一个 `kasuga.build:gradle-plugin:<完整版本>` 实现 JAR，并发布四个 plugin marker POM，将插件 ID 映射到实现坐标。主发布入口同时发布插件，channel、版本和目标仓库与 library 一致。插件在 Gradle 环境运行，不进入游戏主包。
+
+本地开发通过 `pluginManagement { includeBuild('../KasugaLibNext/modules/gradle-plugin') }` 直接编译插件；Maven 模式在 `pluginManagement.repositories` 添加对应 `https://maven.kycraft.cn/<仓库>/`，再通过 marker 或 `resolutionStrategy.useModule` 选择实现。源码模式和 Maven 模式的完整示例见 [下游接入配置](../getting-started/dependencies.md#gradle-下游接入配置)。KuaYue 用 `useModule` 直接选择实现，不依赖 marker。
+
+资源编译器和 shader 插件只配置任务，它们的 JavaExec 工具 classpath 分别来自独立的 resource-compiler、shader 制品；资源编译器还需要消费者把 `src/compiled/resources` 接入 main 资源源集。generator 是纯内部工具，虽然插件兼容入口仍存在，但不发布 generator JAR。
 
 ## `builder.kasuga.monorepo` 与 Shadow 转换器
 
@@ -63,7 +71,7 @@ useModProject(project(':modules:data-driven'), false)
 
 应用插件并调用 `useGenerator()` 后，`KasugaGenerator.useGenerator(Project)` 会创建：
 
-- `codeGenDependency` 配置：优先指向 `:modules:generator` 或 `:KasugaLibNext:modules:generator`，外部工程回退到 `'lib.kasuga:generator:1.0.0'`。
+- `codeGenDependency`：仅引用同构建的 `:modules:generator` 或 `:KasugaLibNext:modules:generator`。无内部工程且无 Java 模板时直接返回；有模板却无内部工程时明确报错，不回退 Maven。模板存在性通过 ValueSource 参与配置缓存失效检查。
 - `codeTemplate` 源集：源码目录 `src/codeTemplate/java`、资源目录 `src/codeTemplate/resources`，继承 `main.output`、`main` 的编译/运行类路径以及 `codeGenDependency`。
 - `runGenerator`（`JavaExec`，主类 `lib.kasuga.internal.generator.KasugaCodeGen`）：
   - 输入：`sourceSets.codeTemplate.allSource`
@@ -127,7 +135,7 @@ useGenerator()
 
 应用 `builder.kasuga.resource-compiler` 后：
 
-- 自动创建 `resourceCompilerDependency` 配置，解析 `:modules:resource-compiler`（外部消费回退为 `'lib.kasuga:resource-compiler:1.0.0'`）。
+- 自动创建 `resourceCompilerDependency`，优先引用内部工程；外部消费解析 `lib.kasuga:resource-compiler`，版本优先取消费者 `kasugaVersion`，未设置时回退裸 `1.0.0`。Maven 消费应显式配置已发布版本。
 - 注册 `compileResources`（`JavaExec`，主类 `lib.kasuga.resource.ResourceCompilerMain`）：
   - 输入目录：`$projectDir/resources`
   - 输出目录：`$projectDir/src/compiled/resources`
@@ -166,7 +174,7 @@ useGenerator()
 
 ## `builder.kasuga.shader`
 
-`builder.kasuga.shader` 插件（`KasugaShaderPlugin`）自动应用 `java` 插件并创建 `shader` 源集（`src/shader/java`、`src/shader/resources`），加入 `:modules:shader`（或 `lib.kasuga:shader:${mod_version}`）依赖，注册 `generateKasugaShaders` 任务调用 `lib.kasuga.shader.compiler.ShaderCompilerMain`，将 `shader` 源集中编译出的 `ShaderProgramProvider` 实现类输出到 `build/generated/kasugaShaders/resources`，并自动并入 `sourceSets.main.resources` 且挂载到 `processResources`。`ShaderProgramProvider` 的类可见性、命名校验与无参构造要求见 [Java Shader DSL 参考](shader-dsl.md#gradle-shader-生成)。
+`builder.kasuga.shader` 插件（`KasugaShaderPlugin`）自动应用 `java` 插件并创建 `shader` 源集（`src/shader/java`、`src/shader/resources`），加入 `:modules:shader`（或 `lib.kasuga:shader:<kasugaVersion>`）依赖，注册 `generateKasugaShaders` 任务调用 `lib.kasuga.shader.compiler.ShaderCompilerMain`，将 `shader` 源集中编译出的 `ShaderProgramProvider` 实现类输出到 `build/generated/kasugaShaders/resources`，并自动并入 `sourceSets.main.resources` 且挂载到 `processResources`。`ShaderProgramProvider` 的类可见性、命名校验与无参构造要求见 [Java Shader DSL 参考](shader-dsl.md#gradle-shader-生成)。
 
 ## 验证命令
 

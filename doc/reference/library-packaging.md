@@ -20,18 +20,18 @@
 | `neo_version` / `loader_version_range` | `21.1.268` / `[1,)` | NeoForge 与 FML loader 范围（ModDevGradle `2.0.107`） |
 | `parchment_minecraft_version` / `parchment_mappings_version` | `1.21.1` / `2024.11.17` | Parchment 参数映射 |
 | `mod_id` / `mod_name` / `mod_version` / `mod_group_id` | `kasuga_lib` / `KasugaLib Next` / `1.0.0` / `lib.kasuga` | 共享 mod 元数据与 Maven 坐标组 |
-| `create_version` / `ponder_version` / `flywheel_version` / `registrate_version` | `6.0.11-346` / `1.0.92` / `1.0.7` / `MC1.21-1.3.0+67` | Create 生态兼容基准 |
+| `create_version` / `ponder_version` / `flywheel_version` / `registrate_version` | `6.0.10-280` / `1.0.92` / `1.0.6` / `MC1.21-1.3.0+67` | Create 生态兼容基准 |
 | `cct_version` | `1.116.1` | CC:Tweaked 对接版本 |
 
 ## 子模块打包分类
 
 | 分类 | 子模块 | 打包机制 / Manifest 属性 | 消费方式与 JPMS 隔离原因 |
 | --- | --- | --- | --- |
-| 主发行聚合 mod | `:modules:library` | `useModProject` 合并 8 个 mod 源集 + `shadowJar`（`classifier = 'all'`） | 最终单 JAR 分发包，统一承载 `kasuga_lib` mod 层 |
+| 主发行聚合 mod | `:modules:library` | `useModProject` 合并 9 个子项目源集 + `shadowJar`（`classifier = 'all'`） | 最终单 JAR 分发包，统一承载 `kasuga_lib` mod 层 |
 | 纯 JVM 独立库 | `:modules:shader`、`:modules:shader-graal`、`:modules:render-core`、`:modules:render-opengl` | 普通 `java-library` JAR（`render-core` 打入 `caliko-1.3.8.jar` 并运行 `checkGraphicsApiIsolation` / `checkModelFormatIsolation`） | 无 Minecraft/LWJGL 绑定（`render-opengl` 含 LWJGL/OpenGL）；通过 `useModProject` 或 `api` 进入 mod 层 |
 | NeoForge `GAMELIBRARY` | `:modules:utils`、`:modules:inject`、`:modules:formula`、`:modules:data-driven`、`:modules:annotations` | JAR manifest 写入 `FMLModType: "GAMELIBRARY"` | 被下游 mod 层使用时通常由 `shadowLibrary` 嵌入或经 `useModProject(..., false)` 并入类输出，避免同一包名同时出现在 `GAMELIBRARY` 模块和 `kasuga_lib` mod 层中导致 JPMS split-package 失败 |
 | 可选独立配套 mod | `:external:slp:javet` | 独立 mod ID `kasuga_lib_javet`；`runtimeOnly` 消费 `:modules:library` 的 `Bundling.SHADOWED` 产物 | 运行期与 `kasuga_lib` 保持单模块边界，自带 Javet 5.0.1 与 `httpclient:4.5.13` |
-| 内部工具与构建期模块 | `:modules:gradle-plugin`、`:modules:generator`、`:modules:resource-compiler` | 仅构建期 / JavaExec 工具 | 不进入运行期模组包 |
+| 内部工具与构建期模块 | `./modules/gradle-plugin`、`:modules:generator`、`:modules:resource-compiler` | 仅构建期 / JavaExec 工具 | 不进入运行期模组包 |
 | 多版本适配层 | `:modules:multiversion` | `neoforge` + `shadowJar`（`zip64 = true`）骨架模块 | 详见下文 |
 
 ## `:modules:library` 聚合与 Shadow 重定位
@@ -40,26 +40,27 @@
 
 ### 合并的 Mod 源集（`useModProject`）
 
-`modules/library/build.gradle` 按顺序合并以下 8 个子项目的 `main` 类与资源（同时排除各自的 `META-INF/neoforge.mods.toml` 与 `META-INF/mods.toml`），并汇总其 `contentTesting` 源集至 `neoForge.mods.kasuga_lib`：
+`modules/library/build.gradle` 按顺序合并以下 9 个子项目的 `main` 类与资源（同时排除各自的 `META-INF/neoforge.mods.toml` 与 `META-INF/mods.toml`），并汇总其 `contentTesting` 源集至 `neoForge.mods.kasuga_lib`：
 
 1. `:modules:scripting`
 2. `:modules:modelling`
 3. `:modules:iris-compat`
-4. `:modules:render-core`
-5. `:modules:render-opengl`
-6. `:modules:core`
-7. `:modules:create`
-8. `:modules:data-driven`
+4. `:modules:geometry`
+5. `:modules:render-core`
+6. `:modules:render-opengl`
+7. `:modules:core`
+8. `:modules:create`
+9. `:modules:data-driven`
 
 `sourcesJar` 设为 `DuplicatesStrategy.EXCLUDE`，并显式依赖 `:modules:core`、`:modules:scripting`、`:modules:modelling`、`:modules:create` 的 `generateModMetadata` 任务。
 
 ### `shadowLibrary` 嵌入与包重定位
 
-`shadowJar` 的 `archiveClassifier` 固定为 `'all'`（即产出 `kasuga-library-1.0.0-all.jar`），使用 `configurations = [project.configurations.shadowLibrary]` 与 `from(sourceSets.main.output)`（并由 `useModProject` 自动追加上述 8 个子项目编译输出）。
+`shadowJar` 的 `archiveClassifier` 固定为 `'all'`（即产出 `kasuga-library-<version>-all.jar`），使用 `configurations = [project.configurations.shadowLibrary]` 与 `from(sourceSets.main.output)`（并由 `useModProject` 自动追加上述 9 个子项目编译输出）。
 
 `shadowLibrary` 显式打入以下非原版/非公共模块依赖：
 
-- 项目依赖：`:modules:inject`、`:modules:utils`、`:modules:shader`、`:modules:formula`
+- 项目依赖：`:modules:inject`、`:modules:utils`、`:modules:shader`、`:modules:geometry`、`:modules:formula`
 - 第三方依赖：
   - `de.javagl:jgltf-model:2.0.4` 与 `de.javagl:jgltf-impl-v2:2.0.4`
   - `modules/render-core/libs/caliko-1.3.8.jar`（`processResources` 同时将 `caliko-LICENSE.txt` 复制到 `META-INF/licenses/`）
@@ -76,7 +77,7 @@
   - `lib.kasuga.inject` -> `lib.kasuga.vendors.inject`
 - 排除签名文件：`META-INF/*.SF`、`META-INF/*.DSA`、`META-INF/*.RSA`。
 
-开发与运行期测试类路径还通过 `implementation` / `additionalRuntimeClasspath` / `compileOnly` 引入 Micronaut `4.9.10`（排除 `org.slf4j:slf4j-api`）、Create `6.0.11-346`（`transitive = false`）、Ponder `1.0.92+mc1.21.1`、Flywheel API/Runtime `1.0.7`、Registrate `MC1.21-1.3.0+67` 与 CC:Tweaked `1.116.1`。
+开发与运行期测试类路径还通过 `implementation` / `additionalRuntimeClasspath` / `compileOnly` 引入 Micronaut `4.9.10`（排除 `org.slf4j:slf4j-api`）、Create `6.0.10-280`（`transitive = false`）、Ponder `1.0.82+mc1.21.1`、Flywheel API/Runtime `1.0.6`、Registrate `MC1.21-1.3.0+67` 与 CC:Tweaked `1.116.1`。
 
 ### `neoforge.mods.toml` 与 Mixin 聚合
 
@@ -86,14 +87,14 @@
 - **声明的 Mixin 配置**：
   - `kasuga_lib.mixins.json`（来自 `:modules:core`，声明核心公共与客户端 mixin，`required: true`，插件 `lib.kasuga.mixins.KasugaLibMixinPlugin`）
   - `kasuga_lib_iris.mixins.json`（来自 `:modules:iris-compat`，`required: false`，插件 `lib.kasuga.compat.iris.IrisCameraMixinPlugin` 按 Iris/Sodium ABI 门控）
-  - `kasuga_lib_create.mixins.json`（来自 `:modules:create`，`required: true`，插件 `lib.kasuga.create.compat.CreateMixinPlugin`）
+  - `kasuga_lib_create.mixins.json`（来自 `:modules:create`，`required: true`，配置门控 `requiredMods=["create"]`，插件 `lib.kasuga.create.compat.CreateMixinPlugin`）
 - **必需依赖**：`neoforge`（`[${neo_version},)`，`side="BOTH"`）与 `minecraft`（`${minecraft_version_range}`，`side="BOTH"`）。
 
 测试验证：`modules/library/src/test/java/lib/kasuga/library/LibraryModMetadataTest.java` 在单测中校验生成后的 `META-INF/neoforge.mods.toml` 包含 `kasuga_lib.mixins.json` 与 `kasuga_lib_create.mixins.json`，且 `kasuga_lib_create.mixins.json` 声明 `client.BezierConnectionMixin`。`src/contentTesting/java/test/kasuga/TestKasugaLibApplication.java` 提供用于测试环境的 `@Context` 入口，向 `modEventBus` 注册 `KasugaLibRegistry.getRegistryOf(KasugaLib.MODID)`。
 
 ## `:modules:annotations`
 
-`modules/annotations/build.gradle` 配置了 Java 21 工具链、NeoForge ModDev `2.0.107`（启用 `unitTest`）与 JUnit 5，并在 `jar.manifest` 中设置 `'FMLModType': "GAMELIBRARY"`（输出 `kasuga-annotations-1.0.0.jar`）。
+`modules/annotations/build.gradle` 配置了 Java 21 工具链、NeoForge ModDev `2.0.107`（启用 `unitTest`）与 JUnit 5，并在 `jar.manifest` 中设置 `'FMLModType': "GAMELIBRARY"`（输出 `kasuga-annotations-<version>.jar`）。
 
 当前仓库中的 `:modules:annotations` **尚未包含 Java 源文件**，作为保留的 `GAMELIBRARY` 占位坐标被 `:modules:modelling`（`implementation`）与 `:external:slp:javet`（`compileOnly`）引用；实际用于代码生成的注解位于 `:modules:generator`（`@CodeTemplate`、`@RegGenerator`、`@Prototype`），脚本安全注解 `@Api` 位于 `:modules:scripting`，条件 Mixin / 注册生成注解位于 `:modules:utils`。
 
@@ -102,8 +103,37 @@
 `modules/multiversion/` 是用于跨版本/兼容构建装配的独立 mod 工程骨架：
 
 - `modules/multiversion/build.gradle` 应用 `java-library`、`maven-publish`、`net.neoforged.moddev`（`2.0.107`）与 `com.gradleup.shadow`（`9.0.2`，开启 `shadowJar { zip64 = true }`）。
-- `neoForge.mods."${mod_id}"` 将 `:modules:core` 的 `sourceSets.main` 与本地 `sourceSets.main` 绑定在同一 mod 中；依赖 `:modules:inject`、Micronaut `4.9.10`、Create `6.0.11-346`、Ponder `1.0.92+mc1.21.1`、Flywheel `1.0.7` 与 Registrate `MC1.21-1.3.0+67`。
+- `neoForge.mods."${mod_id}"` 将 `:modules:core` 的 `sourceSets.main` 与本地 `sourceSets.main` 绑定在同一 mod 中；依赖 `:modules:inject`、Micronaut `4.9.10`、Create `6.0.10-280`、Ponder `1.0.82+mc1.21.1`、Flywheel `1.0.6` 与 Registrate `MC1.21-1.3.0+67`。
 - 当前 `HEAD` 下该模块仅保留 `build.gradle` 与 `src/main/templates/META-INF/neoforge.mods.toml`（基础模组元数据模板，未声明 `[[mixins]]` 段），无已跟踪的 `src/main/java` 源文件。
+
+## Maven 发布入口与制品
+
+`gradle/publication-channel.gradle` 为主工程和独立的 included plugin build 统一完整版本、Manifest、POM 和目标仓库。`mod_version` 是基础版本；默认 `channel=nightly`、build ID 为 local，JAR 与模组版本因此是 `1.0.0-nightly-local`。六个 channel 与四个单数仓库路径的对应关系见 [依赖配置](../getting-started/dependencies.md#当前仓库与发布状态)。
+
+| 主发布坐标 | 附件 / 用途 |
+| --- | --- |
+| `lib.kasuga:library` | 无 classifier 的 Shadow 聚合主 JAR + POM；不继承瘦包 component 的依赖和变体 |
+| `lib.kasuga:inject` | 原包名 DI JAR + POM / Gradle 元数据 |
+| `lib.kasuga:utils` | 工具 JAR，为独立 inject 的声明依赖提供制品 |
+| `lib.kasuga:resource-compiler` | 下游资源构建工具 JAR |
+| `lib.kasuga:shader` | DSL / GLSL 生成工具 JAR + sources / javadoc |
+| `kasuga.build:gradle-plugin` | 一个插件实现 JAR，附带四个 plugin marker POM |
+
+内部 generator 不发布。其他模块可以保留 publication，但不属于上述根发布族。library 虽配置了 sources/javadoc 构建任务，当前主 publication 只绑定聚合 JAR，没有发布这些附件。
+
+```bash
+# 发布整个主发布族到 Maven Local，保留 channel 后缀。
+./gradlew :publishKasugaToMavenLocal -Pchannel=beta -Psnapshot_serial=3
+
+# 提供凭据后发布到 https://maven.kycraft.cn/release/。
+./gradlew :publishKasugaChannel -Pchannel=release
+```
+
+远端凭据按仓库名命名：`kasugaNightlyUsername/Password`、`kasugaSnapshotUsername/Password`、`kasugaReleaseUsername/Password`、`kasugaInternalUsername/Password`，放在用户 Gradle 属性或 `ORG_GRADLE_PROJECT_*` 环境变量中。nightly/internal 的远端发布必须提供非 local 的 `kasugaBuildId`。默认 URL 保存于根属性文件，可用对应 `kasugaMaven*Url` 覆盖；四个仓库组不能指向同一地址。模块内旧 `file://.../repo` 目标已移除。
+
+`.github/workflows/build-library-draft.yml` 是手动构建草稿：三端编译 Box3D、合并原生库并输出聚合 JAR 与 SHA-256，尚未添加服务器发布步骤。普通本机构建只提供主机原生库；若发布已经合并三平台资源的最终 JAR，需显式传入 `-PkasugaLibraryArtifact=/path/to/final.jar`，配合相同 channel/序号/build ID。校验器验证核心类、元数据以及 `kasuga_lib` 自身的完整版本，然后原字节发布，避免重跑 Shadow 覆盖已合并资源；这不替代游戏加载验收。
+
+Create/Iris 保持可选兼容。Create 配置门控及事件类延迟注册已修正，并验证 macOS ARM64 有/无 Create、均无 Iris 的启动；仅启动到纹理加载并保持运行，不替代其他平台、服务器或世界内功能矩阵。
 
 ## 验证命令
 

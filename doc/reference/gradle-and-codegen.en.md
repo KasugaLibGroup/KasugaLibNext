@@ -1,19 +1,27 @@
 # Gradle Plugins, Codegen, and Resource Compiler Reference
 
-KasugaLibNext ships four Gradle plugins from the included build `./modules/gradle-plugin` (`kasuga.build:gradle-plugin:1.0.0`, wired in `settings.gradle`) that work alongside `:modules:generator`, `:modules:resource-compiler`, and `:modules:shader` to handle monorepo module merging, registration code generation, resource compilation, and GLSL shader emission.
+KasugaLibNext ships four Gradle plugins from the included build `./modules/gradle-plugin` (`kasuga.build:gradle-plugin:<version>`, wired in `settings.gradle`) that work alongside `:modules:generator`, `:modules:resource-compiler`, and `:modules:shader` to handle monorepo module merging, registration code generation, resource compilation, and GLSL shader emission.
 
-> Also see [Java Shader DSL Reference](shader-dsl.md#gradle-shader-generation) for `ShaderProgramProvider` rules and DSL semantics, and [Library Packaging and Multiversion Structure](library-packaging.md) for how these plugins compose across distribution artifacts such as `:modules:library`.
+> Also see [Java Shader DSL Reference](shader-dsl.en.md#gradle-shader-generation) for `ShaderProgramProvider` rules and DSL semantics, and [Library Packaging and Multiversion Structure](library-packaging.md) for how these plugins compose across distribution artifacts such as `:modules:library`.
 
 ## Gradle Plugin Summary
 
 | Plugin ID | Implementation Class | Backing Dependency | Main Tasks / Extensions |
 | --- | --- | --- | --- |
 | `builder.kasuga.monorepo` | `builder.kasuga.KasugaMonorepoPlugin` | NeoForge ModDev (`neoForge.mods`), `processResources`, optional `shadowJar` | `useModProject(project, includeContentTesting)`, parallel JSON deep-merge in `processResources` |
-| `builder.kasuga.generator` | `builder.kasuga.KasugaGeneratorPlugin` | `:modules:generator` (or `lib.kasuga:generator:1.0.0`) | `useGenerator()` helper, `codeTemplate` source set, `runGenerator` task |
-| `builder.kasuga.resource-compiler` | `builder.kasuga.KasugaResourceCompilerPlugin` | `:modules:resource-compiler` (or `lib.kasuga:resource-compiler:1.0.0`) | `compileResources` task (`resources/` -> `src/compiled/resources`) |
-| `builder.kasuga.shader` | `builder.kasuga.KasugaShaderPlugin` | `:modules:shader` (or `lib.kasuga:shader:${mod_version}`) | `shader` source set (`src/shader/{java,resources}`), `generateKasugaShaders` task |
+| `builder.kasuga.generator` | `builder.kasuga.KasugaGeneratorPlugin` | Internal `:modules:generator`, no Maven resolution | `useGenerator()`, `codeTemplate`, `runGenerator`; skips external consumers without templates |
+| `builder.kasuga.resource-compiler` | `builder.kasuga.KasugaResourceCompilerPlugin` | `:modules:resource-compiler` (or `lib.kasuga:resource-compiler:<kasugaVersion>`) | `compileResources` task (`resources/` -> `src/compiled/resources`) |
+| `builder.kasuga.shader` | `builder.kasuga.KasugaShaderPlugin` | `:modules:shader` (or `lib.kasuga:shader:<kasugaVersion>`) | `shader` source set (`src/shader/{java,resources}`), `generateKasugaShaders` task |
 
 The plugin module also ships `builder.kasuga.MicronautServiceShadowTransformer` for Shadow (`com.gradleup.shadow` `9.0.2`) relocation of `META-INF/micronaut/**` descriptors.
+
+## Plugin Artifacts and Consumption
+
+All four plugins share one `kasuga.build:gradle-plugin:<full-version>` implementation JAR and four plugin marker POMs mapping IDs to that implementation. Main publication tasks include the plugin with the same channel, version and repository as library. Plugin code runs in Gradle and is not part of the game aggregate.
+
+Source development uses `pluginManagement { includeBuild('../KasugaLibNext/modules/gradle-plugin') }`. Maven mode adds the matching `https://maven.kycraft.cn/<repository>/` to `pluginManagement.repositories`, then resolves markers or uses `resolutionStrategy.useModule`. Full examples for both modes are in [downstream setup](../getting-started/dependencies.en.md#downstream-gradle-setup). KuaYue directly selects the implementation via `useModule`.
+
+The resource and shader plugins configure tasks whose JavaExec tool classpaths come from standalone resource-compiler and shader artifacts. Consumers also attach `src/compiled/resources` to main resources when using the resource compiler. Generator stays internal: the compatibility plugin entry remains, but no generator JAR is published.
 
 ## `builder.kasuga.monorepo` and Shadow Transformer
 
@@ -63,7 +71,7 @@ useModProject(project(':modules:data-driven'), false)
 
 Applying `builder.kasuga.generator` and calling `useGenerator()` configures:
 
-- Configuration `codeGenDependency`: resolves `:modules:generator` (or `:KasugaLibNext:modules:generator`), falling back to `'lib.kasuga:generator:1.0.0'`.
+- Configuration `codeGenDependency`: resolves `:modules:generator` (or `:KasugaLibNext:modules:generator`), with no Maven fallback. External consumers without Java templates are skipped; templates without the internal project fail clearly. A ValueSource tracks template presence for configuration-cache invalidation.
 - Source set `codeTemplate`: `src/codeTemplate/java` and `src/codeTemplate/resources`, inheriting `main.output`, `main`'s compile/runtime classpaths, and `codeGenDependency`.
 - Task `runGenerator` (`JavaExec`, main class `lib.kasuga.internal.generator.KasugaCodeGen`):
   - Inputs: `sourceSets.codeTemplate.allSource`
@@ -124,7 +132,7 @@ Annotated classes (`@CodeTemplate(generator = "Rpc")`, such as `template.lib.kas
 
 Applying `builder.kasuga.resource-compiler`:
 
-- Adds configuration `resourceCompilerDependency` resolving `:modules:resource-compiler` (or `lib.kasuga:resource-compiler:1.0.0`).
+- Creates `resourceCompilerDependency`, preferring an internal project. External consumers resolve `lib.kasuga:resource-compiler` with consumer `kasugaVersion`, defaulting to bare `1.0.0` when absent; Maven consumers should explicitly choose a published version.
 - Registers `compileResources` (`JavaExec`, main class `lib.kasuga.resource.ResourceCompilerMain`):
   - Input: `$projectDir/resources`
   - Output: `$projectDir/src/compiled/resources`
@@ -159,12 +167,12 @@ Unknown category directories fail immediately (`RuntimeException`); files placed
 
 ## `builder.kasuga.shader`
 
-`KasugaShaderPlugin` applies `java`, creates the `shader` source set (`src/shader/java`, `src/shader/resources`) depending on `:modules:shader` (or `lib.kasuga:shader:${mod_version}`), and registers `generateKasugaShaders` (`lib.kasuga.shader.compiler.ShaderCompilerMain`). It emits `.vsh`, `.fsh`, and `.json` files from `ShaderProgramProvider` implementations into `build/generated/kasugaShaders/resources`, adds that directory to `sourceSets.main.resources`, and makes `processResources` depend on `generateKasugaShaders`. See [Java Shader DSL Reference](shader-dsl.md#gradle-shader-generation) for `ShaderProgramProvider` requirements.
+`KasugaShaderPlugin` applies `java`, creates the `shader` source set (`src/shader/java`, `src/shader/resources`) depending on `:modules:shader` (or `lib.kasuga:shader:<kasugaVersion>`), and registers `generateKasugaShaders` (`lib.kasuga.shader.compiler.ShaderCompilerMain`). It emits `.vsh`, `.fsh`, and `.json` files from `ShaderProgramProvider` implementations into `build/generated/kasugaShaders/resources`, adds that directory to `sourceSets.main.resources`, and makes `processResources` depend on `generateKasugaShaders`. See [Java Shader DSL Reference](shader-dsl.en.md#gradle-shader-generation) for `ShaderProgramProvider` requirements.
 
 ## Verification Commands
 
 ```sh
-# Run gradle-plugin tests (resource compiler & shader plugin)
+# Run plugin, publication and supplied-artifact tests
 ./gradlew -p modules/gradle-plugin test
 
 # Run resource-compiler and shader unit tests

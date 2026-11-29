@@ -9,25 +9,27 @@ This page is for server owners, modpack authors, and release packagers. It expla
 | Minecraft | `1.21.1` |
 | Mod Loader | NeoForge `21.1.268` or newer (`[21.1.268,)`) |
 | Runtime Java | Java 21 |
-| Core Artifact | `kasuga-library-1.0.0-all.jar` (the `-all` Shadow JAR) |
-| Companion Mods (Aggregate JAR) | Create `6.0.11-346` + Flywheel `1.0.7` + Ponder `1.0.92+mc1.21.1` + Registrate `MC1.21-1.3.0+67` (see Section 3) |
+| Core Artifact | `kasuga-library-1.0.0-release-all.jar` (the `-all` Shadow JAR) |
+| Optional Create Adapter | Create `6.0.10-280` + Flywheel `1.0.6` + Ponder `1.0.82+mc1.21.1` + Registrate `MC1.21-1.3.0+67` (see Section 3) |
 
-> **Never deploy the unshaded thin JAR or split sub-module JARs**
+> **Do not replace the aggregate with the ordinary thin library or duplicate internal-module JARs**
 >
-> - Do not install `kasuga-library-1.0.0.jar` (~44 KB); it omits relocated Micronaut/Caliko/jgltf/ZXing classes and embedded sub-modules.
+> - Do not install the locally built ordinary thin library JAR. The Maven main artifact `library-<full-version>.jar` is the complete aggregate even without an `-all` suffix; identify it by its publication source rather than the filename alone.
 > - Do not install individual sub-module JARs (such as `kasuga-core-*.jar` or `kasuga-modelling-*.jar`) alongside `kasuga_lib`; FML/JPMS module resolution will fail on split packages or duplicate mod IDs.
+
+See [Maven dependency consumption](dependencies.en.md#maven-artifact-integration-no-local-kasuga-sources) for the main artifact and downstream Gradle setup. The source command below uses base `1.0.0` and release channel; local native compilation covers only the host platform.
 
 ## 2. Building Deployable Artifacts from Source
 
-The repository currently defines only local file-system publishing (`file://${project.projectDir}/repo`). From the repository root (with JDK 21), build the aggregate mod JAR with:
+Maven publishing targets `maven.kycraft.cn`; see [library packaging](../reference/library-packaging.en.md#maven-publication-entry-points-and-artifacts) for publication entry points. From the repository root (with JDK 21), build the aggregate mod JAR with:
 
 ```bash
-./gradlew :modules:library:assemble
+./gradlew :modules:library:assemble -Pchannel=release
 ```
 
 Copy the resulting shaded artifact into your client or server `mods/` directory:
 
-- `modules/library/build/libs/kasuga-library-1.0.0-all.jar`
+- `modules/library/build/libs/kasuga-library-1.0.0-release-all.jar`
 
 To run the full compile, JVM unit test, Javadoc, and plugin verification suite (without launching a real Minecraft world):
 
@@ -41,13 +43,11 @@ See [Build and Verification Entries](../guides/verification.md) for the scope of
 
 ### 3.1 Create and Its Dependencies
 
-Although KasugaLibNext gates its Create DI beans behind `@CreateModBeans` (`IfCreateModLoaded`), the `:modules:library` `META-INF/neoforge.mods.toml` currently registers all three Mixin configs:
+Create is optional Auto Compat. Without it, NeoForge skips the Create Mixin config through `requiredMods=["create"]`, and the plugin checks availability before inspecting curve APIs. The JSON's `required: true` and injection checks remain strict for installed Create compatibility, without requiring players to install Create.
 
-- `kasuga_lib.mixins.json`
-- `kasuga_lib_iris.mixins.json` (`required: false`)
-- `kasuga_lib_create.mixins.json` (`required: true`, plugin `CreateMixinPlugin`)
+FML no longer automatically reflects Create-dependent client subscribers. `CreateClientEventRegistration` loads them only after Create/client bean conditions pass. Rendering registration uses the mod bus; tick, unload and logout handlers use the game bus.
 
-`CreateMixinPlugin` inspects `com/simibubi/create/content/trains/track/BezierConnection.class` when applying track Mixins and throws `IllegalStateException("Create BezierConnection is missing")` if absent. When deploying the full `kasuga-library-*-all.jar`, install a compatible `1.21.1` Create build (`6.0.11-346` and its dependencies Ponder, Flywheel, and Registrate) in `mods/`.
+For the adapter, install matching Create `1.21.1 / 6.0.10-280` and its Ponder/Flywheel/Registrate dependencies. macOS ARM64 startup was checked with the main JAR alone and with full Create (including nested dependencies), both without Iris, through texture loading and continued execution. This does not establish dedicated-server, other-platform or complete in-world acceptance.
 
 ### 3.2 Javet JavaScript Engine (`kasuga_lib_javet`)
 
@@ -77,7 +77,7 @@ Ragdoll and rigid-body physics ([PMX and glTF Ragdoll Configuration](../referenc
 
 - Building locally with `./gradlew :modules:library:assemble` compiles only the **build host's OS/architecture** when `cmake` is on `PATH` (for example `native/macos-aarch64/libkasuga_box3d.dylib` on Apple Silicon).
 - If `cmake` is missing on `PATH`, Gradle logs a warning and omits the native binary; at runtime `NativeBox3D.availableOrWarn()` disables Box3D physics gracefully while all non-physics modelling and rendering features keep working.
-- **Cross-platform release JARs**: To support Linux x86_64, Windows x86_64, and macOS ARM64 from a single JAR, follow the `package-universal` workflow in `.github/workflows/build.yml` (compile `buildBox3D` on each OS and pass `-PkasugaBox3DNativeResources=<dir>` or merge all `native/<os>-<arch>/` directories at the top level of the JAR).
+- **Cross-platform distribution**: the manual `.github/workflows/build-library-draft.yml` builds Windows x86_64, Linux x86_64 and macOS ARM64 natives, merges them into the final JAR and checks bytes/SHA-256. It does not publish to the server. To publish an already assembled final JAR, pass `kasugaLibraryArtifact` to the formal publication entry so Shadow does not overwrite it.
 
 ## 5. Server/Client Configuration and Headless Launches
 

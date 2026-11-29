@@ -2,6 +2,8 @@
 
 `modules/inject` 基于 Micronaut 4.9.10（`micronaut-inject`、`micronaut-aop`）为 NeoForge 模组提供编译期依赖注入、物理端侧 Bean 隔离、`ModConfigSpec` 自动装配与按维度 `SavedData` 注入。
 
+对外消费保留原包名 `lib.kasuga:inject:<完整版本>`，与 library 选择同一版本；源码模式通过依赖替换接入。library 内部的 `vendors` 副本使用重定位后的 Micronaut，不能通过只改 import 替代下游公开接口；下游 DI 配置见 [依赖配置](../getting-started/dependencies.md#下游自行使用-di-时)。
+
 ## 1. 模块坐标、打包与注解处理器
 
 - **Gradle 子项目**：`:modules:inject`（Group：`lib.kasuga`，Java 21，`FMLModType: GAMELIBRARY`，依赖 `:modules:utils`）

@@ -4,6 +4,20 @@ This page walks through a complete, runnable NeoForge `1.21.1` minimal downstrea
 
 > See [Dependencies and Runtime Environment](dependencies.md) for prerequisite versions. The setup below assumes your mod directory sits next to `KasugaLibNext` (`../KasugaLibNext`).
 
+## Maven Consumption Alternative
+
+The source composite example remains below. Without sibling Kasuga sources, configure the [Maven repository](dependencies.en.md#maven-artifact-integration-no-local-kasuga-sources), remove `includeBuild`, and replace the old `lib.kasuga:kasuga_lib` dependency plus its Shadow attributes with:
+
+```groovy
+repositories { maven { url = uri('https://maven.kycraft.cn/release/') } }
+dependencies {
+    // Example format; choose an already published version.
+    implementation('lib.kasuga:library:1.0.0-release') { transitive = false }
+}
+```
+
+Keep the Java registration code and runtime `modId="kasuga_lib"` dependency. For prereleases, use a matching minimum such as `[1.0.0-alpha.0,)`. This example supplies Create dependencies for the optional adapter; core-only use can omit them. Startup without Create was checked on macOS ARM64; in-world registration remains separate validation.
+
 ## 1. Directory Layout
 
 ```text
@@ -68,15 +82,15 @@ mod_group_id=com.example.examplemod
 mod_authors=Author
 mod_description=Minimal KasugaLibNext example mod.
 
-create_version=6.0.11-346
-ponder_version=1.0.92
-flywheel_version=1.0.7
+create_version=6.0.10-280
+ponder_version=1.0.82
+flywheel_version=1.0.6
 registrate_version=MC1.21-1.3.0+67
 ```
 
 ### `build.gradle`
 
-Because the aggregate `kasuga-library-*-all.jar` currently declares `kasuga_lib_create.mixins.json`, dev runs (`runClient` / `runServer`) also provide Create, Ponder, Flywheel, and Registrate (matching `modules/library/build.gradle` and `KuaYue/modules/core/build.gradle`):
+To enable the optional Create adapter, this example provides Create, Ponder, Flywheel, and Registrate in dev runs (`runClient` / `runServer`) (matching `modules/library/build.gradle` and `KuaYue/modules/core/build.gradle`):
 
 ```groovy
 plugins {
@@ -128,7 +142,7 @@ dependencies {
         transitive = false
     }
 
-    // Companion mods expected at runtime by kasuga_lib_create.mixins.json
+    // Optional Create adapter runtime dependencies; omit for core-only use
     implementation("com.simibubi.create:create-${minecraft_version}:${create_version}") { transitive = false }
     implementation("net.createmod.ponder:ponder-neoforge:${ponder_version}+mc${minecraft_version}")
     compileOnly("dev.engine-room.flywheel:flywheel-neoforge-api-${minecraft_version}:${flywheel_version}")

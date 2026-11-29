@@ -4,6 +4,20 @@
 
 > 版本与仓库前提见 [依赖与运行环境](dependencies.md)。以下示例假定你的模组工程与 `KasugaLibNext` 位于同一上级目录（即 `../KasugaLibNext`）。
 
+## Maven 消费替换方式
+
+下文保留原有 Composite Build 示例。若没有同级 Kasuga 源码，按 [Maven 消费配置](dependencies.md#maven-制品接入无需本地-kasuga-源码) 添加仓库；将本示例的 `includeBuild` 移除，并将依赖块里的旧 `lib.kasuga:kasuga_lib` + Shadow 属性替换为：
+
+```groovy
+repositories { maven { url = uri('https://maven.kycraft.cn/release/') } }
+dependencies {
+    // 示例格式；必须选已经发布的版本。
+    implementation('lib.kasuga:library:1.0.0-release') { transitive = false }
+}
+```
+
+其余 Java 注册代码和运行时 `modId="kasuga_lib"` 依赖声明不变。若选择预发布版本，同步最低版本范围为 `[1.0.0-alpha.0,)`；本例额外配置 Create 适配的运行依赖；纯核心示例可以省略这些依赖。缺 Create 的 macOS ARM64 启动已验证，世界内注册功能仍需验收。
+
 ## 1. 目录结构
 
 ```text
@@ -68,15 +82,15 @@ mod_group_id=com.example.examplemod
 mod_authors=Author
 mod_description=Minimal KasugaLibNext example mod.
 
-create_version=6.0.11-346
-ponder_version=1.0.92
-flywheel_version=1.0.7
+create_version=6.0.10-280
+ponder_version=1.0.82
+flywheel_version=1.0.6
 registrate_version=MC1.21-1.3.0+67
 ```
 
 ### `build.gradle`
 
-`kasuga-library-*-all.jar` 在当前聚合配置下会加载 `kasuga_lib_create.mixins.json`，因此在开发期 `runClient` / `runServer` 运行时需同步提供 Create / Ponder / Flywheel / Registrate 依赖（与 `modules/library/build.gradle` 和 `KuaYue/modules/core/build.gradle` 一致）：
+本示例为启用可选 Create 适配，在开发期 `runClient` / `runServer` 中额外提供 Create / Ponder / Flywheel / Registrate 依赖（与 `modules/library/build.gradle` 和 `KuaYue/modules/core/build.gradle` 一致）：
 
 ```groovy
 plugins {
@@ -128,7 +142,7 @@ dependencies {
         transitive = false
     }
 
-    // 与聚合模组 kasuga_lib_create.mixins.json 匹配的运行期伴随模组
+    // 可选 Create 适配的运行依赖；纯核心示例可省略
     implementation("com.simibubi.create:create-${minecraft_version}:${create_version}") { transitive = false }
     implementation("net.createmod.ponder:ponder-neoforge:${ponder_version}+mc${minecraft_version}")
     compileOnly("dev.engine-room.flywheel:flywheel-neoforge-api-${minecraft_version}:${flywheel_version}")

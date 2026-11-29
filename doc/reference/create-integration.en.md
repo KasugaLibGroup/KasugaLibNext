@@ -16,6 +16,14 @@ Related guides and scene-host references:
 - [Scenes and UI on moving structures](moving-scene-hosts.md) / [Aeronautics / Sable scene hosts](sable-scene-hosts.md)
 - [Integrating Content With the Proxy Kernel](../guides/proxy-integration.md) / [Proxy: An Adapter Between Minecraft Elements and Animation](../explanation/proxy/README.md)
 
+## Auto Compat Activation Boundaries
+
+Without Create, `requiredMods=["create"]` prevents preparation of its Mixin config. `CreateMixinPlugin` also checks bytecode resource availability; damaged/unsupported curve APIs still fail explicitly when Create is present. Runtime beans remain gated by `@CreateModBeans`.
+
+`CreateClientEventRegistration` uses `@Context`, `@CreateModBeans` and `@BeanOnlyIn.Client` to defer registration of `ContraptionBogeyTickers`, `ContraptionLodClient` and `CreateWeatherOccluders`. They no longer declare `@EventBusSubscriber`: FML reflects method signatures before handlers can run, so in-method mod checks cannot prevent missing-type errors. Weather rendering registration uses the mod bus, while lifetime events use the game bus. Existing safe automatic subscribers remain.
+
+Fast regression: `./gradlew :modules:create:createCompatTest`. A standalone JVM checks absence, both curve APIs, unsupported APIs and automatic subscriber method-type inheritance without Create, avoiding FML test bootstrap. It is included in `renderingReleaseCheck`.
+
 ## 1. Create Registration DSL and Lifecycle
 
 Packages: `lib.kasuga.create.registration`, `lib.kasuga.create.registration.{bogey,track,edge_data,edge_point}`, `lib.kasuga.create.client.registration`

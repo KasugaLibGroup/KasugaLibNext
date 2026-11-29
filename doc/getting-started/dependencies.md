@@ -30,14 +30,27 @@
 | `modId` | `kasuga_lib` | 运行时模组 ID（`KasugaLib.MODID`） |
 | `displayName` | `KasugaLib Next` | 显示名称 |
 | `group` | `lib.kasuga` | Gradle `mod_group_id` |
-| `version` | `1.0.0` | 当前 `mod_version`，下游依赖范围 `kasuga_lib_version_range = [1.0.0,)` |
-| 默认归档名 | `kasuga-library-1.0.0-all.jar` | 根 `build.gradle` 将子项目 `archivesName` 设为 `kasuga-${project.name}`；`shadowJar` 带 `all` 分类器 |
+| `version` | `<基础版本>-<channel 后缀>` | `mod_version=1.0.0` 是基础版本；默认生成 `1.0.0-nightly-local`，模组元数据使用完整版本 |
+| 默认归档名 | `kasuga-library-<完整版本>-all.jar` | 根 `build.gradle` 将子项目 `archivesName` 设为 `kasuga-${project.name}`；`shadowJar` 带 `all` 分类器 |
 
-> **不要直接部署或依赖未重定位的瘦 JAR**：根 `build.gradle` 与 `modules/library/build.gradle` 明确要求整个聚合模组以单个 JAR 加载。若同时存在多个共享同包的子模块 JAR，FML / JPMS 模块层会拆分包空间并在启动时触发类加载错误。
+> **聚合主包不能用普通 library 瘦 JAR 替代**：core/modelling 等内部模块也不应与聚合主包重复加载。独立公开 inject 是另一套原包名 API，按下游需求保留；独立 utils 与聚合主包的同名包则需要避免重复进入运行时。
 
 ### 当前仓库与发布状态
 
-当前仓库（`modules/library/build.gradle` 等）的 `publishing` 块仅配置了本地目录仓库 `file://${project.projectDir}/repo`，**尚未在构建脚本中配置远端公开 Maven 仓库地址**。在同一个工作空间或源码构建环境中，下游模组（如工作空间中的 `KuaYue`）通过 Gradle **Composite Build（`includeBuild`）+ 依赖替换**接入。
+源码复合构建和 Maven 制品消费均受支持。主坐标为 `lib.kasuga:library:<完整版本>`，主附件是无 classifier 的完整 Shadow 聚合 JAR；Maven 文件名为 `library-<完整版本>.jar`，没有 `-all` 仍是聚合包。
+
+默认服务器为 `https://maven.kycraft.cn`。六个 channel 路由到四个仓库：
+
+| channel | 仓库路径 | 基础版本 `1.0.0` 的示例 |
+| --- | --- | --- |
+| nightly | `/nightly/` | `1.0.0-nightly-105.1-abcdef` |
+| alpha | `/snapshot/` | `1.0.0-alpha.3` |
+| beta | `/snapshot/` | `1.0.0-beta.3` |
+| rc | `/snapshot/` | `1.0.0-rc.3` |
+| internal | `/internal/` | `1.0.0-internal-105.1-abcdef` |
+| release | `/release/` | `1.0.0-release` |
+
+这些是版本格式示例，接入时必须选择仓库中已经发布的完整版本；配置了服务器地址不代表示例版本已经上传。版本与发布入口见 [库打包参考](../reference/library-packaging.md#maven-发布入口与制品)。
 
 ## 模块结构与坐标映射
 
@@ -60,6 +73,7 @@
 | `:modules:utils` | Gson 绑定、Glob/Path 匹配与注解基础工具 | Shadow 打入 `-all.jar` |
 | `:modules:formula` | 纯 JVM 表达式与命名空间求值引擎 | 见 [Formula 模块](../reference/formula/README.md) |
 | `:modules:shader` | 类型化 Shader DSL、IR 与 GLSL 生成器 | 见 [Java Shader DSL 参考](../reference/shader-dsl.md) |
+| `:modules:geometry` | 平台无关几何、AABB 与碰撞基础类型 | 通过源集与 Shadow 合并进入主包 |
 | `:modules:render-core` | 图形 API 无关的渲染核心、Caliko IK、glTF/PMX 模型定义 | `checkGraphicsApiIsolation` 强制零 MC/LWJGL 依赖 |
 | `:modules:render-opengl` | 基于 LWJGL `3.3.3` 的共享 OpenGL 实现 | — |
 | `:modules:annotations` | 运行期注解占位模块（`FMLModType=GAMELIBRARY`） | 当前无 Java 源码 |
@@ -72,8 +86,8 @@
 | 工程路径 | 产物 / 插件 ID | 用途 |
 | --- | --- | --- |
 | `./modules/gradle-plugin` | `builder.kasuga.monorepo`<br>`builder.kasuga.generator`<br>`builder.kasuga.resource-compiler`<br>`builder.kasuga.shader` | `useModProject`、JSON 深合并、`@RegGenerator` 代码生成、`compileResources`、`generateKasugaShaders` |
-| `:modules:generator` | `lib.kasuga.generator:generator` | `@RegGenerator` / `@CodeTemplate` 注解处理器（依赖 JavaParser `3.27.1`） |
-| `:modules:resource-compiler` | `lib.kasuga.resource:resource-compiler` | `ResourceCompilerMain` 资源编译与 `JsonMergeTransformer` |
+| `:modules:generator` | 内部工程，不发布 Maven 制品 | JavaExec 注册/RPC 模板生成器（依赖 JavaParser `3.27.1`） |
+| `:modules:resource-compiler` | `lib.kasuga:resource-compiler` | `ResourceCompilerMain` 资源编译与 `JsonMergeTransformer` |
 | `:modules:shader-graal` | `lib.kasuga:shader-graal` | 可选 GraalVM Polyglot/JS `24.1.2` Shader DSL 前端（纯 JVM 可运行） |
 | `:external:slp:javet` | `lib.kasuga.slp.javet`（`modId`: `kasuga_lib_javet`） | 可选 Javet `5.0.1` V8 JavaScript 脚本引擎支持模组 |
 | `:external:uip:ldlib` | `lib.kasuga.uip.ldlib`（`modId`: `kasuga_lib_ldlib2`） | 可选 LDLib2 `2.2.44` 世界空间 UI 提供方 |
@@ -84,35 +98,36 @@
 
 ## Gradle 下游接入配置
 
-### Composite Build 接入（推荐）
+### Composite Build 接入（源码联调）
 
-在下游模组的 `settings.gradle` 中引入本地源码树与 Gradle 插件构建（参照同工作空间 `KuaYue/settings.gradle`）：
+保留原有源码接入方式：下游工程与 `KasugaLibNext` 为同级目录。在下游 `settings.gradle` 中配置：
 
 ```groovy
 pluginManagement {
-    repositories {
-        gradlePluginPortal()
-    }
+    includeBuild('../KasugaLibNext/modules/gradle-plugin')
+    repositories { gradlePluginPortal() }
 }
 
-includeBuild("../KasugaLibNext") {
+includeBuild('../KasugaLibNext') {
     dependencySubstitution {
-        substitute module("lib.kasuga:kasuga_lib") using project(':modules:library')
-        substitute module("lib.kasuga:inject") using project(':modules:inject')
-        substitute module("lib.kasuga:generator") using project(':modules:generator')
-        substitute module("lib.kasuga:resource-compiler") using project(':modules:resource-compiler')
-        substitute module("lib.kasuga:formula") using project(':modules:formula')
+        substitute module('lib.kasuga:kasuga_lib') using project(':modules:library')
+        substitute module('lib.kasuga:library') using project(':modules:library')
+        substitute module('lib.kasuga:inject') using project(':modules:inject')
+        substitute module('lib.kasuga:utils') using project(':modules:utils')
+        substitute module('lib.kasuga:resource-compiler') using project(':modules:resource-compiler')
+        substitute module('lib.kasuga:shader') using project(':modules:shader')
+        substitute module('lib.kasuga:formula') using project(':modules:formula')
     }
 }
-
-includeBuild("../KasugaLibNext/modules/gradle-plugin")
 ```
 
-在模组的 `build.gradle` 中请求 Shadowed 变体（`Bundling.SHADOWED`），使复合构建解析到 `kasuga-library-*-all.jar` 而非未打包的瘦 JAR：
+在下游 `build.gradle` 中选择 Shadow 变体；旧 `kasuga_lib` 坐标作为显式替换别名继续可用：
 
 ```groovy
+import org.gradle.api.attributes.Bundling
+
 dependencies {
-    implementation("lib.kasuga:kasuga_lib:1.0.0") {
+    implementation('lib.kasuga:kasuga_lib:1.0.0') {
         attributes {
             attribute(Bundling.BUNDLING_ATTRIBUTE, objects.named(Bundling, Bundling.SHADOWED))
         }
@@ -121,25 +136,85 @@ dependencies {
 }
 ```
 
-若模组自身还使用 `ModApplicationContext`、`@Context`、`@Configurable` 或 `@BeanOnlyIn`，再补充 Micronaut 注解处理器与 `lib.kasuga:inject`：
+### Maven 制品接入（无需本地 Kasuga 源码）
+
+以 release 仓库为例，在下游 `gradle.properties` 中指定同一套制品的完整版本：
+
+```properties
+# 示例格式；替换为服务器中已经发布的版本。
+kasugaVersion=1.0.0-release
+```
+
+在下游 `build.gradle` 中增加仓库与主库依赖：
 
 ```groovy
+repositories {
+    maven {
+        url = uri('https://maven.kycraft.cn/release/')
+        content { includeGroup 'lib.kasuga' }
+    }
+    mavenCentral()
+}
+
+def kasugaVersion = providers.gradleProperty('kasugaVersion').get()
 dependencies {
-    implementation("lib.kasuga:inject:1.0.0") {
+    implementation("lib.kasuga:library:${kasugaVersion}") {
         transitive = false
     }
-    implementation("io.micronaut:micronaut-inject:4.9.10") {
+}
+```
+
+Maven 主附件已经是聚合包，不需要在此请求 `Bundling.SHADOWED`，也不需要 `:all` classifier。alpha/beta/rc 对应 `/snapshot/`，其他 channel 按上表选择路径。下游自己的 `neoforge.mods.toml` 仍须声明运行时依赖 `modId="kasuga_lib"`；使用预发布版本时，最低范围可用 `[1.0.0-alpha.0,)`，不要用 `[1.0.0,)` 排除同基础版本的 alpha/beta。
+
+若还要使用 Kasuga 构建插件，在下游 `settings.gradle` 的第一个块中配置插件仓库和实现坐标：
+
+```groovy
+pluginManagement {
+    def kasugaVersion = providers.gradleProperty('kasugaVersion').get()
+    repositories {
+        maven { url = uri('https://maven.kycraft.cn/release/') }
+        gradlePluginPortal()
+    }
+    resolutionStrategy {
+        eachPlugin {
+            if (requested.id.id.startsWith('builder.kasuga.')) {
+                useModule("kasuga.build:gradle-plugin:${kasugaVersion}")
+            }
+        }
+    }
+}
+```
+
+随后在下游 `build.gradle` 的 `plugins` 块中按需应用 `builder.kasuga.resource-compiler` 或 `builder.kasuga.shader`。它们会自动解析同版本的工具制品；主库依赖不会自动应用构建插件。使用资源编译器时，源目录为 `resources/`，还需把 `src/compiled/resources` 加入 `sourceSets.main.resources`；shader 插件自动挂载生成资源。详情见 [Gradle 插件参考](../reference/gradle-and-codegen.md)。generator 是 Kasuga 内部工具，不需要下游 Maven 依赖。
+
+### 下游自行使用 DI 时
+
+源码模式与 Maven 模式都继续使用公开的 `lib.kasuga.inject` API，额外声明原包名 inject 与 Micronaut。不要直接改用 `lib.kasuga.vendors.*`；聚合包内部的 DI 类型已经重定位，与下游原版 Micronaut 类型不同。
+
+```groovy
+def kasugaVersion = providers.gradleProperty('kasugaVersion').getOrElse('1.0.0')
+dependencies {
+    implementation("lib.kasuga:inject:${kasugaVersion}") { transitive = false }
+    implementation('io.micronaut:micronaut-inject:4.9.10') {
         exclude group: 'org.slf4j', module: 'slf4j-api'
     }
-    additionalRuntimeClasspath("io.micronaut:micronaut-inject:4.9.10") {
+    additionalRuntimeClasspath('io.micronaut:micronaut-inject:4.9.10') {
         exclude group: 'org.slf4j', module: 'slf4j-api'
     }
-    additionalRuntimeClasspath("io.micronaut:micronaut-aop:4.9.10") {
+    additionalRuntimeClasspath('io.micronaut:micronaut-aop:4.9.10') {
         exclude group: 'org.slf4j', module: 'slf4j-api'
     }
     annotationProcessor 'io.micronaut:micronaut-inject-java:4.9.10'
 }
 ```
+
+在同一脚本中复用前面已定义的 `kasugaVersion`，不要重复声明变量。`transitive=false` 可避免通过 inject 再把独立 utils 加入运行时；library 已包含 utils，同名包重复加载会造成 JPMS 冲突。
+
+### KuaYue 的来源切换
+
+KuaYue 用 `kasugaDependencyMode=on/off/auto` 切换这两种方式：on（local 为别名）强制同级源码，off 强制 Maven，auto 检测完整同级工程后选择。只有显式 `kasugaMavenLocal=true` 才使用本机 Maven Local；远程模式使用 `kasugaMavenUrl` 和已发布的 `kasugaVersion`，插件版本默认跟随主库。CI 显式选择 on 并关闭 Maven Local，不继承本地探针。该开关属于 KuaYue 的设置脚本，不是任意下游自动拥有的 Gradle 参数。
+
+KuaYue 默认使用 `auto`，并关闭 Maven Local。验证本机发布产物时，显式传入 `-PkasugaDependencyMode=off -PkasugaMavenLocal=true -PkasugaVersion=<本机已发布版本>`；服务器消费关闭 Maven Local，并设置实际仓库与已发布的完整版本。
 
 ## 第三方 Maven 仓库与版本
 
@@ -163,7 +238,7 @@ dependencies {
 | 组件 / 模组 | 状态 | 机制与说明 |
 | --- | --- | --- |
 | Minecraft `1.21.1` + NeoForge `[21.1.268,)` | 必需 | 由 `neoforge.mods.toml` 强制声明 |
-| Create `6.0.10-280` + Ponder + Flywheel + Registrate | 聚合 JAR 需提供 | 虽然 DI Bean 使用 `@CreateModBeans`（`IfCreateModLoaded`）条件启用，但 `:modules:library` 的 `neoforge.mods.toml` 无条件声明了 `kasuga_lib_create.mixins.json`（`required: true`），且 `CreateMixinPlugin` 会读取 `BezierConnection.class`，缺 Create 时客户端加载会抛出 `IllegalStateException` |
+| Create `6.0.10-280` + Ponder + Flywheel + Registrate | 可选 Auto Compat | Create 配置用 `requiredMods=["create"]` 门控，插件在缺失时跳过所有 Create mixin；依赖 Create 类型的客户端事件类在 `@CreateModBeans` / 客户端条件成立后注册。macOS ARM64 已验证有/无 Create 且无 Iris 的启动；其他平台与世界内功能仍需验收 |
 | `kasuga_lib_javet`（`external/slp/javet`） | 可选 | 提供 JavaScript（Javet `5.0.1`）脚本引擎；仅在加载声明 `javascript` 的脚本包时必需。首次运行会由 `JavetDownloader` 拉取平台 V8 原生库至 `<gameDir>/native-libraries/javet/` |
 | Iris `1.8.14-beta.1` + Sodium `0.8.14-beta.2` | 可选（仅客户端） | `kasuga_lib_iris.mixins.json` 设为 `required: false`，`IrisCameraMixinPlugin` 与 `IrisCompat` 在启动时做 ASM ABI 探测，不兼容或缺失时自动回退 |
 | Voxy / Sable | 可选 | `VoxyCompat` 与 `Create` Sable 适配器均按 `ModList` / 类存在性探测启用 |

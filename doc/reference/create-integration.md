@@ -12,6 +12,14 @@
 - [移动结构上的场景与 UI](moving-scene-hosts.md) / [航空学 / Sable 的场景宿主](sable-scene-hosts.md)
 - [把内容接入 Proxy Kernel](../guides/proxy-integration.md) / [Proxy 系统原理](../explanation/proxy/README.md)
 
+## Auto Compat 启用边界
+
+缺 Create 时，`requiredMods=["create"]` 阻止准备 Create Mixin 配置；`CreateMixinPlugin` 也用字节码资源存在性判断跳过适配，存在但曲线 API 损坏/不支持时仍明确失败。运行期 Bean 继续由 `@CreateModBeans` 控制。
+
+`CreateClientEventRegistration` 通过 `@Context`、`@CreateModBeans` 和 `@BeanOnlyIn.Client` 延迟注册 `ContraptionBogeyTickers`、`ContraptionLodClient` 与 `CreateWeatherOccluders`。这些类不再声明 `@EventBusSubscriber`：FML 会在调用方法前反射所有方法签名，方法体里的 mod 判断无法阻止缺失类型错误。天气渲染注册事件进入 Mod 总线，其生命周期事件进入游戏总线；已有不直接依赖 Create 类型的安全订阅入口保留。
+
+快速回归：`./gradlew :modules:create:createCompatTest`。它验证缺失情况、两种曲线 API、未知 API，以及自动订阅类的方法类型/继承链不依赖缺失的 Create 类，使用独立 JVM，不启动 FML 测试环境；已接入 `renderingReleaseCheck`。
+
 ## 1. Create 注册 DSL 与生命周期
 
 包名：`lib.kasuga.create.registration`、`lib.kasuga.create.registration.{bogey,track,edge_data,edge_point}`、`lib.kasuga.create.client.registration`

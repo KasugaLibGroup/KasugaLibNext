@@ -9,25 +9,27 @@
 | Minecraft 版本 | `1.21.1` |
 | Mod Loader | NeoForge `21.1.268` 及以上（`[21.1.268,)`） |
 | 运行时 Java | Java 21 |
-| 核心模组产物 | `kasuga-library-1.0.0-all.jar`（带 `-all` 后缀的 Shadow JAR） |
-| 伴随模组（聚合包） | Create `6.0.11-346` + Flywheel `1.0.7` + Ponder `1.0.92+mc1.21.1` + Registrate `MC1.21-1.3.0+67`（见第 3 节） |
+| 核心模组产物 | `kasuga-library-1.0.0-release-all.jar`（带 `-all` 后缀的 Shadow JAR） |
+| 可选 Create 适配 | Create `6.0.10-280` + Flywheel `1.0.6` + Ponder `1.0.82+mc1.21.1` + Registrate `MC1.21-1.3.0+67`（见第 3 节） |
 
-> **切勿放入未 Shadow 的瘦 JAR 或拆分子模块 JAR**
+> **不要用普通 library 瘦 JAR 或重复的内部模块替换聚合主包**
 >
-> - 不要部署 `kasuga-library-1.0.0.jar`（约 44 KB，缺少 Shadow 重定位后的 Micronaut / Caliko / jgltf / ZXing 与嵌入式子模块类）。
+> - 不要部署本机构建的普通 library 瘦 JAR；它缺少重定位依赖和内部模块。Maven 的 `library-<完整版本>.jar` 是聚合主附件，虽无 `-all` 后缀仍可作为主包，不能仅凭文件名判断。
 > - 不要同时放入 `kasuga-core-*.jar`、`kasuga-modelling-*.jar` 等单个子模块 JAR，否则 FML / JPMS 会因共享包或重复模组 ID 报类加载错误。
+
+从 Maven 获取主包或在下游声明 Gradle 依赖的方法见 [依赖与消费配置](dependencies.md#maven-制品接入无需本地-kasuga-源码)。下文源码命令以基础版本 `1.0.0`、release channel 为例；本机构建的原生库仅覆盖当前主机。
 
 ## 2. 从源码构建部署产物
 
-仓库当前仅在模块构建脚本中配置了本地目录出版（`file://${project.projectDir}/repo`）。在仓库根目录执行以下命令构建聚合模组 JAR（需 JDK 21）：
+Maven 发布地址已配置为 `maven.kycraft.cn`；发布入口见 [库打包参考](../reference/library-packaging.md#maven-发布入口与制品)。在仓库根目录执行以下命令构建聚合模组 JAR（需 JDK 21）：
 
 ```bash
-./gradlew :modules:library:assemble
+./gradlew :modules:library:assemble -Pchannel=release
 ```
 
 构建完成后，取以下文件放入游戏或服务端的 `mods/` 目录：
 
-- `modules/library/build/libs/kasuga-library-1.0.0-all.jar`
+- `modules/library/build/libs/kasuga-library-1.0.0-release-all.jar`
 
 若需要完整校验全部构建产物与纯 JVM / 渲染发布检查（不含真实世界运行），可执行：
 
@@ -41,13 +43,11 @@
 
 ### 3.1 Create 及其前置依赖
 
-虽然 KasugaLibNext 的 Micronaut Bean 通过 `@CreateModBeans`（`IfCreateModLoaded`）在未安装 Create 时跳过加载，但当前 `:modules:library` 的 `META-INF/neoforge.mods.toml` 声明了：
+Create 为可选 Auto Compat：未安装时，NeoForge 通过 `requiredMods=["create"]` 跳过 Create Mixin 配置，插件也会在检查曲线 API 前判断 Create 是否存在。配置内的 `required: true` 和注入检查保持严格，用于存在 Create 时发现不兼容，而不是要求玩家安装 Create。
 
-- `kasuga_lib.mixins.json`
-- `kasuga_lib_iris.mixins.json`（`required: false`）
-- `kasuga_lib_create.mixins.json`（`required: true`，由 `CreateMixinPlugin` 加载）
+依赖 Create 类型的客户端事件类不再由 FML 自动反射注册；`CreateClientEventRegistration` 在 `@CreateModBeans` 与客户端条件满足后才加载它们，分别把渲染注册事件接入 Mod 总线、tick/卸载/退出事件接入游戏总线。
 
-`CreateMixinPlugin` 会在应用轨道 Mixin 时检查 `com/simibubi/create/content/trains/track/BezierConnection.class`，若缺失则抛出 `IllegalStateException("Create BezierConnection is missing")`。因此部署完整 `kasuga-library-*-all.jar` 时，请同时在 `mods/` 中安装对应版本的 **Create**（`1.21.1` / `6.0.11-346` 兼容版及其依赖 Ponder / Flywheel / Registrate）。
+需要 Create 适配时，安装匹配的 Create `1.21.1 / 6.0.10-280` 及其 Ponder/Flywheel/Registrate 依赖。macOS ARM64 已用仅主包，以及主包 + Create（其依赖由完整 Create JAR 内嵌提供）验证启动到纹理加载后保持运行；两个实例均无 Iris。未据此宣称服务器、其他平台或世界内功能完整验收。
 
 ### 3.2 Javet JavaScript 脚本引擎（`kasuga_lib_javet`）
 
@@ -77,7 +77,7 @@
 
 - 本机执行 `./gradlew :modules:library:assemble` 时，仅当本机 `PATH` 中存在 `cmake`，才会编译**当前主机 OS/架构**的动态库（例如 macOS ARM64 为 `native/macos-aarch64/libkasuga_box3d.dylib`）。
 - 缺少 `cmake` 时构建仍会成功，并打印警告；运行期 `NativeBox3D.availableOrWarn()` 会安全禁用 Box3D 物理，不影响模型渲染、FSM、数据驱动注册等其余能力。
-- **跨平台分发**：若需让同一个 JAR 在 Windows x86_64、Linux x86_64 与 macOS ARM64 上均支持物理，应参考仓库 CI（`.github/workflows/build.yml` 中的 `package-universal` 流程）分别在三端运行 `buildBox3D` 产出 `native/<os>-<arch>/`，再用 `-PkasugaBox3DNativeResources=<合并目录>` 重新打包或合并进 JAR 的顶级 `native/` 目录。
+- **跨平台分发**：若需让同一个 JAR 在 Windows x86_64、Linux x86_64 与 macOS ARM64 上均支持物理，应参考手动 `.github/workflows/build-library-draft.yml`（或既有 CI 的 `package-universal` 流程）分别在三端运行 `buildBox3D` 产出 `native/<os>-<arch>/`，再合并进最终 JAR 的顶级 `native/` 目录，校验各原生文件和 SHA-256；草稿不执行服务器发布。发布这个已组装主包时，向正式发布入口传 `kasugaLibraryArtifact`，避免重新 Shadow 打包覆盖它。
 
 ## 5. 服务端 / 客户端配置与无窗口运行
 

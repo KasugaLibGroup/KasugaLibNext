@@ -3,6 +3,14 @@
 从仓库根目录执行。以下列出已有任务和证据用途，不表示本次文档整理重新运行了客户端或 GPU 验收。
 主题专用的模型选择、配置和输出路径见相应 API reference。
 
+## Create 可选加载回归
+
+```bash
+./gradlew :modules:create:createCompatTest
+```
+
+独立 JVM 检查缺 Create 的 Mixin 跳过、曲线 API 选择及自动事件订阅的方法类型隔离，不启动完整 FML 测试环境；`renderingReleaseCheck` 已包含该任务。它不能替代游戏启动或世界内行为验收。当前 macOS ARM64 已分别在无 Create/无 Iris及有 Create/无 Iris实例中验证到纹理加载后持续运行；其他组合与平台仍单独记录。
+
 ## JVM 与发布检查
 
 ```sh
