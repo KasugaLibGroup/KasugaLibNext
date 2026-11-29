@@ -65,7 +65,7 @@ class TrainDeviceRecoveryTest {
     @Test
     void explicitInvalidationRequestsFullWithoutWaitingForAnotherPush() {
         receive(TrainDeviceSyncPayload.full(train, 1, device, value(8)));
-        TrainDeviceSyncClient.invalidate(train, device, requests::add);
+        TrainDeviceSyncClient.invalidateAll(requests::add);
         TrainDeviceSyncClient.invalidate(train, device, requests::add);
         assertNull(TrainDeviceSyncClient.getOrNull(train, device));
         assertEquals(1, requests.size());

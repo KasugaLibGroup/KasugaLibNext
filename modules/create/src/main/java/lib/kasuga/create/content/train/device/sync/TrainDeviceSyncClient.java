@@ -7,17 +7,18 @@ import lib.kasuga.create.content.train.device.TrainDeviceRegistry;
 import lib.kasuga.create.content.train.device.TrainDeviceSystem;
 import lib.kasuga.create.content.train.device.TrainDeviceSystemType;
 import net.minecraft.nbt.CompoundTag;
-import net.neoforged.neoforge.network.PacketDistributor;
 import net.minecraft.resources.ResourceLocation;
+import net.neoforged.neoforge.network.PacketDistributor;
 import org.slf4j.Logger;
 
 import javax.annotation.Nullable;
 import java.util.HashMap;
-import java.util.Map;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
-import java.util.function.Consumer;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 /**
@@ -107,7 +108,15 @@ public final class TrainDeviceSyncClient {
         return MIRROR.containsKey(trainId);
     }
 
-    /** 清空全部镜像（客户端断开连接 / 换世界时调用）。 */
+    static void invalidateAll(Consumer<TrainDeviceResyncRequest> requestFull) {
+        for (var entry : MIRROR.entrySet()) {
+            for (ResourceLocation device : List.copyOf(entry.getValue().systems.keySet())) {
+                invalidate(entry.getKey(), device, requestFull);
+            }
+        }
+    }
+
+    /** The connection has closed, so its subscriptions and pending requests no longer exist. */
     public static void clearAll() {
         MIRROR.clear();
     }

@@ -1,12 +1,12 @@
 package lib.kasuga.create.content.train.device.sync;
 
 import com.simibubi.create.content.trains.entity.Train;
-import lib.kasuga.create.content.train.device.TrainDeviceManager;
 import lib.kasuga.create.content.train.device.TrainDeviceRegistry;
 import lib.kasuga.create.content.train.device.TrainDeviceSystem;
 import lib.kasuga.create.content.train.device.TrainDeviceSystemType;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
+import net.neoforged.neoforge.network.PacketDistributor;
 
 import javax.annotation.Nullable;
 import java.util.Optional;
@@ -46,8 +46,9 @@ public final class TrainDeviceState {
         TrainDeviceSyncClient.invalidate(trainId, systemId);
     }
 
+    /** Discard cached values on a live connection and refresh each subscribed device. */
     public static void clearAll() {
-        TrainDeviceSyncClient.clearAll();
+        TrainDeviceSyncClient.invalidateAll(request -> PacketDistributor.sendToServer(request));
     }
 
     /** 便捷取值：读不到或类型不对时返回默认值。 */
