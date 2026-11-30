@@ -30,6 +30,12 @@ public final class MinecraftFrameOutputs {
 
     static FramebufferScope.Restorer restorer() { return RESTORER; }
 
+    /** Saves the current framebuffer bindings and viewport for a scoped Minecraft draw. */
+    public static FramebufferScope preserveFramebuffer() {
+        RenderSystem.assertOnRenderThread();
+        return new FramebufferScope(RESTORER);
+    }
+
     public static boolean hasOutputs(String viewId) {
         RenderSystem.assertOnRenderThread();
         return ROUTER.hasOutputs(viewId);

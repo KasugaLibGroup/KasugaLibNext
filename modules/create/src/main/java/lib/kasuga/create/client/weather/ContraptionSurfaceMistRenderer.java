@@ -1,5 +1,7 @@
 package lib.kasuga.create.client.weather;
 
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.simibubi.create.content.contraptions.AbstractContraptionEntity;
@@ -24,7 +26,13 @@ import lib.kasuga.rendering.effect.pipeline.RenderPhase;
 import lib.kasuga.rendering.effect.pipeline.RenderPipelineDescriptor;
 import lib.kasuga.rendering.effect.shader.RenderShaderDescriptor;
 import lib.kasuga.rendering.effect.shader.RenderShaderHandle;
+import lib.kasuga.rendering.models.mc.compat.iris.IrisCompat;
+import lib.kasuga.rendering.output.gl.FramebufferScope;
+import lib.kasuga.rendering.output.mc.MinecraftFrameOutputs;
+import lib.kasuga.rendering.output.mc.MinecraftWorldViews;
 import lib.kasuga.scene.ScenePose;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
@@ -35,6 +43,7 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import org.joml.Matrix4f;
+import org.joml.Matrix4fStack;
 
 import java.util.List;
 
@@ -45,6 +54,10 @@ public final class ContraptionSurfaceMistRenderer {
     private static final int MAX_MIST_PUFFS = 2048;
     private static final int BORDER_STRIDE = 4096;
     private static final int EDGE_SCALE = 1024;
+    private static final int BUFFER_SIZE = 65_536;
+    // Use a local immediate buffer even when Iris installs a deferred world buffer source.
+    private static final MultiBufferSource.BufferSource MIST_BUFFERS =
+            MultiBufferSource.immediate(new ByteBufferBuilder(BUFFER_SIZE));
     private static EffectRenderPipeline<ContraptionMistPuff> driftingMist;
 
     private ContraptionSurfaceMistRenderer() {}
@@ -54,8 +67,15 @@ public final class ContraptionSurfaceMistRenderer {
         RenderPipelineRegistrar registrar = event.registrar(ID);
         RenderShaderHandle shader = registrar.shader(
                 RenderShaderDescriptor.standard(ID, DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP)).handle();
-        registrar.world(descriptor(ID, shader), context -> render(context, shader));
-        driftingMist = registrar.effects(descriptor(ID.withSuffix("_drifting"), shader), false, new PuffRenderer(shader));
+        registrar.world(descriptor(ID, shader, false), context -> {
+            if (!IrisCompat.isUsingShaderPack()) render(context, shader);
+        });
+        registrar.world(descriptor(ID.withSuffix("_iris"), shader, true), context -> {
+            if (IrisCompat.isUsingShaderPack()) render(context, shader);
+        });
+        driftingMist = registrar.effects(descriptor(ID.withSuffix("_drifting"), shader, false),
+                false, new PuffRenderer(shader));
+        registrar.world(descriptor(ID.withSuffix("_drifting_iris"), shader, true), driftingMist::render);
     }
 
     static int mistCapacity() {
@@ -66,12 +86,13 @@ public final class ContraptionSurfaceMistRenderer {
         driftingMist.spawn(puff);
     }
 
-    private static RenderPipelineDescriptor descriptor(ResourceLocation id, RenderShaderHandle shader) {
-        return RenderPipelineDescriptor.builder(id, RenderPhase.AFTER_PARTICLES)
+    private static RenderPipelineDescriptor descriptor(ResourceLocation id, RenderShaderHandle shader, boolean iris) {
+        return RenderPipelineDescriptor.builder(id, iris ? RenderPhase.AFTER_LEVEL : RenderPhase.AFTER_PARTICLES)
                 .draw(draw -> draw.vertexFormat(DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP)
                         .shader(shader).blend(PipelineBlendMode.TRANSLUCENT).cull(PipelineCullMode.DISABLED)
                         .depthTest(PipelineDepthTest.LEQUAL).writeMask(PipelineWriteMask.COLOR)
-                        .target(PipelineTarget.PARTICLES).bufferSize(65536).sortOnUpload(true))
+                        .target(iris ? PipelineTarget.MAIN : PipelineTarget.PARTICLES)
+                        .bufferSize(BUFFER_SIZE).sortOnUpload(true))
                 .build();
     }
 
@@ -85,13 +106,23 @@ public final class ContraptionSurfaceMistRenderer {
         if (fog.isEmpty() || !shader.isReady()) return;
         float partialTick = context.partialTick().getGameTimeDeltaPartialTick(false);
         setFlowTime(context, shader, partialTick);
-        Vec3 camera = context.camera().getPosition();
         RenderType type = context.pipeline().renderType();
-        VertexConsumer vertices = context.bufferSource().getBuffer(type);
+        VertexConsumer vertices = MIST_BUFFERS.getBuffer(type);
+        try {
+            drawSurfaceMist(context, fog, partialTick, vertices);
+        } finally {
+            flush(context, type);
+        }
+    }
+
+    private static void drawSurfaceMist(WorldRenderPipelineContext context, List<Fog> fog, float partialTick,
+                                        VertexConsumer vertices) {
+        ClientLevel sourceLevel = MinecraftWorldViews.sourceLevel();
+        Vec3 camera = context.camera().getPosition();
         int budget = MAX_QUADS;
         for (Fog effect : fog) {
             AbstractContraptionEntity entity = effect.entity();
-            if (entity.level() != context.level() || entity.isRemoved() || !entity.isReadyForRender()) continue;
+            if (entity.level() != sourceLevel || entity.isRemoved() || !entity.isReadyForRender()) continue;
             Contraption contraption = entity.getContraption();
             if (contraption == null) continue;
             AABB bounds = entity.getBoundingBox().inflate(0.8);
@@ -125,7 +156,30 @@ public final class ContraptionSurfaceMistRenderer {
             }
             if (budget < 2) break;
         }
-        context.bufferSource().endBatch(type);
+    }
+
+    private static boolean afterLevel(WorldRenderPipelineContext context) {
+        return context.descriptor().phase().orElseThrow() == RenderPhase.AFTER_LEVEL;
+    }
+
+    private static void flush(WorldRenderPipelineContext context, RenderType type) {
+        if (!afterLevel(context)) {
+            MIST_BUFFERS.endBatch(type);
+            return;
+        }
+        // Iris has resolved its world buffers by AFTER_LEVEL. Blend against the resolved
+        // scene while the main target still holds the world's depth.
+        // LevelRenderer has already popped the camera rotation from the shader's model-view.
+        Matrix4fStack modelView = RenderSystem.getModelViewStack();
+        modelView.pushMatrix().mul(context.modelViewMatrix());
+        RenderSystem.applyModelViewMatrix();
+        try (FramebufferScope ignored = MinecraftFrameOutputs.preserveFramebuffer()) {
+            context.mainRenderTarget().bindWrite(false);
+            MIST_BUFFERS.endBatch(type);
+        } finally {
+            modelView.popMatrix();
+            RenderSystem.applyModelViewMatrix();
+        }
     }
 
     private static void drawFace(VertexConsumer vertices, Matrix4f matrix, FogFace face, Material material,
@@ -185,18 +239,21 @@ public final class ContraptionSurfaceMistRenderer {
         }
 
         @Override
+        public boolean shouldRender(WorldRenderPipelineContext context) {
+            return shader.isReady() && afterLevel(context) == IrisCompat.isUsingShaderPack();
+        }
+
+        @Override
         public void begin(WorldRenderPipelineContext context) {
-            if (!shader.isReady()) return;
             partialTick = context.partialTick().getGameTimeDeltaPartialTick(false);
             setFlowTime(context, shader, partialTick);
             camera = context.camera().getPosition();
             type = context.pipeline().renderType();
-            vertices = context.bufferSource().getBuffer(type);
+            vertices = MIST_BUFFERS.getBuffer(type);
         }
 
         @Override
         public void render(ContraptionMistPuff puff, WorldRenderPipelineContext context) {
-            if (vertices == null) return;
             Vec3 center = puff.position(partialTick).subtract(camera);
             float fade = (float) Mth.clamp((ContraptionWeatherEffects.DISTANCE - center.length()) / 16, 0, 1);
             float alpha = puff.opacity(partialTick) * fade;
@@ -221,9 +278,11 @@ public final class ContraptionSurfaceMistRenderer {
 
         @Override
         public void end(WorldRenderPipelineContext context) {
-            if (vertices == null) return;
-            context.bufferSource().endBatch(type);
-            vertices = null;
+            try {
+                flush(context, type);
+            } finally {
+                vertices = null;
+            }
         }
     }
 }

@@ -49,8 +49,9 @@ public final class BogeyModels {
      * @param parts   the parts, in content order; each gets its own pipeline instance keyed
      *                {@code <proxy identity>/part/<index>}
      * @param yOffset vertical offset from the block centre applied to the proxy root, in blocks
+     * @param placedYaw yaw correction in degrees for renderers that use the placed block's frame
      */
-    public record Placement(List<ModelPart> parts, float yOffset) {
+    public record Placement(List<ModelPart> parts, float yOffset, float placedYaw) {
 
         public Placement {
             Objects.requireNonNull(parts, "parts");
@@ -60,9 +61,13 @@ public final class BogeyModels {
             parts = List.copyOf(parts);
         }
 
+        public Placement(List<ModelPart> parts, float yOffset) {
+            this(parts, yOffset, 0f);
+        }
+
         /** Single-model placement: one part centred on the proxy root. */
         public Placement(ResourceLocation model, float yOffset) {
-            this(List.of(ModelPart.of(model)), yOffset);
+            this(List.of(ModelPart.of(model)), yOffset, 0f);
         }
 
         /** The model drawn by the first part — what a single-model registration shows. */
@@ -115,8 +120,13 @@ public final class BogeyModels {
     /** Registers a multi-part model group for one specific size. */
     public static void register(ResourceLocation style, BogeySizes.BogeySize size,
                                 List<ModelPart> parts, float yOffset) {
+        register(style, size, new Placement(parts, yOffset));
+    }
+
+    /** Registers model geometry and the yaw correction for block-space renderers. */
+    public static void register(ResourceLocation style, BogeySizes.BogeySize size, Placement placement) {
         Objects.requireNonNull(size, "size");
-        MODELS.put(new Key(style, size.id()), new Placement(parts, yOffset));
+        MODELS.put(new Key(style, size.id()), Objects.requireNonNull(placement, "placement"));
     }
 
     /**

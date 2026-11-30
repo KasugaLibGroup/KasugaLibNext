@@ -2,7 +2,12 @@ package lib.kasuga.create.content.contraption;
 
 import com.simibubi.create.content.contraptions.AbstractContraptionEntity;
 import com.simibubi.create.content.contraptions.Contraption;
+import com.simibubi.create.content.trains.bogey.AbstractBogeyBlock;
+import com.simibubi.create.content.trains.bogey.AbstractBogeyBlockEntity;
+import com.simibubi.create.content.trains.entity.CarriageContraption;
+import lib.kasuga.create.proxy.BogeyModels;
 import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -55,11 +60,7 @@ final class ContraptionLodServer {
             long tick = level.getGameTime();
             Contraption current = entity.getContraption();
             if (contraption != current || tick >= refreshAt) {
-                List<ContraptionLodMesh.Cell> blocks = new ArrayList<>(current.getBlocks().size());
-                for (StructureBlockInfo block : current.getBlocks().values()) {
-                    if (!block.state().isAir()) blocks.add(new ContraptionLodMesh.Cell(block.pos(), Block.getId(block.state())));
-                }
-                ContraptionLodMesh next = ContraptionLodMesh.simplify(blocks);
+                ContraptionLodMesh next = captureMesh(current);
                 if (!next.equals(mesh)) mesh = next;
                 contraption = current;
                 refreshAt = tick + MESH_REFRESH_TICKS;
@@ -77,6 +78,36 @@ final class ContraptionLodServer {
             int light = level.getBrightness(LightLayer.BLOCK, pos) << 4 | level.getBrightness(LightLayer.SKY, pos) << 20;
             pose = new ContraptionLodPayload.Pose(entity.getId(), origin, rotation.x, rotation.y, rotation.z, rotation.w, light);
         }
+    }
+
+    private static ContraptionLodMesh captureMesh(Contraption contraption) {
+        List<ContraptionLodMesh.Cell> blocks = new ArrayList<>(contraption.getBlocks().size());
+        List<ContraptionLodMesh.Bogey> bogeys = new ArrayList<>();
+        for (StructureBlockInfo block : contraption.getBlocks().values()) {
+            if (block.state().isAir()) continue;
+            int state = Block.getId(block.state());
+            if (contraption instanceof CarriageContraption && bogeys.size() < ContraptionLodMesh.MAX_BOGEYS
+                    && block.state().getBlock() instanceof AbstractBogeyBlock<?> bogey) {
+                ResourceLocation style = modelStyle(block.nbt(), bogey);
+                if (style != null) {
+                    bogeys.add(new ContraptionLodMesh.Bogey(block.pos(), state, style));
+                    continue;
+                }
+            }
+            blocks.add(new ContraptionLodMesh.Cell(block.pos(), state));
+        }
+        bogeys.sort(Comparator.comparingLong(bogey -> bogey.position().asLong()));
+        ContraptionLodMesh coarse = ContraptionLodMesh.simplify(blocks);
+        return new ContraptionLodMesh(coarse.scale(), coarse.cells(), bogeys);
+    }
+
+    private static ResourceLocation modelStyle(CompoundTag tag, AbstractBogeyBlock<?> bogey) {
+        ResourceLocation size = bogey.getSize().id();
+        ResourceLocation style = tag == null ? null
+                : BogeyModels.styleIdOf(tag.getCompound(AbstractBogeyBlockEntity.BOGEY_DATA_KEY));
+        if (BogeyModels.resolve(style, size) != null) return style;
+        ResourceLocation defaultStyle = bogey.getDefaultStyle().id;
+        return BogeyModels.resolve(defaultStyle, size) == null ? null : defaultStyle;
     }
 
     static void joined(ServerLevel level, Entity entity) {
@@ -106,7 +137,8 @@ final class ContraptionLodServer {
         world.entities.values().removeIf(tracked -> tracked.entity.isRemoved());
         ResourceLocation dimension = level.dimension().location();
         for (ServerPlayer player : level.players()) {
-            if (!NetworkRegistry.hasChannel(player.connection, ContraptionLodPayload.TYPE.id())) continue;
+            boolean includeBogeys = NetworkRegistry.hasChannel(player.connection, ContraptionLodPayload.TYPE.id());
+            if (!includeBogeys && !NetworkRegistry.hasChannel(player.connection, ContraptionLodPayload.Legacy.TYPE.id())) continue;
             Map<UUID, Sent> sent = world.players.computeIfAbsent(player.getUUID(), ignored -> new HashMap<>());
             List<Tracked> visible = new ArrayList<>();
             if (enabled) {
@@ -123,7 +155,7 @@ final class ContraptionLodServer {
             for (int index = 0; index < Math.min(MAX_PER_PLAYER, visible.size()); index++) {
                 Tracked candidate = visible.get(index);
                 candidate.refresh(level);
-                if (candidate.mesh.cells().isEmpty()) continue;
+                if (candidate.mesh.cells().isEmpty() && (!includeBogeys || candidate.mesh.bogeys().isEmpty())) continue;
                 UUID uuid = candidate.entity.getUUID();
                 Sent previous = sent.get(uuid);
                 boolean meshChanged = previous == null || previous.mesh() != candidate.mesh;
@@ -134,15 +166,19 @@ final class ContraptionLodServer {
                 remaining.add(uuid);
                 if (!meshChanged && candidate.pose.equals(previous.pose())) continue;
                 if (meshChanged) meshUpdates++;
-                PacketDistributor.sendToPlayer(player, new ContraptionLodPayload(dimension, uuid, candidate.pose,
+                send(player, includeBogeys, new ContraptionLodPayload(dimension, uuid, candidate.pose,
                         meshChanged ? candidate.mesh : null));
                 sent.put(uuid, new Sent(candidate.mesh, candidate.pose));
             }
             sent.keySet().removeIf(uuid -> {
                 if (remaining.contains(uuid)) return false;
-                PacketDistributor.sendToPlayer(player, new ContraptionLodPayload(dimension, uuid, null, null));
+                send(player, includeBogeys, new ContraptionLodPayload(dimension, uuid, null, null));
                 return true;
             });
         }
+    }
+
+    private static void send(ServerPlayer player, boolean includeBogeys, ContraptionLodPayload payload) {
+        PacketDistributor.sendToPlayer(player, includeBogeys ? payload : new ContraptionLodPayload.Legacy(payload));
     }
 }

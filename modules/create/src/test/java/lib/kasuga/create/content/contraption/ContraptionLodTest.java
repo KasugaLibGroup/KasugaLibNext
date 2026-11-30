@@ -51,7 +51,9 @@ final class ContraptionLodTest {
         ContraptionLodPayload.Pose pose = new ContraptionLodPayload.Pose(77,
                 new Vec3(-25_000_000.375, 123, 25_000_000.625), 0, 0, 0, 1, 0);
         ContraptionLodMesh mesh = new ContraptionLodMesh(2,
-                List.of(new ContraptionLodMesh.Cell(new BlockPos(0, -2, 0), 5)));
+                List.of(new ContraptionLodMesh.Cell(new BlockPos(0, -2, 0), 5)),
+                List.of(new ContraptionLodMesh.Bogey(new BlockPos(-7, 0, 2), 9,
+                        ResourceLocation.parse("kuayue:df11g_bogey"))));
         for (ContraptionLodPayload packet : List.of(new ContraptionLodPayload(dimension, uuid, pose, mesh),
                 new ContraptionLodPayload(dimension, uuid, pose, null), new ContraptionLodPayload(dimension, uuid, null, null))) {
             FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
@@ -62,6 +64,28 @@ final class ContraptionLodTest {
             } finally {
                 buffer.release();
             }
+        }
+    }
+
+    @Test
+    void oldChannelKeepsBodyOnlyWireFormat() {
+        ResourceLocation dimension = ResourceLocation.parse("minecraft:overworld");
+        UUID uuid = UUID.randomUUID();
+        ContraptionLodPayload.Pose pose = new ContraptionLodPayload.Pose(77, Vec3.ZERO, 0, 0, 0, 1, 0);
+        ContraptionLodMesh.Cell cell = new ContraptionLodMesh.Cell(BlockPos.ZERO, 5);
+        ContraptionLodMesh.Bogey bogey = new ContraptionLodMesh.Bogey(
+                new BlockPos(3, 0, 0), 9, ResourceLocation.parse("kuayue:df11g_bogey"));
+        ContraptionLodPayload packet = new ContraptionLodPayload(dimension, uuid, pose,
+                new ContraptionLodMesh(2, List.of(cell), List.of(bogey)));
+        FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
+        try {
+            ContraptionLodPayload.Legacy.CODEC.encode(buffer, new ContraptionLodPayload.Legacy(packet));
+            ContraptionLodPayload decoded = ContraptionLodPayload.Legacy.CODEC.decode(buffer).payload();
+            assertEquals(new ContraptionLodPayload(dimension, uuid, pose,
+                    new ContraptionLodMesh(2, List.of(cell))), decoded);
+            assertEquals(0, buffer.readableBytes());
+        } finally {
+            buffer.release();
         }
     }
 }
