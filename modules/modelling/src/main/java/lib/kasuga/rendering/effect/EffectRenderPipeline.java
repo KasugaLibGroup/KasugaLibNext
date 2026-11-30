@@ -106,7 +106,9 @@ public final class EffectRenderPipeline<T extends RenderEffect> implements Pipel
         }
     }
 
-    private void render(WorldRenderPipelineContext context) {
+    /** Draws the same managed effects in another registered world pass without ticking them. */
+    public void render(WorldRenderPipelineContext context) {
+        if (!isActive() || !renderer.shouldRender(context)) return;
         drainMutations();
         drainPending();
         if (active.isEmpty()) {
