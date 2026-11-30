@@ -10,6 +10,8 @@ import lib.kasuga.create.client.weather.ContraptionExterior.FogFace;
 import lib.kasuga.create.client.weather.ContraptionWeatherEffects.Fog;
 import lib.kasuga.create.client.weather.ContraptionWeatherEffects.Material;
 import lib.kasuga.create.content.contraption.event.ModifyContraptionWeatherEffectEvent.Mode;
+import lib.kasuga.rendering.effect.EffectRenderPipeline;
+import lib.kasuga.rendering.effect.EffectRenderer;
 import lib.kasuga.rendering.effect.RegisterRenderPipelinesEvent;
 import lib.kasuga.rendering.effect.RenderPipelineRegistrar;
 import lib.kasuga.rendering.effect.WorldRenderPipelineContext;
@@ -40,11 +42,10 @@ import java.util.List;
 public final class ContraptionSurfaceMistRenderer {
     private static final ResourceLocation ID = ResourceLocation.fromNamespaceAndPath(KasugaLib.MODID, "weather/contraption_mist");
     private static final int MAX_QUADS = 24_000;
-    private static final float WAKE_LENGTH = 3.2f;
-    private static final float WAKE_DENSITY = 0.33f;
-    private static final int WAKE_LAYERS = 6;
+    private static final int MAX_MIST_PUFFS = 2048;
     private static final int BORDER_STRIDE = 4096;
     private static final int EDGE_SCALE = 1024;
+    private static EffectRenderPipeline<ContraptionMistPuff> driftingMist;
 
     private ContraptionSurfaceMistRenderer() {}
 
@@ -53,20 +54,37 @@ public final class ContraptionSurfaceMistRenderer {
         RenderPipelineRegistrar registrar = event.registrar(ID);
         RenderShaderHandle shader = registrar.shader(
                 RenderShaderDescriptor.standard(ID, DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP)).handle();
-        registrar.world(RenderPipelineDescriptor.builder(ID, RenderPhase.AFTER_PARTICLES)
+        registrar.world(descriptor(ID, shader), context -> render(context, shader));
+        driftingMist = registrar.effects(descriptor(ID.withSuffix("_drifting"), shader), false, new PuffRenderer(shader));
+    }
+
+    static int mistCapacity() {
+        return driftingMist == null ? 0 : Math.max(0, MAX_MIST_PUFFS - driftingMist.activeCount());
+    }
+
+    static void spawnMist(ContraptionMistPuff puff) {
+        driftingMist.spawn(puff);
+    }
+
+    private static RenderPipelineDescriptor descriptor(ResourceLocation id, RenderShaderHandle shader) {
+        return RenderPipelineDescriptor.builder(id, RenderPhase.AFTER_PARTICLES)
                 .draw(draw -> draw.vertexFormat(DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP)
                         .shader(shader).blend(PipelineBlendMode.TRANSLUCENT).cull(PipelineCullMode.DISABLED)
                         .depthTest(PipelineDepthTest.LEQUAL).writeMask(PipelineWriteMask.COLOR)
                         .target(PipelineTarget.PARTICLES).bufferSize(65536).sortOnUpload(true))
-                .build(), context -> render(context, shader));
+                .build();
+    }
+
+    private static void setFlowTime(WorldRenderPipelineContext context, RenderShaderHandle shader, float partialTick) {
+        float time = (context.level().getGameTime() % 24000L) + partialTick;
+        shader.require().safeGetUniform("FlowTime").set(time);
     }
 
     private static void render(WorldRenderPipelineContext context, RenderShaderHandle shader) {
         List<Fog> fog = ContraptionWeatherEffects.fog();
         if (fog.isEmpty() || !shader.isReady()) return;
         float partialTick = context.partialTick().getGameTimeDeltaPartialTick(false);
-        float time = (context.level().getGameTime() % 24000L) + partialTick;
-        shader.require().safeGetUniform("FlowTime").set(time);
+        setFlowTime(context, shader, partialTick);
         Vec3 camera = context.camera().getPosition();
         RenderType type = context.pipeline().renderType();
         VertexConsumer vertices = context.bufferSource().getBuffer(type);
@@ -79,8 +97,7 @@ public final class ContraptionSurfaceMistRenderer {
             AABB bounds = entity.getBoundingBox().inflate(0.8);
             double distance = Math.sqrt(bounds.distanceToSqr(camera));
             float fade = (float) Mth.clamp((ContraptionWeatherEffects.DISTANCE - distance) / 16, 0, 1);
-            AABB visibleBounds = effect.wakeDirection() == null ? bounds : bounds.inflate(WAKE_LENGTH);
-            if (fade <= 0f || context.frustum() != null && !context.frustum().isVisible(visibleBounds)) continue;
+            if (fade <= 0f || context.frustum() != null && !context.frustum().isVisible(bounds)) continue;
 
             List<FogFace> faces = ContraptionWeatherEffects.exterior(contraption, context.level()).faces();
             if (faces.isEmpty()) continue;
@@ -90,24 +107,20 @@ public final class ContraptionSurfaceMistRenderer {
             int desiredLayers = distance < 32 ? 8 : 5;
             int layers = Mth.clamp(budget / faces.size(), 2, desiredLayers);
             Material material = Material.forMode(effect.mode());
-            float amount = effect.amount() * fade;
-            float thickness = effect.mode() == Mode.BLOWING_SAND ? 0.65f : 0.58f;
+            float amount = effect.amount() * fade * (effect.drifting() ? 0.55f : 1f);
+            float thickness = switch (effect.mode()) {
+                case WATER_MIST -> effect.drifting() ? 0.20f : 0.58f;
+                case BLOWING_SAND -> 0.65f;
+                default -> 0.58f;
+            };
             for (FogFace face : faces) {
                 ContraptionExterior.Anchor anchor = face.anchor();
                 float weight = material.mistWeight(anchor);
                 if (weight <= 0f || contraption.isHiddenInPortal(anchor.block())) continue;
                 Vec3 exterior = face.center().add(anchor.normal().scale(0.15));
                 if (!ContraptionWeatherEffects.canEmit(context.level(), pose.toWorld(exterior), effect.requiresSkyExposure())) continue;
-                drawFace(vertices, matrix, face, material, amount * weight, layers, 0f, thickness);
+                drawFace(vertices, matrix, face, material, amount * weight, layers, thickness);
                 budget -= layers;
-                if (anchor.face() == effect.wakeDirection() && budget >= WAKE_LAYERS) {
-                    Vec3 wakeEnd = face.center().add(anchor.normal().scale(thickness + WAKE_LENGTH));
-                    if (ContraptionWeatherEffects.canEmit(context.level(), pose.toWorld(wakeEnd), effect.requiresSkyExposure())) {
-                        drawFace(vertices, matrix, face, material, amount * weight * WAKE_DENSITY, WAKE_LAYERS,
-                                thickness, WAKE_LENGTH);
-                        budget -= WAKE_LAYERS;
-                    }
-                }
                 if (budget < layers) break;
             }
             if (budget < 2) break;
@@ -116,7 +129,7 @@ public final class ContraptionSurfaceMistRenderer {
     }
 
     private static void drawFace(VertexConsumer vertices, Matrix4f matrix, FogFace face, Material material,
-                                 float amount, int layers, float offset, float thickness) {
+                                 float amount, int layers, float thickness) {
         ContraptionExterior.Anchor anchor = face.anchor();
         Direction direction = anchor.face();
         Direction.Axis axis = direction.getAxis();
@@ -129,7 +142,7 @@ public final class ContraptionSurfaceMistRenderer {
         double v1 = box.max(face.v());
         for (int layer = 0; layer < layers; layer++) {
             float depth = (layer + 0.45f) / layers;
-            double plane = surface + sign * (0.02 + offset + thickness * depth);
+            double plane = surface + sign * (0.02 + thickness * depth);
             double padding = 0.10 + depth * 0.48;
             double left = (face.borderU() & 1) != 0 ? padding : 0;
             double right = (face.borderU() & 2) != 0 ? padding : 0;
@@ -158,5 +171,59 @@ public final class ContraptionSurfaceMistRenderer {
         vertices.addVertex(matrix, (float) point.x, (float) point.y, (float) point.z)
                 .setColor(color.red, color.green, color.blue, alpha)
                 .setUv((float) u, (float) v).setUv2(borderU, borderV);
+    }
+
+    private static final class PuffRenderer implements EffectRenderer<ContraptionMistPuff> {
+        private final RenderShaderHandle shader;
+        private RenderType type;
+        private VertexConsumer vertices;
+        private Vec3 camera;
+        private float partialTick;
+
+        private PuffRenderer(RenderShaderHandle shader) {
+            this.shader = shader;
+        }
+
+        @Override
+        public void begin(WorldRenderPipelineContext context) {
+            if (!shader.isReady()) return;
+            partialTick = context.partialTick().getGameTimeDeltaPartialTick(false);
+            setFlowTime(context, shader, partialTick);
+            camera = context.camera().getPosition();
+            type = context.pipeline().renderType();
+            vertices = context.bufferSource().getBuffer(type);
+        }
+
+        @Override
+        public void render(ContraptionMistPuff puff, WorldRenderPipelineContext context) {
+            if (vertices == null) return;
+            Vec3 center = puff.position(partialTick).subtract(camera);
+            float fade = (float) Mth.clamp((ContraptionWeatherEffects.DISTANCE - center.length()) / 16, 0, 1);
+            float alpha = puff.opacity(partialTick) * fade;
+            if (alpha <= 0f) return;
+
+            Matrix4f matrix = new Matrix4f(context.poseStack().last().pose())
+                    .translate((float) center.x, (float) center.y, (float) center.z).rotate(context.camera().rotation());
+            float x = puff.halfWidth(partialTick);
+            float y = x * 0.60f;
+            float noise = puff.noiseOffset();
+            puffVertex(matrix, -x, -y, noise, noise, -1, -1, alpha);
+            puffVertex(matrix, x, -y, noise + 3, noise, 2, -1, alpha);
+            puffVertex(matrix, x, y, noise + 3, noise + 2, 2, 2, alpha);
+            puffVertex(matrix, -x, y, noise, noise + 2, -1, 2, alpha);
+        }
+
+        private void puffVertex(Matrix4f matrix, float x, float y, float u, float v, int edgeX, int edgeY, float alpha) {
+            vertices.addVertex(matrix, x, y, 0)
+                    .setColor(Material.WATER.red, Material.WATER.green, Material.WATER.blue, alpha)
+                    .setUv(u, v).setUv2(edgeUv(3, edgeX), edgeUv(3, edgeY));
+        }
+
+        @Override
+        public void end(WorldRenderPipelineContext context) {
+            if (vertices == null) return;
+            context.bufferSource().endBatch(type);
+            vertices = null;
+        }
     }
 }

@@ -88,8 +88,8 @@ public final class ModifyContraptionWeatherEffectEvent extends Event {
     }
 
     /**
-     * Extends water mist beyond the selected horizontal face in contraption-local coordinates.
-     * {@code null} disables the wake. The wake shares the surface mist's density and exposure rules.
+     * Emits additional, longer-lived water mist from the selected horizontal face in contraption-local coordinates.
+     * {@code null} disables the extra emission. The wake shares the surface mist's density and exposure rules.
      */
     public void setFogWakeDirection(@Nullable Direction direction) {
         if (direction != null && !direction.getAxis().isHorizontal()) {

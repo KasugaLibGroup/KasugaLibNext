@@ -2,6 +2,7 @@ package lib.kasuga.create.client.weather;
 
 import com.simibubi.create.content.contraptions.AbstractContraptionEntity;
 import com.simibubi.create.content.contraptions.Contraption;
+import com.simibubi.create.content.trains.entity.CarriageContraptionEntity;
 import lib.kasuga.KasugaLib;
 import lib.kasuga.create.client.model.CreateSceneHosts;
 import lib.kasuga.create.content.contraption.event.ModifyContraptionWeatherEffectEvent;
@@ -45,6 +46,7 @@ public final class ContraptionWeatherEffects {
     private static final int MAX_EMISSION_PER_TICK = 128;
     private static final double MIN_SPRAY_SPEED = 0.12;
     private static final double FULL_SPRAY_SPEED = 0.65;
+    private static final float MIST_LIFETIME_MULTIPLIER = 1.0f;
     private static final Map<Contraption, CachedExterior> EXTERIORS = new WeakHashMap<>();
     private static List<Fog> fog = List.of();
     private static final RandomSource RANDOM = RandomSource.create();
@@ -90,8 +92,10 @@ public final class ContraptionWeatherEffects {
                     new ModifyContraptionWeatherEffectEvent(entity, speed, mode, amount, grains));
             if (effect.getMode() == Mode.OFF || entity.isRemoved()) continue;
             if (effect.getFogAmount() > 0f) {
-                Direction wake = effect.getMode() == Mode.WATER_MIST ? effect.getFogWakeDirection() : null;
-                nextFog.add(new Fog(entity, effect.getMode(), effect.getFogAmount(), effect.requiresSkyExposure(), wake));
+                boolean drifting = effect.getMode() == Mode.WATER_MIST
+                        && (entity instanceof CarriageContraptionEntity || effect.getFogWakeDirection() != null);
+                nextFog.add(new Fog(entity, effect.getMode(), effect.getFogAmount(), effect.requiresSkyExposure(), drifting));
+                if (drifting) emitMist(level, effect, motion);
             }
             if (budget > 0 && effect.getParticleAmount() > 0f) {
                 float density = particleDensity * (float) Math.min(1, (DISTANCE - distance) / 16);
@@ -106,7 +110,7 @@ public final class ContraptionWeatherEffects {
     }
 
     record Fog(AbstractContraptionEntity entity, Mode mode, float amount, boolean requiresSkyExposure,
-               Direction wakeDirection) {}
+               boolean drifting) {}
 
     static boolean canEmit(ClientLevel level, Vec3 point, boolean requiresSkyExposure) {
         BlockPos outside = BlockPos.containing(point);
@@ -126,8 +130,65 @@ public final class ContraptionWeatherEffects {
     }
 
     private static float speedAmount(double speed) {
-        double fraction = Mth.clamp((speed - MIN_SPRAY_SPEED) / (FULL_SPRAY_SPEED - MIN_SPRAY_SPEED), 0, 1);
+        double fraction = spraySpeedFraction(speed);
         return (float) (fraction * fraction * (3 - 2 * fraction));
+    }
+
+    private static double spraySpeedFraction(double speed) {
+        return Mth.clamp((speed - MIN_SPRAY_SPEED) / (FULL_SPRAY_SPEED - MIN_SPRAY_SPEED), 0, 1);
+    }
+
+    private static void emitMist(ClientLevel level, ModifyContraptionWeatherEffectEvent effect, Vec3 motion) {
+        int budget = ContraptionSurfaceMistRenderer.mistCapacity();
+        if (budget == 0) return;
+        AbstractContraptionEntity entity = effect.getEntity();
+        Contraption contraption = entity.getContraption();
+        if (contraption == null) return;
+        List<ContraptionExterior.Anchor> anchors = exterior(contraption, level).anchors();
+        if (anchors.isEmpty()) return;
+        Direction wake = effect.getFogWakeDirection();
+        List<ContraptionExterior.Anchor> rearAnchors = wake == null ? List.of()
+                : anchors.stream().filter(anchor -> anchor.face() == wake).toList();
+        int rearCount = rearAnchors.isEmpty() ? 0 : emissionCount(5f * effect.getFogAmount());
+        float bodyRate = Mth.clamp(anchors.size() / 22f, 2f, 7f);
+        int count = Math.min(budget, rearCount + emissionCount(bodyRate * effect.getFogAmount()));
+        if (count == 0) return;
+
+        SceneHost host = CreateSceneHosts.contraption(entity);
+        ScenePose pose = host.pose(1f);
+        ScenePose previousPose = host.pose(0f);
+        if (pose == null || previousPose == null) return;
+        Matrix4f transform = pose.transform();
+        Vec3 travelDirection = motion.normalize();
+        double speed = motion.length();
+        double speedFraction = spraySpeedFraction(speed);
+        double lifetimeScale = MIST_LIFETIME_MULTIPLIER * (1 - 0.30 * speedFraction * speedFraction);
+        for (int index = 0; index < count; index++) {
+            boolean rear = index < rearCount;
+            List<ContraptionExterior.Anchor> candidates = rear ? rearAnchors : anchors;
+            ContraptionExterior.Anchor anchor = candidates.get(RANDOM.nextInt(candidates.size()));
+            if (contraption.isHiddenInPortal(anchor.block())) continue;
+
+            Vec3 local = anchor.samplePoint(RANDOM);
+            Vec3 normal = new Vec3(transform.transformDirection(anchor.normal().toVector3f())).normalize();
+            Vec3 surface = pose.toWorld(local);
+            Vec3 point = surface.add(normal.scale(0.24));
+            if (!canEmit(level, point, effect.requiresSkyExposure())) continue;
+
+            Vec3 surfaceMotion = surface.subtract(previousPose.toWorld(local));
+            if (surfaceMotion.subtract(motion).lengthSqr() > 1) surfaceMotion = motion;
+            double inheritedSpeed = rear ? 0.94 : 0.96;
+            double drift = rear ? 0.02 + RANDOM.nextFloat() * 0.02 : 0.04 + RANDOM.nextFloat() * 0.04;
+            Vec3 velocity = surfaceMotion.scale(inheritedSpeed)
+                    .add(normal.scale(drift)).add(0, 0.015, 0);
+            double excessSpeed = velocity.dot(travelDirection) - speed * inheritedSpeed;
+            if (excessSpeed > 0) velocity = velocity.subtract(travelDirection.scale(excessSpeed));
+            int baseLifetime = (rear ? 30 : 17) + RANDOM.nextInt(9);
+            int lifetime = Math.max(1, (int) Math.round(baseLifetime * lifetimeScale));
+            float alpha = (rear ? 0.22f : 0.14f) * Material.WATER.mistWeight(anchor);
+            ContraptionSurfaceMistRenderer.spawnMist(new ContraptionMistPuff(point, velocity, lifetime,
+                    alpha, RANDOM.nextFloat() * 32f, effect.requiresSkyExposure()));
+        }
     }
 
     private static int emit(ParticleEngine engine, ClientLevel level, ModifyContraptionWeatherEffectEvent effect,
