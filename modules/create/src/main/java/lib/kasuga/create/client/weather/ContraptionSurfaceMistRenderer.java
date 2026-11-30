@@ -40,6 +40,9 @@ import java.util.List;
 public final class ContraptionSurfaceMistRenderer {
     private static final ResourceLocation ID = ResourceLocation.fromNamespaceAndPath(KasugaLib.MODID, "weather/contraption_mist");
     private static final int MAX_QUADS = 24_000;
+    private static final float WAKE_LENGTH = 3.2f;
+    private static final float WAKE_DENSITY = 0.33f;
+    private static final int WAKE_LAYERS = 6;
     private static final int BORDER_STRIDE = 4096;
     private static final int EDGE_SCALE = 1024;
 
@@ -76,7 +79,8 @@ public final class ContraptionSurfaceMistRenderer {
             AABB bounds = entity.getBoundingBox().inflate(0.8);
             double distance = Math.sqrt(bounds.distanceToSqr(camera));
             float fade = (float) Mth.clamp((ContraptionWeatherEffects.DISTANCE - distance) / 16, 0, 1);
-            if (fade <= 0f || context.frustum() != null && !context.frustum().isVisible(bounds)) continue;
+            AABB visibleBounds = effect.wakeDirection() == null ? bounds : bounds.inflate(WAKE_LENGTH);
+            if (fade <= 0f || context.frustum() != null && !context.frustum().isVisible(visibleBounds)) continue;
 
             List<FogFace> faces = ContraptionWeatherEffects.exterior(contraption, context.level()).faces();
             if (faces.isEmpty()) continue;
@@ -87,14 +91,23 @@ public final class ContraptionSurfaceMistRenderer {
             int layers = Mth.clamp(budget / faces.size(), 2, desiredLayers);
             Material material = Material.forMode(effect.mode());
             float amount = effect.amount() * fade;
+            float thickness = effect.mode() == Mode.BLOWING_SAND ? 0.65f : 0.58f;
             for (FogFace face : faces) {
                 ContraptionExterior.Anchor anchor = face.anchor();
                 float weight = material.mistWeight(anchor);
                 if (weight <= 0f || contraption.isHiddenInPortal(anchor.block())) continue;
                 Vec3 exterior = face.center().add(anchor.normal().scale(0.15));
                 if (!ContraptionWeatherEffects.canEmit(context.level(), pose.toWorld(exterior), effect.requiresSkyExposure())) continue;
-                drawFace(vertices, matrix, face, material, effect.mode(), amount * weight, layers);
+                drawFace(vertices, matrix, face, material, amount * weight, layers, 0f, thickness);
                 budget -= layers;
+                if (anchor.face() == effect.wakeDirection() && budget >= WAKE_LAYERS) {
+                    Vec3 wakeEnd = face.center().add(anchor.normal().scale(thickness + WAKE_LENGTH));
+                    if (ContraptionWeatherEffects.canEmit(context.level(), pose.toWorld(wakeEnd), effect.requiresSkyExposure())) {
+                        drawFace(vertices, matrix, face, material, amount * weight * WAKE_DENSITY, WAKE_LAYERS,
+                                thickness, WAKE_LENGTH);
+                        budget -= WAKE_LAYERS;
+                    }
+                }
                 if (budget < layers) break;
             }
             if (budget < 2) break;
@@ -102,22 +115,21 @@ public final class ContraptionSurfaceMistRenderer {
         context.bufferSource().endBatch(type);
     }
 
-    private static void drawFace(VertexConsumer vertices, Matrix4f matrix, FogFace face, Material material, Mode mode,
-                                 float amount, int layers) {
+    private static void drawFace(VertexConsumer vertices, Matrix4f matrix, FogFace face, Material material,
+                                 float amount, int layers, float offset, float thickness) {
         ContraptionExterior.Anchor anchor = face.anchor();
         Direction direction = anchor.face();
         Direction.Axis axis = direction.getAxis();
         int sign = direction.getAxisDirection().getStep();
         AABB box = anchor.box();
         double surface = sign > 0 ? box.max(axis) : box.min(axis);
-        float thickness = mode == Mode.BLOWING_SAND ? 0.65f : 0.58f;
         double u0 = box.min(face.u());
         double u1 = box.max(face.u());
         double v0 = box.min(face.v());
         double v1 = box.max(face.v());
         for (int layer = 0; layer < layers; layer++) {
             float depth = (layer + 0.45f) / layers;
-            double plane = surface + sign * (0.02 + thickness * depth);
+            double plane = surface + sign * (0.02 + offset + thickness * depth);
             double padding = 0.10 + depth * 0.48;
             double left = (face.borderU() & 1) != 0 ? padding : 0;
             double right = (face.borderU() & 2) != 0 ? padding : 0;

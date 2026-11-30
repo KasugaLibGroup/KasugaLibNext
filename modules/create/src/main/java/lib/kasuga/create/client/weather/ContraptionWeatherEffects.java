@@ -90,7 +90,8 @@ public final class ContraptionWeatherEffects {
                     new ModifyContraptionWeatherEffectEvent(entity, speed, mode, amount, grains));
             if (effect.getMode() == Mode.OFF || entity.isRemoved()) continue;
             if (effect.getFogAmount() > 0f) {
-                nextFog.add(new Fog(entity, effect.getMode(), effect.getFogAmount(), effect.requiresSkyExposure()));
+                Direction wake = effect.getMode() == Mode.WATER_MIST ? effect.getFogWakeDirection() : null;
+                nextFog.add(new Fog(entity, effect.getMode(), effect.getFogAmount(), effect.requiresSkyExposure(), wake));
             }
             if (budget > 0 && effect.getParticleAmount() > 0f) {
                 float density = particleDensity * (float) Math.min(1, (DISTANCE - distance) / 16);
@@ -104,7 +105,8 @@ public final class ContraptionWeatherEffects {
         return fog;
     }
 
-    record Fog(AbstractContraptionEntity entity, Mode mode, float amount, boolean requiresSkyExposure) {}
+    record Fog(AbstractContraptionEntity entity, Mode mode, float amount, boolean requiresSkyExposure,
+               Direction wakeDirection) {}
 
     static boolean canEmit(ClientLevel level, Vec3 point, boolean requiresSkyExposure) {
         BlockPos outside = BlockPos.containing(point);
