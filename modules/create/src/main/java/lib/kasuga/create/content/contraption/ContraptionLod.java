@@ -26,8 +26,11 @@ public final class ContraptionLod {
     @SubscribeEvent
     public static void register(RegisterPayloadHandlersEvent event) {
         if (!ModList.get().isLoaded("create")) return;
-        event.registrar("1").optional().playToClient(ContraptionLodPayload.TYPE, ContraptionLodPayload.CODEC,
-                (payload, context) -> ContraptionLodClient.apply(context.player().level(), payload));
+        event.registrar("1").optional()
+                .playToClient(ContraptionLodPayload.TYPE, ContraptionLodPayload.CODEC,
+                        (payload, context) -> ContraptionLodClient.apply(context.player().level(), payload))
+                .playToClient(ContraptionLodPayload.Legacy.TYPE, ContraptionLodPayload.Legacy.CODEC,
+                        (legacy, context) -> ContraptionLodClient.apply(context.player().level(), legacy.payload()));
     }
 
     @SubscribeEvent

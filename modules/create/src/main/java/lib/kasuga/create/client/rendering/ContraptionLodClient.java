@@ -1,10 +1,13 @@
 package lib.kasuga.create.client.rendering;
 
 import com.simibubi.create.content.contraptions.AbstractContraptionEntity;
+import com.simibubi.create.content.trains.bogey.AbstractBogeyBlock;
+import com.simibubi.create.content.trains.entity.CarriageContraptionEntity;
 import lib.kasuga.KasugaLib;
 import lib.kasuga.create.content.contraption.ContraptionLod;
 import lib.kasuga.create.content.contraption.ContraptionLodMesh;
 import lib.kasuga.create.content.contraption.ContraptionLodPayload;
+import lib.kasuga.create.proxy.BogeyModels;
 import lib.kasuga.rendering.effect.RenderPipelineScope;
 import lib.kasuga.rendering.effect.WorldRenderPipelineContext;
 import lib.kasuga.rendering.effect.pipeline.RenderPhase;
@@ -21,7 +24,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate.StructureBlockInfo;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -92,6 +95,10 @@ public final class ContraptionLodClient implements AutoCloseable {
 
     private void draw(WorldRenderPipelineContext context) {
         if (context.level() != level || !MinecraftFrameOutputs.MAIN_VIEW.equals(context.viewId())) return;
+        DistantWorldRendering.withFog(ContraptionLod.RANGE, () -> drawEntries(context));
+    }
+
+    private void drawEntries(WorldRenderPipelineContext context) {
         buffers.begin(context.mainRenderTarget().frameBufferId, context.mainRenderTarget().width, context.mainRenderTarget().height);
         Vec3 camera = context.camera().getPosition();
         float partial = context.partialTick().getGameTimeDeltaPartialTick(false);
@@ -99,11 +106,13 @@ public final class ContraptionLodClient implements AutoCloseable {
             Entry entry = item.getValue();
             Entity entity = level.getEntity(entry.current.entityId());
             if (entity instanceof AbstractContraptionEntity contraption && item.getKey().equals(entity.getUUID())
+                    && (!(entity instanceof CarriageContraptionEntity carriage)
+                        || carriage.validForRender && !carriage.firstPositionUpdate)
                     && context.minecraft().getEntityRenderDispatcher().shouldRender(contraption,
                     context.frustum(), camera.x, camera.y, camera.z)) continue;
             entry.draw(context, buffers, camera, partial, level.getGameTime());
         }
-        DistantWorldRendering.withFog(ContraptionLod.RANGE, buffers::flush);
+        buffers.flush();
     }
 
     @Override public void close() {
@@ -118,6 +127,7 @@ public final class ContraptionLodClient implements AutoCloseable {
     private static final class Entry implements AutoCloseable {
         private final BlockModelSource source;
         private final @Nullable MinecraftModelSource.Snapshot snapshot;
+        private final List<ContraptionLodMesh.Bogey> bogeys;
         private final int scale;
         private ContraptionLodPayload.Pose previous;
         private ContraptionLodPayload.Pose current;
@@ -125,6 +135,7 @@ public final class ContraptionLodClient implements AutoCloseable {
 
         Entry(ClientLevel level, ContraptionLodMesh mesh, ContraptionLodPayload.Pose pose) {
             scale = mesh.scale();
+            bogeys = mesh.bogeys();
             List<StructureBlockInfo> blocks = new ArrayList<>(mesh.cells().size());
             for (ContraptionLodMesh.Cell cell : mesh.cells()) {
                 blocks.add(new StructureBlockInfo(cell.position(), Block.stateById(cell.state()), null));
@@ -142,23 +153,45 @@ public final class ContraptionLodClient implements AutoCloseable {
         }
 
         void draw(WorldRenderPipelineContext context, PreviewRenderBuffers buffers, Vec3 camera, float partial, long tick) {
-            if (snapshot == null) return;
             float progress = Math.clamp((tick - receivedAt + partial) / ContraptionLod.UPDATE_TICKS, 0f, 1f);
             Vec3 origin = previous.origin().lerp(current.origin(), progress);
             if (origin.distanceToSqr(camera) > ContraptionLod.RANGE * ContraptionLod.RANGE) return;
             Quaternionf rotation = previous.rotation().slerp(current.rotation(), progress);
-            Matrix4f transform = new Matrix4f().rotation(rotation).scale(scale);
-            ModelBounds bounds = snapshot.bounds().transform(transform).move(origin.x, origin.y, origin.z);
-            if (!context.frustum().isVisible(new AABB(bounds.minX(), bounds.minY(), bounds.minZ(),
-                    bounds.maxX(), bounds.maxY(), bounds.maxZ()))) return;
+            Matrix4f transform = new Matrix4f().rotation(rotation);
             context.poseStack().pushPose();
             try {
                 context.poseStack().translate(origin.x - camera.x, origin.y - camera.y, origin.z - camera.z);
                 context.poseStack().mulPose(transform);
-                snapshot.render(new MinecraftModelSource.Context(context.poseStack(), buffers, context.projectionMatrix(),
-                        partial, current.light(), context.modelViewMatrix()));
+                MinecraftModelSource.Context modelContext = new MinecraftModelSource.Context(
+                        context.poseStack(), buffers, context.projectionMatrix(),
+                        partial, current.light(), context.modelViewMatrix());
+                drawBody(context, modelContext, transform, origin);
+                for (ContraptionLodMesh.Bogey bogey : bogeys) {
+                    BlockState state = Block.stateById(bogey.state());
+                    if (!(state.getBlock() instanceof AbstractBogeyBlock<?> block)) continue;
+                    BogeyModels.Placement placement = BogeyModels.resolve(bogey.style(), block.getSize().id());
+                    if (placement != null) {
+                        BogeyModelRenderer.renderPlaced(modelContext, bogey.position(), state, placement);
+                    }
+                }
             } finally {
                 context.poseStack().popPose();
+            }
+        }
+
+        private void drawBody(WorldRenderPipelineContext world, MinecraftModelSource.Context model,
+                              Matrix4f rotation, Vec3 origin) {
+            if (snapshot == null) return;
+            ModelBounds bounds = snapshot.bounds().transform(new Matrix4f(rotation).scale(scale))
+                    .move(origin.x, origin.y, origin.z);
+            if (!world.frustum().isVisible(new AABB(bounds.minX(), bounds.minY(), bounds.minZ(),
+                    bounds.maxX(), bounds.maxY(), bounds.maxZ()))) return;
+            model.pose().pushPose();
+            try {
+                model.pose().scale(scale, scale, scale);
+                snapshot.render(model);
+            } finally {
+                model.pose().popPose();
             }
         }
 
