@@ -18,6 +18,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Predicate;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.PoseStack;
 
@@ -55,6 +56,12 @@ public class BlockModelSource extends LayeredModelSource {
     }
 
     public BlockModelSource(Level host, List<StructureBlockInfo> infos, BlockPos origin, boolean includeBlockEntities) {
+        this(host, infos, origin, includeBlockEntities ? state -> true : null);
+    }
+
+    /** Selects which block states need private block entities in this view. */
+    public BlockModelSource(Level host, List<StructureBlockInfo> infos, BlockPos origin,
+                            @Nullable Predicate<BlockState> includeBlockEntity) {
         this.origin = origin.immutable();
         if (infos.size() > MinecraftModelSources.MAX_BLOCKS) throw new IllegalArgumentException("Too many structure blocks");
         var states = new LinkedHashMap<BlockPos, BlockState>();
@@ -70,9 +77,11 @@ public class BlockModelSource extends LayeredModelSource {
         validateSpan(elements);
         dimensions = BlockDimensions.fromBlocks(blocks.keySet());
         level = new PreviewLevel(host, blocks);
-        if (!includeBlockEntities) return;
+        if (includeBlockEntity == null) return;
         try {
-            for (var info : infos) if (blocks.containsKey(info.pos()) && info.state().getBlock() instanceof EntityBlock factory) {
+            for (StructureBlockInfo info : infos) {
+                if (!blocks.containsKey(info.pos()) || !(info.state().getBlock() instanceof EntityBlock factory)
+                        || !includeBlockEntity.test(info.state())) continue;
                 BlockEntity entity = factory.newBlockEntity(info.pos(), info.state());
                 if (entity != null) {
                     level.addPreviewBlockEntity(entity);
