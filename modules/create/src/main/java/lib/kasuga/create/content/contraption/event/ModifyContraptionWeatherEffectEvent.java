@@ -1,9 +1,11 @@
 package lib.kasuga.create.content.contraption.event;
 
 import com.simibubi.create.content.contraptions.AbstractContraptionEntity;
+import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.Level;
 import net.neoforged.bus.api.Event;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Objects;
 
@@ -23,6 +25,7 @@ public final class ModifyContraptionWeatherEffectEvent extends Event {
     private float fogAmount;
     private float particleAmount;
     private boolean requiresSkyExposure = true;
+    private Direction fogWakeDirection;
 
     public ModifyContraptionWeatherEffectEvent(AbstractContraptionEntity entity, double speed, Mode mode,
                                                float fogAmount, float particleAmount) {
@@ -78,6 +81,21 @@ public final class ModifyContraptionWeatherEffectEvent extends Event {
 
     public void setRequiresSkyExposure(boolean requiresSkyExposure) {
         this.requiresSkyExposure = requiresSkyExposure;
+    }
+
+    public @Nullable Direction getFogWakeDirection() {
+        return fogWakeDirection;
+    }
+
+    /**
+     * Emits additional, longer-lived water mist from the selected horizontal face in contraption-local coordinates.
+     * {@code null} disables the extra emission. The wake shares the surface mist's density and exposure rules.
+     */
+    public void setFogWakeDirection(@Nullable Direction direction) {
+        if (direction != null && !direction.getAxis().isHorizontal()) {
+            throw new IllegalArgumentException("Fog wake direction must be horizontal");
+        }
+        fogWakeDirection = direction;
     }
 
     private static float normalize(float amount) {
