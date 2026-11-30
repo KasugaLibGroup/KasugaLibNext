@@ -5,6 +5,7 @@ import com.simibubi.create.content.trains.bogey.AbstractBogeyBlockEntity;
 import lib.kasuga.rendering.models.uml.math.Transform;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.world.level.block.state.BlockState;
 
 /**
  * Placement transform for a placed bogey block, expressed in the model pipeline's root space.
@@ -54,10 +55,13 @@ public final class BogeyRoots {
      * @return a fresh transform owned by the caller
      */
     public static Transform of(AbstractBogeyBlockEntity element, float yOffset) {
-        BlockPos pos = element.getBlockPos();
+        return of(element.getBlockPos(), element.getBlockState(), yOffset);
+    }
+
+    public static Transform of(BlockPos pos, BlockState state, float yOffset) {
         Transform transform = new Transform()
                 .translate(pos.getX() + 0.5f, pos.getY() + 0.5f, pos.getZ() + 0.5f);
-        if (element.getBlockState().getValue(AbstractBogeyBlock.AXIS) == Direction.Axis.X) {
+        if (state.getValue(AbstractBogeyBlock.AXIS) == Direction.Axis.X) {
             transform.rotate(0f, 90f, 0f, true);
         }
         transform.translate(0f, yOffset, 0f);
