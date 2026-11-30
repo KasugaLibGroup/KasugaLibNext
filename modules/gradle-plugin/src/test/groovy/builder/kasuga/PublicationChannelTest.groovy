@@ -59,9 +59,10 @@ class PublicationChannelTest {
     @Test
     void channelsPublishToTheFourRepositoriesWithDistinctVersions() {
         def directory = fixture()
-        def channels = [nightly: '2.3.4-nightly-run-sha', alpha: '2.3.4-alpha.3',
+        def sourceSha = 'abcdef1234567890abcdef1234567890abcdef12'
+        def channels = [nightly: '2.3.4-nightly-abcdef123456', alpha: '2.3.4-alpha.3',
                         beta: '2.3.4-beta.3', rc: '2.3.4-rc.3',
-                        internal: '2.3.4-internal-run-sha', release: '2.3.4-release']
+                        internal: '2.3.4-internal-abcdef123456', release: '2.3.4-release']
         def destinations = [nightly: 'nightly', alpha: 'snapshot', beta: 'snapshot',
                             rc: 'snapshot', internal: 'internal', release: 'release']
         def repositories = ['nightly', 'snapshot', 'release', 'internal'].collectEntries { name ->
@@ -71,7 +72,8 @@ class PublicationChannelTest {
             "-PkasugaMaven${name.capitalize()}Url=${repository.toURI()}".toString()
         }
         channels.each { channel, version ->
-            def arguments = ['publish', "-Pchannel=${channel}".toString(), '-Psnapshot_serial=3', '-PkasugaBuildId=run-sha'] + urls
+            def arguments = ['publish', "-Pchannel=${channel}".toString(), '-Psnapshot_serial=3',
+                             '-PkasugaBuildId=105.2-run-attempt', "-PkasugaSourceSha=${sourceSha}".toString()] + urls
             runner(directory, arguments, true).build()
             if (channel == 'nightly') {
                 def cached = runner(directory, arguments, true).build()
@@ -90,7 +92,8 @@ class PublicationChannelTest {
                 assertEquals('3', pom.getElementsByTagName('kasuga.serial').item(0).textContent)
             }
             if (channel in ['nightly', 'internal']) {
-                assertEquals('run-sha', pom.getElementsByTagName('kasuga.buildId').item(0).textContent)
+                assertEquals('105.2-run-attempt', pom.getElementsByTagName('kasuga.buildId').item(0).textContent)
+                assertEquals(sourceSha, pom.getElementsByTagName('kasuga.sourceSha').item(0).textContent)
             }
             new JarFile(jar).withCloseable { archive ->
                 assertNotNull(archive.getEntry('probe/Probe.class'))
@@ -104,6 +107,60 @@ class PublicationChannelTest {
             assertFalse(new File(directory, 'legacy-repository/lib/kasuga/probe').exists(),
                     'A stale publishing task wrote to the legacy repository')
         }
+    }
+
+    @Test
+    void libKasugaArtifactIdsAndProjectDependenciesUseKasugaLibPrefixes() {
+        def directory = temporary.resolve('artifact-names').toFile()
+        new File(directory, 'modules/library').mkdirs()
+        new File(directory, 'modules/inject').mkdirs()
+        new File(directory, 'modules/utils').mkdirs()
+        new File(directory, 'settings.gradle').text = """
+            rootProject.name = 'artifactId-probe'
+            include ':modules:library', ':modules:inject', ':modules:utils'
+        """.stripIndent()
+        def policy = new File('../../gradle/publication-channel.gradle').canonicalFile
+        def policyPath = policy.path.replace('\\', '/').replace("'", "\\'")
+        new File(directory, 'build.gradle').text = """
+            apply from: '${policyPath}'
+            subprojects {
+                apply plugin: 'java-library'
+                apply plugin: 'maven-publish'
+                group = 'lib.kasuga'
+                version = mod_version
+                publishing {
+                    publications {
+                        mavenJava(MavenPublication) { from components.java }
+                    }
+                }
+            }
+            project(':modules:inject') {
+                dependencies { implementation project(':modules:utils') }
+            }
+        """.stripIndent()
+        runner(directory, [
+                ':modules:library:generatePomFileForMavenJavaPublication',
+                ':modules:inject:generatePomFileForMavenJavaPublication',
+                ':modules:inject:generateMetadataFileForMavenJavaPublication',
+                '-PkasugaBuildId=105.2-run-attempt',
+                '-PkasugaSourceSha=abcdef1234567890abcdef1234567890abcdef12'
+        ]).build()
+
+        def parser = DocumentBuilderFactory.newInstance().newDocumentBuilder()
+        def libraryPom = parser.parse(new File(directory, 'modules/library/build/publications/mavenJava/pom-default.xml'))
+        assertEquals('kasuga-lib', libraryPom.getElementsByTagName('artifactId').item(0).textContent)
+        def injectPom = parser.parse(new File(directory, 'modules/inject/build/publications/mavenJava/pom-default.xml'))
+        assertEquals('kasuga-lib-inject', injectPom.getElementsByTagName('artifactId').item(0).textContent)
+        def dependencies = injectPom.getElementsByTagName('dependency')
+        assertTrue((0..<dependencies.length).any {
+            dependencies.item(it).getElementsByTagName('artifactId').item(0).textContent == 'kasuga-lib-utils'
+        })
+        def metadata = new groovy.json.JsonSlurper().parse(
+                new File(directory, 'modules/inject/build/publications/mavenJava/module.json'))
+        assertEquals('kasuga-lib-inject', metadata.component.module)
+        assertTrue(metadata.variants.any { variant ->
+            variant.dependencies?.any { it.group == 'lib.kasuga' && it.module == 'kasuga-lib-utils' }
+        })
     }
 
     @Test
@@ -121,6 +178,7 @@ class PublicationChannelTest {
                 [arguments: ['help', '-Pchannel=rc', '-Psnapshot_serial=-1'], error: 'non-negative integer'],
                 [arguments: ['help', '-Pchannel=nightly', '-PkasugaBuildId=invalid/path'], error: 'Nightly/internal kasugaBuildId'],
                 [arguments: ['help', '-Pchannel=internal', '-PkasugaBuildId=invalid/path'], error: 'Nightly/internal kasugaBuildId'],
+                [arguments: ['help', '-PkasugaSourceSha=not-a-sha'], error: 'full 40-character Git commit SHA'],
                 [arguments: ['publish', '-Pchannel=release'], error: 'Set kasugaMavenReleaseUrl'],
                 [arguments: ['publish', '-Pchannel=alpha'], error: 'Set kasugaMavenSnapshotUrl'],
                 [arguments: ['publish', '-Pchannel=internal'], error: 'Set kasugaMavenInternalUrl'],

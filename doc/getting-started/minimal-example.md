@@ -12,7 +12,7 @@
 repositories { maven { url = uri('https://maven.kycraft.cn/release/') } }
 dependencies {
     // 示例格式；必须选已经发布的版本。
-    implementation('lib.kasuga:library:1.0.0-release') { transitive = false }
+    implementation('lib.kasuga:kasuga-lib:1.0.0-release') { transitive = false }
 }
 ```
 
@@ -55,7 +55,7 @@ rootProject.name = 'examplemod'
 includeBuild('../KasugaLibNext') {
     dependencySubstitution {
         substitute module('lib.kasuga:kasuga_lib') using project(':modules:library')
-        substitute module('lib.kasuga:inject') using project(':modules:inject')
+        substitute module('lib.kasuga:kasuga-lib-inject') using project(':modules:inject')
     }
 }
 ```
@@ -301,7 +301,7 @@ public class ExampleMod {
 
 当模组体积增大、需要模块化依赖注入或 `@Configurable` 配置绑定时，可采用与 `KasugaLib` / `KuaYue` 相同的 DI 结构：
 
-1. 按 [依赖与运行环境](dependencies.md) 添加 `lib.kasuga:inject` 与 Micronaut `4.9.10` 依赖及注解处理器。
+1. 按 [依赖与运行环境](dependencies.md) 添加 `lib.kasuga:kasuga-lib-inject` 与 Micronaut `4.9.10` 依赖及注解处理器。
 2. 在主 `@Mod` 类中创建并启动自己的上下文：
 
 ```java

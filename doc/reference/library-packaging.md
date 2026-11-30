@@ -56,7 +56,7 @@
 
 ### `shadowLibrary` 嵌入与包重定位
 
-`shadowJar` 的 `archiveClassifier` 固定为 `'all'`（即产出 `kasuga-library-<version>-all.jar`），使用 `configurations = [project.configurations.shadowLibrary]` 与 `from(sourceSets.main.output)`（并由 `useModProject` 自动追加上述 9 个子项目编译输出）。
+`shadowJar` 的 `archiveClassifier` 固定为 `'all'`（即产出 `kasuga-lib-<version>-all.jar`），使用 `configurations = [project.configurations.shadowLibrary]` 与 `from(sourceSets.main.output)`（并由 `useModProject` 自动追加上述 9 个子项目编译输出）。
 
 `shadowLibrary` 显式打入以下非原版/非公共模块依赖：
 
@@ -108,15 +108,15 @@
 
 ## Maven 发布入口与制品
 
-`gradle/publication-channel.gradle` 为主工程和独立的 included plugin build 统一完整版本、Manifest、POM 和目标仓库。`mod_version` 是基础版本；默认 `channel=nightly`、build ID 为 local，JAR 与模组版本因此是 `1.0.0-nightly-local`。六个 channel 与四个单数仓库路径的对应关系见 [依赖配置](../getting-started/dependencies.md#当前仓库与发布状态)。
+`gradle/publication-channel.gradle` 为主工程和独立的 included plugin build 统一完整版本、Manifest、POM 和目标仓库。`mod_version` 是基础版本；默认本地构建的版本是 `1.0.0-nightly-local`。CI nightly/internal 版本使用 12 位源码提交 SHA（例如 `1.0.0-nightly-abcdef123456`），完整 Run ID、Attempt 与源码 SHA 仍记录在 POM 的 `kasuga.buildId` / `kasuga.sourceSha` 属性中。六个 channel 与四个单数仓库路径的对应关系见 [依赖配置](../getting-started/dependencies.md#当前仓库与发布状态)。
 
 | 主发布坐标 | 附件 / 用途 |
 | --- | --- |
-| `lib.kasuga:library` | 无 classifier 的 Shadow 聚合主 JAR + POM；不继承瘦包 component 的依赖和变体 |
-| `lib.kasuga:inject` | 原包名 DI JAR + POM / Gradle 元数据 |
-| `lib.kasuga:utils` | 工具 JAR，为独立 inject 的声明依赖提供制品 |
-| `lib.kasuga:resource-compiler` | 下游资源构建工具 JAR |
-| `lib.kasuga:shader` | DSL / GLSL 生成工具 JAR + sources / javadoc |
+| `lib.kasuga:kasuga-lib` | 无 classifier 的 Shadow 聚合主 JAR + POM；不继承瘦包 component 的依赖和变体 |
+| `lib.kasuga:kasuga-lib-inject` | 原包名 DI JAR + POM / Gradle 元数据 |
+| `lib.kasuga:kasuga-lib-utils` | 工具 JAR，为独立 inject 的声明依赖提供制品 |
+| `lib.kasuga:kasuga-lib-resource-compiler` | 下游资源构建工具 JAR |
+| `lib.kasuga:kasuga-lib-shader` | DSL / GLSL 生成工具 JAR + sources / javadoc |
 | `kasuga.build:gradle-plugin` | 一个插件实现 JAR，附带四个 plugin marker POM |
 
 内部 generator 不发布。其他模块可以保留 publication，但不属于上述根发布族。library 虽配置了 sources/javadoc 构建任务，当前主 publication 只绑定聚合 JAR，没有发布这些附件。

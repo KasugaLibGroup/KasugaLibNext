@@ -15,7 +15,7 @@ import pipeline
 
 
 def metadata(version):
-    return f'''<metadata><groupId>lib.kasuga</groupId><artifactId>library</artifactId>
+    return f'''<metadata><groupId>lib.kasuga</groupId><artifactId>kasuga-lib</artifactId>
     <versioning><latest>{version}</latest><release>{version}</release>
     <versions><version>{version}</version></versions><lastUpdated>20261130000000</lastUpdated>
     </versioning></metadata>'''.encode()
@@ -59,7 +59,7 @@ class PublicationTest(unittest.TestCase):
                 self.assertEqual(hashlib.sha1(final.read_bytes()).hexdigest(),
                                  Path(str(final) + '.sha1').read_text())
                 self.assertEqual(final.read_bytes(),
-                                 (args.destination / 'downloads/kasuga-library-1.0.0-beta.3-all.jar').read_bytes())
+                                 (args.destination / 'downloads/kasuga-lib-1.0.0-beta.3-all.jar').read_bytes())
                 final.write_bytes(b'corrupted-after-verification')
                 with self.assertRaises(ValueError):
                     pipeline.verify_bundle(args.destination)
@@ -76,7 +76,24 @@ class PublicationTest(unittest.TestCase):
 
     def test_metadata_rejects_another_coordinate(self):
         with self.assertRaises(ValueError):
-            pipeline.merge_metadata(metadata('1.0.0-beta.1'), metadata('1.0.0-beta.2').replace(b'library', b'other'))
+            pipeline.merge_metadata(metadata('1.0.0-beta.1'),
+                                    metadata('1.0.0-beta.2').replace(b'kasuga-lib', b'other'))
+
+    def test_lib_kasuga_artifacts_use_stable_prefixed_coordinates(self):
+        self.assertEqual({
+            'library': 'kasuga-lib',
+            'inject': 'kasuga-lib-inject',
+            'utils': 'kasuga-lib-utils',
+            'resource-compiler': 'kasuga-lib-resource-compiler',
+            'shader': 'kasuga-lib-shader',
+        }, pipeline.LIB_KASUGA_ARTIFACTS)
+        plan = {'source_sha': 'a' * 40, 'version': '1.0.0-nightly-abcdef123456'}
+        self.assertEqual(
+            'lib/kasuga/kasuga-lib/1.0.0-nightly-abcdef123456/'
+            'kasuga-lib-1.0.0-nightly-abcdef123456.jar',
+            pipeline.library_path(plan))
+        self.assertIn('-PkasugaSourceSha=' + plan['source_sha'], pipeline.properties(
+            dict(plan, channel='nightly', serial='1', build_id='105.1-abcdef123456')))
 
     def test_http_upload_resume_conflict_and_timeout(self):
         files, puts = {}, []

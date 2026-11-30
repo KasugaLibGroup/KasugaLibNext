@@ -31,23 +31,23 @@ The aggregate `:modules:library` mod registers the following NeoForge metadata a
 | `displayName` | `KasugaLib Next` | Display name |
 | `group` | `lib.kasuga` | Gradle `mod_group_id` |
 | `version` | `<base>-<channel suffix>` | `mod_version=1.0.0` is the base; default `1.0.0-nightly-local` is used in mod metadata |
-| Archive name | `kasuga-library-<full-version>-all.jar` | Root `build.gradle` sets `archivesName = "kasuga-${project.name}"`; `shadowJar` adds classifier `all` |
+| Archive name | `kasuga-lib-<full-version>-all.jar` | The publication convention maps the aggregate project to `kasuga-lib`; `shadowJar` adds the `all` classifier |
 
 > **Do not replace the aggregate with the ordinary thin library JAR**. Internal core/modelling JARs should not duplicate the aggregate. Standalone public inject preserves original-package APIs and is used as needed; standalone utils must not duplicate the aggregate's packages at runtime.
 
 ### Repository Publishing Status
 
-Source composite builds and Maven consumption are supported. `lib.kasuga:library:<full-version>` publishes the complete Shadow aggregate as its unclassified main JAR, named `library-<full-version>.jar` in Maven.
+Source composite builds and Maven consumption are supported. `lib.kasuga:kasuga-lib:<full-version>` publishes the complete Shadow aggregate as its unclassified main JAR, named `kasuga-lib-<full-version>.jar` in Maven.
 
 The default server is `https://maven.kycraft.cn`; six channels route to four repositories:
 
 | Channel | Repository path | Example for base `1.0.0` |
 | --- | --- | --- |
-| nightly | `/nightly/` | `1.0.0-nightly-105.1-abcdef` |
+| nightly | `/nightly/` | `1.0.0-nightly-abcdef123456` |
 | alpha | `/snapshot/` | `1.0.0-alpha.3` |
 | beta | `/snapshot/` | `1.0.0-beta.3` |
 | rc | `/snapshot/` | `1.0.0-rc.3` |
-| internal | `/internal/` | `1.0.0-internal-105.1-abcdef` |
+| internal | `/internal/` | `1.0.0-internal-abcdef123456` |
 | release | `/release/` | `1.0.0-release` |
 
 These illustrate the format. Select a full version already published on the server; the configured URL does not imply example versions are available. Publication commands are in [library packaging](../reference/library-packaging.en.md#maven-publication-entry-points-and-artifacts).
@@ -58,11 +58,11 @@ These illustrate the format. Select a full version already published on the serv
 
 ### 1. Aggregate Mod and Bundled Runtime Modules
 
-`:modules:library` aggregates the following modules into the single `kasuga_lib` mod layer (`kasuga-library-<version>-all.jar`) via `builder.kasuga.monorepo`'s `useModProject(...)`:
+`:modules:library` aggregates the following modules into the single `kasuga_lib` mod layer (`kasuga-lib-<version>-all.jar`) via `builder.kasuga.monorepo`'s `useModProject(...)`:
 
 | Subproject | Responsibility | Notes |
 | --- | --- | --- |
-| `:modules:library` | Aggregate distribution & Shadow packaging | Produces `kasuga-library-*-all.jar` |
+| `:modules:library` | Aggregate distribution & Shadow packaging | Produces `kasuga-lib-*-all.jar` |
 | `:modules:core` | Registration DSL (`Reg` / `Registry`), lifecycle, resource platform, VFS, RPC, saved data | Uses `@RegGenerator` codegen and `kasuga_lib.mixins.json` |
 | `:modules:data-driven` | JSON data-driven registration and `/reload` pipeline | See [Data-driven registration](../reference/data-driven/README.md) |
 | `:modules:modelling` | Client model loaders, animation FSM, skeleton physics/IK, render scheduling, effects, multi-camera | Includes Box3D JNI bridge and `KasugaLibMixinPlugin` |
@@ -87,7 +87,7 @@ These illustrate the format. Select a full version already published on the serv
 | --- | --- | --- |
 | `./modules/gradle-plugin` | `builder.kasuga.monorepo`<br>`builder.kasuga.generator`<br>`builder.kasuga.resource-compiler`<br>`builder.kasuga.shader` | `useModProject`, parallel JSON deep-merge, `@RegGenerator` codegen, `compileResources`, `generateKasugaShaders` |
 | `:modules:generator` | Internal project; no Maven publication | JavaExec registration/RPC template generator (JavaParser `3.27.1`) |
-| `:modules:resource-compiler` | `lib.kasuga:resource-compiler` | `ResourceCompilerMain` & `JsonMergeTransformer` |
+| `:modules:resource-compiler` | `lib.kasuga:kasuga-lib-resource-compiler` | `ResourceCompilerMain` & `JsonMergeTransformer` |
 | `:modules:shader-graal` | `lib.kasuga:shader-graal` | Optional GraalVM Polyglot/JS `24.1.2` Shader DSL frontend (runs on plain JVM) |
 | `:external:slp:javet` | `lib.kasuga.slp.javet` (`modId`: `kasuga_lib_javet`) | Optional Javet `5.0.1` V8 JavaScript engine companion mod |
 | `:external:uip:ldlib` | `lib.kasuga.uip.ldlib` (`modId`: `kasuga_lib_ldlib2`) | Optional LDLib2 `2.2.44` world-space UI provider |
@@ -111,11 +111,11 @@ pluginManagement {
 includeBuild('../KasugaLibNext') {
     dependencySubstitution {
         substitute module('lib.kasuga:kasuga_lib') using project(':modules:library')
-        substitute module('lib.kasuga:library') using project(':modules:library')
-        substitute module('lib.kasuga:inject') using project(':modules:inject')
-        substitute module('lib.kasuga:utils') using project(':modules:utils')
-        substitute module('lib.kasuga:resource-compiler') using project(':modules:resource-compiler')
-        substitute module('lib.kasuga:shader') using project(':modules:shader')
+        substitute module('lib.kasuga:kasuga-lib') using project(':modules:library')
+        substitute module('lib.kasuga:kasuga-lib-inject') using project(':modules:inject')
+        substitute module('lib.kasuga:kasuga-lib-utils') using project(':modules:utils')
+        substitute module('lib.kasuga:kasuga-lib-resource-compiler') using project(':modules:resource-compiler')
+        substitute module('lib.kasuga:kasuga-lib-shader') using project(':modules:shader')
         substitute module('lib.kasuga:formula') using project(':modules:formula')
     }
 }
@@ -158,7 +158,7 @@ repositories {
 
 def kasugaVersion = providers.gradleProperty('kasugaVersion').get()
 dependencies {
-    implementation("lib.kasuga:library:${kasugaVersion}") {
+    implementation("lib.kasuga:kasuga-lib:${kasugaVersion}") {
         transitive = false
     }
 }
@@ -194,7 +194,7 @@ Both modes keep the public `lib.kasuga.inject` API and add original-package inje
 ```groovy
 def kasugaVersion = providers.gradleProperty('kasugaVersion').getOrElse('1.0.0')
 dependencies {
-    implementation("lib.kasuga:inject:${kasugaVersion}") { transitive = false }
+    implementation("lib.kasuga:kasuga-lib-inject:${kasugaVersion}") { transitive = false }
     implementation('io.micronaut:micronaut-inject:4.9.10') {
         exclude group: 'org.slf4j', module: 'slf4j-api'
     }
@@ -243,7 +243,7 @@ The full `KasugaLibNext` build (`:modules:library`, `:modules:create`, `:externa
 | Iris `1.8.14-beta.1` + Sodium `0.8.14-beta.2` | Optional (client-only) | `kasuga_lib_iris.mixins.json` sets `required: false`; `IrisCameraMixinPlugin` and `IrisCompat` probe Iris/Sodium ABIs at startup and fall back gracefully when absent or incompatible |
 | Voxy / Sable | Optional | `VoxyCompat` and the `Create` Sable adapter detect presence via `ModList` / class checks |
 | Box3D native library (`kasuga_box3d`) | Optional native library | Packaged under `native/<os>-<arch>/`. When CMake was absent at build time or the current platform lacks a bundled binary, `NativeBox3D.availableOrWarn()` disables Box3D physics without breaking other features |
-| `org.jgrapht:jgrapht-core:1.5.2` | Required only if using graph APIs | Declared in `:modules:core`'s `shadowLibrary` but not in `:modules:library`'s `shadowLibrary` (`kasuga-library-*-all.jar` omits `org/jgrapht`); mods using `lib.kasuga.content.graph.*` must declare `jgrapht-core` themselves |
+| `org.jgrapht:jgrapht-core:1.5.2` | Required only if using graph APIs | Declared in `:modules:core`'s `shadowLibrary` but not in `:modules:library`'s `shadowLibrary` (`kasuga-lib-*-all.jar` omits `org/jgrapht`); mods using `lib.kasuga.content.graph.*` must declare `jgrapht-core` themselves |
 
 ## Next Steps
 

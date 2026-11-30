@@ -9,12 +9,12 @@
 | Minecraft 版本 | `1.21.1` |
 | Mod Loader | NeoForge `21.1.268` 及以上（`[21.1.268,)`） |
 | 运行时 Java | Java 21 |
-| 核心模组产物 | `kasuga-library-1.0.0-release-all.jar`（带 `-all` 后缀的 Shadow JAR） |
+| 核心模组产物 | `kasuga-lib-1.0.0-release-all.jar`（带 `-all` 后缀的 Shadow JAR） |
 | 可选 Create 适配 | Create `6.0.10-280` + Flywheel `1.0.6` + Ponder `1.0.82+mc1.21.1` + Registrate `MC1.21-1.3.0+67`（见第 3 节） |
 
 > **不要用普通 library 瘦 JAR 或重复的内部模块替换聚合主包**
 >
-> - 不要部署本机构建的普通 library 瘦 JAR；它缺少重定位依赖和内部模块。Maven 的 `library-<完整版本>.jar` 是聚合主附件，虽无 `-all` 后缀仍可作为主包，不能仅凭文件名判断。
+> - 不要部署本机构建的普通 library 瘦 JAR；它缺少重定位依赖和内部模块。Maven 的 `kasuga-lib-<完整版本>.jar` 是聚合主附件，虽无 `-all` 后缀仍可作为主包，不能仅凭文件名判断。
 > - 不要同时放入 `kasuga-core-*.jar`、`kasuga-modelling-*.jar` 等单个子模块 JAR，否则 FML / JPMS 会因共享包或重复模组 ID 报类加载错误。
 
 从 Maven 获取主包或在下游声明 Gradle 依赖的方法见 [依赖与消费配置](dependencies.md#maven-制品接入无需本地-kasuga-源码)。下文源码命令以基础版本 `1.0.0`、release channel 为例；本机构建的原生库仅覆盖当前主机。
@@ -29,7 +29,7 @@ Maven 发布地址已配置为 `maven.kycraft.cn`；发布入口见 [库打包�
 
 构建完成后，取以下文件放入游戏或服务端的 `mods/` 目录：
 
-- `modules/library/build/libs/kasuga-library-1.0.0-release-all.jar`
+- `modules/library/build/libs/kasuga-lib-1.0.0-release-all.jar`
 
 若需要完整校验全部构建产物与纯 JVM / 渲染发布检查（不含真实世界运行），可执行：
 

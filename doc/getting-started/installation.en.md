@@ -9,12 +9,12 @@ This page is for server owners, modpack authors, and release packagers. It expla
 | Minecraft | `1.21.1` |
 | Mod Loader | NeoForge `21.1.268` or newer (`[21.1.268,)`) |
 | Runtime Java | Java 21 |
-| Core Artifact | `kasuga-library-1.0.0-release-all.jar` (the `-all` Shadow JAR) |
+| Core Artifact | `kasuga-lib-1.0.0-release-all.jar` (the `-all` Shadow JAR) |
 | Optional Create Adapter | Create `6.0.10-280` + Flywheel `1.0.6` + Ponder `1.0.82+mc1.21.1` + Registrate `MC1.21-1.3.0+67` (see Section 3) |
 
 > **Do not replace the aggregate with the ordinary thin library or duplicate internal-module JARs**
 >
-> - Do not install the locally built ordinary thin library JAR. The Maven main artifact `library-<full-version>.jar` is the complete aggregate even without an `-all` suffix; identify it by its publication source rather than the filename alone.
+> - Do not install the locally built ordinary thin library JAR. The Maven main artifact `kasuga-lib-<full-version>.jar` is the complete aggregate even without an `-all` suffix; identify it by its publication source rather than the filename alone.
 > - Do not install individual sub-module JARs (such as `kasuga-core-*.jar` or `kasuga-modelling-*.jar`) alongside `kasuga_lib`; FML/JPMS module resolution will fail on split packages or duplicate mod IDs.
 
 See [Maven dependency consumption](dependencies.en.md#maven-artifact-integration-no-local-kasuga-sources) for the main artifact and downstream Gradle setup. The source command below uses base `1.0.0` and release channel; local native compilation covers only the host platform.
@@ -29,7 +29,7 @@ Maven publishing targets `maven.kycraft.cn`; see [library packaging](../referenc
 
 Copy the resulting shaded artifact into your client or server `mods/` directory:
 
-- `modules/library/build/libs/kasuga-library-1.0.0-release-all.jar`
+- `modules/library/build/libs/kasuga-lib-1.0.0-release-all.jar`
 
 To run the full compile, JVM unit test, Javadoc, and plugin verification suite (without launching a real Minecraft world):
 

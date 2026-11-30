@@ -27,7 +27,7 @@ class KasugaShaderPluginTest {
         assertEquals(1, dependencies.size())
         def dependency = dependencies.iterator().next()
         assertEquals('lib.kasuga', dependency.group)
-        assertEquals('shader', dependency.name)
+        assertEquals('kasuga-lib-shader', dependency.name)
         assertEquals('2.3.4', dependency.version)
 
         JavaExec generate = project.tasks.getByName('generateKasugaShaders') as JavaExec

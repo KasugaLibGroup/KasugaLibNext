@@ -24,7 +24,7 @@ flowchart LR
 
 | Reusable file | Responsibility |
 | --- | --- |
-| `reuse-prepare.yml` | Read the Gradle policy; freeze commit, version, channel, repository and build ID |
+| `reuse-prepare.yml` | Read the Gradle policy; freeze commit, version, channel, repository and build ID, using the short source SHA in nightly/internal file versions |
 | `reuse-build-jvm.yml` | Build, verify and export into a temporary file Maven repository without production credentials |
 | `reuse-native-build.yml` | Build one Box3D platform with CMake and require the expected library |
 | `reuse-assemble.yml` | Merge three native platforms, update JAR checksums and freeze a manifest |
@@ -47,7 +47,7 @@ Organization secret access must include the KasugaLibNext repository. Reposilite
 
 ## Publication guarantees and retries
 
-The publisher uploads verified artifact bytes without running Gradle again. The primary coordinate remains lib.kasuga:library:<full-version>, with identical Maven and download JAR bytes. Generator stays internal; the Gradle implementation and four plugin markers are published together.
+The publisher uploads verified artifact bytes without running Gradle again. The primary coordinate remains `lib.kasuga:kasuga-lib:<full-version>`, with identical Maven and download JAR bytes. No final filename includes the GitHub Run ID or Attempt; those provenance fields remain in POM metadata and CI evidence. Generator stays internal; the Gradle implementation and four plugin markers are published together.
 
 Identical existing files are reused; different files fail. A 409, connection timeout or gateway error such as Cloudflare 524 requires a download comparison. The server may have stored the body before the response timed out; matching content allows publication to continue. A failed receipt records partial publication; retries use the same plan, bundle and evidence to upload missing files. Failures do not automatically delete published versions.
 

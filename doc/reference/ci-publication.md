@@ -24,7 +24,7 @@ flowchart LR
 
 | 可复用文件 | 职责 |
 | --- | --- |
-| `reuse-prepare.yml` | 从 Gradle policy 获取版本，冻结源码 SHA、channel、仓库和 build ID |
+| `reuse-prepare.yml` | 从 Gradle policy 获取版本，冻结源码 SHA、channel、仓库和 build ID；nightly/internal 文件名版本使用短源码 SHA |
 | `reuse-build-jvm.yml` | 构建／检查并导出到临时文件 Maven 仓库，不使用生产凭据 |
 | `reuse-native-build.yml` | 一个平台的 Box3D CMake 构建，拒绝缺失库 |
 | `reuse-assemble.yml` | 收集三个平台、替换主 JAR 原生资源、更新 checksum、冻结 manifest |
@@ -47,7 +47,7 @@ nightly 入口显式接收组织中已配置的 `KUAYUE_MAVEN_USERNAME` 和 `KUA
 
 ## 发布保证与重试
 
-发布节点只上传已验证 artifact 中的字节，不重跑 Gradle 构建。主坐标仍为 `lib.kasuga:library:<完整版本>`，Maven 主 JAR 与下载附件相同。generator 不发布；Gradle 插件及四个 marker 一起发布。
+发布节点只上传已验证 artifact 中的字节，不重跑 Gradle 构建。主坐标仍为 `lib.kasuga:kasuga-lib:<完整版本>`，Maven 主 JAR 与下载附件相同。所有最终文件名中的版本均不含 GitHub Run ID 和 Attempt；这些溯源字段保留在 POM 元数据和 CI 证据中。generator 不发布；Gradle 插件及四个 marker 一起发布。
 
 已有文件内容一致时复用，不一致时失败；409、连接超时和 Cloudflare 524 等网关错误必须下载核对，不能直接当作成功。服务器可能已保存文件但未及时返回响应，核对一致即可继续。失败 receipt 记录部分发布状态，重试复用同一 plan、bundle 和证据，补齐缺失文件。普通失败不自动删除远端版本。
 

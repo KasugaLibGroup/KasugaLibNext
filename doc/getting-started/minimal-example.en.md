@@ -12,7 +12,7 @@ The source composite example remains below. Without sibling Kasuga sources, conf
 repositories { maven { url = uri('https://maven.kycraft.cn/release/') } }
 dependencies {
     // Example format; choose an already published version.
-    implementation('lib.kasuga:library:1.0.0-release') { transitive = false }
+    implementation('lib.kasuga:kasuga-lib:1.0.0-release') { transitive = false }
 }
 ```
 
@@ -55,7 +55,7 @@ rootProject.name = 'examplemod'
 includeBuild('../KasugaLibNext') {
     dependencySubstitution {
         substitute module('lib.kasuga:kasuga_lib') using project(':modules:library')
-        substitute module('lib.kasuga:inject') using project(':modules:inject')
+        substitute module('lib.kasuga:kasuga-lib-inject') using project(':modules:inject')
     }
 }
 ```
@@ -301,7 +301,7 @@ The startup log prints `KasugaLibApplication initialized.`, and in-game you will
 
 For larger mods that want modular dependency injection or `@Configurable` NeoForge configs, mirror the `KasugaLib` / `KuaYue` pattern:
 
-1. Add `lib.kasuga:inject` and Micronaut `4.9.10` (plus `annotationProcessor 'io.micronaut:micronaut-inject-java:4.9.10'`) as shown in [Dependencies and Runtime Environment](dependencies.md).
+1. Add `lib.kasuga:kasuga-lib-inject` and Micronaut `4.9.10` (plus `annotationProcessor 'io.micronaut:micronaut-inject-java:4.9.10'`) as shown in [Dependencies and Runtime Environment](dependencies.md).
 2. Initialize your mod's `ApplicationContext` inside your `@Mod` constructor:
 
 ```java

@@ -31,23 +31,23 @@
 | `displayName` | `KasugaLib Next` | 显示名称 |
 | `group` | `lib.kasuga` | Gradle `mod_group_id` |
 | `version` | `<基础版本>-<channel 后缀>` | `mod_version=1.0.0` 是基础版本；默认生成 `1.0.0-nightly-local`，模组元数据使用完整版本 |
-| 默认归档名 | `kasuga-library-<完整版本>-all.jar` | 根 `build.gradle` 将子项目 `archivesName` 设为 `kasuga-${project.name}`；`shadowJar` 带 `all` 分类器 |
+| 默认归档名 | `kasuga-lib-<完整版本>-all.jar` | 发布约定将聚合工程映射为 `kasuga-lib`；`shadowJar` 带 `all` 分类器 |
 
 > **聚合主包不能用普通 library 瘦 JAR 替代**：core/modelling 等内部模块也不应与聚合主包重复加载。独立公开 inject 是另一套原包名 API，按下游需求保留；独立 utils 与聚合主包的同名包则需要避免重复进入运行时。
 
 ### 当前仓库与发布状态
 
-源码复合构建和 Maven 制品消费均受支持。主坐标为 `lib.kasuga:library:<完整版本>`，主附件是无 classifier 的完整 Shadow 聚合 JAR；Maven 文件名为 `library-<完整版本>.jar`，没有 `-all` 仍是聚合包。
+源码复合构建和 Maven 制品消费均受支持。主坐标为 `lib.kasuga:kasuga-lib:<完整版本>`，主附件是无 classifier 的完整 Shadow 聚合 JAR；Maven 文件名为 `kasuga-lib-<完整版本>.jar`，没有 `-all` 仍是聚合包。
 
 默认服务器为 `https://maven.kycraft.cn`。六个 channel 路由到四个仓库：
 
 | channel | 仓库路径 | 基础版本 `1.0.0` 的示例 |
 | --- | --- | --- |
-| nightly | `/nightly/` | `1.0.0-nightly-105.1-abcdef` |
+| nightly | `/nightly/` | `1.0.0-nightly-abcdef123456` |
 | alpha | `/snapshot/` | `1.0.0-alpha.3` |
 | beta | `/snapshot/` | `1.0.0-beta.3` |
 | rc | `/snapshot/` | `1.0.0-rc.3` |
-| internal | `/internal/` | `1.0.0-internal-105.1-abcdef` |
+| internal | `/internal/` | `1.0.0-internal-abcdef123456` |
 | release | `/release/` | `1.0.0-release` |
 
 这些是版本格式示例，接入时必须选择仓库中已经发布的完整版本；配置了服务器地址不代表示例版本已经上传。版本与发布入口见 [库打包参考](../reference/library-packaging.md#maven-发布入口与制品)。
@@ -58,11 +58,11 @@
 
 ### 1. 聚合模组与运行期内部模块
 
-`:modules:library` 通过 `builder.kasuga.monorepo` 插件的 `useModProject(...)` 将以下模块汇总进 `kasuga_lib` 单一模组层（`kasuga-library-<version>-all.jar`）：
+`:modules:library` 通过 `builder.kasuga.monorepo` 插件的 `useModProject(...)` 将以下模块汇总进 `kasuga_lib` 单一模组层（`kasuga-lib-<version>-all.jar`）：
 
 | 子工程 | 职责概览 | 说明 |
 | --- | --- | --- |
-| `:modules:library` | 聚合与 Shadow 打包入口 | 产出完整 `kasuga-library-*-all.jar` |
+| `:modules:library` | 聚合与 Shadow 打包入口 | 产出完整 `kasuga-lib-*-all.jar` |
 | `:modules:core` | 注册 DSL（`Reg` / `Registry`）、生命周期、资源平台、VFS、RPC、存档等 | 依赖 `Builder` 代码生成与 `kasuga_lib.mixins.json` |
 | `:modules:data-driven` | JSON 数据驱动注册与 `/reload` 重载管线 | 见 [数据驱动注册专题](../reference/data-driven/README.md) |
 | `:modules:modelling` | 客户端模型加载、动画 FSM、骨骼物理/IK、渲染调度、特效与多机位 | 含 Box3D JNI 桥接与 `KasugaLibMixinPlugin` |
@@ -87,7 +87,7 @@
 | --- | --- | --- |
 | `./modules/gradle-plugin` | `builder.kasuga.monorepo`<br>`builder.kasuga.generator`<br>`builder.kasuga.resource-compiler`<br>`builder.kasuga.shader` | `useModProject`、JSON 深合并、`@RegGenerator` 代码生成、`compileResources`、`generateKasugaShaders` |
 | `:modules:generator` | 内部工程，不发布 Maven 制品 | JavaExec 注册/RPC 模板生成器（依赖 JavaParser `3.27.1`） |
-| `:modules:resource-compiler` | `lib.kasuga:resource-compiler` | `ResourceCompilerMain` 资源编译与 `JsonMergeTransformer` |
+| `:modules:resource-compiler` | `lib.kasuga:kasuga-lib-resource-compiler` | `ResourceCompilerMain` 资源编译与 `JsonMergeTransformer` |
 | `:modules:shader-graal` | `lib.kasuga:shader-graal` | 可选 GraalVM Polyglot/JS `24.1.2` Shader DSL 前端（纯 JVM 可运行） |
 | `:external:slp:javet` | `lib.kasuga.slp.javet`（`modId`: `kasuga_lib_javet`） | 可选 Javet `5.0.1` V8 JavaScript 脚本引擎支持模组 |
 | `:external:uip:ldlib` | `lib.kasuga.uip.ldlib`（`modId`: `kasuga_lib_ldlib2`） | 可选 LDLib2 `2.2.44` 世界空间 UI 提供方 |
@@ -111,11 +111,11 @@ pluginManagement {
 includeBuild('../KasugaLibNext') {
     dependencySubstitution {
         substitute module('lib.kasuga:kasuga_lib') using project(':modules:library')
-        substitute module('lib.kasuga:library') using project(':modules:library')
-        substitute module('lib.kasuga:inject') using project(':modules:inject')
-        substitute module('lib.kasuga:utils') using project(':modules:utils')
-        substitute module('lib.kasuga:resource-compiler') using project(':modules:resource-compiler')
-        substitute module('lib.kasuga:shader') using project(':modules:shader')
+        substitute module('lib.kasuga:kasuga-lib') using project(':modules:library')
+        substitute module('lib.kasuga:kasuga-lib-inject') using project(':modules:inject')
+        substitute module('lib.kasuga:kasuga-lib-utils') using project(':modules:utils')
+        substitute module('lib.kasuga:kasuga-lib-resource-compiler') using project(':modules:resource-compiler')
+        substitute module('lib.kasuga:kasuga-lib-shader') using project(':modules:shader')
         substitute module('lib.kasuga:formula') using project(':modules:formula')
     }
 }
@@ -158,7 +158,7 @@ repositories {
 
 def kasugaVersion = providers.gradleProperty('kasugaVersion').get()
 dependencies {
-    implementation("lib.kasuga:library:${kasugaVersion}") {
+    implementation("lib.kasuga:kasuga-lib:${kasugaVersion}") {
         transitive = false
     }
 }
@@ -194,7 +194,7 @@ pluginManagement {
 ```groovy
 def kasugaVersion = providers.gradleProperty('kasugaVersion').getOrElse('1.0.0')
 dependencies {
-    implementation("lib.kasuga:inject:${kasugaVersion}") { transitive = false }
+    implementation("lib.kasuga:kasuga-lib-inject:${kasugaVersion}") { transitive = false }
     implementation('io.micronaut:micronaut-inject:4.9.10') {
         exclude group: 'org.slf4j', module: 'slf4j-api'
     }
@@ -243,7 +243,7 @@ KuaYue 默认使用 `auto`，并关闭 Maven Local。验证本机发布产物时
 | Iris `1.8.14-beta.1` + Sodium `0.8.14-beta.2` | 可选（仅客户端） | `kasuga_lib_iris.mixins.json` 设为 `required: false`，`IrisCameraMixinPlugin` 与 `IrisCompat` 在启动时做 ASM ABI 探测，不兼容或缺失时自动回退 |
 | Voxy / Sable | 可选 | `VoxyCompat` 与 `Create` Sable 适配器均按 `ModList` / 类存在性探测启用 |
 | Box3D 原生库（`kasuga_box3d`） | 可选原生加速 | 随平台 `native/<os>-<arch>/` 打包进 JAR；构建机缺少 `cmake` 或目标平台缺失对应原生库时，`NativeBox3D.availableOrWarn()` 仅禁用布娃娃/刚体物理而不影响其余功能 |
-| `org.jgrapht:jgrapht-core:1.5.2` | 若用到图模块需自备 | `:modules:core` 将其列入 `shadowLibrary`，但 `:modules:library` 的 `shadowLibrary` 未重新声明该库（当前 `kasuga-library-*-all.jar` 不含 `org/jgrapht`）；若下游模组使用 `lib.kasuga.content.graph.*` 需显式引入（如 `KuaYue/modules/core/build.gradle` 的做法） |
+| `org.jgrapht:jgrapht-core:1.5.2` | 若用到图模块需自备 | `:modules:core` 将其列入 `shadowLibrary`，但 `:modules:library` 的 `shadowLibrary` 未重新声明该库（当前 `kasuga-lib-*-all.jar` 不含 `org/jgrapht`）；若下游模组使用 `lib.kasuga.content.graph.*` 需显式引入（如 `KuaYue/modules/core/build.gradle` 的做法） |
 
 ## 下一步
 

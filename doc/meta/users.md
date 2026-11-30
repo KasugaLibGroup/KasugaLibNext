@@ -16,7 +16,7 @@
 | 数据驱动 v2 与资源平台 | `KuaYue.java` 安装 `DataDrivenRegistrationProviders.install(MODID, KuaYueContentRegistrationProvider::build)` 并对接 `ResourceSystem` / `ResourceSources` / `ResourceSnapshot`；`KuaYue/doc/数据驱动注册-快速上手指南.md` 与 `KuaYue/doc/轨道数据驱动Schema.md` 使用 `on_register` 清单、`registry_groups`、预设车包 `kuayue-preset-running-gear`（`tracks` parcel）与自定义 `TrackTypeHandler`，`KuaYue/modules/train-parts/resources/packs/` 另包含 `kuayue-preset-industrial`（内含 `parcels/jy_maintenance/parcel.json`）等预设包 |
 | Create 铁路与转向架 | 使用 `RailwayData`、`RailwayManager`、`BogeySizeReg`、`TrackReg`、`TrackMaterialReg`、`CustomTrackSegment`、`ProxyBogeyVisual`、`ContraptionShapeProvider` 等扩展接口 |
 | 模型 Proxy、动画域与尺寸 | 在 `modules/train-parts` 等处使用 `ProxyModelBlockFactories`、`BlockEntityProxyDefinitions`、`ProxyComposition`、`ProxyControllerPort`、`ScopedPlaybackCommandApplier`、`ControlFrame`、`ControllerCheckpoint`；`KuaYue/modules/ui` 的 `BlueprintBlockRenderer` 使用 `BlockDimensions` / `BlockModelSource` |
-| 打包排重实践 | `KuaYue/modules/scheduling/build.gradle` 与 `KuaYue/modules/ui/build.gradle` 显式从运行时类路径排除独立的 `lib.kasuga:utils`，避免与 `kasuga_lib` 的 shaded `-all` 包产生 JPMS 重复包导出冲突 |
+| 打包排重实践 | `KuaYue/modules/scheduling/build.gradle` 与 `KuaYue/modules/ui/build.gradle` 显式从运行时类路径排除独立的 `lib.kasuga:kasuga-lib-utils`，避免与 `kasuga_lib` 的 shaded `-all` 包产生 JPMS 重复包导出冲突 |
 
 ## 仓库内参考集成与示例模块
 

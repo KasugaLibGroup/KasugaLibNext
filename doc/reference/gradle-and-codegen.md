@@ -10,8 +10,8 @@ KasugaLibNext 通过 `settings.gradle` 中的 included build `./modules/gradle-p
 | --- | --- | --- | --- |
 | `builder.kasuga.monorepo` | `builder.kasuga.KasugaMonorepoPlugin` | NeoForge ModDev（`neoForge.mods`）、`processResources`、可选 `shadowJar` | `useModProject(project, includeContentTesting)`、`processResources` 并行 JSON 深度合并 |
 | `builder.kasuga.generator` | `builder.kasuga.KasugaGeneratorPlugin` | 内部 `:modules:generator`，不解析 Maven | `useGenerator()`、`codeTemplate`、`runGenerator`；外部无模板时跳过 |
-| `builder.kasuga.resource-compiler` | `builder.kasuga.KasugaResourceCompilerPlugin` | `:modules:resource-compiler`（或 `lib.kasuga:resource-compiler:<kasugaVersion>`） | `compileResources` 任务（`resources/` -> `src/compiled/resources`） |
-| `builder.kasuga.shader` | `builder.kasuga.KasugaShaderPlugin` | `:modules:shader`（或 `lib.kasuga:shader:<kasugaVersion>`） | `shader` 源集（`src/shader/{java,resources}`）、`generateKasugaShaders` 任务 |
+| `builder.kasuga.resource-compiler` | `builder.kasuga.KasugaResourceCompilerPlugin` | `:modules:resource-compiler`（或 `lib.kasuga:kasuga-lib-resource-compiler:<kasugaVersion>`） | `compileResources` 任务（`resources/` -> `src/compiled/resources`） |
+| `builder.kasuga.shader` | `builder.kasuga.KasugaShaderPlugin` | `:modules:shader`（或 `lib.kasuga:kasuga-lib-shader:<kasugaVersion>`） | `shader` 源集（`src/shader/{java,resources}`）、`generateKasugaShaders` 任务 |
 
 此外，插件包还提供 Shadow 资源转换器 `builder.kasuga.MicronautServiceShadowTransformer`，配合 `com.gradleup.shadow`（`9.0.2`）重定向 `META-INF/micronaut/**` 路径。
 
@@ -135,7 +135,7 @@ useGenerator()
 
 应用 `builder.kasuga.resource-compiler` 后：
 
-- 自动创建 `resourceCompilerDependency`，优先引用内部工程；外部消费解析 `lib.kasuga:resource-compiler`，版本优先取消费者 `kasugaVersion`，未设置时回退裸 `1.0.0`。Maven 消费应显式配置已发布版本。
+- 自动创建 `resourceCompilerDependency`，优先引用内部工程；外部消费解析 `lib.kasuga:kasuga-lib-resource-compiler`，版本优先取消费者 `kasugaVersion`，未设置时回退裸 `1.0.0`。Maven 消费应显式配置已发布版本。
 - 注册 `compileResources`（`JavaExec`，主类 `lib.kasuga.resource.ResourceCompilerMain`）：
   - 输入目录：`$projectDir/resources`
   - 输出目录：`$projectDir/src/compiled/resources`
@@ -174,7 +174,7 @@ useGenerator()
 
 ## `builder.kasuga.shader`
 
-`builder.kasuga.shader` 插件（`KasugaShaderPlugin`）自动应用 `java` 插件并创建 `shader` 源集（`src/shader/java`、`src/shader/resources`），加入 `:modules:shader`（或 `lib.kasuga:shader:<kasugaVersion>`）依赖，注册 `generateKasugaShaders` 任务调用 `lib.kasuga.shader.compiler.ShaderCompilerMain`，将 `shader` 源集中编译出的 `ShaderProgramProvider` 实现类输出到 `build/generated/kasugaShaders/resources`，并自动并入 `sourceSets.main.resources` 且挂载到 `processResources`。`ShaderProgramProvider` 的类可见性、命名校验与无参构造要求见 [Java Shader DSL 参考](shader-dsl.md#gradle-shader-生成)。
+`builder.kasuga.shader` 插件（`KasugaShaderPlugin`）自动应用 `java` 插件并创建 `shader` 源集（`src/shader/java`、`src/shader/resources`），加入 `:modules:shader`（或 `lib.kasuga:kasuga-lib-shader:<kasugaVersion>`）依赖，注册 `generateKasugaShaders` 任务调用 `lib.kasuga.shader.compiler.ShaderCompilerMain`，将 `shader` 源集中编译出的 `ShaderProgramProvider` 实现类输出到 `build/generated/kasugaShaders/resources`，并自动并入 `sourceSets.main.resources` 且挂载到 `processResources`。`ShaderProgramProvider` 的类可见性、命名校验与无参构造要求见 [Java Shader DSL 参考](shader-dsl.md#gradle-shader-生成)。
 
 ## 验证命令
 

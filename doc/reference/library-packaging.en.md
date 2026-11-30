@@ -56,7 +56,7 @@ Root `settings.gradle` registers `includeBuild './modules/gradle-plugin'` and 23
 
 ### `shadowLibrary` Embedding and Relocations
 
-`shadowJar` sets `archiveClassifier.set('all')` (producing `kasuga-library-<version>-all.jar`), reading `configurations = [project.configurations.shadowLibrary]` plus `from(sourceSets.main.output)` and the 9 merged subproject outputs appended by `useModProject`.
+`shadowJar` sets `archiveClassifier.set('all')` (producing `kasuga-lib-<version>-all.jar`), reading `configurations = [project.configurations.shadowLibrary]` plus `from(sourceSets.main.output)` and the 9 merged subproject outputs appended by `useModProject`.
 
 Explicit `shadowLibrary` inclusions:
 
@@ -108,15 +108,15 @@ At present `:modules:annotations` contains **no Java source files**; it acts as 
 
 ## Maven Publication Entry Points and Artifacts
 
-`gradle/publication-channel.gradle` shares the full version, Manifest, POM and target repository between the main build and included plugin build. `mod_version` is the base; default nightly/local becomes `1.0.0-nightly-local` in JAR and mod metadata. See [dependencies](../getting-started/dependencies.en.md#repository-publishing-status) for six channels and four singular repository paths.
+`gradle/publication-channel.gradle` shares the full version, Manifest, POM and target repository between the main build and included plugin build. `mod_version` is the base; a default local build uses `1.0.0-nightly-local`. CI nightly/internal versions use the 12-character source commit SHA, such as `1.0.0-nightly-abcdef123456`; the full Run ID, Attempt and source SHA remain available in the POM's `kasuga.buildId` / `kasuga.sourceSha` properties. See [dependencies](../getting-started/dependencies.en.md#repository-publishing-status) for six channels and four singular repository paths.
 
 | Main publication coordinate | Attachments / purpose |
 | --- | --- |
-| `lib.kasuga:library` | Unclassified Shadow aggregate JAR + POM, without the thin component's dependency/variant contract |
-| `lib.kasuga:inject` | Original-package DI JAR + POM / Gradle metadata |
-| `lib.kasuga:utils` | Utility JAR satisfying standalone inject's declared dependency |
-| `lib.kasuga:resource-compiler` | Downstream resource build tool |
-| `lib.kasuga:shader` | DSL / GLSL generator JAR + sources / javadoc |
+| `lib.kasuga:kasuga-lib` | Unclassified Shadow aggregate JAR + POM, without the thin component's dependency/variant contract |
+| `lib.kasuga:kasuga-lib-inject` | Original-package DI JAR + POM / Gradle metadata |
+| `lib.kasuga:kasuga-lib-utils` | Utility JAR satisfying standalone inject's declared dependency |
+| `lib.kasuga:kasuga-lib-resource-compiler` | Downstream resource build tool |
+| `lib.kasuga:kasuga-lib-shader` | DSL / GLSL generator JAR + sources / javadoc |
 | `kasuga.build:gradle-plugin` | One implementation JAR and four plugin marker POMs |
 
 Generator is internal and unpublished. Other modules may keep publications without joining this main publication family. Library has sources/javadoc tasks, but its current publication attaches only the aggregate JAR.

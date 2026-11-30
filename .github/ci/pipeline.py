@@ -22,8 +22,14 @@ PLATFORMS = {
     'windows-x86_64': 'kasuga_box3d.dll',
     'macos-aarch64': 'libkasuga_box3d.dylib',
 }
-COORDINATES = [('lib.kasuga', name) for name in
-               ('library', 'inject', 'utils', 'resource-compiler', 'shader')]
+LIB_KASUGA_ARTIFACTS = {
+    'library': 'kasuga-lib',
+    'inject': 'kasuga-lib-inject',
+    'utils': 'kasuga-lib-utils',
+    'resource-compiler': 'kasuga-lib-resource-compiler',
+    'shader': 'kasuga-lib-shader',
+}
+COORDINATES = [('lib.kasuga', artifact) for artifact in LIB_KASUGA_ARTIFACTS.values()]
 COORDINATES += [('kasuga.build', 'gradle-plugin')]
 COORDINATES += [(f'builder.kasuga.{name}', f'builder.kasuga.{name}.gradle.plugin')
                 for name in ('generator', 'monorepo', 'resource-compiler', 'shader')]
@@ -80,19 +86,22 @@ def read_plan(path):
 
 def properties(plan):
     return [f'-Pchannel={plan["channel"]}', f'-PkasugaSerial={plan["serial"]}',
-            f'-PkasugaBuildId={plan["build_id"]}']
+            f'-PkasugaBuildId={plan["build_id"]}', f'-PkasugaSourceSha={plan["source_sha"]}']
 
 
 def prepare(args):
     sha = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
     build_id = f'{os.environ.get("GITHUB_RUN_ID", "local")}.{os.environ.get("GITHUB_RUN_ATTEMPT", "1")}-{sha[:12]}'
-    draft = {'channel': args.channel, 'serial': args.serial, 'build_id': build_id}
+    draft = {'channel': args.channel, 'serial': args.serial, 'build_id': build_id,
+             'source_sha': sha}
     if args.channel not in REPOSITORIES or not re.fullmatch(r'0|[1-9][0-9]*', args.serial):
         raise ValueError('Invalid channel or serial')
     target = Path(args.destination).resolve()
     target.mkdir(parents=True, exist_ok=True)
     gradle(['ciPublicationPlan', *properties(draft), f'-PkasugaCiPlanFile={target / "gradle-plan.json"}'])
     plan = json.loads((target / 'gradle-plan.json').read_text())
+    if args.channel in ('nightly', 'internal') and not plan['version'].endswith(f'-{sha[:12]}'):
+        raise ValueError('Nightly/internal version must use the short source SHA')
     plan.update(source_sha=sha, serial=args.serial, build_id=build_id,
                 platforms=list(PLATFORMS), schema=1)
     write_json(target / 'plan.json', plan)
@@ -133,7 +142,8 @@ def coordinate_path(group, artifact, version):
 
 
 def library_path(plan):
-    return f'{coordinate_path("lib.kasuga", "library", plan["version"])}/library-{plan["version"]}.jar'
+    artifact = LIB_KASUGA_ARTIFACTS['library']
+    return f'{coordinate_path("lib.kasuga", artifact, plan["version"])}/{artifact}-{plan["version"]}.jar'
 
 
 def check_jar(path, plan):
@@ -200,7 +210,7 @@ def assemble(args):
         ns = {'m': 'http://maven.apache.org/POM/4.0.0'}
         if root.findtext('m:version', namespaces=ns) != version:
             raise ValueError('POM version does not match plan')
-    download = target / 'downloads' / f'kasuga-library-{version}-all.jar'
+    download = target / 'downloads' / f'kasuga-lib-{version}-all.jar'
     download.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(jar_path, download)
     Path(str(download) + '.sha256').write_text(f'{digest(download)}  {download.name}\n')

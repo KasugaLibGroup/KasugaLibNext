@@ -35,8 +35,8 @@
    - 注意：上述 Maven 依赖（Micronaut、jgltf、ZXing、JGraphT 等）未在仓库目录中单独存放各自的上游 `LICENSE`/`NOTICE` 文本；内部或授权环境打包分发 `-all` 产物时，除保留 `META-INF/THIRD_PARTY_NOTICES.md` 与 `META-INF/licenses/` 外，需自行核对其上游授权条款。
 2. **明确排除、不随核心库打包的外部组件**：
    - **Iris 与 Sodium**：`modules/modelling/build.gradle` 明确从 `shadowJar` 中排除了 `libs:iris:.*` 与 `libs:sodium:.*`，仅在运行期通过 `modules/iris-compat` 可选适配。
-   - **Sable / Aeronautics、Create、CC:Tweaked、LDLib2、LDLib2 Compose、ModernUI**：均由玩家环境或外部适配模组自行提供，不内嵌进 `kasuga-library`。
+   - **Sable / Aeronautics、Create、CC:Tweaked、LDLib2、LDLib2 Compose、ModernUI**：均由玩家环境或外部适配模组自行提供，不内嵌进 `kasuga-lib`。
    - **Javet V8 原生库**（`external/slp/javet`）：模组仅声明 Java 端 `javet:5.0.1`（及开发期 `httpclient:4.5.13`），各平台 V8 原生动态库在首次启动时由 `JavetDownloader` 从 Maven 镜像下载到游戏目录 `native-libraries/javet/`，不随模组 JAR 跨平台打包。
-   - **GraalJS**（`modules/shader-graal`）：`polyglot`、`js-language`、`truffle-runtime` 作为普通 Maven 依赖声明，不打入 `kasuga-library`。
+   - **GraalJS**（`modules/shader-graal`）：`polyglot`、`js-language`、`truffle-runtime` 作为普通 Maven 依赖声明，不打入 `kasuga-lib`。
 3. **JPMS 模块层与单包冲突约束**：
-   - 基于 ModDevGradle / FML 的 JPMS 模块层要求同一个 Java 包不能由多个独立的 `GAMELIBRARY` / 模组 JAR 同时导出。外部工程使用 `kasuga-library` 的 shadowed `-all` 产物时，必须避免将独立的 `kasuga-utils` JAR 一并放进运行时类路径，否则会在启动早期触发 `ResolutionException`（详见 [使用方](users.md) 中的 `KuaYue` 配置）。
+   - 基于 ModDevGradle / FML 的 JPMS 模块层要求同一个 Java 包不能由多个独立的 `GAMELIBRARY` / 模组 JAR 同时导出。外部工程使用 `kasuga-lib` 的 shadowed `-all` 产物时，必须避免将独立的 `kasuga-utils` JAR 一并放进运行时类路径，否则会在启动早期触发 `ResolutionException`（详见 [使用方](users.md) 中的 `KuaYue` 配置）。

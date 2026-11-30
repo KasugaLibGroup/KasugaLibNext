@@ -30,11 +30,8 @@ if (ciTestHeap != null && !(ciTestHeap ==~ /[1-9][0-9]*[mMgG]/)) {
     throw new GradleException('kasugaCiTestHeap must be a JVM heap size such as 2g.')
 }
 
-// Every subproject gets a UNIQUE jar name derived from its gradle project name. moddev derives the run
-// module-layer module name from the jar file name, so two jars sharing a name (e.g. several
-// `kasuga_lib-*.jar`) collapse into one module and break classloading (NoClassDefFoundError: NeoForge).
-// `mod_id` is the shared neoforge MOD id (kasuga_lib) — it must NOT be used as the jar (archive) name.
-// Per-module `base { archivesName = ... }` overrides are therefore unnecessary and removed.
+// Every subproject gets a unique archive name from the publication convention. The published
+// lib.kasuga modules use stable kasuga-lib-* artifact IDs; other modules retain kasuga-<project>.
 subprojects {
     if (ciTestHeap != null) {
         tasks.withType(Test).configureEach {
@@ -43,11 +40,6 @@ subprojects {
             maxHeapSize = ciTestHeap
             jvmArgs '-XX:+ExitOnOutOfMemoryError'
             timeout = Duration.ofMinutes(15)
-        }
-    }
-    plugins.withId('base') {
-        base {
-            archivesName = "kasuga-${project.name}"
         }
     }
     plugins.withType(JavaPlugin) {
