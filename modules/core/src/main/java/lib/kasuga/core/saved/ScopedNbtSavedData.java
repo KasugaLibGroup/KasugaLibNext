@@ -48,6 +48,11 @@ public class ScopedNbtSavedData<T extends SavedData> extends CustomSavedData {
         this.dimensionDataStorage.save();
     }
 
+    /** A synchronous lookup on the server thread. An unknown ID never creates a document. */
+    public T get(java.util.UUID id) {
+        return get(id.toString());
+    }
+
     public T get(String key) {
         if(this.pendingRemove.contains(key))
             return null;

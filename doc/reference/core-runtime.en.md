@@ -75,9 +75,13 @@ MY_RPC.tick();
 | `SavedSystem` | `@Context` singleton registering persistent, network-synchronized data component `ITEM_SAVE_ID` (`kasuga_lib:item_external_id`, `UUID`) on `KasugaLibApplication.REGISTRY` |
 | `CustomSavedData` | Base class with no-arg constructor and `save(Path path, HolderLookup.Provider provider)` |
 | `CustomSavedDataManager` | `@Singleton` listening on `forgeEventBus` for `ServerStartingEvent` (`HIGHEST`), `LevelEvent.Save` (`LOWEST`), and `ServerStoppingEvent` (`LOWEST`). Resolves the world root directory via `MinecraftServerAccess` and caches one instance per subclass via `get(Class<T>, SimpleFactory<T>)` / `get(Class<T>, Factory<T>)` |
-| `ScopedNbtSavedData<T extends SavedData>` | Extends `CustomSavedData`; manages keyed `.nbt` files under `<worldDir>/<basePath>/` through `DimensionDataStorage`. Provides `get(key)`, `computeIfAbsent(key)`, `remove(key)` (queues disk deletion in `pendingRemove` for the next `save`), and `getAllSavedNames()` |
+| `ScopedNbtSavedData<T extends SavedData>` | Extends `CustomSavedData`; manages keyed compressed-NBT `.dat` files under `<worldDir>/<basePath>/` through `DimensionDataStorage`. Provides `get(key)`, `computeIfAbsent(key)`, `remove(key)` (queues disk deletion in `pendingRemove` for the next `save`), and `getAllSavedNames()` |
 | `ExternalSaveItem` | Extends `Item`: assigns a unique `ITEM_SAVE_ID` via `initialize(ItemStack, Consumer<UUID>)` or `initializeOutputs(ItemStack, LivingEntity, Consumer<UUID>)`, and reads it via `getSaveId(ItemStack)` |
 | `NbtDataStorage<T extends SavedData>` | Skeleton class holding `cache`, `directory`, and `provider` fields |
+
+Server imports use the scoped store's synchronous `get(UUID)` on the server thread. Looking up an unresolved ID leaves the file and the item alone. Keep the item reference in `SavedSystem.ITEM_SAVE_ID` and put the document in its scoped world store.
+
+For an open menu, register an `ExternalNbtView<T>` with a document type and a decoder. Send the authorized snapshot with `send(player, menuId, id, snapshot)`. On the client, NBT decompression, parsing and decoding run on a worker. Supply a decoder that only reads its input and registry lookup. The completed value is published on the client main thread for the same menu. Clear the view when opening a new document menu and on logout. Use `get(id)`, `failed(id)` and `version()` to render loading, failure and completion. Server-only consumers can use the scoped store directly.
 
 ---
 
