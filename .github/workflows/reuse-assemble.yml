@@ -11,13 +11,7 @@ on:
       base-artifact-id:
         type: string
         required: true
-      linux-artifact-id:
-        type: string
-        required: true
-      windows-artifact-id:
-        type: string
-        required: true
-      macos-artifact-id:
+      native-artifact-pattern:
         type: string
         required: true
     outputs:
@@ -50,25 +44,16 @@ jobs:
           artifact-ids: ${{ inputs.base-artifact-id }}
           path: build/ci-base
           merge-multiple: true
-      - uses: actions/download-artifact@v4
+      - name: Download native matrix artifacts
+        uses: actions/download-artifact@v4
         with:
-          artifact-ids: ${{ inputs.linux-artifact-id }}
-          path: build/ci-linux
-          merge-multiple: true
-      - uses: actions/download-artifact@v4
-        with:
-          artifact-ids: ${{ inputs.windows-artifact-id }}
-          path: build/ci-windows
-          merge-multiple: true
-      - uses: actions/download-artifact@v4
-        with:
-          artifact-ids: ${{ inputs.macos-artifact-id }}
-          path: build/ci-macos
-          merge-multiple: true
+          pattern: ${{ inputs.native-artifact-pattern }}
+          path: build/ci-natives
+          merge-multiple: false
       - shell: bash
         run: >-
           python .github/ci/pipeline.py assemble --repository build/ci-base
-          --natives build/ci-linux build/ci-windows build/ci-macos --destination build/ci-bundle
+          --natives build/ci-natives --destination build/ci-bundle
       - id: upload
         name: Upload node result
         uses: actions/upload-artifact@v4

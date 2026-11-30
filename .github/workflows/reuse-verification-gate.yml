@@ -5,13 +5,13 @@ on:
       source-sha:
         type: string
         required: true
-      plan-artifact-id:
-        type: string
-        required: true
       bundle-artifact-id:
         type: string
         required: true
-      evidence-artifact-ids:
+      consumer-artifact-id:
+        type: string
+        required: true
+      jni-evidence-artifact-pattern:
         type: string
         required: true
       client-combinations:
@@ -42,10 +42,17 @@ jobs:
           artifact-ids: ${{ inputs.bundle-artifact-id }}
           path: build/ci-bundle
           merge-multiple: true
-      - uses: actions/download-artifact@v4
+      - name: Download consumer evidence
+        uses: actions/download-artifact@v4
         with:
-          artifact-ids: ${{ inputs.evidence-artifact-ids }}
+          artifact-ids: ${{ inputs.consumer-artifact-id }}
           path: build/ci-evidence
+          merge-multiple: true
+      - name: Download JNI matrix evidence
+        uses: actions/download-artifact@v4
+        with:
+          pattern: ${{ inputs.jni-evidence-artifact-pattern }}
+          path: build/ci-evidence/native
           merge-multiple: true
       - shell: bash
         env:

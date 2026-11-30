@@ -5,18 +5,12 @@ on:
       source-sha:
         type: string
         required: true
-      plan-artifact-id:
-        type: string
-        required: true
       bundle-artifact-id:
         type: string
         required: true
       platform:
         type: string
         required: true
-    outputs:
-      artifact-id:
-        value: ${{ jobs.node.outputs.artifact-id }}
 permissions:
   contents: read
   actions: read
@@ -27,8 +21,6 @@ jobs:
     timeout-minutes: 90
     env:
       GRADLE_OPTS: '-Dorg.gradle.jvmargs=-Xmx3g'
-    outputs:
-      artifact-id: ${{ steps.upload.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -43,8 +35,7 @@ jobs:
         env:
           PLATFORM: ${{ inputs.platform }}
         run: python .github/ci/pipeline.py native-check --platform "$PLATFORM" --destination "build/evidence-native-$PLATFORM.json"
-      - id: upload
-        name: Upload node result
+      - name: Upload node result
         uses: actions/upload-artifact@v4
         with:
           name: jni-evidence-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.platform }}

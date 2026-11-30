@@ -35,37 +35,27 @@ jobs:
     with:
       source-sha: ${{ inputs.source-sha }}
       plan-artifact-id: ${{ needs.prepare.outputs.artifact-id }}
-  native-linux:
+  native:
     needs: prepare
+    name: Build native Box3D matrix (${{ matrix.platform }})
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        platform: [linux-x86_64, windows-x86_64, macos-aarch64]
     uses: ./.github/workflows/reuse-native-build.yml
     with:
       source-sha: ${{ inputs.source-sha }}
       plan-artifact-id: ${{ needs.prepare.outputs.artifact-id }}
-      platform: linux-x86_64
-  native-windows:
-    needs: prepare
-    uses: ./.github/workflows/reuse-native-build.yml
-    with:
-      source-sha: ${{ inputs.source-sha }}
-      plan-artifact-id: ${{ needs.prepare.outputs.artifact-id }}
-      platform: windows-x86_64
-  native-macos:
-    needs: prepare
-    uses: ./.github/workflows/reuse-native-build.yml
-    with:
-      source-sha: ${{ inputs.source-sha }}
-      plan-artifact-id: ${{ needs.prepare.outputs.artifact-id }}
-      platform: macos-aarch64
+      platform: ${{ matrix.platform }}
   assemble:
-    needs: [prepare, build, native-linux, native-windows, native-macos]
+    needs: [prepare, build, native]
     uses: ./.github/workflows/reuse-assemble.yml
     with:
       source-sha: ${{ inputs.source-sha }}
       plan-artifact-id: ${{ needs.prepare.outputs.artifact-id }}
       base-artifact-id: ${{ needs.build.outputs.artifact-id }}
-      linux-artifact-id: ${{ needs.native-linux.outputs.artifact-id }}
-      windows-artifact-id: ${{ needs.native-windows.outputs.artifact-id }}
-      macos-artifact-id: ${{ needs.native-macos.outputs.artifact-id }}
+      native-artifact-pattern: native-${{ github.run_id }}-${{ github.run_attempt }}-*
   consumer:
     needs: [prepare, assemble]
     uses: ./.github/workflows/reuse-consumer-check.yml
@@ -73,30 +63,19 @@ jobs:
       source-sha: ${{ inputs.source-sha }}
       plan-artifact-id: ${{ needs.prepare.outputs.artifact-id }}
       bundle-artifact-id: ${{ needs.assemble.outputs.artifact-id }}
-  jni-linux:
-    needs: [prepare, assemble]
+  jni:
+    needs: [assemble]
+    name: Verify final JAR JNI matrix (${{ matrix.platform }})
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        platform: [linux-x86_64, windows-x86_64, macos-aarch64]
     uses: ./.github/workflows/reuse-native-check.yml
     with:
       source-sha: ${{ inputs.source-sha }}
-      plan-artifact-id: ${{ needs.prepare.outputs.artifact-id }}
       bundle-artifact-id: ${{ needs.assemble.outputs.artifact-id }}
-      platform: linux-x86_64
-  jni-windows:
-    needs: [prepare, assemble]
-    uses: ./.github/workflows/reuse-native-check.yml
-    with:
-      source-sha: ${{ inputs.source-sha }}
-      plan-artifact-id: ${{ needs.prepare.outputs.artifact-id }}
-      bundle-artifact-id: ${{ needs.assemble.outputs.artifact-id }}
-      platform: windows-x86_64
-  jni-macos:
-    needs: [prepare, assemble]
-    uses: ./.github/workflows/reuse-native-check.yml
-    with:
-      source-sha: ${{ inputs.source-sha }}
-      plan-artifact-id: ${{ needs.prepare.outputs.artifact-id }}
-      bundle-artifact-id: ${{ needs.assemble.outputs.artifact-id }}
-      platform: macos-aarch64
+      platform: ${{ matrix.platform }}
   client:
     needs: [prepare, assemble]
     name: Client compatibility matrix (${{ matrix.compat }})
@@ -112,13 +91,13 @@ jobs:
       bundle-artifact-id: ${{ needs.assemble.outputs.artifact-id }}
       compat: ${{ matrix.compat }}
   verification:
-    needs: [prepare, assemble, consumer, jni-linux, jni-windows, jni-macos, client]
+    needs: [assemble, consumer, jni, client]
     uses: ./.github/workflows/reuse-verification-gate.yml
     with:
       source-sha: ${{ inputs.source-sha }}
-      plan-artifact-id: ${{ needs.prepare.outputs.artifact-id }}
       bundle-artifact-id: ${{ needs.assemble.outputs.artifact-id }}
-      evidence-artifact-ids: ${{ needs.consumer.outputs.artifact-id }},${{ needs.jni-linux.outputs.artifact-id }},${{ needs.jni-windows.outputs.artifact-id }},${{ needs.jni-macos.outputs.artifact-id }}
+      consumer-artifact-id: ${{ needs.consumer.outputs.artifact-id }}
+      jni-evidence-artifact-pattern: jni-evidence-${{ github.run_id }}-${{ github.run_attempt }}-*
       client-combinations: none,create,iris,create-iris
   publish:
     if: inputs.publish

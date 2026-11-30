@@ -4,7 +4,7 @@
 
 ## Workflows and artifact interfaces
 
-The entry is `.github/workflows/build-nightly-kasugalib.yml`, which calls `reuse-distribution.yml`. Other callers can pass channel, serial and publish via `workflow_call`; publish defaults to false. Build outputs and consumer/JNI evidence cross jobs through immutable artifact IDs. The client startup matrix is gated by its overall job status and no longer transports client evidence artifacts.
+The entry is `.github/workflows/build-nightly-kasugalib.yml`, which calls `reuse-distribution.yml`. Other callers can pass channel, serial and publish via `workflow_call`; publish defaults to false. One matrix job expands the three native builds and another expands the JNI checks; assembly and the gate collect native/JNI artifacts by naming pattern, while consumer evidence and the final distribution still cross jobs through immutable artifact IDs. The client startup matrix is gated by its overall job status.
 
 ```mermaid
 flowchart LR
@@ -26,12 +26,12 @@ flowchart LR
 | --- | --- |
 | `reuse-prepare.yml` | Read the Gradle policy; freeze commit, version, channel, repository and build ID, using the short source SHA in nightly/internal file versions |
 | `reuse-build-jvm.yml` | Build, verify and export into a temporary file Maven repository without production credentials |
-| `reuse-native-build.yml` | Build one Box3D platform with CMake and require the expected library |
-| `reuse-assemble.yml` | Merge three native platforms, update JAR checksums and freeze a manifest |
+| `reuse-native-build.yml` | Build one Box3D platform with CMake, expanded by the caller's native matrix, and require the expected library |
+| `reuse-assemble.yml` | Collect the three native matrix artifacts by naming pattern, update JAR checksums and freeze a manifest |
 | `reuse-consumer-check.yml` | Resolve library, public inject and plugin markers; compile resources and shaders in a separate fixture |
-| `reuse-native-check.yml` | Load JNI through the final JAR's production loader; create, step and destroy a world |
+| `reuse-native-check.yml` | Run from the caller's JNI matrix; load JNI through the final JAR's production loader, then create, step and destroy a world |
 | `reuse-client-startup-check.yml` | Expand through the caller matrix into none, create, iris and create-iris Linux Xvfb/Mesa startup checks |
-| `reuse-verification-gate.yml` | Require consumer/JNI evidence to match the same manifest digest, commit and version and require the complete client matrix to succeed |
+| `reuse-verification-gate.yml` | Require consumer/JNI evidence to match the same manifest digest, commit and version, and require the complete JNI and client matrices to succeed |
 | `reuse-publish-maven.yml` | Upload fixed files, verify retries, merge metadata and write a publication receipt |
 | `reuse-repository-check.yml` | Use public HTTPS without write credentials, compare bytes and compile a Maven consumer again |
 

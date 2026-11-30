@@ -171,12 +171,23 @@ def assemble(args):
     shutil.copytree(args.repository, target / 'maven', dirs_exist_ok=True)
     write_json(target / 'plan.json', plan)
     replacements = {}
-    for folder in args.natives:
-        manifest = json.loads((Path(folder) / 'native-manifest.json').read_text())
+    manifests = []
+    for root in args.natives:
+        root = Path(root)
+        direct = root / 'native-manifest.json'
+        if direct.is_file():
+            manifests.append(direct)
+        elif root.is_dir():
+            manifests.extend(root.rglob('native-manifest.json'))
+        else:
+            raise ValueError(f'Native artifact root does not exist: {root}')
+    for manifest_path in sorted(manifests):
+        folder = manifest_path.parent
+        manifest = json.loads(manifest_path.read_text())
         platform = manifest['platform']
         if platform not in PLATFORMS or platform in replacements:
             raise ValueError('Unexpected or duplicate native platform')
-        file = Path(folder) / 'native' / platform / PLATFORMS[platform]
+        file = folder / 'native' / platform / PLATFORMS[platform]
         if (manifest['source_sha'] != plan['source_sha'] or manifest['version'] != plan['version'] or
                 digest(file) != manifest['sha256']):
             raise ValueError('Native artifact does not match plan or checksum')

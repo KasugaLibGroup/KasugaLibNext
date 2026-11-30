@@ -41,17 +41,16 @@ class PublicationTest(unittest.TestCase):
                 for name in ['kasuga_lib.mixins.json', 'kasuga_lib_create.mixins.json', 'kasuga_lib_iris.mixins.json']:
                     archive.writestr(name, '{}')
             Path(str(jar) + '.sha1').write_text('stale-checksum')
-            natives = []
+            native_artifacts = root / 'native-artifacts'
             for platform, filename in pipeline.PLATFORMS.items():
-                native = root / platform
+                native = native_artifacts / f'native-{platform}'
                 file = native / 'native' / platform / filename
                 file.parent.mkdir(parents=True)
                 file.write_bytes(platform.encode())
                 pipeline.write_json(native / 'native-manifest.json', dict(plan, platform=platform,
                                                                          sha256=pipeline.digest(file)))
-                natives.append(native)
             args = SimpleNamespace(plan='unused', destination=root / 'bundle',
-                                   repository=repository, natives=natives)
+                                   repository=repository, natives=[native_artifacts])
             with patch.object(pipeline, 'read_plan', return_value=plan):
                 pipeline.assemble(args)
                 pipeline.verify_bundle(args.destination)

@@ -4,7 +4,7 @@
 
 ## 工作流与数据接口
 
-事件入口为 `.github/workflows/build-nightly-kasugalib.yml`，调用 `reuse-distribution.yml`。其他入口可通过 `workflow_call` 传入 channel、serial 和 publish，复用同一发布管线；publish 默认 false。构建产物以及 consumer/JNI 证据通过不可变 artifact ID 传递；四种客户端启动组合由 matrix job 的整体成功状态验收，不再传递客户端证据 artifact。
+事件入口为 `.github/workflows/build-nightly-kasugalib.yml`，调用 `reuse-distribution.yml`。其他入口可通过 `workflow_call` 传入 channel、serial 和 publish，复用同一发布管线；publish 默认 false。三平台 native 构建和 JNI 检查各由一个 matrix job 展开；assembly 与 gate 按命名 pattern 汇总 native/JNI artifact，consumer 证据和最终 distribution 仍通过不可变 artifact ID 传递。四种客户端启动组合由 matrix job 的整体成功状态验收。
 
 ```mermaid
 flowchart LR
@@ -26,12 +26,12 @@ flowchart LR
 | --- | --- |
 | `reuse-prepare.yml` | 从 Gradle policy 获取版本，冻结源码 SHA、channel、仓库和 build ID；nightly/internal 文件名版本使用短源码 SHA |
 | `reuse-build-jvm.yml` | 构建／检查并导出到临时文件 Maven 仓库，不使用生产凭据 |
-| `reuse-native-build.yml` | 一个平台的 Box3D CMake 构建，拒绝缺失库 |
-| `reuse-assemble.yml` | 收集三个平台、替换主 JAR 原生资源、更新 checksum、冻结 manifest |
+| `reuse-native-build.yml` | 一个平台的 Box3D CMake 构建，由调用方 native matrix 展开，拒绝缺失库 |
+| `reuse-assemble.yml` | 按 artifact pattern 收集三个 native matrix 结果、替换主 JAR 原生资源、更新 checksum、冻结 manifest |
 | `reuse-consumer-check.yml` | 独立 fixture 解析主库、公开 inject 和插件 marker，编译资源及 shader |
-| `reuse-native-check.yml` | 用最终 JAR 的生产 native 加载路径创建、推进和销毁世界 |
+| `reuse-native-check.yml` | 用最终 JAR 的生产 native 加载路径创建、推进和销毁世界，由调用方 JNI matrix 展开 |
 | `reuse-client-startup-check.yml` | 由调用方 matrix 展开为 none、create、iris、create-iris 四个 Linux Xvfb/Mesa 启动检查 |
-| `reuse-verification-gate.yml` | consumer/JNI 证据必须匹配同一 manifest digest、源码和版本；客户端 matrix 必须全部成功 |
+| `reuse-verification-gate.yml` | consumer/JNI 证据必须匹配同一 manifest digest、源码和版本；JNI 与客户端 matrix 必须全部成功 |
 | `reuse-publish-maven.yml` | 固定文件上传、幂等核对、metadata 合并和 publication receipt |
 | `reuse-repository-check.yml` | 无写入凭据访问公开仓库，核对字节并重新编译 Maven consumer |
 
