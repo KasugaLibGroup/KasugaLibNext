@@ -165,12 +165,67 @@ class PublicationTest(unittest.TestCase):
                 'check': 'consumer', 'success': True, 'source_sha': 'a' * 40,
                 'version': '1.0.0-beta.3', 'bundle_sha256': 'wrong-binary'})
             args = type('Args', (), {'bundle': root, 'evidence': evidence,
-                                    'destination': root / 'verified.json'})()
+                                    'destination': root / 'verified.json',
+                                    'client_combinations': 'none,create,iris,create-iris'})()
             with patch.object(pipeline, 'verify_bundle', return_value=({'source_sha': 'a' * 40,
                                                                        'version': '1.0.0-beta.3'}, {})):
                 with self.assertRaises(ValueError):
                     pipeline.gate(args)
             self.assertFalse((root / 'verified.json').exists())
+
+    def test_client_check_uses_process_result_without_evidence_artifact(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            fixture = root / '.github/ci/fixtures/client'
+            result = fixture / 'run/result.json'
+            result.parent.mkdir(parents=True)
+            plan = {'source_sha': 'a' * 40, 'version': '1.0.0-beta.3'}
+
+            def run_client(*args, **kwargs):
+                pipeline.write_json(result, {
+                    'success': True, 'compat': 'create',
+                    'renderer': 'test-renderer', 'gl': '4.5'})
+
+            with patch.object(pipeline, 'ROOT', root), \
+                    patch.object(pipeline, 'verify_bundle', return_value=(plan, {'library': 'test.jar'})), \
+                    patch.object(pipeline, 'gradle', side_effect=run_client):
+                pipeline.client_check(SimpleNamespace(compat='create', bundle=root))
+
+            self.assertFalse((root / 'evidence-client-create.json').exists())
+
+    def test_gate_records_client_matrix_success_without_client_artifacts(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = root / 'manifest.json'
+            manifest.write_text('{}')
+            evidence = root / 'evidence'
+            evidence.mkdir()
+            plan = {'source_sha': 'a' * 40, 'version': '1.0.0-beta.3'}
+            common = {
+                'success': True,
+                'source_sha': plan['source_sha'],
+                'version': plan['version'],
+                'bundle_sha256': pipeline.digest(manifest),
+            }
+            for check in ['consumer', *[f'native:{platform}' for platform in pipeline.PLATFORMS]]:
+                pipeline.write_json(evidence / f'{check.replace(":", "-")}.json',
+                                    dict(common, check=check))
+            args = SimpleNamespace(
+                bundle=root,
+                evidence=evidence,
+                destination=root / 'verification.json',
+                client_combinations='none,create,iris,create-iris',
+            )
+            with patch.object(pipeline, 'verify_bundle', return_value=(plan, {})):
+                with self.assertRaises(ValueError):
+                    pipeline.gate(SimpleNamespace(**dict(vars(args), client_combinations='none,create,iris')))
+                pipeline.gate(args)
+            result = json.loads((root / 'verification.json').read_text())
+            self.assertEqual({
+                'client:create', 'client:create-iris', 'client:iris', 'client:none',
+                'consumer', 'native:linux-x86_64', 'native:macos-aarch64',
+                'native:windows-x86_64',
+            }, set(result['checks']))
 
 
 if __name__ == '__main__':

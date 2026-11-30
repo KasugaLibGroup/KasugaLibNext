@@ -4,7 +4,7 @@
 
 ## 工作流与数据接口
 
-事件入口为 `.github/workflows/build-nightly-kasugalib.yml`，调用 `reuse-distribution.yml`。其他入口可通过 `workflow_call` 传入 channel、serial 和 publish，复用同一发布管线；publish 默认 false。所有节点 checkout `source-sha`，通过独立 artifact ID 交换文件。
+事件入口为 `.github/workflows/build-nightly-kasugalib.yml`，调用 `reuse-distribution.yml`。其他入口可通过 `workflow_call` 传入 channel、serial 和 publish，复用同一发布管线；publish 默认 false。构建产物以及 consumer/JNI 证据通过不可变 artifact ID 传递；四种客户端启动组合由 matrix job 的整体成功状态验收，不再传递客户端证据 artifact。
 
 ```mermaid
 flowchart LR
@@ -30,12 +30,12 @@ flowchart LR
 | `reuse-assemble.yml` | 收集三个平台、替换主 JAR 原生资源、更新 checksum、冻结 manifest |
 | `reuse-consumer-check.yml` | 独立 fixture 解析主库、公开 inject 和插件 marker，编译资源及 shader |
 | `reuse-native-check.yml` | 用最终 JAR 的生产 native 加载路径创建、推进和销毁世界 |
-| `reuse-client-startup-check.yml` | Linux Xvfb/Mesa 下运行最终 JAR；组合为 none、create、iris、create-iris |
-| `reuse-verification-gate.yml` | 所有证据必须匹配同一 manifest digest、源码和版本 |
+| `reuse-client-startup-check.yml` | 由调用方 matrix 展开为 none、create、iris、create-iris 四个 Linux Xvfb/Mesa 启动检查 |
+| `reuse-verification-gate.yml` | consumer/JNI 证据必须匹配同一 manifest digest、源码和版本；客户端 matrix 必须全部成功 |
 | `reuse-publish-maven.yml` | 固定文件上传、幂等核对、metadata 合并和 publication receipt |
 | `reuse-repository-check.yml` | 无写入凭据访问公开仓库，核对字节并重新编译 Maven consumer |
 
-所有游戏检查的测试探针属于独立 fixture，不进入 library JAR。客户端到达主菜单、Kasuga context 已运行且预期适配被装配后输出 JSON 并退出；超时、提前退出或缺少成功结果均失败。此检查不代表完整游玩或所有硬件驱动验收。
+所有游戏检查的测试探针属于独立 fixture，不进入 library JAR。客户端到达主菜单、Kasuga context 已运行且预期适配被装配后，以进程退出状态表达该 matrix 分支成功；日志、崩溃报告和原始结果仍作为 diagnostics 上传。超时、提前退出或缺少成功结果均失败。此检查不代表完整游玩或所有硬件驱动验收。
 
 JVM 构建使用单个 Gradle worker 和 2 GiB 测试堆，测试进程在 OOM 时退出，单个测试任务设置 15 分钟超时。普通 Create JUnit 运行时隔离 Loconautics：其持久化监听器要求真实 overworld，而 NeoForge 临时测试服务器没有世界；开发运行仍保留该模组，测试用例完整保留。
 

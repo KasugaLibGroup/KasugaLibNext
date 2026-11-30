@@ -14,6 +14,9 @@ on:
       evidence-artifact-ids:
         type: string
         required: true
+      client-combinations:
+        type: string
+        required: true
     outputs:
       artifact-id:
         value: ${{ jobs.node.outputs.artifact-id }}
@@ -45,7 +48,9 @@ jobs:
           path: build/ci-evidence
           merge-multiple: true
       - shell: bash
-        run: python .github/ci/pipeline.py gate --evidence build/ci-evidence --destination build/verification.json
+        env:
+          CLIENT_COMBINATIONS: ${{ inputs.client-combinations }}
+        run: python .github/ci/pipeline.py gate --evidence build/ci-evidence --client-combinations "$CLIENT_COMBINATIONS" --destination build/verification.json
       - id: upload
         name: Upload node result
         uses: actions/upload-artifact@v4

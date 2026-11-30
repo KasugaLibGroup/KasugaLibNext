@@ -4,7 +4,7 @@
 
 ## Workflows and artifact interfaces
 
-The entry is `.github/workflows/build-nightly-kasugalib.yml`, which calls `reuse-distribution.yml`. Other callers can pass channel, serial and publish via `workflow_call`; publish defaults to false. Every node checks out source-sha and exchanges files through explicit artifact IDs.
+The entry is `.github/workflows/build-nightly-kasugalib.yml`, which calls `reuse-distribution.yml`. Other callers can pass channel, serial and publish via `workflow_call`; publish defaults to false. Build outputs and consumer/JNI evidence cross jobs through immutable artifact IDs. The client startup matrix is gated by its overall job status and no longer transports client evidence artifacts.
 
 ```mermaid
 flowchart LR
@@ -30,12 +30,12 @@ flowchart LR
 | `reuse-assemble.yml` | Merge three native platforms, update JAR checksums and freeze a manifest |
 | `reuse-consumer-check.yml` | Resolve library, public inject and plugin markers; compile resources and shaders in a separate fixture |
 | `reuse-native-check.yml` | Load JNI through the final JAR's production loader; create, step and destroy a world |
-| `reuse-client-startup-check.yml` | Start the final JAR under Linux Xvfb/Mesa with none, create, iris or create-iris |
-| `reuse-verification-gate.yml` | Require every report to match the same manifest digest, commit and version |
+| `reuse-client-startup-check.yml` | Expand through the caller matrix into none, create, iris and create-iris Linux Xvfb/Mesa startup checks |
+| `reuse-verification-gate.yml` | Require consumer/JNI evidence to match the same manifest digest, commit and version and require the complete client matrix to succeed |
 | `reuse-publish-maven.yml` | Upload fixed files, verify retries, merge metadata and write a publication receipt |
 | `reuse-repository-check.yml` | Use public HTTPS without write credentials, compare bytes and compile a Maven consumer again |
 
-The client probe is a separate fixture and is excluded from the library. After reaching the title screen, it verifies the running Kasuga context and expected adapters, writes JSON and stops. Timeout, premature exit or a missing success result fails the check. This does not represent full gameplay or every hardware driver.
+The client probe is a separate fixture and is excluded from the library. After reaching the title screen, it verifies the running Kasuga context and expected adapters, then reports success through the process exit status. Logs, crash reports and the raw result remain available as diagnostics artifacts. Timeout, premature exit or a missing success result fails that matrix branch. This does not represent full gameplay or every hardware driver.
 
 The JVM build uses one Gradle worker and a 2 GiB test heap, exits test processes on OOM and limits each test task to 15 minutes. Create JUnit runtime isolates Loconautics because its persistence listener requires an overworld, which NeoForge ephemeral test servers do not provide. Development runs retain the addon, and all test cases remain enabled.
 

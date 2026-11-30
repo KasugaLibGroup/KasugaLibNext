@@ -97,46 +97,29 @@ jobs:
       plan-artifact-id: ${{ needs.prepare.outputs.artifact-id }}
       bundle-artifact-id: ${{ needs.assemble.outputs.artifact-id }}
       platform: macos-aarch64
-  client-none:
+  client:
     needs: [prepare, assemble]
+    name: Client compatibility matrix (${{ matrix.compat }})
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        compat: [none, create, iris, create-iris]
     uses: ./.github/workflows/reuse-client-startup-check.yml
     with:
       source-sha: ${{ inputs.source-sha }}
       plan-artifact-id: ${{ needs.prepare.outputs.artifact-id }}
       bundle-artifact-id: ${{ needs.assemble.outputs.artifact-id }}
-      compat: none
-  client-create:
-    needs: [prepare, assemble]
-    uses: ./.github/workflows/reuse-client-startup-check.yml
-    with:
-      source-sha: ${{ inputs.source-sha }}
-      plan-artifact-id: ${{ needs.prepare.outputs.artifact-id }}
-      bundle-artifact-id: ${{ needs.assemble.outputs.artifact-id }}
-      compat: create
-  client-iris:
-    needs: [prepare, assemble]
-    uses: ./.github/workflows/reuse-client-startup-check.yml
-    with:
-      source-sha: ${{ inputs.source-sha }}
-      plan-artifact-id: ${{ needs.prepare.outputs.artifact-id }}
-      bundle-artifact-id: ${{ needs.assemble.outputs.artifact-id }}
-      compat: iris
-  client-create-iris:
-    needs: [prepare, assemble]
-    uses: ./.github/workflows/reuse-client-startup-check.yml
-    with:
-      source-sha: ${{ inputs.source-sha }}
-      plan-artifact-id: ${{ needs.prepare.outputs.artifact-id }}
-      bundle-artifact-id: ${{ needs.assemble.outputs.artifact-id }}
-      compat: create-iris
+      compat: ${{ matrix.compat }}
   verification:
-    needs: [prepare, assemble, consumer, jni-linux, jni-windows, jni-macos, client-none, client-create, client-iris, client-create-iris]
+    needs: [prepare, assemble, consumer, jni-linux, jni-windows, jni-macos, client]
     uses: ./.github/workflows/reuse-verification-gate.yml
     with:
       source-sha: ${{ inputs.source-sha }}
       plan-artifact-id: ${{ needs.prepare.outputs.artifact-id }}
       bundle-artifact-id: ${{ needs.assemble.outputs.artifact-id }}
-      evidence-artifact-ids: ${{ needs.consumer.outputs.artifact-id }},${{ needs.jni-linux.outputs.artifact-id }},${{ needs.jni-windows.outputs.artifact-id }},${{ needs.jni-macos.outputs.artifact-id }},${{ needs.client-none.outputs.artifact-id }},${{ needs.client-create.outputs.artifact-id }},${{ needs.client-iris.outputs.artifact-id }},${{ needs.client-create-iris.outputs.artifact-id }}
+      evidence-artifact-ids: ${{ needs.consumer.outputs.artifact-id }},${{ needs.jni-linux.outputs.artifact-id }},${{ needs.jni-windows.outputs.artifact-id }},${{ needs.jni-macos.outputs.artifact-id }}
+      client-combinations: none,create,iris,create-iris
   publish:
     if: inputs.publish
     needs: [prepare, assemble, verification]

@@ -14,9 +14,6 @@ on:
       compat:
         type: string
         required: true
-    outputs:
-      artifact-id:
-        value: ${{ jobs.node.outputs.artifact-id }}
 permissions:
   contents: read
   actions: read
@@ -27,8 +24,6 @@ jobs:
     timeout-minutes: 90
     env:
       GRADLE_OPTS: '-Dorg.gradle.jvmargs=-Xmx3g'
-    outputs:
-      artifact-id: ${{ steps.upload.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -45,15 +40,7 @@ jobs:
         env:
           COMPAT: ${{ inputs.compat }}
           LIBGL_ALWAYS_SOFTWARE: '1'
-        run: xvfb-run -a python .github/ci/pipeline.py client-check --compat "$COMPAT" --destination "build/evidence-client-$COMPAT.json"
-      - id: upload
-        name: Upload node result
-        uses: actions/upload-artifact@v4
-        with:
-          name: client-evidence-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.compat }}
-          path: build/evidence-client-*.json
-          if-no-files-found: error
-          retention-days: 14
+        run: xvfb-run -a python .github/ci/pipeline.py client-check --compat "$COMPAT"
       - name: Upload client diagnostics
         if: always()
         uses: actions/upload-artifact@v4

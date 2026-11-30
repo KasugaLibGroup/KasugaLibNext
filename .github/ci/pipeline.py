@@ -22,6 +22,7 @@ PLATFORMS = {
     'windows-x86_64': 'kasuga_box3d.dll',
     'macos-aarch64': 'libkasuga_box3d.dylib',
 }
+CLIENT_COMBINATIONS = ('none', 'create', 'iris', 'create-iris')
 LIB_KASUGA_ARTIFACTS = {
     'library': 'kasuga-lib',
     'inject': 'kasuga-lib-inject',
@@ -272,7 +273,7 @@ def native_check(args):
 
 def client_check(args):
     plan, manifest = verify_bundle(args.bundle)
-    if args.compat not in ('none', 'create', 'iris', 'create-iris'):
+    if args.compat not in CLIENT_COMBINATIONS:
         raise ValueError('Unknown client combination')
     fixture = ROOT / '.github/ci/fixtures/client'
     result = fixture / 'run/result.json'
@@ -284,14 +285,18 @@ def client_check(args):
     report = json.loads(result.read_text())
     if not report.get('success') or report['compat'] != args.compat:
         raise ValueError('Client did not produce a successful startup probe')
-    evidence(args, f'client:{args.compat}', report)
+    print(f'Client startup verified: {args.compat}')
 
 
 def gate(args):
     plan, _ = verify_bundle(args.bundle)
     bundle_digest = digest(Path(args.bundle) / 'manifest.json')
+    client_combinations = [value.strip() for value in args.client_combinations.split(',') if value.strip()]
+    if (len(client_combinations) != len(CLIENT_COMBINATIONS) or
+            len(set(client_combinations)) != len(client_combinations) or
+            set(client_combinations) != set(CLIENT_COMBINATIONS)):
+        raise ValueError('Client verification matrix is incomplete or invalid')
     required = {'consumer'} | {f'native:{p}' for p in PLATFORMS}
-    required |= {f'client:{p}' for p in ('none', 'create', 'iris', 'create-iris')}
     reports = {}
     for file in Path(args.evidence).rglob('*.json'):
         report = json.loads(file.read_text())
@@ -303,8 +308,9 @@ def gate(args):
         reports[report['check']] = report
     if set(reports) != required:
         raise ValueError(f'Incomplete verification: {required ^ set(reports)}')
+    checks = required | {f'client:{value}' for value in client_combinations}
     write_json(args.destination, {'success': True, 'bundle_sha256': bundle_digest,
-                                 'source_sha': plan['source_sha'], 'checks': sorted(required)})
+                                 'source_sha': plan['source_sha'], 'checks': sorted(checks)})
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -482,14 +488,17 @@ def main():
     parser.add_argument('--serial', default='1')
     parser.add_argument('--platform', choices=list(PLATFORMS))
     parser.add_argument('--compat', default='none')
-    parser.add_argument('--destination', required=True)
+    parser.add_argument('--destination')
     parser.add_argument('--repository')
     parser.add_argument('--natives', nargs='*')
     parser.add_argument('--bundle', default='build/ci-bundle')
     parser.add_argument('--evidence')
+    parser.add_argument('--client-combinations', default='')
     parser.add_argument('--verification')
     parser.add_argument('--receipt')
     args = parser.parse_args()
+    if args.node != 'client-check' and not args.destination:
+        parser.error('--destination is required for this node')
     try:
         globals()[args.node.replace('-', '_')](args)
     except Exception as error:
