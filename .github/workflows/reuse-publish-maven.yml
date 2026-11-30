@@ -30,6 +30,7 @@ permissions:
   actions: read
 jobs:
   node:
+    name: Publish verified Maven artifacts
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:

@@ -23,6 +23,7 @@ permissions:
   actions: read
 jobs:
   node:
+    name: Prepare publication plan (${{ inputs.channel }}, serial ${{ inputs.serial }})
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:

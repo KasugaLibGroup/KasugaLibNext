@@ -19,6 +19,7 @@ permissions:
   actions: read
 jobs:
   node:
+    name: Verify independent Maven consumer
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:

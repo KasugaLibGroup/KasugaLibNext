@@ -16,6 +16,7 @@ permissions:
   actions: read
 jobs:
   node:
+    name: Build JVM artifacts and run regression tests
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
