@@ -28,6 +28,24 @@ public record ContraptionLodMesh(int scale, List<Cell> cells, List<Bogey> bogeys
         this(scale, cells, List.of());
     }
 
+    static ContraptionLodMesh capture(List<Cell> blocks, List<Bogey> bogeys) {
+        ContraptionLodMesh body;
+        if (blocks.size() <= MAX_CELLS) {
+            List<Cell> ordered = new ArrayList<>(blocks);
+            ordered.sort(Comparator.comparingLong(cell -> cell.position().asLong()));
+            body = new ContraptionLodMesh(1, ordered);
+        } else {
+            body = simplify(blocks);
+        }
+        return new ContraptionLodMesh(body.scale(), body.cells(), bogeys);
+    }
+
+    ContraptionLodMesh coarse() {
+        if (scale != 1) return this;
+        ContraptionLodMesh body = simplify(cells);
+        return new ContraptionLodMesh(body.scale(), body.cells(), bogeys);
+    }
+
     static ContraptionLodMesh simplify(List<Cell> blocks) {
         for (int scale = 2; scale <= MAX_SCALE; scale *= 2) {
             Map<BlockPos, Map<Integer, Integer>> counts = new HashMap<>();
