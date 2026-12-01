@@ -29,6 +29,8 @@ public final class ContraptionLod {
         event.registrar("1").optional()
                 .playToClient(ContraptionLodPayload.TYPE, ContraptionLodPayload.CODEC,
                         (payload, context) -> ContraptionLodClient.apply(context.player().level(), payload))
+                .playToClient(ContraptionLodPayload.Coarse.TYPE, ContraptionLodPayload.Coarse.CODEC,
+                        (coarse, context) -> ContraptionLodClient.apply(context.player().level(), coarse.payload()))
                 .playToClient(ContraptionLodPayload.Legacy.TYPE, ContraptionLodPayload.Legacy.CODEC,
                         (legacy, context) -> ContraptionLodClient.apply(context.player().level(), legacy.payload()));
     }

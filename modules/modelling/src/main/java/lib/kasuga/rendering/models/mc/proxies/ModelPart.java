@@ -60,6 +60,14 @@ public record ModelPart(
         return local.copy();
     }
 
+    /** Samples the fixed pose and any host-interpolated motion for an immediate draw. */
+    public Transform sampleFramePose(float partialTick) {
+        Transform pose = local();
+        Transform frame = PartMotionSampler.captureFrame(motion).sample(partialTick);
+        if (frame != null) pose.mul(frame);
+        return pose;
+    }
+
     /** A static part centred on the proxy root. */
     public static ModelPart of(ResourceLocation model) {
         return new ModelPart(model, null, new Transform(), null);

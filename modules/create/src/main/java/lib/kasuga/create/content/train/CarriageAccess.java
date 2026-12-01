@@ -2,6 +2,7 @@ package lib.kasuga.create.content.train;
 
 import com.simibubi.create.content.trains.entity.CarriageBogey;
 import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
 
 import java.util.Collection;
 import java.util.List;
@@ -18,6 +19,9 @@ import java.util.List;
  * {@code CarriageExtraBogeySync} on the client.
  */
 public interface CarriageAccess {
+
+    /** Create's saved carriage entity, replaced on serialization. Treat the returned tag as read-only. */
+    CompoundTag kasuga$getSavedEntity();
 
     /** Appends interior bogeys to the live list; does not clear it first. */
     void kasuga$addRedundantBogeys(Collection<CarriageBogey> bogeys);

@@ -22,13 +22,26 @@ import java.util.function.Supplier;
 /** Private UML instance for composition with Minecraft geometry in a shared depth target. */
 public final class UmlPreviewSource implements MinecraftModelSource {
     private final Supplier<Model> source;
+    private final boolean world;
     private Model asset;
     private ModelInstance instance;
     private BackendInstance gpu;
     private ModelBounds bounds;
     private boolean closed;
 
-    public UmlPreviewSource(Supplier<Model> source) { this.source = Objects.requireNonNull(source); }
+    public UmlPreviewSource(Supplier<Model> source) {
+        this(source, false);
+    }
+
+    private UmlPreviewSource(Supplier<Model> source, boolean world) {
+        this.source = Objects.requireNonNull(source);
+        this.world = world;
+    }
+
+    /** Composes directly into the world pass, using its shader pack when active. */
+    public static UmlPreviewSource forWorld(Supplier<Model> source) {
+        return new UmlPreviewSource(source, true);
+    }
     @Nullable public ModelInstance instance() { return instance; }
 
     @Override public Snapshot snapshot(LayerLayout layout, float partialTick) {
@@ -52,12 +65,15 @@ public final class UmlPreviewSource implements MinecraftModelSource {
         }
         if (instance == null) return null;
         return new Snapshot(bounds, List.of(new Part("uml", 0, bounds, context -> {
-            if (gpu == null) gpu = new BackendInstance(instance, ForkJoinPool.commonPool(), false, true);
+            if (gpu == null) gpu = new BackendInstance(instance, ForkJoinPool.commonPool(), false, !world);
             instance.sample(context.partialTick());
             gpu.updateLightData(context.packedLight(), OverlayTexture.NO_OVERLAY, 1);
-            for (ModelRenderPass pass : ModelRenderPass.values())
-                gpu.drawBuffer(pass, context.pose().last(), Types.TYPES[pass.ordinal()],
+            boolean iris = world && BackendInstance.isIrisEnabled();
+            for (ModelRenderPass pass : ModelRenderPass.values()) {
+                RenderType type = iris ? RenderState.getRenderType(true, pass) : Types.TYPES[pass.ordinal()];
+                gpu.drawBuffer(pass, context.pose().last(), type,
                         context.modelView(), context.projection(), 0, instance.getAmbientLightEnhancement());
+            }
         })));
     }
 

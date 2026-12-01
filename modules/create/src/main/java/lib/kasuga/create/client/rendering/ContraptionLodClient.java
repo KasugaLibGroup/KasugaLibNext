@@ -20,10 +20,12 @@ import lib.kasuga.rendering.models.mc.scene.ModelBounds;
 import lib.kasuga.rendering.output.mc.DistantWorldRendering;
 import lib.kasuga.rendering.output.mc.MinecraftFrameOutputs;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate.StructureBlockInfo;
 import net.minecraft.world.phys.AABB;
@@ -140,7 +142,8 @@ public final class ContraptionLodClient implements AutoCloseable {
             for (ContraptionLodMesh.Cell cell : mesh.cells()) {
                 blocks.add(new StructureBlockInfo(cell.position(), Block.stateById(cell.state()), null));
             }
-            source = new BlockModelSource(level, blocks, false);
+            source = new BlockModelSource(level, blocks, BlockPos.ZERO,
+                    scale == 1 ? state -> state.getRenderShape() != RenderShape.INVISIBLE : null);
             snapshot = source.snapshot(LayerLayout.ASSEMBLED, 0f);
             previous = current = pose;
         }

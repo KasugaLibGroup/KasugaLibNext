@@ -18,9 +18,9 @@ import java.util.UUID;
 public record ContraptionLodPayload(ResourceLocation dimension, UUID entity,
                                    @Nullable Pose pose, @Nullable ContraptionLodMesh mesh) implements CustomPacketPayload {
     public static final Type<ContraptionLodPayload> TYPE = new Type<>(
-            ResourceLocation.fromNamespaceAndPath(KasugaLib.MODID, "create/contraption_lod_bogeys"));
+            ResourceLocation.fromNamespaceAndPath(KasugaLib.MODID, "create/contraption_lod_full"));
     static final StreamCodec<FriendlyByteBuf, ContraptionLodPayload> CODEC =
-            StreamCodec.ofMember(ContraptionLodPayload::write, ContraptionLodPayload::read);
+            StreamCodec.ofMember((payload, buffer) -> payload.write(buffer, true), buffer -> read(buffer, true, 1));
 
     public record Pose(int entityId, Vec3 origin, float x, float y, float z, float w, int light) {
         public Quaternionf rotation() {
@@ -32,21 +32,30 @@ public record ContraptionLodPayload(ResourceLocation dimension, UUID entity,
         return TYPE;
     }
 
+    /** Previous channel, whose clients require a coarse body even when they support bogeys. */
+    record Coarse(ContraptionLodPayload payload) implements CustomPacketPayload {
+        static final Type<Coarse> TYPE = new Type<>(
+                ResourceLocation.fromNamespaceAndPath(KasugaLib.MODID, "create/contraption_lod_bogeys"));
+        static final StreamCodec<FriendlyByteBuf, Coarse> CODEC = StreamCodec.ofMember(
+                (coarse, buffer) -> coarse.payload.write(buffer, true),
+                buffer -> new Coarse(read(buffer, true, 2)));
+
+        @Override public Type<Coarse> type() {
+            return TYPE;
+        }
+    }
+
     /** Original body-only channel for clients and servers that have not updated together. */
     record Legacy(ContraptionLodPayload payload) implements CustomPacketPayload {
         static final Type<Legacy> TYPE = new Type<>(
                 ResourceLocation.fromNamespaceAndPath(KasugaLib.MODID, "create/contraption_lod"));
         static final StreamCodec<FriendlyByteBuf, Legacy> CODEC = StreamCodec.ofMember(
                 (legacy, buffer) -> legacy.payload.write(buffer, false),
-                buffer -> new Legacy(read(buffer, false)));
+                buffer -> new Legacy(read(buffer, false, 2)));
 
         @Override public Type<Legacy> type() {
             return TYPE;
         }
-    }
-
-    private void write(FriendlyByteBuf buffer) {
-        write(buffer, true);
     }
 
     private void write(FriendlyByteBuf buffer, boolean includeBogeys) {
@@ -75,11 +84,7 @@ public record ContraptionLodPayload(ResourceLocation dimension, UUID entity,
         }
     }
 
-    private static ContraptionLodPayload read(FriendlyByteBuf buffer) {
-        return read(buffer, true);
-    }
-
-    private static ContraptionLodPayload read(FriendlyByteBuf buffer, boolean includeBogeys) {
+    private static ContraptionLodPayload read(FriendlyByteBuf buffer, boolean includeBogeys, int minScale) {
         ResourceLocation dimension = buffer.readResourceLocation();
         UUID entity = buffer.readUUID();
         if (!buffer.readBoolean()) return new ContraptionLodPayload(dimension, entity, null, null);
@@ -93,7 +98,7 @@ public record ContraptionLodPayload(ResourceLocation dimension, UUID entity,
         if (!buffer.readBoolean()) return new ContraptionLodPayload(dimension, entity, pose, null);
         int scale = buffer.readUnsignedByte();
         int count = buffer.readVarInt();
-        if (scale < 2 || scale > ContraptionLodMesh.MAX_SCALE || Integer.bitCount(scale) != 1
+        if (scale < minScale || scale > ContraptionLodMesh.MAX_SCALE || Integer.bitCount(scale) != 1
                 || count < (includeBogeys ? 0 : 1) || count > ContraptionLodMesh.MAX_CELLS) {
             throw new DecoderException("Invalid contraption lod mesh size");
         }
