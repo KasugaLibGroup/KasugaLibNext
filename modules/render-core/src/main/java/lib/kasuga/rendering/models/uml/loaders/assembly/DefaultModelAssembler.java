@@ -129,6 +129,7 @@ final class DefaultModelAssembler implements ModelAssembler {
             if (names.containsKey(name)) throw new IllegalArgumentException("duplicate output bone: " + name);
             Transform local = parent == null ? absolute.copy() : bindWorlds.get(parent).invert().mul(absolute);
             Bone result = new Bone(name, local, source.getBoneData());
+            result.setVisible(source.isVisible());
             result.setParent(parent);
             bones.add(result); names.put(name, result); bindWorlds.put(result, absolute.copy());
             part.bones.put(source, result); part.boneNames.put(source.getName(), name);
@@ -179,7 +180,8 @@ final class DefaultModelAssembler implements ModelAssembler {
                 }
                 Material[] palette = Arrays.stream(source.getMaterials()).map(part::material).toArray(Material[]::new);
                 Mesh copy = new Mesh(mapped, new Vector3f(source.getNormal()), source.getTransform().copy(), palette, source.getData());
-                copy.setVisible(source.isVisible()); copy.setCulled(source.isCulled());
+                copy.setVisible(source.isVisibleForRendering());
+                copy.setCulled(source.isCulled());
                 part.meshes.put(source, copy); meshes.add(copy);
                 for (int i = 0; i < mapped.length; i++) {
                     Vertex original = source.getVertices()[i];

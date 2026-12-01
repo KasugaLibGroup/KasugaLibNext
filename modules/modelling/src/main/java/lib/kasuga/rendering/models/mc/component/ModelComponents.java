@@ -32,6 +32,8 @@ public final class ModelComponents {
             if (id.isBlank() || name.isBlank() || definitions.putIfAbsent(id, b) != null || !names.add(name))
                 throw error("bones: duplicate or empty id/name");
             vector(b, "pivot", new Vector3f());
+            if (b.has("visible") && (!(b.get("visible") instanceof JsonPrimitive value) || !value.isBoolean()))
+                throw error("bones." + id + ".visible: boolean required");
         }
         for (var entry : definitions.entrySet()) {
             Set<String> visited = new HashSet<>(Set.of(entry.getKey()));
@@ -201,7 +203,10 @@ public final class ModelComponents {
             String name = string(entry.getValue(), "name", "");
             long count = Arrays.stream(skeleton.getBones()).filter(b -> b.getName().equals(name)).count();
             if (count != 1) throw error("bones." + entry.getKey() + ": native bone must exist exactly once: " + name);
-            bones.put(entry.getKey(), skeleton.getBoneMap().get(name));
+            Bone bone = skeleton.getBoneMap().get(name);
+            JsonObject definition = entry.getValue();
+            if (definition.has("visible")) bone.setVisible(bone.isVisible() && definition.get("visible").getAsBoolean());
+            bones.put(entry.getKey(), bone);
         }
         installEmitterAnchors(skeleton, bones);
         for (LightDefinition light : lights) {
