@@ -31,6 +31,8 @@ public class Model {
 
     private final Mesh[] meshes;
 
+    private final Mesh[] renderMeshes;
+
     private final Bone[] bones;
 
     private final Skeleton skeleton;
@@ -69,6 +71,7 @@ public class Model {
         this.skeleton = skeleton;
         this.modelData = modelData;
         if (modelData != null) modelData.configureSkeleton(skeleton);
+        this.renderMeshes = Arrays.stream(meshes).filter(Mesh::isVisibleForRendering).toArray(Mesh[]::new);
         this.materialSet = materialSet;
         this.meshMode = meshMode;
         this.morph = morph == null ? new Morph(this) : morph;

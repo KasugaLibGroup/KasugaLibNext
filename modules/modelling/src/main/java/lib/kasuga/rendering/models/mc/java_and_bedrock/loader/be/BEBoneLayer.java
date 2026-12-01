@@ -46,7 +46,7 @@ public class BEBoneLayer extends Layer<JsonObject> {
             data.put("locator_name", key);
             addChildProcess(locator, "locator_layer");
         });
-        skeletonBuilder.addBone(name, transform, parent, null);
+        skeletonBuilder.addBone(name, transform, parent, null, !Boolean.FALSE.equals(definition.visible));
     }
 
     @Override
@@ -54,6 +54,7 @@ public class BEBoneLayer extends Layer<JsonObject> {
     private static final class Input {
         @DefaultOnMismatch String name = "", parent;
         Vector3f pivot, rotation = new Vector3f();
+        Boolean visible;
         java.util.List<JsonObject> cubes = java.util.List.of();
         java.util.Map<String, com.google.gson.JsonElement> locators = java.util.Map.of();
     }

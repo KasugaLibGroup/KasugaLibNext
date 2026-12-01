@@ -300,6 +300,7 @@ public final class KsgBbModelLoader implements ModelLoader<String, ResourceLocat
                     ? groupTransform
                     : parentBoneTransform.asTransform().invert().mul(groupTransform);
             Bone bone = new Bone(group.name(), bindTransform, null);
+            bone.setVisible(group.boneVisible());
             bone.setParent(bindTarget);
             bones.add(bone);
             nextBind = bone;
