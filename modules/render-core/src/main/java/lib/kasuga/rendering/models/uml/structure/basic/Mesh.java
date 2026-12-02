@@ -8,6 +8,8 @@ import lib.kasuga.rendering.models.uml.structure.basic.data.mesh.MeshData;
 import lib.kasuga.rendering.models.uml.structure.material.data.TextureData;
 import lib.kasuga.rendering.models.uml.structure.basic.data.vertex.VertexData;
 import lib.kasuga.rendering.models.uml.structure.skeleton.data.BoneData;
+import lib.kasuga.rendering.models.uml.structure.skeleton.Bone;
+import lib.kasuga.structure.Pair;
 import lombok.Getter;
 import lombok.NonNull;
 import lombok.Setter;
@@ -43,6 +45,22 @@ public class Mesh {
         this.data = data;
         this.normal = normal;
         this.materials = materials;
+    }
+
+    /** Keep a face with mixed weights if any of its contributing bones is visible. */
+    public boolean isVisibleForRendering() {
+        if (!visible) return false;
+        boolean hasInfluence = false;
+        for (Vertex vertex : vertices) {
+            BoneBinding binding = vertex.getBinding();
+            if (binding == null) return true;
+            for (Pair<Bone, Float> weight : binding.getWeights()) {
+                if (weight.getSecond() <= 0) continue;
+                hasInfluence = true;
+                if (weight.getFirst().isVisibleInHierarchy()) return true;
+            }
+        }
+        return !hasInfluence;
     }
 
     public void calculateNormal() {

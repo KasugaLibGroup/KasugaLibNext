@@ -79,7 +79,9 @@ public record BbModelDefinition(
         if (value.isJsonPrimitive()) return new ElementNode(ModelJson.GSON.fromJson(value, String.class));
         GroupInput group = ModelJson.GSON.fromJson(value, GroupInput.class);
         GroupInput meta = groups.getOrDefault(group.uuid, group);
-        return new GroupNode(meta.name, meta.visibility && meta.export, meta.origin, meta.rotation,
+        Boolean boneVisible = meta.visible == null ? group.visible : meta.visible;
+        return new GroupNode(meta.name, meta.visibility && meta.export, !Boolean.FALSE.equals(boneVisible),
+                meta.origin, meta.rotation,
                 group.children.stream().map(child -> outline(child, groups)).toList());
     }
 
@@ -118,6 +120,7 @@ public record BbModelDefinition(
         String uuid = "", name = "";
         Vector3f origin, rotation = new Vector3f();
         Boolean visibility = true, export = true;
+        Boolean visible;
         List<JsonElement> children = List.of();
     }
     private static final class TextureIndexAdapter implements JsonDeserializer<Integer> {
@@ -150,6 +153,11 @@ public record BbModelDefinition(
      * @param origin   the group pivot in Blockbench pixels; {@code null} when the model omits it. The loader
      *                 falls back to the average of the subtree element origins for the bone pivot.
      */
-    public record GroupNode(String name, boolean visible, @Nullable Vector3f origin, Vector3f rotation,
-                            List<OutlineNode> children) implements OutlineNode {}
+    public record GroupNode(String name, boolean visible, boolean boneVisible, @Nullable Vector3f origin,
+                            Vector3f rotation, List<OutlineNode> children) implements OutlineNode {
+        public GroupNode(String name, boolean visible, @Nullable Vector3f origin, Vector3f rotation,
+                         List<OutlineNode> children) {
+            this(name, visible, true, origin, rotation, children);
+        }
+    }
 }

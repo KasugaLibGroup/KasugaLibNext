@@ -31,9 +31,20 @@ public class Bone {
     @Setter
     private int index;
 
+    /** Authored visibility, configured before creating the model. */
+    @Setter
+    private boolean visible = true;
+
     public Bone(String name, @NonNull Transform transform, @Nullable BoneData boneData) {
         this.name = name;
         this.boneData = boneData;
         this.transform = transform;
+    }
+
+    public boolean isVisibleInHierarchy() {
+        for (Bone bone = this; bone != null; bone = bone.getParent()) {
+            if (!bone.isVisible()) return false;
+        }
+        return true;
     }
 }

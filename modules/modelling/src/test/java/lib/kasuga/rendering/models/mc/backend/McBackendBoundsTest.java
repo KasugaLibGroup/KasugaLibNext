@@ -1,9 +1,13 @@
 package lib.kasuga.rendering.models.mc.backend;
 
+import com.mojang.blaze3d.vertex.PoseStack;
+import lib.kasuga.rendering.models.uml.backend.BackendContext;
 import lib.kasuga.rendering.models.uml.dynamic.ModelInstance;
 import lib.kasuga.rendering.models.uml.dynamic.ModelPoseBinding;
 import lib.kasuga.rendering.models.uml.math.Transform;
+import lib.kasuga.rendering.models.uml.math.binding.BoneBindingFunc;
 import lib.kasuga.rendering.models.uml.structure.Model;
+import lib.kasuga.rendering.models.uml.structure.basic.BoneBinding;
 import lib.kasuga.rendering.models.uml.structure.basic.Mesh;
 import lib.kasuga.rendering.models.uml.structure.basic.Vertex;
 import lib.kasuga.rendering.models.uml.structure.material.MaterialSet;
@@ -11,7 +15,11 @@ import lib.kasuga.rendering.models.uml.structure.skeleton.Anchor;
 import lib.kasuga.rendering.models.uml.structure.skeleton.Bone;
 import lib.kasuga.rendering.models.uml.structure.skeleton.Skeleton;
 import lib.kasuga.rendering.models.uml.util.MeshMode;
+import lib.kasuga.structure.Pair;
+import net.minecraft.client.renderer.culling.Frustum;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4f;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
@@ -26,6 +34,28 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class McBackendBoundsTest {
+
+    @Test void movingHostUpdatesBoundsBeforeFrustumCulling() throws Exception {
+        try (MCBackend backend = new MCBackend(); ModelInstance instance = fixture()) {
+            instance.setRootTransformDriver(partialTick ->
+                    instance.getSkeletonInstance().transformRootWorld(new Transform().translate(40f, 0f, 0f)));
+            Frustum frustum = new Frustum(new Matrix4f(), new Matrix4f()) {
+                @Override public boolean isVisible(AABB bounds) {
+                    return bounds.minX > 39 && bounds.maxX < 41;
+                }
+            };
+            IllegalStateException reachedDraw = new IllegalStateException("reached draw");
+            BackendContext<MCBridge, BackendInstance, MCBackendContext, MCBackend.BackendTransform> renderable =
+                    new BackendContext<>(new MCBridge(), instance, ignored -> { throw reachedDraw; }) {
+                        @Override public MCBackend.BackendTransform beforeRender(MCBackendContext context) { return null; }
+                    };
+            MCBackendContext context = new MCBackendContext(null, new PoseStack(), null, null, null, frustum,
+                    new Matrix4f(), new Matrix4f(), 0, null, null) {
+                @Override public float getPartialTickFraction() { return 0.5f; }
+            };
+            assertSame(reachedDraw, assertThrows(IllegalStateException.class, () -> backend.render(renderable, context)));
+        }
+    }
 
     @Test void failedPoseSamplingRestoresTheCallersMatrixStack() throws Exception {
         try (var backend = new MCBackend(); var instance = fixture()) {
@@ -112,7 +142,11 @@ class McBackendBoundsTest {
         child.setChildren(new Bone[0]);
         Bone[] bones = {root, child};
         Skeleton skeleton = new Skeleton(bones, root, new Anchor[0], null, new Transform());
-        Model model = new Model(new Vertex[0], new Mesh[0], bones, skeleton,
+        Vertex vertex = new Vertex(new Vector3f(), null);
+        @SuppressWarnings("unchecked")
+        Pair<Bone, Float>[] weights = new Pair[]{Pair.of(root, 1f)};
+        vertex.setBinding(new BoneBinding(weights, BoneBindingFunc.BDEF, null));
+        Model model = new Model(new Vertex[]{vertex}, new Mesh[0], bones, skeleton,
                 new MaterialSet(List.of(), List.of()), MeshMode.TRIANGLES, null, null);
         return new ModelInstance(model, null, null, null, null, null);
     }
