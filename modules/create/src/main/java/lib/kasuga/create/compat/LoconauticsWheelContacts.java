@@ -7,6 +7,7 @@ import com.lycoris.loconautics.trainphysics.state.SableTrainRegistry;
 import com.simibubi.create.content.trains.entity.Train;
 import com.simibubi.create.content.trains.entity.TravellingPoint;
 import lib.kasuga.create.content.train.event.PhysicalRailContactsEvent.Visitor;
+import lib.kasuga.create.content.train.event.RailContactOwner;
 import net.minecraft.server.MinecraftServer;
 
 import java.util.HashMap;
@@ -24,7 +25,7 @@ public final class LoconauticsWheelContacts {
             var car = cart.car();
             if (car == null || cart.level() == null || cart.level().getServer() != server || cart.isDerailed())
                 continue;
-            UUID owner = consistId(cart);
+            var owner = consistId(cart);
             if (car.bogeys().isEmpty()) {
                 visitRail(car.carriage(), owner, visitor);
                 continue;
@@ -35,28 +36,28 @@ public final class LoconauticsWheelContacts {
         }
     }
 
-    private static UUID consistId(SableTrain cart) {
+    private static RailContactOwner consistId(SableTrain cart) {
         var shadow = CreateTrainShadow.of(cart.id());
-        return shadow == null ? cart.id() : shadow.id;
+        return shadow == null ? RailContactOwner.loconautics(cart.id()) : RailContactOwner.create(shadow.id);
     }
 
-    private static void visitRail(RailCarriage rail, UUID owner, Visitor visitor) {
+    private static void visitRail(RailCarriage rail, RailContactOwner owner, Visitor visitor) {
         if (rail == null || rail.graph() == null) return;
         visitPoint(rail, owner, rail.leading(), visitor);
         visitPoint(rail, owner, rail.trailing(), visitor);
     }
 
-    private static void visitPoint(RailCarriage rail, UUID owner, TravellingPoint point, Visitor visitor) {
+    private static void visitPoint(RailCarriage rail, RailContactOwner owner, TravellingPoint point, Visitor visitor) {
         if (point != null && point.edge != null) visitor.accept(owner, rail.graph(), point);
     }
 
     public static void visitSimurailForCircuits(MinecraftServer server, Visitor visitor) {
-        var bodyOwners = new HashMap<UUID, UUID>();
+        var bodyOwners = new HashMap<UUID, RailContactOwner>();
         for (var cart : SableTrainRegistry.all()) {
             if (cart.car() != null && cart.level() != null && cart.level().getServer() == server)
                 bodyOwners.put(cart.car().subLevelId(), consistId(cart));
         }
         SimurailWheelContacts.visit(server, (body, graph, point) ->
-                visitor.accept(bodyOwners.getOrDefault(body, body), graph, point));
+                visitor.accept(bodyOwners.getOrDefault(body.id(), body), graph, point));
     }
 }

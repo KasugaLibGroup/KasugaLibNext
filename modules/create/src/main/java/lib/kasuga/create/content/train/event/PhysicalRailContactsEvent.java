@@ -9,13 +9,12 @@ import net.minecraft.server.MinecraftServer;
 import net.neoforged.bus.api.Event;
 import net.neoforged.fml.ModList;
 
-import java.util.UUID;
 
 /** Fired on the server after the railway tick clears derived segment state. */
 public final class PhysicalRailContactsEvent extends Event {
     @FunctionalInterface
     public interface Visitor {
-        void accept(UUID ownerId, TrackGraph graph, TravellingPoint point);
+        void accept(RailContactOwner owner, TrackGraph graph, TravellingPoint point);
     }
 
     private final MinecraftServer server;

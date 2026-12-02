@@ -28,6 +28,7 @@ public final class ExternalNbtView<T> {
     private final Map<UUID, T> values = new HashMap<>();
     private final Set<UUID> failed = new HashSet<>();
     private final Map<UUID, ByteArrayOutputStream> requests = new HashMap<>();
+    private Object session;
     private long version;
 
     public ExternalNbtView(
@@ -39,7 +40,7 @@ public final class ExternalNbtView<T> {
     }
 
     public T get(UUID id) {
-        return values.get(id);
+        return requests.containsKey(id) ? null : values.get(id);
     }
 
     public boolean failed(UUID id) {
@@ -54,7 +55,15 @@ public final class ExternalNbtView<T> {
         requests.clear();
         values.clear();
         failed.clear();
+        session = null;
         version++;
+    }
+
+    /** Called on the client thread when the owning menu changes or closes. */
+    public void useSession(Object current) {
+        if (session == current) return;
+        clear();
+        session = current;
     }
 
     public void send(ServerPlayer player, int menu, UUID id, CompoundTag snapshot) {
@@ -87,7 +96,12 @@ public final class ExternalNbtView<T> {
     private void accept(Part p, IPayloadContext ctx) {
         var player = ctx.player();
         if (player.containerMenu.containerId != p.menu) return;
-        if (p.first) requests.put(p.id, new ByteArrayOutputStream());
+        useSession(player.containerMenu);
+        if (p.first) {
+            requests.put(p.id, new ByteArrayOutputStream());
+            failed.remove(p.id);
+            version++;
+        }
         var request = requests.get(p.id);
         if (request == null) return;
         if (request.size() > (64 << 20) - p.bytes.length) {
@@ -118,8 +132,11 @@ public final class ExternalNbtView<T> {
                         (value, error) ->
                                 ctx.enqueueWork(
                                         () -> {
-                                            if (requests.get(p.id) != request
-                                                    || player.containerMenu != menu) return;
+                                            if (requests.get(p.id) != request) return;
+                                            if (player.containerMenu != menu) {
+                                                requests.remove(p.id);
+                                                return;
+                                            }
                                             if (error != null) {
                                                 reject(p.id);
                                                 return;

@@ -4,6 +4,7 @@ import com.crystaelix.simurail.content.bogey.PhysicsBogeyAxle;
 import com.crystaelix.simurail.content.bogey.PhysicsBogeyBlockEntity;
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
 import lib.kasuga.create.content.train.event.PhysicalRailContactsEvent.Visitor;
+import lib.kasuga.create.content.train.event.RailContactOwner;
 import net.minecraft.server.MinecraftServer;
 
 import java.util.UUID;
@@ -32,6 +33,6 @@ public final class SimurailWheelContacts {
         var graph = axle.getTrackGraph();
         var point = axle.getTrackPoint();
         if (graph != null && point != null && point.edge != null)
-            visitor.accept(bodyId, graph, point);
+            visitor.accept(RailContactOwner.simurail(bodyId), graph, point);
     }
 }
