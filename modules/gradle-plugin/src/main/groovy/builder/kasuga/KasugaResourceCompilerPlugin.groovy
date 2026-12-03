@@ -42,7 +42,7 @@ class KasugaResourceCompilerPlugin implements Plugin<Project> {
             } else if(project.findProject(":KasugaLibNext:modules:resource-compiler")) {
                 resourceCompilerDependency project.findProject(':KasugaLibNext:modules:resource-compiler');
             } else {
-                resourceCompilerDependency "lib.kasuga:kasuga-lib-resource-compiler:${project.findProperty('kasugaVersion') ?: '1.0.0'}";
+                resourceCompilerDependency "lib.kasuga:resource-compiler:${project.findProperty('kasugaVersion') ?: '1.0.0'}";
             }
         }
     }

@@ -20,16 +20,16 @@ The legacy flat directory layout and single-source registration flow have been s
 
 ## 2. Module Layout, Packaging, and Build Migrations
 
-Recent cleanups on `master` introduced the following structural and classloading rules:
+Recent architecture and build updates introduced the following structural and classloading rules:
 
 - **Unique per-subproject JAR names** (`gradle/publication-channel.gradle`):
-  - Regular subprojects use `kasuga-${project.name}`; the official `lib.kasuga` publication family uses `kasuga-lib-*` artifact IDs so ModDev's runtime JPMS layer cannot merge unrelated jars by name.
+  - The aggregate library archive uses `kasuga-lib`; other subprojects use `kasuga-${project.name}` so ModDev's runtime JPMS layer cannot merge unrelated jars by name. Archive names and Maven artifact IDs are configured separately.
 - **Maven coordinate and nightly/internal filename migration**:
-  - The new coordinates are `lib.kasuga:kasuga-lib`, `kasuga-lib-inject`, `kasuga-lib-utils`, `kasuga-lib-resource-compiler`, and `kasuga-lib-shader`.
+  - Only the aggregate library changes from `lib.kasuga:library` to `lib.kasuga:kasuga-lib`, giving the Maven main JAR a branded filename. Companion modules retain `lib.kasuga:inject`, `lib.kasuga:utils`, `lib.kasuga:resource-compiler`, and `lib.kasuga:shader`, matching their Gradle project names.
   - Nightly/internal versions no longer include the GitHub Run ID or Attempt; they use `1.0.0-nightly-<12-character source SHA>` or the corresponding internal form. Full build provenance remains in POM properties.
 - **Single package owner for `lib.kasuga.utils`**:
   - `modules/library`'s `shadowJar` (`-all`) bundles `modules/utils` and relocates `io.micronaut`, `jakarta.*`, and `lib.kasuga.inject` under `lib.kasuga.vendors.*`.
-  - Downstream NeoForge mods depending on both `lib.kasuga:kasuga_lib` (`Bundling.SHADOWED`) and `lib.kasuga:kasuga-lib-inject` must exclude standalone `lib.kasuga:kasuga-lib-utils` from runtime classpaths to avoid JPMS `ResolutionException` at startup (see the `KuaYue` configuration in [Consumers](users.md)).
+  - Downstream NeoForge mods depending on both `lib.kasuga:kasuga_lib` (`Bundling.SHADOWED`) and `lib.kasuga:inject` must exclude standalone `lib.kasuga:utils` from runtime classpaths to avoid JPMS `ResolutionException` at startup (see the `KuaYue` configuration in [Consumers](users.md)).
 - **Iris compatibility isolated to `:modules:iris-compat` (`c39864f4`)**:
   - Iris/Sodium mixins (`WorldViewIris*`), `IrisVertexBuffer`, and `CameraIrisSession` moved out of `modules/modelling` into `modules/iris-compat` (`kasuga_lib_iris.mixins.json`, `IrisCameraMixinPlugin`, `IrisRenderingIntegration`), while legacy `IrisConstants` in `modules/modelling` was deleted and replaced by `IrisModelFormats`, `IrisRenderingIntegration`, and `IrisWorldFramebuffer`.
   - `modelling` retains only `IrisIntegration` and `CompatCapability` probing; distribution artifacts include `iris-compat` classes while excluding `libs:iris` and `libs:sodium`.

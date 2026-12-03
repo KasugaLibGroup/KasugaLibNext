@@ -25,10 +25,10 @@ PLATFORMS = {
 CLIENT_COMBINATIONS = ('none', 'create', 'iris', 'create-iris')
 LIB_KASUGA_ARTIFACTS = {
     'library': 'kasuga-lib',
-    'inject': 'kasuga-lib-inject',
-    'utils': 'kasuga-lib-utils',
-    'resource-compiler': 'kasuga-lib-resource-compiler',
-    'shader': 'kasuga-lib-shader',
+    'inject': 'inject',
+    'utils': 'utils',
+    'resource-compiler': 'resource-compiler',
+    'shader': 'shader',
 }
 COORDINATES = [('lib.kasuga', artifact) for artifact in LIB_KASUGA_ARTIFACTS.values()]
 COORDINATES += [('kasuga.build', 'gradle-plugin')]

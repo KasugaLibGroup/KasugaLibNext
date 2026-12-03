@@ -78,13 +78,13 @@ class PublicationTest(unittest.TestCase):
             pipeline.merge_metadata(metadata('1.0.0-beta.1'),
                                     metadata('1.0.0-beta.2').replace(b'kasuga-lib', b'other'))
 
-    def test_lib_kasuga_artifacts_use_stable_prefixed_coordinates(self):
+    def test_only_main_library_uses_a_branded_coordinate(self):
         self.assertEqual({
             'library': 'kasuga-lib',
-            'inject': 'kasuga-lib-inject',
-            'utils': 'kasuga-lib-utils',
-            'resource-compiler': 'kasuga-lib-resource-compiler',
-            'shader': 'kasuga-lib-shader',
+            'inject': 'inject',
+            'utils': 'utils',
+            'resource-compiler': 'resource-compiler',
+            'shader': 'shader',
         }, pipeline.LIB_KASUGA_ARTIFACTS)
         plan = {'source_sha': 'a' * 40, 'version': '1.0.0-nightly-abcdef123456'}
         self.assertEqual(

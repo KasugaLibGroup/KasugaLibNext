@@ -1,7 +1,6 @@
 import java.net.URI
 import org.gradle.api.credentials.PasswordCredentials
 import org.gradle.api.publish.maven.MavenPublication
-import org.gradle.api.publish.tasks.GenerateModuleMetadata
 import org.gradle.api.publish.maven.tasks.PublishToMavenRepository
 import org.gradle.authentication.http.BasicAuthentication
 
@@ -119,20 +118,8 @@ rootProject.ext.kasugaPublicationRepositoryName = repositoryName
 rootProject.ext.kasugaPublicationRepositoryUrl = repositoryUrl
 rootProject.ext.kasugaPublicationUrlProperty = urlProperty
 
-def publishedArtifactIds = [
-        ':modules:library'           : 'kasuga-lib',
-        ':modules:inject'            : 'kasuga-lib-inject',
-        ':modules:utils'             : 'kasuga-lib-utils',
-        ':modules:resource-compiler' : 'kasuga-lib-resource-compiler',
-        ':modules:shader'            : 'kasuga-lib-shader'
-]
-def publishedArtifactIdsByProjectName = publishedArtifactIds.collectEntries { path, artifactId ->
-    [(path.tokenize(':').last()): artifactId]
-}
-
 allprojects { p ->
-    def publishedArtifactId = publishedArtifactIds[p.path]
-    def dependencyArtifactIds = new LinkedHashMap<>(publishedArtifactIdsByProjectName)
+    def libraryProject = p.path == ':modules:library'
     p.ext.mod_version = publicationVersion
     p.version = publicationVersion
     // A companion's base API floor must also accept this base's prereleases.
@@ -144,29 +131,20 @@ allprojects { p ->
         manifest.attributes('Kasuga-Channel': channelName, 'Kasuga-Publication-Version': publicationVersion)
     }
     p.plugins.withId('base') {
-        p.base.archivesName.set(publishedArtifactId ?: "kasuga-${p.name}")
+        p.base.archivesName.set(libraryProject ? 'kasuga-lib' : "kasuga-${p.name}")
     }
     p.pluginManager.withPlugin('maven-publish') {
         p.afterEvaluate {
-            def publishedGroup = p.group.toString()
             p.version = publicationVersion
             p.publishing.publications.withType(MavenPublication).configureEach {
                 version = publicationVersion
-                if (publishedArtifactId) artifactId = publishedArtifactId
+                if (libraryProject) artifactId = 'kasuga-lib'
                 pom.properties.put('kasuga.channel', channelName)
                 pom.properties.put('kasuga.baseVersion', baseVersion)
                 pom.properties.put('kasuga.repository', repositoryType)
                 if (channel in [KasugaPublicationChannel.NIGHTLY, KasugaPublicationChannel.INTERNAL]) pom.properties.put('kasuga.buildId', buildId)
                 if (sourceSha) pom.properties.put('kasuga.sourceSha', sourceSha)
                 if (channel in [KasugaPublicationChannel.ALPHA, KasugaPublicationChannel.BETA, KasugaPublicationChannel.RC]) pom.properties.put('kasuga.serial', serial)
-                pom.withXml {
-                    asNode().dependencies?.dependency?.each { dependency ->
-                        def group = dependency.groupId.text()
-                        def original = dependency.artifactId.text()
-                        def replacement = dependencyArtifactIds[original]
-                        if (group == publishedGroup && replacement) dependency.artifactId[0].setValue(replacement)
-                    }
-                }
             }
             // Register exactly one channel destination; dependency repositories
             // remain independent of these publishing repositories.
@@ -200,20 +178,6 @@ allprojects { p ->
                     if (channelName in ['nightly', 'internal'] && buildId == 'local' && repositoryUri?.scheme in ['https', 'http']) {
                         throw new GradleException('Remote nightly/internal publication requires an explicit non-local kasugaBuildId.')
                     }
-                }
-            }
-            p.tasks.withType(GenerateModuleMetadata).configureEach {
-                doLast {
-                    def metadataFile = outputFile.get().asFile
-                    if (!metadataFile.isFile()) return
-                    def metadata = new groovy.json.JsonSlurper().parse(metadataFile)
-                    metadata.variants?.each { variant ->
-                        variant.dependencies?.each { dependency ->
-                            def replacement = dependencyArtifactIds[dependency.module]
-                            if (dependency.group == publishedGroup && replacement) dependency.module = replacement
-                        }
-                    }
-                    metadataFile.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(metadata)) + '\n'
                 }
             }
         }

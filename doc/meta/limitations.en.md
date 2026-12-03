@@ -62,4 +62,4 @@ This page summarizes verified limitations, platform-specific constraints, and co
   - World-save compatibility, pack-history guards, and physical pack discovery belong to the host mod rather than KasugaLib.
 - **Create / Sable and JPMS conflicts**:
   - `SableSceneHosts` targets Sable `2.0.6` / Aeronautics `1.3.2` (`Companion 1.6.0`), does not cover Valkyrien Skies or dedicated-server smoke testing, and `ContraptionLod` syncs within 512 blocks without force-loading chunks.
-  - Downstream NeoForge mods pulling `kasuga-lib` (`-all`) alongside `kasuga-lib-inject` must exclude standalone `lib.kasuga:kasuga-lib-utils` from runtime classpaths to avoid JPMS `ResolutionException` at startup.
+  - Downstream NeoForge mods pulling `kasuga-lib` (`-all`) alongside `inject` must exclude standalone `lib.kasuga:utils` from runtime classpaths to avoid JPMS `ResolutionException` at startup.

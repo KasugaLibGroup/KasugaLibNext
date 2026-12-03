@@ -65,4 +65,4 @@
   - KasugaLib 不负责世界存档兼容检测、旧包历史校验或资源包物理发现，这些策略由宿主模组自行实现。
 - **Create / Sable 与 JPMS 打包注意**：
   - `SableSceneHosts` 目前面向 Sable `2.0.6` / 航空学 `1.3.2`（Companion `1.6.0`），未覆盖 Valkyrien Skies 或独立专用服务器实机回归；`ContraptionLod` 仅同步玩家 512 格以内已加载区块中的结构，不会强加载区块。
-  - 下游模组引入 `kasuga-lib`（`-all`）并同时通过 `inject` 引入依赖时，必须排除独立的 `lib.kasuga:kasuga-lib-utils` 运行时依赖，否则 FML/JPMS 会因重复包导出在启动早期抛出 `ResolutionException`。
+  - 下游模组引入 `kasuga-lib`（`-all`）并同时通过 `inject` 引入依赖时，必须排除独立的 `lib.kasuga:utils` 运行时依赖，否则 FML/JPMS 会因重复包导出在启动早期抛出 `ResolutionException`。

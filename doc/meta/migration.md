@@ -20,16 +20,16 @@
 
 ## 2. 模块结构、打包与依赖配置变更
 
-近期 `master` 架构整理引入了以下工程与类加载边界调整：
+近期架构整理与构建更新引入了以下工程与类加载边界调整：
 
 - **统一生成唯一的子项目 JAR 名称**（`gradle/publication-channel.gradle`）：
-  - 普通子项目使用 `kasuga-${project.name}`；官方 `lib.kasuga` 发布族使用 `kasuga-lib-*` Artifact ID，避免 ModDev 运行时 JPMS 模块层合并同名 JAR。
+  - 聚合主库归档使用 `kasuga-lib`，其他子项目使用 `kasuga-${project.name}`，避免 ModDev 运行时 JPMS 模块层合并同名 JAR；归档名与 Maven Artifact ID 分别配置。
 - **Maven 坐标与 nightly/internal 文件名迁移**：
-  - 新坐标为 `lib.kasuga:kasuga-lib`、`kasuga-lib-inject`、`kasuga-lib-utils`、`kasuga-lib-resource-compiler`、`kasuga-lib-shader`。
+  - 只有聚合主库由 `lib.kasuga:library` 改为 `lib.kasuga:kasuga-lib`，让 Maven 主附件带有品牌前缀；配套模块保留 `lib.kasuga:inject`、`lib.kasuga:utils`、`lib.kasuga:resource-compiler`、`lib.kasuga:shader`，与 Gradle 工程名一致。
   - nightly/internal 的版本不再包含 GitHub Run ID 和 Attempt，而是 `1.0.0-nightly-<12 位源码 SHA>` 或对应 internal 形式；完整构建标识仍保存在 POM 属性中。
 - **单包所有者约束（`kasuga-lib` 与 `kasuga-utils`）**：
   - `modules/library` 的 `shadowJar`（`-all`）内嵌了 `modules/utils` 与重定位后的 `lib.kasuga.vendors.*`（Micronaut / Jakarta / `inject`）。
-  - 外部模组同时依赖 `lib.kasuga:kasuga_lib`（`Bundling.SHADOWED`）与 `lib.kasuga:kasuga-lib-inject` 时，需要在 `runtimeClasspath*` / `additionalRuntimeClasspath` 中排除独立的 `lib.kasuga:kasuga-lib-utils`，否则 FML 启动阶段会因 `lib.kasuga.utils` 双重导出抛出 `ResolutionException`（参考 [使用方](users.md)）。
+  - 外部模组同时依赖 `lib.kasuga:kasuga_lib`（`Bundling.SHADOWED`）与 `lib.kasuga:inject` 时，需要在 `runtimeClasspath*` / `additionalRuntimeClasspath` 中排除独立的 `lib.kasuga:utils`，否则 FML 启动阶段会因 `lib.kasuga.utils` 双重导出抛出 `ResolutionException`（参考 [使用方](users.md)）。
 - **Iris 兼容层隔离到 `:modules:iris-compat`（提交 `c39864f4`）**：
   - 原先位于 `modules/modelling` 内的 Iris/Sodium Mixin（`WorldViewIris*`）、`IrisVertexBuffer`、`CameraIrisSession` 等已移入 `modules/iris-compat`（`kasuga_lib_iris.mixins.json`、`IrisCameraMixinPlugin`、`IrisRenderingIntegration`）；旧 `IrisConstants` 已在 `c39864f4` 中删除，并由 `IrisModelFormats`、`IrisRenderingIntegration` 与 `IrisWorldFramebuffer` 接管隔离适配。
   - `modelling` 核心仅保留 `IrisIntegration` 接口与 `CompatCapability` 探测桥接；发布 JAR 会打包 `iris-compat` 编译产物并继续排除 `libs:iris` / `libs:sodium`。

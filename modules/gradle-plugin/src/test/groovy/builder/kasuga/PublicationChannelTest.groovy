@@ -15,6 +15,10 @@ class PublicationChannelTest {
     @TempDir
     Path temporary
 
+    private File publicationPolicy() {
+        new File(System.getenv('KASUGA_CHANNEL_TEST_POLICY') ?: '../../gradle/publication-channel.gradle').canonicalFile
+    }
+
     private File fixture() {
         def directory = temporary.resolve('consumer').toFile()
         directory.mkdirs()
@@ -22,7 +26,7 @@ class PublicationChannelTest {
         new File(directory, 'gradle.properties').text = 'mod_version=2.3.4\nchannel=nightly\n'
         // An alternate isolated policy lets the test's regression sensitivity
         // be checked without modifying the repository's convention.
-        def policy = new File(System.getenv('KASUGA_CHANNEL_TEST_POLICY') ?: '../../gradle/publication-channel.gradle').canonicalFile
+        def policy = publicationPolicy()
         def policyPath = policy.path.replace('\\', '/').replace("'", "\\'")
         new File(directory, 'build.gradle').text = """
             plugins { id 'java-library'; id 'maven-publish' }
@@ -53,7 +57,7 @@ class PublicationChannelTest {
         GradleRunner.create()
                 .withProjectDir(directory)
                 .withTestKitDir(temporary.resolve('testkit').toFile())
-                .withArguments(arguments + ['--offline', configurationCache ? '--configuration-cache' : '--no-configuration-cache', '--console=plain'])
+                .withArguments(arguments + ['--offline', '--max-workers=2', configurationCache ? '--configuration-cache' : '--no-configuration-cache', '--console=plain'])
     }
 
     @Test
@@ -110,16 +114,21 @@ class PublicationChannelTest {
     }
 
     @Test
-    void libKasugaArtifactIdsAndProjectDependenciesUseKasugaLibPrefixes() {
+    void libraryBrandingAndToolCoordinatesArePublishedWithConsistentDependencyMetadata() {
         def directory = temporary.resolve('artifact-names').toFile()
-        new File(directory, 'modules/library').mkdirs()
-        new File(directory, 'modules/inject').mkdirs()
-        new File(directory, 'modules/utils').mkdirs()
+        def coordinates = [library: 'kasuga-lib', inject: 'inject', utils: 'utils',
+                           'resource-compiler': 'resource-compiler', shader: 'shader']
+        coordinates.each { module, artifactId ->
+            def marker = new File(directory, "modules/${module}/src/main/resources/${module}.txt")
+            marker.parentFile.mkdirs()
+            marker.text = "${module}\n"
+        }
         new File(directory, 'settings.gradle').text = """
             rootProject.name = 'artifactId-probe'
-            include ':modules:library', ':modules:inject', ':modules:utils'
+            include ${coordinates.keySet().collect { "':modules:${it}'" }.join(', ')}
         """.stripIndent()
-        def policy = new File('../../gradle/publication-channel.gradle').canonicalFile
+        new File(directory, 'gradle.properties').text = 'mod_version=2.3.4\nchannel=nightly\n'
+        def policy = publicationPolicy()
         def policyPath = policy.path.replace('\\', '/').replace("'", "\\'")
         new File(directory, 'build.gradle').text = """
             apply from: '${policyPath}'
@@ -128,39 +137,86 @@ class PublicationChannelTest {
                 apply plugin: 'maven-publish'
                 group = 'lib.kasuga'
                 version = mod_version
-                publishing {
-                    publications {
-                        mavenJava(MavenPublication) { from components.java }
+                if (path == ':modules:library') {
+                    // Match the aggregate's local classifier and Maven publication contract.
+                    def aggregateJar = tasks.register('shadowJar', Jar) {
+                        from sourceSets.main.output
+                        archiveClassifier.set('all')
+                    }
+                    publishing {
+                        publications {
+                            mavenJava(MavenPublication) { artifact(aggregateJar) { classifier = null } }
+                        }
+                    }
+                } else {
+                    publishing {
+                        publications {
+                            mavenJava(MavenPublication) { from components.java }
+                        }
                     }
                 }
             }
-            project(':modules:inject') {
-                dependencies { implementation project(':modules:utils') }
+            [':modules:inject', ':modules:resource-compiler'].each { dependent ->
+                project(dependent) {
+                    dependencies { implementation project(':modules:utils') }
+                }
             }
         """.stripIndent()
-        runner(directory, [
-                ':modules:library:generatePomFileForMavenJavaPublication',
-                ':modules:inject:generatePomFileForMavenJavaPublication',
-                ':modules:inject:generateMetadataFileForMavenJavaPublication',
+        def repository = temporary.resolve('artifact-repository').toFile()
+        def version = '2.3.4-nightly-abcdef123456'
+        runner(directory, coordinates.keySet().collect { ":modules:${it}:publish".toString() } + [
                 '-PkasugaBuildId=105.2-run-attempt',
-                '-PkasugaSourceSha=abcdef1234567890abcdef1234567890abcdef12'
+                '-PkasugaSourceSha=abcdef1234567890abcdef1234567890abcdef12',
+                "-PkasugaMavenNightlyUrl=${repository.toURI()}".toString()
         ]).build()
 
         def parser = DocumentBuilderFactory.newInstance().newDocumentBuilder()
-        def libraryPom = parser.parse(new File(directory, 'modules/library/build/publications/mavenJava/pom-default.xml'))
-        assertEquals('kasuga-lib', libraryPom.getElementsByTagName('artifactId').item(0).textContent)
-        def injectPom = parser.parse(new File(directory, 'modules/inject/build/publications/mavenJava/pom-default.xml'))
-        assertEquals('kasuga-lib-inject', injectPom.getElementsByTagName('artifactId').item(0).textContent)
-        def dependencies = injectPom.getElementsByTagName('dependency')
-        assertTrue((0..<dependencies.length).any {
-            dependencies.item(it).getElementsByTagName('artifactId').item(0).textContent == 'kasuga-lib-utils'
-        })
-        def metadata = new groovy.json.JsonSlurper().parse(
-                new File(directory, 'modules/inject/build/publications/mavenJava/module.json'))
-        assertEquals('kasuga-lib-inject', metadata.component.module)
-        assertTrue(metadata.variants.any { variant ->
-            variant.dependencies?.any { it.group == 'lib.kasuga' && it.module == 'kasuga-lib-utils' }
-        })
+        def poms = [:]
+        def metadata = [:]
+        def archiveNames = new HashSet<String>()
+        coordinates.each { module, artifactId ->
+            def archiveName = module == 'library' ? "kasuga-lib-${version}-all.jar" : "kasuga-${module}-${version}.jar"
+            def localJar = new File(directory, "modules/${module}/build/libs/${archiveName}")
+            assertTrue(localJar.isFile(), "Missing module archive: ${localJar}")
+            assertTrue(archiveNames.add(localJar.name), "Module archives must have unique names: ${localJar.name}")
+            def folder = new File(repository, "lib/kasuga/${artifactId}/${version}")
+            def publishedJar = new File(folder, "${artifactId}-${version}.jar")
+            assertTrue(publishedJar.isFile(), "Missing Maven artifact: ${publishedJar}")
+            assertArrayEquals(localJar.bytes, publishedJar.bytes)
+            new JarFile(publishedJar).withCloseable { archive ->
+                assertNotNull(archive.getEntry("${module}.txt".toString()))
+                assertEquals('nightly', archive.manifest.mainAttributes.getValue('Kasuga-Channel'))
+                assertEquals(version, archive.manifest.mainAttributes.getValue('Kasuga-Publication-Version'))
+            }
+            def pom = parser.parse(new File(folder, "${artifactId}-${version}.pom"))
+            poms[module] = pom
+            assertEquals('lib.kasuga', pom.getElementsByTagName('groupId').item(0).textContent)
+            assertEquals(artifactId, pom.getElementsByTagName('artifactId').item(0).textContent)
+            assertEquals(version, pom.getElementsByTagName('version').item(0).textContent)
+            if (module != 'library') {
+                def moduleMetadata = new groovy.json.JsonSlurper().parse(new File(folder, "${artifactId}-${version}.module"))
+                metadata[module] = moduleMetadata
+                assertEquals('lib.kasuga', moduleMetadata.component.group)
+                assertEquals(artifactId, moduleMetadata.component.module)
+                assertEquals(version, moduleMetadata.component.version)
+            }
+        }
+        ['inject', 'resource-compiler'].each { module ->
+            def dependencies = poms[module].getElementsByTagName('dependency')
+            def pomCoordinates = (0..<dependencies.length).collect {
+                def dependency = dependencies.item(it)
+                ['groupId', 'artifactId', 'version'].collect {
+                    dependency.getElementsByTagName(it).item(0).textContent
+                }.join(':')
+            }.toSet()
+            assertEquals(["lib.kasuga:utils:${version}".toString()].toSet(), pomCoordinates)
+            def moduleCoordinates = metadata[module].variants.collectMany { variant ->
+                (variant.dependencies ?: []).collect { dependency ->
+                    "${dependency.group}:${dependency.module}:${dependency.version.requires}".toString()
+                }
+            }.toSet()
+            assertEquals(pomCoordinates, moduleCoordinates, "${module} POM and Gradle metadata disagree")
+        }
     }
 
     @Test

@@ -30,8 +30,8 @@ if (ciTestHeap != null && !(ciTestHeap ==~ /[1-9][0-9]*[mMgG]/)) {
     throw new GradleException('kasugaCiTestHeap must be a JVM heap size such as 2g.')
 }
 
-// Every subproject gets a unique archive name from the publication convention. The published
-// lib.kasuga modules use stable kasuga-lib-* artifact IDs; other modules retain kasuga-<project>.
+// Every subproject gets a unique archive name: kasuga-lib for library, kasuga-<project> otherwise.
+// Only the library's Maven artifact ID is branded; consumer tools retain their project names.
 subprojects {
     if (ciTestHeap != null) {
         tasks.withType(Test).configureEach {

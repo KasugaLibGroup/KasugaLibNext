@@ -87,7 +87,7 @@ These illustrate the format. Select a full version already published on the serv
 | --- | --- | --- |
 | `./modules/gradle-plugin` | `builder.kasuga.monorepo`<br>`builder.kasuga.generator`<br>`builder.kasuga.resource-compiler`<br>`builder.kasuga.shader` | `useModProject`, parallel JSON deep-merge, `@RegGenerator` codegen, `compileResources`, `generateKasugaShaders` |
 | `:modules:generator` | Internal project; no Maven publication | JavaExec registration/RPC template generator (JavaParser `3.27.1`) |
-| `:modules:resource-compiler` | `lib.kasuga:kasuga-lib-resource-compiler` | `ResourceCompilerMain` & `JsonMergeTransformer` |
+| `:modules:resource-compiler` | `lib.kasuga:resource-compiler` | `ResourceCompilerMain` & `JsonMergeTransformer` |
 | `:modules:shader-graal` | `lib.kasuga:shader-graal` | Optional GraalVM Polyglot/JS `24.1.2` Shader DSL frontend (runs on plain JVM) |
 | `:external:slp:javet` | `lib.kasuga.slp.javet` (`modId`: `kasuga_lib_javet`) | Optional Javet `5.0.1` V8 JavaScript engine companion mod |
 | `:external:uip:ldlib` | `lib.kasuga.uip.ldlib` (`modId`: `kasuga_lib_ldlib2`) | Optional LDLib2 `2.2.44` world-space UI provider |
@@ -112,10 +112,10 @@ includeBuild('../KasugaLibNext') {
     dependencySubstitution {
         substitute module('lib.kasuga:kasuga_lib') using project(':modules:library')
         substitute module('lib.kasuga:kasuga-lib') using project(':modules:library')
-        substitute module('lib.kasuga:kasuga-lib-inject') using project(':modules:inject')
-        substitute module('lib.kasuga:kasuga-lib-utils') using project(':modules:utils')
-        substitute module('lib.kasuga:kasuga-lib-resource-compiler') using project(':modules:resource-compiler')
-        substitute module('lib.kasuga:kasuga-lib-shader') using project(':modules:shader')
+        substitute module('lib.kasuga:inject') using project(':modules:inject')
+        substitute module('lib.kasuga:utils') using project(':modules:utils')
+        substitute module('lib.kasuga:resource-compiler') using project(':modules:resource-compiler')
+        substitute module('lib.kasuga:shader') using project(':modules:shader')
         substitute module('lib.kasuga:formula') using project(':modules:formula')
     }
 }
@@ -194,7 +194,7 @@ Both modes keep the public `lib.kasuga.inject` API and add original-package inje
 ```groovy
 def kasugaVersion = providers.gradleProperty('kasugaVersion').getOrElse('1.0.0')
 dependencies {
-    implementation("lib.kasuga:kasuga-lib-inject:${kasugaVersion}") { transitive = false }
+    implementation("lib.kasuga:inject:${kasugaVersion}") { transitive = false }
     implementation('io.micronaut:micronaut-inject:4.9.10') {
         exclude group: 'org.slf4j', module: 'slf4j-api'
     }

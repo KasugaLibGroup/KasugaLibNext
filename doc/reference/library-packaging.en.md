@@ -113,10 +113,10 @@ At present `:modules:annotations` contains **no Java source files**; it acts as 
 | Main publication coordinate | Attachments / purpose |
 | --- | --- |
 | `lib.kasuga:kasuga-lib` | Unclassified Shadow aggregate JAR + POM, without the thin component's dependency/variant contract |
-| `lib.kasuga:kasuga-lib-inject` | Original-package DI JAR + POM / Gradle metadata |
-| `lib.kasuga:kasuga-lib-utils` | Utility JAR satisfying standalone inject's declared dependency |
-| `lib.kasuga:kasuga-lib-resource-compiler` | Downstream resource build tool |
-| `lib.kasuga:kasuga-lib-shader` | DSL / GLSL generator JAR + sources / javadoc |
+| `lib.kasuga:inject` | Original-package DI JAR + POM / Gradle metadata |
+| `lib.kasuga:utils` | Utility JAR satisfying standalone inject's declared dependency |
+| `lib.kasuga:resource-compiler` | Downstream resource build tool |
+| `lib.kasuga:shader` | DSL / GLSL generator JAR + sources / javadoc |
 | `kasuga.build:gradle-plugin` | One implementation JAR and four plugin marker POMs |
 
 Generator is internal and unpublished. Other modules may keep publications without joining this main publication family. Library has sources/javadoc tasks, but its current publication attaches only the aggregate JAR.

@@ -2,7 +2,7 @@
 
 `modules/inject` builds on Micronaut 4.9.10 (`micronaut-inject`, `micronaut-aop`) to provide compile-time dependency injection for NeoForge mods, physical-sided Bean isolation, automatic `ModConfigSpec` wiring, and per-dimension `SavedData` injection.
 
-Public consumers use original-package `lib.kasuga:kasuga-lib-inject:<full-version>` matching library; source mode substitutes the local project. Library's private vendors copy uses relocated Micronaut and cannot replace the public contract by changing imports alone. See [downstream DI setup](../getting-started/dependencies.en.md#downstream-di-usage).
+Public consumers use original-package `lib.kasuga:inject:<full-version>` matching library; source mode substitutes the local project. Library's private vendors copy uses relocated Micronaut and cannot replace the public contract by changing imports alone. See [downstream DI setup](../getting-started/dependencies.en.md#downstream-di-usage).
 
 ## 1. Module Coordinates, Packaging, and Annotation Processing
 

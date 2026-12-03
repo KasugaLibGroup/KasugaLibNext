@@ -113,10 +113,10 @@
 | 主发布坐标 | 附件 / 用途 |
 | --- | --- |
 | `lib.kasuga:kasuga-lib` | 无 classifier 的 Shadow 聚合主 JAR + POM；不继承瘦包 component 的依赖和变体 |
-| `lib.kasuga:kasuga-lib-inject` | 原包名 DI JAR + POM / Gradle 元数据 |
-| `lib.kasuga:kasuga-lib-utils` | 工具 JAR，为独立 inject 的声明依赖提供制品 |
-| `lib.kasuga:kasuga-lib-resource-compiler` | 下游资源构建工具 JAR |
-| `lib.kasuga:kasuga-lib-shader` | DSL / GLSL 生成工具 JAR + sources / javadoc |
+| `lib.kasuga:inject` | 原包名 DI JAR + POM / Gradle 元数据 |
+| `lib.kasuga:utils` | 工具 JAR，为独立 inject 的声明依赖提供制品 |
+| `lib.kasuga:resource-compiler` | 下游资源构建工具 JAR |
+| `lib.kasuga:shader` | DSL / GLSL 生成工具 JAR + sources / javadoc |
 | `kasuga.build:gradle-plugin` | 一个插件实现 JAR，附带四个 plugin marker POM |
 
 内部 generator 不发布。其他模块可以保留 publication，但不属于上述根发布族。library 虽配置了 sources/javadoc 构建任务，当前主 publication 只绑定聚合 JAR，没有发布这些附件。

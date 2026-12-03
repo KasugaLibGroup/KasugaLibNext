@@ -87,7 +87,7 @@
 | --- | --- | --- |
 | `./modules/gradle-plugin` | `builder.kasuga.monorepo`<br>`builder.kasuga.generator`<br>`builder.kasuga.resource-compiler`<br>`builder.kasuga.shader` | `useModProject`、JSON 深合并、`@RegGenerator` 代码生成、`compileResources`、`generateKasugaShaders` |
 | `:modules:generator` | 内部工程，不发布 Maven 制品 | JavaExec 注册/RPC 模板生成器（依赖 JavaParser `3.27.1`） |
-| `:modules:resource-compiler` | `lib.kasuga:kasuga-lib-resource-compiler` | `ResourceCompilerMain` 资源编译与 `JsonMergeTransformer` |
+| `:modules:resource-compiler` | `lib.kasuga:resource-compiler` | `ResourceCompilerMain` 资源编译与 `JsonMergeTransformer` |
 | `:modules:shader-graal` | `lib.kasuga:shader-graal` | 可选 GraalVM Polyglot/JS `24.1.2` Shader DSL 前端（纯 JVM 可运行） |
 | `:external:slp:javet` | `lib.kasuga.slp.javet`（`modId`: `kasuga_lib_javet`） | 可选 Javet `5.0.1` V8 JavaScript 脚本引擎支持模组 |
 | `:external:uip:ldlib` | `lib.kasuga.uip.ldlib`（`modId`: `kasuga_lib_ldlib2`） | 可选 LDLib2 `2.2.44` 世界空间 UI 提供方 |
@@ -112,10 +112,10 @@ includeBuild('../KasugaLibNext') {
     dependencySubstitution {
         substitute module('lib.kasuga:kasuga_lib') using project(':modules:library')
         substitute module('lib.kasuga:kasuga-lib') using project(':modules:library')
-        substitute module('lib.kasuga:kasuga-lib-inject') using project(':modules:inject')
-        substitute module('lib.kasuga:kasuga-lib-utils') using project(':modules:utils')
-        substitute module('lib.kasuga:kasuga-lib-resource-compiler') using project(':modules:resource-compiler')
-        substitute module('lib.kasuga:kasuga-lib-shader') using project(':modules:shader')
+        substitute module('lib.kasuga:inject') using project(':modules:inject')
+        substitute module('lib.kasuga:utils') using project(':modules:utils')
+        substitute module('lib.kasuga:resource-compiler') using project(':modules:resource-compiler')
+        substitute module('lib.kasuga:shader') using project(':modules:shader')
         substitute module('lib.kasuga:formula') using project(':modules:formula')
     }
 }
@@ -194,7 +194,7 @@ pluginManagement {
 ```groovy
 def kasugaVersion = providers.gradleProperty('kasugaVersion').getOrElse('1.0.0')
 dependencies {
-    implementation("lib.kasuga:kasuga-lib-inject:${kasugaVersion}") { transitive = false }
+    implementation("lib.kasuga:inject:${kasugaVersion}") { transitive = false }
     implementation('io.micronaut:micronaut-inject:4.9.10') {
         exclude group: 'org.slf4j', module: 'slf4j-api'
     }
