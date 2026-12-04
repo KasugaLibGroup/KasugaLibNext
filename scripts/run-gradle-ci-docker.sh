@@ -64,7 +64,7 @@ fi
     --workdir /workspace \
     "$docker_image" \
     bash -euo pipefail -c '
-        installed_gradle_version="$(gradle --version --console=plain | sed -n "1s/^Gradle //p")"
+        installed_gradle_version="$(gradle --version --console=plain | sed -n "s/^Gradle //p" | head -n 1)"
         if [[ "$installed_gradle_version" != "$KASUGA_CI_GRADLE_VERSION" ]]; then
             echo "Docker image Gradle version $installed_gradle_version does not match $KASUGA_CI_GRADLE_VERSION." >&2
             exit 1
