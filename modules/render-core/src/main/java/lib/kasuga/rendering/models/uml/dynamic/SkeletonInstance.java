@@ -677,9 +677,26 @@ public class SkeletonInstance {
     public void copyPoseInputsTo(SkeletonInstance target) {
         Objects.requireNonNull(target);
         transforms.forEach((bone, local) -> target.transform(bone.getName(), local.copy()));
-        boneVisibility.forEach((bone, visible) -> target.setBoneVisible(bone.getName(), visible));
+        copyBoneVisibilityTo(target, true);
         ikEnabled.forEach(target::setIkEnabled);
         ikTargets.forEach((name, value) -> target.setIkTarget(name, new Vector3f(value.position()), value.weight()));
+    }
+
+    /**
+     * Carries code-owned visibility across a rebind by bone name. Explicit destination overrides
+     * take precedence, and pose-owned visibility is refreshed by the next sample.
+     */
+    public void copyMissingBoneVisibilityTo(SkeletonInstance target) {
+        copyBoneVisibilityTo(Objects.requireNonNull(target, "target"), false);
+    }
+
+    private void copyBoneVisibilityTo(SkeletonInstance target, boolean overwrite) {
+        for (Map.Entry<Bone, Boolean> entry : boneVisibility.entrySet()) {
+            Bone targetBone = target.skeleton.getBoneMap().get(entry.getKey().getName());
+            if (targetBone != null && (overwrite || !target.boneVisibility.containsKey(targetBone))) {
+                target.updateBoneVisibility(target.boneVisibility, targetBone, entry.getValue());
+            }
+        }
     }
 
     public boolean isIkEnabled(String boneName) {

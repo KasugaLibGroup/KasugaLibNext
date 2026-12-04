@@ -228,14 +228,17 @@ final class ScopedPlayerPosePlayback<T> {
         updateTimeline();
     }
 
-    void rebind(ModelInstance fresh) {
-        synchronized (this) {
-            currentModel = Objects.requireNonNull(fresh, "fresh");
-            ScopedPlayerPoseTarget currentTarget = session.target();
-            if (currentTarget != null) {
-                currentTarget.rebind(fresh);
-            }
+    synchronized void rebind(ModelInstance fresh) {
+        Objects.requireNonNull(fresh, "fresh");
+        if (currentModel == fresh) {
+            return;
         }
+        currentModel.getSkeletonInstance().copyMissingBoneVisibilityTo(fresh.getSkeletonInstance());
+        ScopedPlayerPoseTarget currentTarget = session.target();
+        if (currentTarget != null) {
+            currentTarget.rebind(fresh);
+        }
+        currentModel = fresh;
     }
 
     void retarget(AnimationSampler<T> nextSampler, T nextData) {

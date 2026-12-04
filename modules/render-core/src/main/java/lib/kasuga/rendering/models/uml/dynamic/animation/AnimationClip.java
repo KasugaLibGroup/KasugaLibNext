@@ -47,16 +47,16 @@ public record AnimationClip(
         List<VisibilityTrack> boneVisibility
 ) {
 
-    /** Creates a clip with no cameras, variables or formula transforms. */
+    /** Creates a clip with no cameras, variables, formula transforms or visibility tracks. */
     public AnimationClip(Id id, float durationSeconds, List<BoneTrack> bones, List<MorphTrack> morphs,
                          List<FrameTrack> frames) {
-        this(id, durationSeconds, bones, morphs, frames, List.of(), List.of(), List.of());
+        this(id, durationSeconds, bones, morphs, frames, List.of(), List.of(), List.of(), List.of());
     }
 
-    /** Creates a clip without variables or formula transforms. */
+    /** Creates a clip without variables, formula transforms or visibility tracks. */
     public AnimationClip(Id id, float durationSeconds, List<BoneTrack> bones, List<MorphTrack> morphs,
                          List<FrameTrack> frames, List<CameraTrack> cameras) {
-        this(id, durationSeconds, bones, morphs, frames, cameras, List.of(), List.of());
+        this(id, durationSeconds, bones, morphs, frames, cameras, List.of(), List.of(), List.of());
     }
 
     public AnimationClip(Id id, float durationSeconds, List<BoneTrack> bones, List<MorphTrack> morphs,
