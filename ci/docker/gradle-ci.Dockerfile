@@ -1,4 +1,8 @@
-FROM docker.1ms.run/eclipse-temurin:21-jdk-noble
+ARG GRADLE_VERSION=8.14.3
+FROM docker.1ms.run/gradle:${GRADLE_VERSION}-jdk21
+
+ARG GRADLE_VERSION
+USER root
 
 ARG http_proxy
 ARG https_proxy
@@ -30,3 +34,5 @@ RUN apt-get update \
         xauth \
         xvfb \
     && rm -rf /var/lib/apt/lists/*
+
+ENV KASUGA_CI_GRADLE_VERSION=${GRADLE_VERSION}

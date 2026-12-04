@@ -64,9 +64,13 @@ fi
     --workdir /workspace \
     "$docker_image" \
     bash -euo pipefail -c '
-        chmod +x ./gradlew
-        if [[ "$KASUGA_CI_USE_XVFB" == "true" ]]; then
-            exec xvfb-run -a ./gradlew "$@"
+        installed_gradle_version="$(gradle --version --console=plain | sed -n "1s/^Gradle //p")"
+        if [[ "$installed_gradle_version" != "$KASUGA_CI_GRADLE_VERSION" ]]; then
+            echo "Docker image Gradle version $installed_gradle_version does not match $KASUGA_CI_GRADLE_VERSION." >&2
+            exit 1
         fi
-        exec ./gradlew "$@"
+        if [[ "$KASUGA_CI_USE_XVFB" == "true" ]]; then
+            exec xvfb-run -a gradle "$@"
+        fi
+        exec gradle "$@"
     ' -- "$@"
