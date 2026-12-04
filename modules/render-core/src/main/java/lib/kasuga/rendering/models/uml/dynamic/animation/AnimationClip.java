@@ -14,7 +14,7 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Data-driven animation clip: keyframes, formulas, morphs, material frames and named camera tracks.
+ * Data-driven animation clip: keyframes, formulas, morphs, material frames and named camera tracks and bone visibility.
  *
  * <p>JSON shape mirrors the FSM's {@code state_machines/*.json} conventions ({@link TransformDefinition}
  * for transforms, angles in degrees, easing referenced by canonical name — see {@link Easing#byName}):
@@ -43,26 +43,38 @@ public record AnimationClip(
         List<FrameTrack> frames,
         List<CameraTrack> cameras,
         List<FormulaVariable> variables,
-        List<FormulaTransformTrack> formulaTransforms
+        List<FormulaTransformTrack> formulaTransforms,
+        List<VisibilityTrack> boneVisibility
 ) {
 
-    /** Creates a clip with no cameras, variables or formula transforms. */
+    /** Creates a clip with no cameras, variables, formula transforms or visibility tracks. */
     public AnimationClip(Id id, float durationSeconds, List<BoneTrack> bones, List<MorphTrack> morphs,
                          List<FrameTrack> frames) {
-        this(id, durationSeconds, bones, morphs, frames, List.of(), List.of(), List.of());
+        this(id, durationSeconds, bones, morphs, frames, List.of(), List.of(), List.of(), List.of());
     }
 
-    /** Creates a clip without variables or formula transforms. */
+    /** Creates a clip without variables, formula transforms or visibility tracks. */
     public AnimationClip(Id id, float durationSeconds, List<BoneTrack> bones, List<MorphTrack> morphs,
                          List<FrameTrack> frames, List<CameraTrack> cameras) {
-        this(id, durationSeconds, bones, morphs, frames, cameras, List.of(), List.of());
+        this(id, durationSeconds, bones, morphs, frames, cameras, List.of(), List.of(), List.of());
+    }
+
+    public AnimationClip(Id id, float durationSeconds, List<BoneTrack> bones, List<MorphTrack> morphs,
+                         List<FrameTrack> frames, List<CameraTrack> cameras, List<FormulaVariable> variables,
+                         List<FormulaTransformTrack> formulaTransforms) {
+        this(id, durationSeconds, bones, morphs, frames, cameras, variables, formulaTransforms, List.of());
     }
 
     public AnimationClip {
         cameras = List.copyOf(cameras);
         variables = List.copyOf(variables);
         formulaTransforms = List.copyOf(formulaTransforms);
+        boneVisibility = List.copyOf(boneVisibility);
         var names = new HashSet<String>();
+        for (VisibilityTrack track : boneVisibility) {
+            if (!names.add(track.bone())) throw new IllegalArgumentException("Duplicate visibility target: " + track.bone());
+        }
+        names.clear();
         for (var camera : cameras) {
             if (!names.add(camera.camera())) throw new IllegalArgumentException("Duplicate camera target: " + camera.camera());
             new CameraAnimationClip(id, durationSeconds, camera.tracks());
@@ -86,7 +98,8 @@ public record AnimationClip(
 
     private record Data(Id id, float durationSeconds, List<BoneTrack> bones, List<MorphTrack> morphs,
                         List<FrameTrack> frames, List<CameraTrack> cameras,
-                        List<FormulaVariable> variables, List<FormulaTransformTrack> formulaTransforms) {}
+                        List<FormulaVariable> variables, List<FormulaTransformTrack> formulaTransforms,
+                        List<VisibilityTrack> boneVisibility) {}
 
     public static final Codec<AnimationClip> CODEC = RecordCodecBuilder.<Data>create(instance -> instance.group(
             Id.CODEC.fieldOf("id").forGetter(Data::id),
@@ -97,14 +110,15 @@ public record AnimationClip(
             CameraTrack.CODEC.listOf().optionalFieldOf("cameras", List.of()).forGetter(Data::cameras),
             FormulaVariable.CODEC.listOf().optionalFieldOf("variables", List.of()).forGetter(Data::variables),
             FormulaTransformTrack.CODEC.listOf().optionalFieldOf("formula_transforms", List.of())
-                    .forGetter(Data::formulaTransforms)
+                    .forGetter(Data::formulaTransforms),
+            VisibilityTrack.CODEC.listOf().optionalFieldOf("bone_visibility", List.of()).forGetter(Data::boneVisibility)
     ).apply(instance, Data::new)).comapFlatMap(data -> {
         try { return DataResult.success(new AnimationClip(data.id(), data.durationSeconds(), data.bones(),
                 data.morphs(), data.frames(), data.cameras(), data.variables(),
-                data.formulaTransforms())); }
+                data.formulaTransforms(), data.boneVisibility())); }
         catch (IllegalArgumentException failure) { return DataResult.error(failure::getMessage); }
     }, clip -> new Data(clip.id(), clip.durationSeconds(), clip.bones(), clip.morphs(), clip.frames(),
-            clip.cameras(), clip.variables(), clip.formulaTransforms()));
+            clip.cameras(), clip.variables(), clip.formulaTransforms(), clip.boneVisibility()));
 
     /** Camera names are logical binding targets; they need not equal the output view ID. */
     public record CameraTrack(String camera, List<CameraAnimationClip.Track> tracks) {
@@ -141,6 +155,45 @@ public record AnimationClip(
                 TransformDefinition.CODEC.fieldOf("transform").forGetter(Keyframe::transform),
                 EASING_CODEC.optionalFieldOf("easing", Easing.linear()).forGetter(Keyframe::easing)
         ).apply(instance, Keyframe::new));
+    }
+
+    /** Boolean track. Each keyframe holds until the next keyframe's time. */
+    public record VisibilityTrack(String bone, List<VisibilityKeyframe> keyframes) {
+        public VisibilityTrack {
+            if (Objects.requireNonNull(bone, "bone").isBlank()) {
+                throw new IllegalArgumentException("Visibility track bone must not be blank");
+            }
+            keyframes = List.copyOf(keyframes);
+            if (keyframes.isEmpty()) throw new IllegalArgumentException("Visibility track requires keyframes");
+            float previousTime = -1f;
+            for (VisibilityKeyframe keyframe : keyframes) {
+                if (!Float.isFinite(keyframe.time()) || keyframe.time() < 0f || keyframe.time() <= previousTime) {
+                    throw new IllegalArgumentException("Visibility keyframe times must be finite, nonnegative and increasing");
+                }
+                previousTime = keyframe.time();
+            }
+        }
+
+        public static final Codec<VisibilityTrack> CODEC = RecordCodecBuilder.<VisibilityTrackData>create(instance ->
+                instance.group(
+                        Codec.STRING.fieldOf("bone").forGetter(VisibilityTrackData::bone),
+                        VisibilityKeyframe.CODEC.listOf().fieldOf("keyframes").forGetter(VisibilityTrackData::keyframes)
+                ).apply(instance, VisibilityTrackData::new)).comapFlatMap(data -> {
+            try {
+                return DataResult.success(new VisibilityTrack(data.bone(), data.keyframes()));
+            } catch (IllegalArgumentException failure) {
+                return DataResult.error(failure::getMessage);
+            }
+        }, track -> new VisibilityTrackData(track.bone(), track.keyframes()));
+
+        private record VisibilityTrackData(String bone, List<VisibilityKeyframe> keyframes) {}
+    }
+
+    public record VisibilityKeyframe(float time, boolean visible) {
+        public static final Codec<VisibilityKeyframe> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                Codec.FLOAT.fieldOf("time").forGetter(VisibilityKeyframe::time),
+                Codec.BOOL.fieldOf("visible").forGetter(VisibilityKeyframe::visible)
+        ).apply(instance, VisibilityKeyframe::new));
     }
 
     /** One morph's value track; interpolated linearly (time axis shaped by easing). */

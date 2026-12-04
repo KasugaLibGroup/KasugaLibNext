@@ -161,12 +161,43 @@ class AnimationPlayerTest {
     void rebindBeforePlayUsesTheFreshModel() {
         AnimationPlayer<AnimationClip> player = newPlayer();
         ModelInstance fresh = ModelInstanceFixture.minimal();
+        player.model().getSkeletonInstance().setBoneVisible("root", false);
+
         player.rebind(fresh);
+        assertFalse(fresh.getSkeletonInstance().isBoneVisible("root"));
+
         player.play(ClipSampler.INSTANCE, wheelClip(), true);
         player.tick(1f / 20f);
         player.sample(1f);
 
         assertEquals(9.0, rootAngle(player), 1.0);
+        assertFalse(fresh.getSkeletonInstance().isBoneVisible("root"));
+    }
+
+    @Test
+    void rebindDuringPlaybackKeepsCodeVisibilityAndResamplesPoseVisibility() {
+        AnimationPlayer<AnimationClip> player = newPlayer();
+        ModelInstance first = player.model();
+        ModelInstance fresh = ModelInstanceFixture.minimal();
+        first.getSkeletonInstance().setBoneVisible("root", false);
+        AnimationClip clip = new AnimationClip(Id.parse("kasuga_lib:visibility"), 1f,
+                List.of(), List.of(), List.of(), List.of(), List.of(), List.of(),
+                List.of(new AnimationClip.VisibilityTrack("root",
+                        List.of(new AnimationClip.VisibilityKeyframe(0f, true)))));
+        player.play(ClipSampler.INSTANCE, clip, false);
+        player.tick(1f / 20f);
+        player.sample(1f);
+        assertTrue(first.getSkeletonInstance().isBoneVisible("root"));
+
+        player.rebind(fresh);
+        assertFalse(first.getSkeletonInstance().isBoneVisible("root"));
+        assertFalse(fresh.getSkeletonInstance().isBoneVisible("root"));
+
+        player.sample(1f);
+        assertTrue(fresh.getSkeletonInstance().isBoneVisible("root"));
+
+        player.stop();
+        assertFalse(fresh.getSkeletonInstance().isBoneVisible("root"));
     }
 
     @Test

@@ -33,6 +33,7 @@ public final class ModelInstancePoseSink implements PoseSink {
     private final MaterialResolver materials;
     private final Set<Object> lastMorphs = new HashSet<>();
     private final Set<String> lastBones = new HashSet<>();
+    private final Set<String> lastBoneVisibility = new HashSet<>();
     private final Set<String> lastIkChains = new HashSet<>();
     private final Blender poseBlender = new Blender();
 
@@ -75,6 +76,13 @@ public final class ModelInstancePoseSink implements PoseSink {
         flush(poseBlender);
     }
 
+    /** Releases the visibility overrides owned by this sink. */
+    public void clearBoneVisibility() {
+        SkeletonInstance skeleton = model.getSkeletonInstance();
+        for (String name : lastBoneVisibility) skeleton.setPoseBoneVisibility(name, null);
+        lastBoneVisibility.clear();
+    }
+
     /**
      * Shared write core: resolve the {@link Blender}'s accumulators into skeleton / morph / material
      * writes, with channel reset (channels posed last frame but absent this frame are neutralized).
@@ -110,6 +118,16 @@ public final class ModelInstancePoseSink implements PoseSink {
                 applyBoneWrite(entry.getKey(), write, skeleton);
             }
         }
+
+        Map<String, Blender.SwitchAccum> visibility = blender.boneVisibility();
+        for (String name : lastBoneVisibility) {
+            if (!visibility.containsKey(name)) skeleton.setPoseBoneVisibility(name, null);
+        }
+        lastBoneVisibility.clear();
+        visibility.forEach((name, value) -> {
+            skeleton.setPoseBoneVisibility(name, value.enabled());
+            lastBoneVisibility.add(name);
+        });
 
         for (String name : lastIkChains) {
             if (!blender.ikEnabled().containsKey(name)) skeleton.clearIkEnabled(name);

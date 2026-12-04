@@ -180,7 +180,7 @@ final class DefaultModelAssembler implements ModelAssembler {
                 }
                 Material[] palette = Arrays.stream(source.getMaterials()).map(part::material).toArray(Material[]::new);
                 Mesh copy = new Mesh(mapped, new Vector3f(source.getNormal()), source.getTransform().copy(), palette, source.getData());
-                copy.setVisible(source.isVisibleForRendering());
+                copy.setVisible(source.isVisible());
                 copy.setCulled(source.isCulled());
                 part.meshes.put(source, copy); meshes.add(copy);
                 for (int i = 0; i < mapped.length; i++) {
@@ -402,6 +402,7 @@ final class DefaultModelAssembler implements ModelAssembler {
             Pose.Builder target = new Pose.Builder();
             source.bones().forEach((name, value) -> target.bone(boneName(name), value.transform(), value.mode()));
             source.morphs().forEach((id, value) -> target.morph(morphId(id), value));
+            source.boneVisibility().forEach((name, visible) -> target.boneVisible(boneName(name), visible));
             source.ikEnabled().forEach((name, enabled) -> target.ikEnabled(ikName(name), enabled));
             source.frames().forEach((ref, frame) -> {
                 Object mapped = frameRef(ref);

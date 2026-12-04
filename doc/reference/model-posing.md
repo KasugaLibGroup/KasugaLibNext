@@ -122,6 +122,24 @@ FSM JSON 的 `pose.ik_enabled` 为可选的名称到布尔值的 object，默认
 不屏蔽 IK 链开关。PoseSink 忽略未知链；通道消失时只清除自身写过的链，其他手动开关保留。
 `clearIkEnabled` 恢复该链默认开启状态，有显式状态被移除时返回 true。
 
+## 骨骼可见性
+
+`instance.getSkeletonInstance().setBoneVisible("panel", false)` 隐藏当前实例的骨骼及其子树。`clearBoneVisibility("panel")` 清除代码设置，`isBoneVisible("panel")` 查询包含父骨骼影响的可见性。
+
+在代码构建的 FSM 中使用 `state.boneVisible("panel", false)`，也可以通过 `Pose.Builder.boneVisible` 生成通用姿态。数据驱动状态的 `pose` 可包含 `"bone_visibility": {"panel": false}`。动画剪辑使用下面的轨道：
+
+```json
+{
+  "id": "example:panel",
+  "duration_seconds": 1,
+  "bone_visibility": [
+    {"bone": "panel", "keyframes": [{"time": 0, "visible": false}, {"time": 0.5, "visible": true}]}
+  ]
+}
+```
+
+剪辑在关键帧时间切换布尔值。状态淡入淡出在中点切换，`bone_mask` 和层权重为 0 时可屏蔽该通道。Pose 释放通道后恢复代码设置，再回退到模型默认值。
+
 ## 名称迁移
 
 | 原接口 | 当前接口 |

@@ -12,6 +12,7 @@ import lib.kasuga.rendering.models.mc.backend.vbuffer.IVertexBuffer;
 import lib.kasuga.rendering.models.mc.backend.vbuffer.VanillaVertexBuffer;
 import lib.kasuga.rendering.models.mc.compat.iris.IrisCompat;
 import lib.kasuga.rendering.models.uml.dynamic.ModelInstance;
+import lib.kasuga.rendering.models.uml.structure.basic.Mesh;
 import lib.kasuga.rendering.models.uml.backend.DepthBias;
 import lib.kasuga.rendering.models.uml.backend.gpu.PolygonOffsetScope;
 import lombok.Getter;
@@ -23,6 +24,7 @@ import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 
+import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.Map;
 import java.util.Objects;
@@ -43,7 +45,12 @@ public class BackendInstance implements AutoCloseable {
     private final ExecutorService executor;
     private final boolean cpuSkinning;
     private final boolean nativeOnly;
-    private final EnumMap<ModelRenderPass, RenderPart> parts = new EnumMap<>(ModelRenderPass.class);
+    private Mesh[] renderMeshes;
+    private boolean closed;
+    private int light = LightTexture.FULL_BRIGHT;
+    private int overlay = OverlayTexture.NO_OVERLAY;
+    private float brightness = 1f;
+    private EnumMap<ModelRenderPass, RenderPart> parts = new EnumMap<>(ModelRenderPass.class);
     @Nullable
     private final BoneTransformTBO tbo;
     private final Matrix4f matrixCache = new Matrix4f();
@@ -61,12 +68,16 @@ public class BackendInstance implements AutoCloseable {
 
     void renderInFrame(Object token) { renderFrameToken = token; }
 
-    private void updateData(FlatModelData data, boolean updatePackedLighting) {
+    private void prepareModel() {
         if (renderFrameToken == null) {
             if (model.checkForUpdate()) model.update();
         } else {
             model.prepareRenderFrame(renderFrameToken);
         }
+        refreshRenderParts();
+    }
+
+    private void updateData(FlatModelData data, boolean updatePackedLighting) {
         data.updateModel(false, updatePackedLighting);
         if (tbo != null) tbo.updateForVersion();
     }
@@ -89,28 +100,71 @@ public class BackendInstance implements AutoCloseable {
             return;
         }
 
-        Map<VertexFormatElement, Integer> bufOffsets =
-                FlatModelData.genVertexFormat(RenderState.UML_VERTEX_FORMAT);
         this.tbo = cpuSkinning ? null : new BoneTransformTBO(instance.getSkeletonInstance());
-
-        for (ModelRenderPass pass : ModelRenderPass.values()) {
-            FlatModelData data = new FlatModelData(instance,
-                    RenderState.UML_VERTEX_FORMAT.getVertexSize(),
-                    bufOffsets, null, 1.0f, true, cpuSkinning,
-                    OverlayTexture.NO_OVERLAY, LightTexture.FULL_BRIGHT, pass);
-            if (data.getVertexCount() == 0) {
-                try {
-                    data.close();
-                } catch (Exception ignored) {
-                    // Empty passes have no GPU resources that need recovery.
-                }
-                continue;
+        try {
+            refreshRenderParts();
+        } catch (RuntimeException | Error failure) {
+            try {
+                close();
+            } catch (Exception cleanup) {
+                failure.addSuppressed(cleanup);
             }
-            parts.put(pass, new RenderPart(data, bufOffsets));
+            throw failure;
+        }
+    }
+
+    private void refreshRenderParts() {
+        if (closed || !model.getModel().isRenderable()) return;
+        Mesh[] meshes = model.getSkeletonInstance().getRenderMeshes();
+        if (renderMeshes == meshes) return;
+        if (Arrays.equals(renderMeshes, meshes)) {
+            renderMeshes = meshes;
+            return;
+        }
+
+        Map<VertexFormatElement, Integer> offsets = FlatModelData.genVertexFormat(RenderState.UML_VERTEX_FORMAT);
+        EnumMap<ModelRenderPass, RenderPart> next = new EnumMap<>(ModelRenderPass.class);
+        try {
+            for (ModelRenderPass pass : ModelRenderPass.values()) {
+                FlatModelData data = new FlatModelData(model, RenderState.UML_VERTEX_FORMAT.getVertexSize(),
+                        offsets, null, brightness, true, cpuSkinning, overlay, light, pass);
+                if (data.getVertexCount() == 0) {
+                    data.close();
+                    continue;
+                }
+                try {
+                    next.put(pass, new RenderPart(data, offsets));
+                } catch (RuntimeException | Error failure) {
+                    try {
+                        data.close();
+                    } catch (Exception cleanup) {
+                        failure.addSuppressed(cleanup);
+                    }
+                    throw failure;
+                }
+            }
+        } catch (Exception | Error failure) {
+            try {
+                closeParts(next);
+            } catch (Exception cleanup) {
+                failure.addSuppressed(cleanup);
+            }
+            if (failure instanceof Error error) throw error;
+            if (failure instanceof RuntimeException exception) throw exception;
+            throw new IllegalStateException("Could not rebuild model render geometry", failure);
+        }
+        EnumMap<ModelRenderPass, RenderPart> previous = parts;
+        parts = next;
+        renderMeshes = meshes;
+        try {
+            closeParts(previous);
+        } catch (Exception failure) {
+            throw new IllegalStateException("Could not release previous model render geometry", failure);
         }
     }
 
     public boolean hasPass(ModelRenderPass pass) {
+        refreshRenderParts();
         return parts.containsKey(pass);
     }
 
@@ -142,6 +196,9 @@ public class BackendInstance implements AutoCloseable {
     }
 
     public void updateLightData(int light, int overlay, float brightness) {
+        this.light = light;
+        this.overlay = overlay;
+        this.brightness = brightness;
         for (RenderPart part : parts.values()) {
             part.data.setLight(light);
             part.data.setOverlay(overlay);
@@ -150,6 +207,7 @@ public class BackendInstance implements AutoCloseable {
     }
 
     boolean prepareForGlobalBatch(ModelRenderPass pass, boolean updatePackedLighting) {
+        prepareModel();
         RenderPart part = parts.get(pass);
         if (part == null) return false;
         updateData(part.data, updatePackedLighting);
@@ -189,6 +247,7 @@ public class BackendInstance implements AutoCloseable {
 
     /** Upload once before replaying immutable geometry through the peel layers. */
     boolean prepareDraw(ModelRenderPass pass) {
+        prepareModel();
         RenderPart part = parts.get(pass);
         if (part == null) return false;
         GLContext context = part.getContext();
@@ -300,6 +359,26 @@ public class BackendInstance implements AutoCloseable {
 
     @Override
     public void close() throws Exception {
+        if (closed) return;
+        closed = true;
+        Exception failure = null;
+        try {
+            closeParts(parts);
+        } catch (Exception exception) {
+            failure = exception;
+        }
+        if (tbo != null) {
+            try {
+                tbo.close();
+            } catch (Exception exception) {
+                if (failure == null) failure = exception;
+                else failure.addSuppressed(exception);
+            }
+        }
+        if (failure != null) throw failure;
+    }
+
+    private static void closeParts(Map<ModelRenderPass, RenderPart> parts) throws Exception {
         Exception failure = null;
         for (RenderPart part : parts.values()) {
             try {
@@ -309,13 +388,6 @@ public class BackendInstance implements AutoCloseable {
             }
         }
         parts.clear();
-        if (tbo != null) {
-            try {
-                tbo.close();
-            } catch (Exception exception) {
-                failure = failure == null ? exception : failure;
-            }
-        }
         if (failure != null) throw failure;
     }
 

@@ -103,6 +103,12 @@ public final class State<Owner> {
         return this;
     }
 
+    public State<Owner> boneVisible(String name, boolean visible) {
+        this.pose.boneVisible(name, visible);
+        staticPose = null;
+        return this;
+    }
+
     public State<Owner> ikEnabled(String chain, boolean enabled) {
         this.pose.ikEnabled(chain, enabled);
         staticPose = null;

@@ -136,7 +136,19 @@ public final class Blender {
         private boolean override;
         private boolean hasOverride;
         public boolean enabled() { return hasOverride ? override : base; }
+
+        void apply(BlendMode mode, boolean enabled) {
+            if (mode == BlendMode.OVERRIDE) {
+                override = enabled;
+                hasOverride = true;
+            } else {
+                base = enabled;
+            }
+        }
     }
+
+    private final Map<String, SwitchAccum> boneVisibility = new HashMap<>();
+    public Map<String, SwitchAccum> boneVisibility() { return boneVisibility; }
 
     private final Map<String, SwitchAccum> ikEnabled = new HashMap<>();
     public Map<String, SwitchAccum> ikEnabled() { return ikEnabled; }
@@ -158,7 +170,8 @@ public final class Blender {
     }
 
     public boolean isEmpty() {
-        return morphs.isEmpty() && bones.isEmpty() && frames.isEmpty() && ikEnabled.isEmpty();
+        return morphs.isEmpty() && bones.isEmpty() && frames.isEmpty() && ikEnabled.isEmpty()
+                && boneVisibility.isEmpty();
     }
 
     public void reset() {
@@ -166,6 +179,7 @@ public final class Blender {
         bones.clear();
         frames.clear();
         ikEnabled.clear();
+        boneVisibility.clear();
     }
 
     public void applyLayer(BlendMode mode, Pose pose, float weight, BoneMask mask) {
@@ -175,12 +189,13 @@ public final class Blender {
         applyMorphs(mode, pose, weight);
         applyBones(mode, pose, mask);
         applyFrames(mode, pose);
-        pose.ikEnabled().forEach((chain, enabled) -> {
-            SwitchAccum accum = ikEnabled.computeIfAbsent(chain, ignored -> new SwitchAccum());
-            if (mode == BlendMode.OVERRIDE) {
-                accum.override = enabled;
-                accum.hasOverride = true;
-            } else accum.base = enabled;
+        pose.ikEnabled().forEach((chain, enabled) ->
+                ikEnabled.computeIfAbsent(chain, ignored -> new SwitchAccum()).apply(mode, enabled));
+        if (weight <= 0f) return;
+        pose.boneVisibility().forEach((name, visible) -> {
+            if (mask == null || mask.matches(name)) {
+                boneVisibility.computeIfAbsent(name, ignored -> new SwitchAccum()).apply(mode, visible);
+            }
         });
     }
 

@@ -225,7 +225,7 @@ public class FlatModelData implements AutoCloseable {
         this.uv1Offset = u1Off;
         this.uv2Offset = u2Off;
 
-        this.meshes = model.getModel().getRenderMeshes();
+        this.meshes = model.getSkeletonInstance().getRenderMeshes();
         this.bones = model.getModel().getBones();
         this.absTransforms = new Transform[bones.length];
         this.bindInverses =  new Transform[bones.length];

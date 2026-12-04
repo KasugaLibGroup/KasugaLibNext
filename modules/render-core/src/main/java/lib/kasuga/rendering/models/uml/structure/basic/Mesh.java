@@ -18,6 +18,7 @@ import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Predicate;
 
 @Getter
 public class Mesh {
@@ -49,6 +50,10 @@ public class Mesh {
 
     /** Keep a face with mixed weights if any of its contributing bones is visible. */
     public boolean isVisibleForRendering() {
+        return isVisibleForRendering(Bone::isVisibleInHierarchy);
+    }
+
+    public boolean isVisibleForRendering(Predicate<Bone> boneVisible) {
         if (!visible) return false;
         boolean hasInfluence = false;
         for (Vertex vertex : vertices) {
@@ -57,7 +62,7 @@ public class Mesh {
             for (Pair<Bone, Float> weight : binding.getWeights()) {
                 if (weight.getSecond() <= 0) continue;
                 hasInfluence = true;
-                if (weight.getFirst().isVisibleInHierarchy()) return true;
+                if (boneVisible.test(weight.getFirst())) return true;
             }
         }
         return !hasInfluence;

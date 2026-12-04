@@ -5,9 +5,11 @@ import lib.kasuga.rendering.models.uml.dynamic.ModelInstanceFixture;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * {@link FsmPoseDriver}: {@code tick} (main thread) advances the machine + publishes a {@link PoseTarget};
@@ -111,5 +113,26 @@ class FsmPoseDriverTest {
         Blender b = new Blender();
         driver.compose(b, driver.currentTarget(), 0.5f);
         assertEquals(0.5f, morphValue(b, "m"), 1e-4f);
+    }
+
+    @Test
+    void rebindKeepsCodeVisibilityAndResamplesStateVisibility() {
+        StateMachine<Object> machine = StateMachine.<Object>builder(new Object())
+                .layer("loco", layer -> layer.initial(layer.state("idle").boneVisible("root", true)))
+                .build();
+        ModelInstance first = ModelInstanceFixture.minimal();
+        ModelInstance fresh = ModelInstanceFixture.minimal();
+        first.getSkeletonInstance().setBoneVisible("root", false);
+        FsmPoseDriver driver = new FsmPoseDriver(machine, first);
+        driver.tick(DT);
+        driver.sample(1f);
+        assertTrue(first.getSkeletonInstance().isBoneVisible("root"));
+
+        driver.rebind(fresh);
+        assertFalse(first.getSkeletonInstance().isBoneVisible("root"));
+        assertFalse(fresh.getSkeletonInstance().isBoneVisible("root"));
+
+        driver.sample(1f);
+        assertTrue(fresh.getSkeletonInstance().isBoneVisible("root"));
     }
 }

@@ -2,6 +2,8 @@ package lib.kasuga.rendering.models.uml.dynamic.fsm;
 
 import com.google.gson.JsonParser;
 import com.mojang.serialization.JsonOps;
+import lib.kasuga.rendering.models.uml.dynamic.ModelInstance;
+import lib.kasuga.rendering.models.uml.dynamic.ModelInstanceFixture;
 import lib.kasuga.rendering.models.uml.dynamic.animation.AnimationClip;
 import lib.kasuga.rendering.models.uml.dynamic.animation.ClipSampler;
 import lib.kasuga.rendering.models.uml.dynamic.fsm.codec.StateMachineDefinition;
@@ -14,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -81,6 +84,24 @@ class ClipStateDataDrivenTest {
         assertTrue(sink.last.bones().containsKey("root"), "the clip pose must be flushed into the blender");
         assertTrue(sink.last.bones().get("root").base.getRotation().angle() > 0f,
                 "the resolved clip must be sampled (not the static identity)");
+    }
+
+    @Test
+    void statePoseControlsVisibilityAndReleasesItOnTransition() {
+        try (ModelInstance model = ModelInstanceFixture.minimal()) {
+            StateMachine<Object> machine = build(FsmRegistries.create(), """
+                    {"id":"test:visibility","layers":[{
+                      "id":"l","mode":"base","initial_state":"show",
+                      "states":[{"id":"show","duration_ticks":4,"pose":{"bone_visibility":{"root":true}}},{"id":"idle"}],
+                      "transitions":[{"id":"release","from":"show","to":"idle","when_complete":true}]
+                    }]}
+                    """, new ModelInstancePoseSink(model));
+            model.getSkeletonInstance().setBoneVisible("root", false);
+            machine.tick(DT);
+            assertTrue(model.getSkeletonInstance().isBoneVisible("root"));
+            for (int i = 0; i < 6; i++) machine.tick(DT);
+            assertFalse(model.getSkeletonInstance().isBoneVisible("root"));
+        }
     }
 
     @Test

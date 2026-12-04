@@ -42,7 +42,7 @@ public interface Bridge<R> extends ModelGeometryAdapter, RenderableFactory<R> {
         Model model = modelInstance.getModel();
         SkeletonInstance skeleton = modelInstance.getSkeletonInstance();
         Vertex[] vertices = model.getVertices();
-        Mesh[] meshes = model.getRenderMeshes();
+        Mesh[] meshes = skeleton.getRenderMeshes();
         long transformVerticesStart = ModelProfiler.start();
         HashMap<Vertex, Vertex> vertexMap = transformVertices(model, skeleton, vertices);
         if (ModelProfiler.enabled()) {

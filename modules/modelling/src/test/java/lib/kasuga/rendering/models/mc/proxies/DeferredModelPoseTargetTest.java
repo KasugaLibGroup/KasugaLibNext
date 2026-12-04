@@ -26,8 +26,10 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class DeferredModelPoseTargetTest {
 
@@ -59,6 +61,31 @@ class DeferredModelPoseTargetTest {
 
         assertEquals(8f, rootX(first), EPS);
         assertEquals(8f, rootX(second), EPS);
+    }
+
+    @Test
+    void rebindInheritsCodeVisibilityAndPreservesAnExplicitDestinationOverride() {
+        DeferredModelPoseTarget target = new DeferredModelPoseTarget();
+        ModelInstance first = minimalModel();
+        ModelInstance second = minimalModel();
+        ModelInstance third = minimalModel();
+        first.getSkeletonInstance().setBoneVisible("root", false);
+        third.getSkeletonInstance().setBoneVisible("root", true);
+        target.rebind(first);
+        target.publish(new TargetPublication<>(AnimationTargetRef.modelPose(), 1L,
+                new OutputState.Active<>(null, new PoseOutput(Pose.boneVisible("root", true)), Continuity.SNAP)));
+        target.sample(context("frame-before-rebind"));
+        assertTrue(first.getSkeletonInstance().isBoneVisible("root"));
+
+        target.rebind(second);
+        assertFalse(first.getSkeletonInstance().isBoneVisible("root"));
+        assertFalse(second.getSkeletonInstance().isBoneVisible("root"));
+        target.sample(context("frame-after-rebind"));
+        assertTrue(second.getSkeletonInstance().isBoneVisible("root"));
+
+        target.rebind(third);
+        assertFalse(second.getSkeletonInstance().isBoneVisible("root"));
+        assertTrue(third.getSkeletonInstance().isBoneVisible("root"));
     }
 
     @Test
