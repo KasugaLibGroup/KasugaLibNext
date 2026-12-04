@@ -67,6 +67,14 @@ public final class ClipSampler implements AnimationSampler<AnimationClip> {
         for (AnimationClip.FrameTrack track : data.frames()) {
             builder.frame(track.material(), sampleFrame(track.keyframes(), time));
         }
+        for (AnimationClip.VisibilityTrack track : data.boneVisibility()) {
+            boolean visible = track.keyframes().getFirst().visible();
+            for (AnimationClip.VisibilityKeyframe keyframe : track.keyframes()) {
+                if (keyframe.time() > time) break;
+                visible = keyframe.visible();
+            }
+            builder.boneVisible(track.bone(), visible);
+        }
         if (namespace != null) {
             for (AnimationClip.FormulaTransformTrack track : data.formulaTransforms()) {
                 AnimationClip.FormulaTarget target = track.target();

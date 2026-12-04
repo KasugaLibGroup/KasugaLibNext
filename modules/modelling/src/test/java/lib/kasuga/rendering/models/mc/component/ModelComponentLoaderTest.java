@@ -3,6 +3,10 @@ package lib.kasuga.rendering.models.mc.component;
 import com.google.gson.*;
 import lib.kasuga.rendering.models.mc.java_and_bedrock.loader.be.*;
 import lib.kasuga.rendering.models.mc.java_and_bedrock.loader.je.JEModelLoader;
+import lib.kasuga.rendering.models.uml.dynamic.ModelInstance;
+import lib.kasuga.rendering.models.uml.dynamic.SkeletonInstance;
+import lib.kasuga.rendering.models.uml.dynamic.fsm.ModelInstancePoseSink;
+import lib.kasuga.rendering.models.uml.dynamic.fsm.Pose;
 import lib.kasuga.rendering.models.uml.loaders.structural.*;
 import lib.kasuga.rendering.models.uml.structure.Model;
 import lib.kasuga.rendering.models.uml.structure.material.*;
@@ -75,6 +79,29 @@ class ModelComponentLoaderTest {
             for (var vertex : mesh.getVertices()) {
                 assertSame(other, vertex.getBinding().getWeights()[0].getFirst());
             }
+        }
+
+        try (ModelInstance first = new ModelInstance(model, null, null, null, null, null);
+             ModelInstance second = new ModelInstance(model, null, null, null, null, null)) {
+            SkeletonInstance runtime = first.getSkeletonInstance();
+            assertTrue(runtime.setBoneVisible("tip", true));
+            assertFalse(runtime.isBoneVisible("tip"));
+            assertTrue(runtime.setBoneVisible("base", true));
+            assertTrue(runtime.isBoneVisible("tip"));
+            assertEquals(model.getMeshes().length, runtime.getRenderMeshes().length);
+            assertSame(model.getRenderMeshes(), second.getSkeletonInstance().getRenderMeshes());
+
+            ModelInstancePoseSink sink = new ModelInstancePoseSink(first);
+            sink.applyPose(Pose.boneVisible("base", false));
+            assertFalse(runtime.isBoneVisible("tip"));
+            assertEquals(model.getRenderMeshes().length, runtime.getRenderMeshes().length);
+            runtime.copyPoseInputsTo(second.getSkeletonInstance());
+            assertTrue(second.getSkeletonInstance().isBoneVisible("tip"));
+
+            sink.applyPose(Pose.empty());
+            assertTrue(runtime.isBoneVisible("tip"));
+            assertTrue(runtime.clearBoneVisibility("base"));
+            assertFalse(runtime.isBoneVisible("tip"));
         }
     }
 

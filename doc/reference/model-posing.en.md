@@ -124,6 +124,24 @@ As with material frames, BASE/ADDITIVE use the last value and OVERRIDE takes pre
 does not mask IK chain switches. PoseSink ignores unknown chains; when a channel disappears it clears only the chains it wrote itself, and other manual switches are kept.
 `clearIkEnabled` restores the chain's default enabled state and returns true when an explicit state was removed.
 
+## Bone visibility
+
+`instance.getSkeletonInstance().setBoneVisible("panel", false)` hides the bone and its subtree on that instance. Use `clearBoneVisibility("panel")` to clear the code override and `isBoneVisible("panel")` to query visibility including ancestors.
+
+Use `state.boneVisible("panel", false)` in a Java FSM or `Pose.Builder.boneVisible` when building a pose. A data-driven state's `pose` can contain `"bone_visibility": {"panel": false}`. Animation clips accept a track in this form.
+
+```json
+{
+  "id": "example:panel",
+  "duration_seconds": 1,
+  "bone_visibility": [
+    {"bone": "panel", "keyframes": [{"time": 0, "visible": false}, {"time": 0.5, "visible": true}]}
+  ]
+}
+```
+
+A clip switches at the keyframe time. A state cross-fade switches at its midpoint. The bone mask and zero-weight layers can suppress the channel. When a pose releases the channel, the instance uses its code override or the model default.
+
 ## Name migration
 
 | Original interface | Current interface |

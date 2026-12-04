@@ -171,6 +171,8 @@ public final class FsmPoseDriver implements lib.kasuga.rendering.models.uml.dyna
      * published {@link PoseTarget} are unchanged — only the destination of the pose flush changes.
      */
     public void rebind(ModelInstance fresh) {
+        if (model == fresh) return;
+        sink.clearBoneVisibility();
         this.model = fresh;
         this.sink = new ModelInstancePoseSink(fresh);
     }

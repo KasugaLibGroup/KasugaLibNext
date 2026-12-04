@@ -41,7 +41,7 @@ public final class JavaEntityModelLoader {
 
         root.visit(entitySpace(), (pose, path, index, cube) -> {
             RigPart part = collectPart(root, path, parts);
-            if (part.visible() && !part.part().skipDraw) {
+            if (!part.part().skipDraw) {
                 collector.bind(part.bone());
                 cube.compile(pose, collector, 0, 0, -1);
             }
@@ -80,8 +80,9 @@ public final class JavaEntityModelLoader {
             throw new IllegalArgumentException("Non-invertible bind pose for " + ROOT + path);
         }
         Bone bone = new Bone(ROOT + path, transform, null);
+        bone.setVisible(part.visible);
         if (parent != null) bone.setParent(parent.bone());
-        RigPart result = new RigPart(part, bone, part.visible && (parent == null || parent.visible()));
+        RigPart result = new RigPart(part, bone);
         parts.put(path, result);
         return result;
     }
@@ -123,7 +124,7 @@ public final class JavaEntityModelLoader {
         return stack;
     }
 
-    private record RigPart(ModelPart part, Bone bone, boolean visible) {}
+    private record RigPart(ModelPart part, Bone bone) {}
 
     private record JavaRig() implements ModelData {
         @Override

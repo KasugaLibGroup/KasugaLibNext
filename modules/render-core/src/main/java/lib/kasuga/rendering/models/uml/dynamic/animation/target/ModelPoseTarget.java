@@ -101,8 +101,10 @@ public final class ModelPoseTarget implements AnimationTarget<PoseOutput> {
         if (this.model == model) {
             return;
         }
+        if (sink != null) sink.clearBoneVisibility();
         this.model = model;
         this.sink = new ModelInstancePoseSink(model);
+        this.lastSampleToken = null;
     }
 
     public synchronized @Nullable ModelInstance model() {

@@ -84,8 +84,15 @@ class JavaEntityModelLoaderTest {
         Bone groupBone = model.getSkeleton().getBoneMap().get("root/group");
         Bone childBone = model.getSkeleton().getBoneMap().get("root/group/child");
         assertSame(groupBone, childBone.getParent());
-        assertEquals(6, model.getMeshes().length);
-        assertTrue(Arrays.stream(model.getVertices()).allMatch(vertex -> vertex.getBinding().getWeights()[0].getFirst() == childBone));
+        assertEquals(18, model.getMeshes().length);
+        assertEquals(6, model.getRenderMeshes().length);
+        Mesh visible = model.getRenderMeshes()[0];
+        for (var vertex : visible.getVertices()) assertSame(childBone, vertex.getBinding().getWeights()[0].getFirst());
+
+        try (ModelInstance instance = new ModelInstance(model, null, null, null, null, null)) {
+            assertTrue(instance.getSkeletonInstance().setBoneVisible("root/hidden", true));
+            assertEquals(18, instance.getSkeletonInstance().getRenderMeshes().length);
+        }
     }
 
     @Test

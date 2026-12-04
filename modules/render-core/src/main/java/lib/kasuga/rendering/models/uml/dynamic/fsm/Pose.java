@@ -7,14 +7,15 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * A pose: morph weights, bone targets, material/sprite frame picks, and IK switches. Immutable; {@link Bone} copies
+ * A pose: morph weights, bone targets, material/sprite frame picks, IK switches and bone visibility. Immutable; {@link Bone} copies
  * its {@link Transform} on construction. Used both as a state's target pose and as a layer's cross-faded output.
  */
 public record Pose(
         Map<Object, Morph> morphs,
         Map<String, Bone> bones,
         Map<Object, Frame> frames,
-        Map<String, Boolean> ikEnabled
+        Map<String, Boolean> ikEnabled,
+        Map<String, Boolean> boneVisibility
 ) {
 
     public record Morph(float value, float factor, boolean unbounded) {
@@ -39,11 +40,17 @@ public record Pose(
         this(morphs, bones, frames, Map.of());
     }
 
+    public Pose(Map<Object, Morph> morphs, Map<String, Bone> bones, Map<Object, Frame> frames,
+                Map<String, Boolean> ikEnabled) {
+        this(morphs, bones, frames, ikEnabled, Map.of());
+    }
+
     public Pose {
         morphs = Map.copyOf(morphs);
         bones = Map.copyOf(bones);
         frames = Map.copyOf(frames);
         ikEnabled = Map.copyOf(ikEnabled);
+        boneVisibility = Map.copyOf(boneVisibility);
     }
 
     private static final Pose EMPTY = new Pose(Map.of(), Map.of(), Map.of());
@@ -72,8 +79,13 @@ public record Pose(
         return new Builder().frame(materialRef, frame).build();
     }
 
+    public static Pose boneVisible(String name, boolean visible) {
+        return new Builder().boneVisible(name, visible).build();
+    }
+
     public boolean isEmpty() {
-        return morphs.isEmpty() && bones.isEmpty() && frames.isEmpty() && ikEnabled.isEmpty();
+        return morphs.isEmpty() && bones.isEmpty() && frames.isEmpty() && ikEnabled.isEmpty()
+                && boneVisibility.isEmpty();
     }
 
     /**
@@ -86,6 +98,7 @@ public record Pose(
         private final Map<String, Bone> bones = new LinkedHashMap<>();
         private final Map<Object, Frame> frames = new LinkedHashMap<>();
         private final Map<String, Boolean> ikEnabled = new LinkedHashMap<>();
+        private final Map<String, Boolean> boneVisibility = new LinkedHashMap<>();
 
         public Builder morph(Object id, float value, float factor) {
             morphs.put(id, new Morph(value, factor));
@@ -119,6 +132,11 @@ public record Pose(
             return this;
         }
 
+        public Builder boneVisible(String name, boolean visible) {
+            boneVisibility.put(Objects.requireNonNull(name, "bone"), visible);
+            return this;
+        }
+
         public Builder merge(Pose other) {
             if (other == null) {
                 return this;
@@ -127,15 +145,17 @@ public record Pose(
             bones.putAll(other.bones());
             frames.putAll(other.frames());
             ikEnabled.putAll(other.ikEnabled());
+            boneVisibility.putAll(other.boneVisibility());
             return this;
         }
 
         public boolean isEmpty() {
-            return morphs.isEmpty() && bones.isEmpty() && frames.isEmpty() && ikEnabled.isEmpty();
+            return morphs.isEmpty() && bones.isEmpty() && frames.isEmpty() && ikEnabled.isEmpty()
+                    && boneVisibility.isEmpty();
         }
 
         public Pose build() {
-            return new Pose(morphs, bones, frames, ikEnabled);
+            return new Pose(morphs, bones, frames, ikEnabled, boneVisibility);
         }
     }
 }

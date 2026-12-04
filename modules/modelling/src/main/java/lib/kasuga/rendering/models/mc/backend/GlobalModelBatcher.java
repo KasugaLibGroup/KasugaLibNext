@@ -133,14 +133,15 @@ final class GlobalModelBatcher implements AutoCloseable {
     }
 
     private void drawBatch(List<BatchItem> items, BatchKey key, DrawStats stats) {
-        items.removeIf(item -> !item.instance().hasPass(key.pass()));
         try {
             // The native shader takes packed light and overlay from the instance texture.
-            for (BatchItem item : items) {
-                if (preparedInstances.add(item.instance())) {
-                    item.instance().prepareForGlobalBatch(key.pass(), !instancingAvailable);
+            items.removeIf(item -> {
+                BackendInstance instance = item.instance();
+                if (preparedInstances.add(instance)) {
+                    return !instance.prepareForGlobalBatch(key.pass(), !instancingAvailable);
                 }
-            }
+                return !instance.hasPass(key.pass());
+            });
 
             int chunk = 0;
             int mergedStart = 0;
@@ -278,7 +279,7 @@ final class GlobalModelBatcher implements AutoCloseable {
 
     private static final class BatchBuffer implements AutoCloseable {
 
-        private final List<BackendInstance> layout = new ArrayList<>();
+        private final List<FlatModelData> layout = new ArrayList<>();
         private final List<Integer> vertexOffsets = new ArrayList<>();
         private final List<Integer> boneOffsets = new ArrayList<>();
         private final IdentityHashMap<BackendInstance, Long> boneVersions = new IdentityHashMap<>();
@@ -338,7 +339,7 @@ final class GlobalModelBatcher implements AutoCloseable {
             for (int i = 0; i < layout.size(); i++) {
                 BackendInstance instance = items.get(i).instance();
                 FlatModelData data = instance.getData(entryPass);
-                if (layout.get(i) != instance || data == null || data.getVertexCount() <= 0) return false;
+                if (layout.get(i) != data) return false;
             }
             return true;
         }
@@ -352,7 +353,7 @@ final class GlobalModelBatcher implements AutoCloseable {
             int boneCount = 0;
             for (BatchItem item : items) {
                 BackendInstance instance = item.instance();
-                layout.add(instance);
+                layout.add(instance.getData(entryPass));
                 boneOffsets.add(boneCount);
                 BoneTransformTBO tbo = instance.getBoneTransformTBO();
                 if (!instance.usesCpuSkinning() && tbo != null) boneCount += tbo.getBoneCount();

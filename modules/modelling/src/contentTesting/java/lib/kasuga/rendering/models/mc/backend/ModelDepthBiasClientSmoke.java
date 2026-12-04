@@ -12,6 +12,9 @@ import lib.kasuga.rendering.models.mc.backend.ui.GuiRenderScope;
 import lib.kasuga.rendering.models.mc.java_and_bedrock.data.SpriteHolder;
 import lib.kasuga.rendering.models.uml.backend.DepthBias;
 import lib.kasuga.rendering.models.uml.dynamic.ModelInstance;
+import lib.kasuga.rendering.models.uml.dynamic.SkeletonInstance;
+import lib.kasuga.rendering.models.uml.dynamic.fsm.ModelInstancePoseSink;
+import lib.kasuga.rendering.models.uml.dynamic.fsm.Pose;
 import lib.kasuga.rendering.models.uml.math.Transform;
 import lib.kasuga.rendering.models.uml.math.binding.BoneBindingFunc;
 import lib.kasuga.rendering.models.uml.structure.Model;
@@ -110,13 +113,14 @@ public final class ModelDepthBiasClientSmoke {
                 if (scenario < 8) solid((scenario & 1) == 0, (scenario & 2) != 0,
                         (scenario & 4) == 0 ? ModelRenderPass.OPAQUE : ModelRenderPass.MASK);
                 else if (scenario < 10) transparent((scenario & 1) == 0);
-                else instanced(scenario == 10 ? ModelRenderPass.OPAQUE : ModelRenderPass.MASK);
+                else if (scenario < 12) instanced(scenario == 10 ? ModelRenderPass.OPAQUE : ModelRenderPass.MASK);
+                else visibility(scenario == 12 ? ModelRenderPass.OPAQUE : ModelRenderPass.TRANSLUCENT);
                 noError("scenario " + scenario);
             } finally {
                 nativeShader.setParallaxScale(nativeParallax); batchShader.setParallaxScale(batchParallax);
                 original.restore();
             }
-            if (++scenario == 12) finish(null);
+            if (++scenario == 14) finish(null);
         } catch (Throwable failure) { finish(failure); }
     }
 
@@ -308,14 +312,45 @@ public final class ModelDepthBiasClientSmoke {
                 "Production batch rejected a quad");
     }
 
+    private static void visibility(ModelRenderPass pass) throws Exception {
+        String name = "bone-visibility-" + pass;
+        try (Quad panel = quad(pass == ModelRenderPass.TRANSLUCENT, pass, -.8f, -.08f,
+                .65f, 0, 1, 0, 1);
+             Quad sibling = quad(false, pass, .08f, .8f, .65f, 0, 0, 1, 1);
+             GlobalModelBatcher batcher = new GlobalModelBatcher()) {
+            boolean batch = pass == ModelRenderPass.OPAQUE;
+            Pixels visible = scene(name + "-visible", batch, batcher, panel, sibling);
+            check(visible.channel(LEFT, 0) > 50 && visible.channel(RIGHT, 2) > 50, "Missing visible panels");
+
+            SkeletonInstance skeleton = panel.instance.getSkeletonInstance();
+            skeleton.setBoneVisible("depth_bias_root", false);
+            Pixels hidden = scene(name + "-hidden", batch, batcher, panel, sibling);
+            check(hidden.channel(LEFT, 0) == 0 && hidden.depth(LEFT) == 1f, "Hidden bone wrote color or depth");
+            same(hidden, RIGHT, visible, RIGHT, "Visibility affected the other instance");
+
+            ModelInstancePoseSink sink = new ModelInstancePoseSink(panel.instance);
+            sink.applyPose(Pose.boneVisible("depth_bias_root", true));
+            Pixels shown = scene(name + "-shown", batch, batcher, panel, sibling);
+            same(shown, LEFT, visible, LEFT, "Pose did not restore hidden geometry");
+            check(shown.depth(LEFT) == visible.depth(LEFT), "Restored bone depth changed");
+
+            sink.applyPose(Pose.empty());
+            Pixels released = scene(name + "-released", batch, batcher, panel, sibling);
+            same(released, LEFT, hidden, LEFT, "Pose release did not restore the code override");
+        }
+    }
+
     private static Pixels scene(String name, boolean batch, GlobalModelBatcher batcher, Quad... quads) throws Exception {
         clear();
         Offset before = Offset.read();
         if (batch) {
             batcher.begin(VIEW, projection);
             try {
-                for (Quad quad : quads) check(batcher.submit(quad.backend, quad.pass,
-                        pose.last().pose(), pose.last().normal(), 0, 4), "Production batch rejected " + name);
+                for (Quad quad : quads) {
+                    if (!quad.backend.hasPass(quad.pass)) continue;
+                    check(batcher.submit(quad.backend, quad.pass, pose.last().pose(), pose.last().normal(), 0, 4),
+                            "Production batch rejected " + name);
+                }
                 batcher.flush();
             } finally { batcher.endFrame(); }
         } else for (Quad quad : quads) draw(quad);
