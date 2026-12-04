@@ -1,4 +1,4 @@
-FROM eclipse-temurin:21-jdk-jammy
+FROM docker.1ms.run/eclipse-temurin:21-jdk-noble
 
 ARG http_proxy
 ARG https_proxy
