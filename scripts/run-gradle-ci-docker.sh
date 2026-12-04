@@ -8,7 +8,12 @@ fi
 
 repository_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 workspace="${GITHUB_WORKSPACE:-$repository_root}"
-gradle_cache="${KASUGA_CI_GRADLE_CACHE:-$HOME/.cache/kasuga-libnext-gradle-ci}"
+home_dir="${HOME:-$(getent passwd "$(id -u)" | cut -d: -f6)}"
+if [[ -z "$home_dir" ]]; then
+    echo "Could not determine a home directory for the Gradle cache." >&2
+    exit 1
+fi
+gradle_cache="${KASUGA_CI_GRADLE_CACHE:-$home_dir/.cache/kasuga-libnext-gradle-ci}"
 docker_image="kasugalibnext-gradle-ci:local"
 docker_command=(docker)
 docker_build_args=()
