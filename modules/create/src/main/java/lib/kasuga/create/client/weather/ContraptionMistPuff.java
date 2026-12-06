@@ -58,12 +58,13 @@ final class ContraptionMistPuff implements RenderEffect {
     }
 
     float halfWidth(float partialTick) {
-        if (material == Material.SNOW) return Mth.lerp(progress(partialTick), 0.80f, 2.05f);
+        if (material == Material.SNOW) return Mth.lerp(progress(partialTick), 0.80f, 2.30f);
         return Mth.lerp(progress(partialTick), 0.45f, 1.65f);
     }
 
     float halfHeight(float partialTick) {
-        return halfWidth(partialTick) * (material == Material.SNOW ? 0.33f : 0.60f);
+        if (material == Material.SNOW) return Mth.lerp(progress(partialTick), 0.26f, 0.68f);
+        return halfWidth(partialTick) * 0.60f;
     }
 
     Material material() {
