@@ -4,11 +4,15 @@ import com.mojang.logging.LogUtils;
 import jakarta.inject.Inject;
 import lib.kasuga.core.resource.ScopedResourceManager;
 import lib.kasuga.core.resource.ScopedResourcePackListener;
+import lib.kasuga.core.resource.lifecycle.LogicalSide;
 import lib.kasuga.core.resource.pack.ScopedPackResources;
 import lib.kasuga.scripting.discovery.PackageLoadingError;
 import lib.kasuga.scripting.discovery.PackageSystem;
 import lib.kasuga.scripting.discovery.ScriptPackage;
 import lib.kasuga.scripting.discovery.ScriptThreadGroup;
+import lib.kasuga.scripting.game.ScriptContentRegistration;
+import lib.kasuga.scripting.game.ScriptGame;
+import lib.kasuga.scripting.game.ScriptGameRuntime;
 import lib.kasuga.scripting.module.PackageRegistry;
 import lib.kasuga.scripting.module.ResolvedPackage;
 import net.minecraft.server.MinecraftServer;
@@ -18,6 +22,7 @@ import net.minecraft.world.item.ItemStack;
 import org.slf4j.Logger;
 
 import javax.annotation.Nullable;
+import java.util.Comparator;
 import java.util.List;
 import java.util.HashMap;
 import java.util.Map;
@@ -34,9 +39,12 @@ public class ScriptRuntime implements ScopedResourcePackListener {
     private final Set<ServerGame> serverGames = ConcurrentHashMap.newKeySet();
     private final ScopedResourceManager resourceManager;
     private volatile ScriptThreadGroup rootThreadGroup;
-    private ScriptPackage rootPackage;
+    private volatile ScriptGameRuntime gameRuntime;
     private long reloadSequence;
+    private volatile int serverStartedTick = -1;
     private boolean closed;
+    private volatile boolean stopping;
+    private CompletableFuture<Void> stoppingNotice = CompletableFuture.completedFuture(null);
     private CompletableFuture<Void> reloadTail = CompletableFuture.completedFuture(null);
 
     @Inject()
@@ -45,6 +53,9 @@ public class ScriptRuntime implements ScopedResourcePackListener {
     @Inject()
     PackageRegistry packageRegistry;
 
+    @Inject
+    ScriptContentRegistration content;
+
     public ScriptRuntime(@Nullable MinecraftServer server, ScopedResourceManager resourceManager) {
         this.server = server;
         this.resourceManager = resourceManager;
@@ -52,24 +63,58 @@ public class ScriptRuntime implements ScopedResourcePackListener {
 
     public void close() {
         ScriptThreadGroup old;
-        synchronized (this) { closed = true; reloadSequence++; old = rootThreadGroup; rootThreadGroup = null; }
+        synchronized (this) {
+            closed = true;
+            reloadSequence++;
+            old = rootThreadGroup;
+            rootThreadGroup = null;
+            retireGame();
+        }
         if (old != null) old.shutdown();
+    }
+
+    boolean isStopping() { return stopping; }
+
+    void serverStarted(int tick) {
+        serverStartedTick = tick;
+        ScriptGameRuntime runtime = gameRuntime;
+        if (runtime != null) runtime.serverStarted();
+    }
+
+    synchronized void beginServerStop() {
+        if (closed || stopping) return;
+        stopping = true;
+        reloadSequence++;
+        ScriptGameRuntime game = gameRuntime;
+        if (game != null) stoppingNotice = game.beginStop();
+    }
+
+    void finishServerStop() {
+        ScriptGameRuntime game = gameRuntime;
+        CompletableFuture<Void> stopped = game == null ? CompletableFuture.completedFuture(null)
+                : game.lifecycle("server.stopped");
+        CompletableFuture.allOf(stoppingNotice, stopped).orTimeout(5, TimeUnit.SECONDS).whenComplete((ignored, failure) -> {
+            if (failure != null) LOGGER.warn("Script server shutdown notification did not complete", failure);
+            close();
+        });
     }
 
     @Override
     public void onReloaded(ScopedResourceManager resourceManager) {
         List<ScopedPackResources> packs = List.copyOf(resourceManager.getPackResources());
+        Set<ScopedPackResources> serverPacks = resourceManager.getServerSuppliedPacks();
         CompletableFuture<Void> scheduled;
         synchronized (this) {
-            if (closed) return;
+            if (closed || stopping) return;
             long requested = ++reloadSequence;
             ScriptThreadGroup old = rootThreadGroup; rootThreadGroup = null;
+            retireGame();
             CompletableFuture<Void> stopped = old == null ? CompletableFuture.completedFuture(null) : old.shutdown();
             // Serialize scans too: a superseded scan must not clear a newer scan's package registry.
             scheduled = reloadTail.handle((ignored, failure) -> null).thenCompose(ignored -> stopped)
                     .thenRunAsync(() -> {
                         synchronized (this) { if (closed || reloadSequence != requested) return; }
-                        reloadLegacy(packs, requested);
+                        reloadLegacy(packs, serverPacks, requested);
                     });
             reloadTail = scheduled;
         }
@@ -80,23 +125,29 @@ public class ScriptRuntime implements ScopedResourcePackListener {
         });
     }
 
-    private void reloadLegacy(List<ScopedPackResources> packs, long requested) {
+    private void reloadLegacy(List<ScopedPackResources> packs, Set<ScopedPackResources> serverPacks, long requested) {
         // Legacy runtimes still share PackageSystem; serialize its mutable scan state off game threads.
-        synchronized (packageSystem) { reloadLegacyExclusive(packs, requested); }
+        synchronized (packageSystem) { reloadLegacyExclusive(packs, serverPacks, requested); }
     }
 
-    private void reloadLegacyExclusive(List<ScopedPackResources> packs, long requested) {
+    private void reloadLegacyExclusive(List<ScopedPackResources> packs, Set<ScopedPackResources> serverPacks, long requested) {
         packageSystem.init();
         packageRegistry.clear();
+        PackageRegistry packages = new PackageRegistry();
+        PackageRegistry gamePackages = server == null && !serverPacks.isEmpty() ? new PackageRegistry() : packages;
+        List<ScopedPackResources> ordered = content.runtimePacks(packs);
+        if (gamePackages != packages) ordered.sort(Comparator.comparing(serverPacks::contains));
 
         ScriptThreadGroup newGroup = new ScriptThreadGroup("ScriptRuntime", null);
         ScriptPackage newPackage = new ScriptPackage();
 
-        for (ScopedPackResources packResource : packs) {
+        for (ScopedPackResources packResource : ordered) {
             try {
-                List<ResolvedPackage> discovered = packageSystem.scan(packResource);
+                List<ResolvedPackage> discovered = packageSystem.scan(packResource, packages);
                 LOGGER.info("[ScriptRuntime] Scanned pack '{}': found {} packages", packResource.getName(), discovered.size());
                 for (ResolvedPackage pkg : discovered) {
+                    packageRegistry.register(pkg);
+                    if (gamePackages != packages && !serverPacks.contains(packResource)) gamePackages.register(pkg);
                     LOGGER.info("[ScriptRuntime] Discovered package '{}' (engine={})", pkg.info().name(), pkg.info().engine());
                     ScriptPackage scriptPkg = new ScriptPackage(pkg);
                     attachToParent(newPackage, scriptPkg);
@@ -107,24 +158,46 @@ public class ScriptRuntime implements ScopedResourcePackListener {
             }
         }
 
+        ScriptGameRuntime newGame = new ScriptGameRuntime(server, content, () -> serverStartedTick);
         synchronized (this) {
             if (closed || reloadSequence != requested) { newGroup.shutdown(); return; }
-            rootPackage = newPackage; rootThreadGroup = newGroup;
+            rootThreadGroup = newGroup;
+            gameRuntime = newGame;
         }
         try {
-            newPackage.start(newGroup, (thread, engine) -> {
-                if (server == null) return;
-                ServerGame game = new ServerGame(server, blockClicks);
-                serverGames.add(game);
-                thread.onTermination(() -> {
-                    serverGames.remove(game);
-                    game.close();
-                });
-                engine.registerGlobal("ServerGame", game);
-            });
+            LogicalSide side = server == null ? LogicalSide.CLIENT : LogicalSide.SERVER;
+            CompletableFuture<Void> contentStarted = newPackage.startInGame(newGroup, side,
+                    owner -> server == null && serverPacks.contains(owner.packResources()) ? packages : gamePackages,
+                    owner -> server != null && content.isOwner(owner),
+                    (owner, thread, engine) -> {
+                        if (server != null) {
+                            ServerGame legacy = new ServerGame(server, blockClicks);
+                            serverGames.add(legacy);
+                            thread.onTermination(() -> {
+                                serverGames.remove(legacy);
+                                legacy.close();
+                            });
+                            engine.registerGlobal("ServerGame", legacy);
+                        }
+                        String name = owner.info().name();
+                        if (name == null || server == null && serverPacks.contains(owner.packResources())) return null;
+                        ScriptGame game = newGame.attach(name, thread, engine, content.isOwner(owner), owner);
+                        engine.registerGlobal("Game", game);
+                        return game::activate;
+                    });
+            if (server != null) contentStarted.thenRun(() -> server.execute(() -> {
+                synchronized (this) {
+                    if (gameRuntime == newGame && reloadSequence == requested) content.activate(server, newGame);
+                }
+            }));
         }
         catch (RuntimeException failure) {
-            synchronized (this) { if (rootThreadGroup == newGroup) rootThreadGroup = null; }
+            synchronized (this) {
+                if (rootThreadGroup == newGroup) {
+                    rootThreadGroup = null;
+                    retireGame();
+                }
+            }
             newGroup.shutdown(); throw failure;
         }
     }
@@ -138,6 +211,7 @@ public class ScriptRuntime implements ScopedResourcePackListener {
         String candidateRoot = candidate.getResolved().packRelativeRoot();
         for (ScriptPackage child : root.children()) {
             if (child.getResolved() == null) continue;
+            if (candidate.getResolved().packResources() != child.getResolved().packResources()) continue;
             String childRoot = child.getResolved().packRelativeRoot();
             if (candidateRoot.startsWith(childRoot + "/")) {
                 attachToParent(child, candidate);
@@ -150,8 +224,21 @@ public class ScriptRuntime implements ScopedResourcePackListener {
 
     public void tick() {
         if (server != null) blockClicks.values().removeIf(click -> server.getTickCount() - click.tick() > 4);
+        ScriptGameRuntime game = gameRuntime;
+        if (game != null) game.tick();
         ScriptThreadGroup group = rootThreadGroup;
         if (group != null) group.dispatchTick();
+    }
+
+    @Nullable ScriptGameRuntime gameRuntime() { return gameRuntime; }
+
+    private void retireGame() {
+        ScriptGameRuntime game = gameRuntime;
+        gameRuntime = null;
+        if (game != null) {
+            if (server != null) content.retire(server, game);
+            game.close();
+        }
     }
 
     public void recordBlockClick(ServerPlayer player, BlockPos position) {

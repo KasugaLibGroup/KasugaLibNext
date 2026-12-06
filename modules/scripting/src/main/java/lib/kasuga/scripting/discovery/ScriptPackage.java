@@ -6,19 +6,24 @@ import lib.kasuga.scripting.ScriptConsole;
 import lib.kasuga.scripting.ScriptEngine;
 import lib.kasuga.scripting.ScriptEngineType;
 import lib.kasuga.scripting.ScriptException;
+import lib.kasuga.scripting.module.PackageRegistry;
 import lib.kasuga.scripting.module.ResolvedPackage;
 import lib.kasuga.scripting.module.ResolvedScript;
 import lib.kasuga.core.resource.identity.ResourceUri;
 import lib.kasuga.core.resource.lifecycle.LogicalSide;
+import lib.kasuga.scripting.game.ScriptGameRegistry;
 import lib.kasuga.scripting.resource.ScriptBlockRegistry;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.fml.loading.FMLEnvironment;
 import org.slf4j.Logger;
 
 import java.io.InputStream;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public class ScriptPackage {
@@ -72,25 +77,51 @@ public class ScriptPackage {
         void install(ScriptThread thread, ScriptEngine engine) throws ScriptException;
     }
 
+    @FunctionalInterface
+    public interface GameEngineSetup {
+        @Nullable Runnable install(ResolvedPackage owner, ScriptThread thread, ScriptEngine engine) throws ScriptException;
+    }
+
     public void start(ScriptThreadGroup parentGroup, @Nullable EngineSetup setup) {
-        startInternal(parentGroup, null, setup);
+        startInternal(parentGroup, null, null, setup);
+    }
+
+    public CompletableFuture<Void> startInGame(ScriptThreadGroup parentGroup, LogicalSide side,
+                                               Function<ResolvedPackage, PackageRegistry> packages, GameEngineSetup setup) {
+        return startInGame(parentGroup, side, packages, owner -> !owner.info().entry().register().isEmpty(), setup);
+    }
+
+    public CompletableFuture<Void> startInGame(ScriptThreadGroup parentGroup, LogicalSide side,
+                                               Function<ResolvedPackage, PackageRegistry> packages,
+                                               Predicate<ResolvedPackage> contentOwner, GameEngineSetup setup) {
+        if (side != LogicalSide.SERVER && side != LogicalSide.CLIENT) {
+            throw new IllegalArgumentException("Game scripts require a client or server side");
+        }
+        List<CompletableFuture<Void>> contentEntries = new ArrayList<>();
+        startInternal(parentGroup, null, new GameStart(side, packages, contentOwner, setup, contentEntries), null);
+        return CompletableFuture.allOf(contentEntries.toArray(CompletableFuture[]::new));
     }
 
     /** Opt-in logical-side startup. Legacy start() retains its physical-side contract. */
     public void startManaged(ScriptThreadGroup parentGroup, ScriptBlockRegistry registry,
                              Function<ScriptPackage, ResourceUri> identities, LogicalSide side, boolean explicitlyTrusted) {
         if (side == LogicalSide.BOTH) throw new IllegalArgumentException("Concrete logical script side required");
-        startInternal(parentGroup, new ManagedStart(registry, identities, side, explicitlyTrusted), null);
+        startInternal(parentGroup, new ManagedStart(registry, identities, side, explicitlyTrusted), null, null);
     }
 
     private record ManagedStart(ScriptBlockRegistry registry, Function<ScriptPackage, ResourceUri> identities,
                                 LogicalSide side, boolean trusted) {}
 
-    private void startInternal(ScriptThreadGroup parentGroup, @Nullable ManagedStart managed, @Nullable EngineSetup setup) {
+    private record GameStart(LogicalSide side, Function<ResolvedPackage, PackageRegistry> packages,
+                             Predicate<ResolvedPackage> contentOwner, GameEngineSetup setup,
+                             List<CompletableFuture<Void>> contentEntries) {}
+
+    private void startInternal(ScriptThreadGroup parentGroup, @Nullable ManagedStart managed,
+                               @Nullable GameStart game, @Nullable EngineSetup setup) {
         if (!isRunnable()) {
             for (ScriptPackage child : children) {
                 if (!child.isRunnable()) continue;
-                child.startInternal(parentGroup, managed, setup);
+                child.startInternal(parentGroup, managed, game, setup);
             }
             return;
         }
@@ -100,18 +131,12 @@ public class ScriptPackage {
         LOGGER.info("[ScriptPackage] Starting package '{}'", groupName);
         this.threadGroup = parentGroup.createChild(groupName);
 
-        ScriptConsole console = new ScriptConsole() {
-            @Override public void log(String message) { LOGGER.info("[{}] {}", groupName, message); }
-            @Override public void warn(String message) { LOGGER.warn("[{}] {}", groupName, message); }
-            @Override public void debug(String message) { LOGGER.debug("[{}] {}", groupName, message); }
-            @Override public void info(String message) { LOGGER.info("[{}] {}", groupName, message); }
-            @Override public void error(String message) { LOGGER.error("[{}] {}", groupName, message); }
-        };
-
+        ScriptConsole console = console(groupName);
         ScriptEngine engineInstance;
         try {
-            engineInstance = managed == null ? resolved.engine().create(console)
-                    : resolved.engine().create(console, managed.registry().modulePackages());
+            if (managed != null) engineInstance = resolved.engine().create(console, managed.registry().modulePackages());
+            else if (game != null) engineInstance = resolved.engine().createForGame(console, game.packages().apply(resolved));
+            else engineInstance = resolved.engine().create(console);
         } catch (ScriptException e) {
             LOGGER.error("Failed to create engine for package '{}'", groupName, e);
             if (managed != null) throw new IllegalStateException("Script engine preparation failed", e);
@@ -141,50 +166,98 @@ public class ScriptPackage {
             try { session.install(); } catch (RuntimeException error) { failed.set(true); session.failPreparation(error); }
         });
 
-        // Physical-side filtering: common entries run on both sides; server entries only on a dedicated
-        // server, client entries only on the client. Without this, a server entry would also run in the
-        // client engine (and vice versa). (For integrated-server logic that must run on a physical client
-        // too, use a common entry.)
+        LogicalSide side = managed != null ? managed.side() : game != null ? game.side()
+                : FMLEnvironment.dist == Dist.DEDICATED_SERVER ? LogicalSide.SERVER : LogicalSide.CLIENT;
         List<String> entriesToRun = new ArrayList<>(resolved.info().entry().common());
-        if (managed != null && managed.side() == LogicalSide.SERVER || managed == null && FMLEnvironment.dist == Dist.DEDICATED_SERVER) {
-            entriesToRun.addAll(resolved.info().entry().server());
-        } else if (managed != null && managed.side() == LogicalSide.CLIENT || managed == null && FMLEnvironment.dist == Dist.CLIENT) {
-            entriesToRun.addAll(resolved.info().entry().client());
-        }
-        for (String entry : entriesToRun) {
-            LOGGER.info("[ScriptPackage] Scheduling entry '{}' for package '{}'", entry, groupName);
-            thread.recordCall(() -> {
-                if (failed.get()) return;
-                if (!executeEntry(engineInstance, entry) && session != null) {
-                    failed.set(true); session.failPreparation(new IllegalStateException("Script entry failed: " + entry));
-                }
-            });
+        if (side == LogicalSide.SERVER) entriesToRun.addAll(resolved.info().entry().server());
+        if (side == LogicalSide.CLIENT) entriesToRun.addAll(resolved.info().entry().client());
+        if (game != null) {
+            if (!game.contentOwner().test(resolved)) {
+                thread.recordCall(() -> startGameEntries(game, thread, engineInstance, entriesToRun));
+            } else {
+                CompletableFuture<Void> started = new CompletableFuture<>();
+                game.contentEntries().add(started);
+                thread.onTermination(() -> started.complete(null));
+                thread.recordCall(() -> {
+                    try { startGameEntries(game, thread, engineInstance, entriesToRun); }
+                    finally { started.complete(null); }
+                });
+            }
+        } else {
+            for (String entry : entriesToRun) {
+                LOGGER.info("[ScriptPackage] Scheduling entry '{}' for package '{}'", entry, groupName);
+                thread.recordCall(() -> {
+                    if (failed.get()) return;
+                    if (!executeEntry(engineInstance, entry) && session != null) {
+                        failed.set(true);
+                        session.failPreparation(new IllegalStateException("Script entry failed: " + entry));
+                    }
+                });
+            }
         }
         if (session != null) thread.recordCall(() -> { if (!failed.get()) session.markReady(); });
 
         for (ScriptPackage child : children) {
             if (!child.isRunnable()) continue;
-            child.startInternal(threadGroup, managed, setup);
+            child.startInternal(threadGroup, managed, game, setup);
+        }
+    }
+
+    private void startGameEntries(GameStart game, ScriptThread thread, ScriptEngine engine, List<String> entries) {
+        try {
+            Runnable activate = game.setup().install(resolved, thread, engine);
+            for (String entry : entries) {
+                if (!executeEntry(engine, entry) && activate != null) {
+                    thread.shutdown();
+                    return;
+                }
+            }
+            if (activate != null) activate.run();
+        } catch (ScriptException | RuntimeException error) {
+            LOGGER.error("Failed to start game script package '{}'", resolved.info().name(), error);
+            thread.shutdown();
         }
     }
 
     private boolean executeEntry(ScriptEngine engine, String entryName) {
         try {
             LOGGER.info("[ScriptPackage] Executing entry '{}' in package '{}'", entryName, resolved.info().name());
-            ResolvedScript script = resolved.engine().resolver.locateScript(resolved, List.of(entryName));
-            if(script == null) {
-                LOGGER.error("[ScriptPackage] Entry script '{}' not found in package '{}'", entryName, resolved.info().name());
-                return false;
-            }
-            try (InputStream is = script.open()) {
-                // Pass the owning package so the require resolver can scope the entry's relative requires.
-                engine.executeEntry(entryName, is, resolved);
-                LOGGER.info("[ScriptPackage] Entry '{}' executed successfully in package '{}'", entryName, resolved.info().name());
-                return true;
-            }
+            executeEntry(resolved, engine, entryName);
+            LOGGER.info("[ScriptPackage] Entry '{}' executed successfully in package '{}'", entryName, resolved.info().name());
+            return true;
         } catch (Exception e) {
             LOGGER.error("Failed to execute entry '{}' in package '{}'", entryName, resolved.info().name(), e);
             return false;
+        }
+    }
+
+    public static void registerContent(ResolvedPackage owner, PackageRegistry packages, ScriptGameRegistry registry)
+            throws IOException, ScriptException {
+        ScriptEngine engine = owner.engine().createForGame(console(owner.info().name()), packages);
+        try {
+            engine.registerGlobal("GameRegistry", registry);
+            for (String entry : owner.info().entry().register()) executeEntry(owner, engine, entry);
+        } finally {
+            engine.close();
+        }
+    }
+
+    private static ScriptConsole console(String name) {
+        return new ScriptConsole() {
+            @Override public void log(String message) { LOGGER.info("[{}] {}", name, message); }
+            @Override public void warn(String message) { LOGGER.warn("[{}] {}", name, message); }
+            @Override public void debug(String message) { LOGGER.debug("[{}] {}", name, message); }
+            @Override public void info(String message) { LOGGER.info("[{}] {}", name, message); }
+            @Override public void error(String message) { LOGGER.error("[{}] {}", name, message); }
+        };
+    }
+
+    private static void executeEntry(ResolvedPackage owner, ScriptEngine engine, String entryName)
+            throws IOException, ScriptException {
+        ResolvedScript script = owner.engine().resolver.locateScript(owner, List.of(entryName));
+        if (script == null) throw new IllegalArgumentException("Missing script entry: " + entryName);
+        try (InputStream input = script.open()) {
+            engine.executeEntry(entryName, input, owner);
         }
     }
 }

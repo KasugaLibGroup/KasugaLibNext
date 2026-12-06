@@ -5,7 +5,11 @@ import lib.kasuga.core.resource.lifecycle.*;
 import lib.kasuga.core.resource.routing.*;
 import lib.kasuga.core.resource.source.*;
 import lib.kasuga.core.resource.view.*;
+import lib.kasuga.core.resource.view.ResourceAccess.Operation;
+import lib.kasuga.core.resource.view.ResourceAccess.WorkspaceEdit;
+import lib.kasuga.core.vfs.VfsChangeEvent;
 import lib.kasuga.core.vfs.VfsPath;
+import lib.kasuga.core.vfs.VfsSubscription;
 import lib.kasuga.core.vfs.backend.InMemoryVfs;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -105,6 +109,50 @@ class ResourceSafetyTest {
                 assertThrows(SecurityException.class, () -> access.writeText("mine", "elsewhere.txt", "x"));
                 assertThrows(IllegalArgumentException.class, () -> access.writeText("mine", "out/../escape", "x"));
                 assertTrue(access.delete("mine", "out/a.txt")); access.writeText("mine", "out/b.txt", "x");
+            }
+        }
+    }
+
+    @Test void workspacePublishesAuthorizedChangesOnlyAfterAnAtomicTransaction() throws Exception {
+        ResourceCatalog catalog = new ResourceCatalog("scope", 1, List.of());
+        try (ResourceAccess.Workspace workspace = new ResourceAccess.Workspace("owner", "work", "main", 8)) {
+            Map<String, ResourceAccess.Workspace> workspaces = Map.of("scratch", workspace);
+            ResourceAccess.Grant writerGrant = new ResourceAccess.Grant("owner", "work", "main", "", EnumSet.allOf(Operation.class));
+            ResourceAccess.Grant readerGrant = new ResourceAccess.Grant("owner", "work", "main", "out",
+                    Set.of(Operation.READ, Operation.QUERY, Operation.CREATE));
+            List<VfsChangeEvent> delivered = new ArrayList<>();
+            try (ResourceAccess writer = new ResourceAccess(catalog, List.of(writerGrant), workspaces, 8, 16);
+                 ResourceAccess reader = new ResourceAccess(catalog, List.of(readerGrant), workspaces, 8, 16);
+                 VfsSubscription watch = reader.watchWorkspace("scratch", "out", delivered::add)) {
+                VfsChangeEvent committed = writer.editWorkspace("scratch", List.of(
+                        new WorkspaceEdit.Mkdirs("out/empty"),
+                        new WorkspaceEdit.Write("out/value", new byte[]{5, 6, 7, 8}),
+                        new WorkspaceEdit.Write("private/bytes", new byte[]{1, 2, 3, 4})));
+                assertEquals(1, delivered.size());
+                assertEquals(committed.generation(), delivered.getFirst().generation());
+                assertEquals(List.of("out", "out/empty", "out/value"), delivered.getFirst().changes().stream()
+                        .map(change -> change.path().asString()).toList());
+                assertArrayEquals(new byte[]{5, 6, 7, 8}, reader.readWorkspace("scratch", "out/value", 4));
+
+                assertThrows(SecurityException.class, () -> reader.editWorkspace("scratch", List.of(
+                        new WorkspaceEdit.Write("out/temporary", new byte[]{1}),
+                        new WorkspaceEdit.Write("out/value", new byte[]{2}))));
+                assertFalse(writer.workspaceStat("scratch", "out/temporary").exists());
+                assertArrayEquals(new byte[]{5, 6, 7, 8}, writer.readWorkspace("scratch", "out/value", 4));
+                assertThrows(IOException.class, () -> writer.editWorkspace("scratch", List.of(new WorkspaceEdit.Mkdirs("temp"),
+                        new WorkspaceEdit.Write("temp/overflow", new byte[]{1}))));
+                assertFalse(writer.workspaceStat("scratch", "temp").exists());
+                assertEquals(1, delivered.size());
+
+                writer.editWorkspace("scratch", List.of(new WorkspaceEdit.Move("out/value", "private/moved")));
+                VfsChangeEvent.EntryChange visible = delivered.get(1).changes().getFirst();
+                assertEquals(VfsChangeEvent.ChangeKind.DELETED, visible.kind());
+                assertEquals("out/value", visible.path().asString());
+                assertNull(visible.previousPath());
+                reader.close();
+                assertTrue(watch.isClosed());
+                writer.delete("scratch", "out/empty");
+                assertEquals(2, delivered.size());
             }
         }
     }

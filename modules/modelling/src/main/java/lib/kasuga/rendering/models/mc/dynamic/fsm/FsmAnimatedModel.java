@@ -146,6 +146,8 @@ public final class FsmAnimatedModel {
         return modelBound && modelInstance != null;
     }
 
+    public @Nullable ModelInstance clientModel() { return modelInstance; }
+
     /** {@code -1} until the machine is built (definitions not ready / model not bound yet). */
     public int machineVersion() {
         StateMachine<?> m = machine;

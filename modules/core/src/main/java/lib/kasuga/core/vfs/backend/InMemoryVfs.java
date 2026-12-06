@@ -462,6 +462,12 @@ public final class InMemoryVfs implements VirtualFileSystem {
                     }
 
                     @Override
+                    public List<VfsChangeEvent.EntryChange> previewChanges() {
+                        if (!applied || finished) throw new IllegalStateException("Participant has no applied reservation");
+                        return List.copyOf(allChanges);
+                    }
+
+                    @Override
                     public void rollback() {
                         if (finished) return;
                         if (applied) {

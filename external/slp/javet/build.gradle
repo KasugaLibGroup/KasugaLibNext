@@ -80,6 +80,7 @@ neoForge {
 
         gameTestServer {
             type = "gameTestServer"
+            gameDirectory = file('run/gameTestServer')
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
         }
 
@@ -172,6 +173,15 @@ dependencies {
 // gameTest source set re-declares its resource dir on top of Gradle's default convention (same as modelling).
 tasks.named('processGameTestResources', ProcessResources) {
     duplicatesStrategy = DuplicatesStrategy.INCLUDE
+}
+
+def gameTestRun = neoForge.runs.named('gameTestServer')
+def installScriptContentGameTestPack = tasks.register('installScriptContentGameTestPack', Copy) {
+    from 'src/gameTest/script-content'
+    into gameTestRun.flatMap { it.gameDirectory.dir('config/kasuga_lib/script-content/kasuga-javet-test') }
+}
+tasks.named('runGameTestServer') {
+    dependsOn installScriptContentGameTestPack
 }
 
 // This block of code expands all declared replace properties in the specified resource targets.

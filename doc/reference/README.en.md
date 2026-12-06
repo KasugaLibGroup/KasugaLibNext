@@ -77,6 +77,7 @@ References are organized against the current source; historical performance/clie
 | [Unified Resource Platform and Script Tickets](resource-platform.md) | Source identity, content signatures, routing, initial MC discovery, generations, and asynchronous script blocks |
 | [Virtual file systems](vfs.md) | `VirtualFileSystem`, `VfsPath`, directory/memory/ZIP backends, overlays, mounts, transactions, and MC pack bridges |
 | [Scripting and Javet Runtime Reference](scripting.md) | `ScriptRuntime`, package scanning, `package.toml`, module resolution, `@Api` security, FSM bridge, and Javet backend |
+| [Gameplay scripting API](game-scripting.md) | Custom blocks, entities and items, lifecycle and behavior hooks, networking, world data and commands (Chinese) |
 | [Formula Module](formula/README.md) | Expressions, Namespace, functions/variables, operators, and errors |
 | [Build and Verification Entries](../guides/verification.md) | Gradle tasks, standalone GL, client acceptance, and evidence boundaries |
 

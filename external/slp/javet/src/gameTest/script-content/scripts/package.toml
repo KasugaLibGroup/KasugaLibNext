@@ -1,0 +1,6 @@
+name = "javet_content_test"
+engine = "kasuga_lib_javet:javet"
+
+[entry]
+register = ["register"]
+server = ["server"]

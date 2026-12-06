@@ -16,8 +16,10 @@ import lib.kasuga.slp.javet.value.JavetValuePrimitive;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.net.URISyntaxException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
@@ -57,7 +59,7 @@ public class ModuleResolutionTest {
     @AfterEach
     void tearDown() {
         KasugaLibJavet.ENGINE_TYPE = savedEngineType;
-        if (engine != null) {
+        if (engine != null && engine.getRuntime() != null) {
             engine.getRuntime().lowMemoryNotification();
             engine.close();
         }
@@ -160,6 +162,19 @@ public class ModuleResolutionTest {
         ScriptModuleHandle second = engine.getLoadedModule("utils.js");
         assertSame(first, second);
         assertEquals("utils.js", second.getSourcePath());
+    }
+
+    @Test
+    void shouldCloseEngineWithNullAndUndefinedExports(@TempDir Path root) throws IOException, ScriptException {
+        ResolvedPackage scriptPackage = buildTempPackage(root, "index");
+        Files.writeString(root.resolve("pkg/scripts/index.js"),
+                "module.exports = { nullable: null, optional: undefined, live: {} };");
+        ScriptModuleHandle module = engine.loadModule(resolver.locateScript(scriptPackage, List.of()));
+        assertEquals(3, module.getExportNames().size());
+
+        engine.close();
+
+        assertNull(engine.getRuntime());
     }
 
     // --- require tests ---
@@ -271,6 +286,18 @@ public class ModuleResolutionTest {
             engine.executeEntry("index", is);
         }
         // executeEntry doesn't return a handle; just verify it doesn't throw
+    }
+
+    @Test
+    void shouldReleaseTemporaryRequireResults(@TempDir Path root) throws IOException, ScriptException {
+        ResolvedPackage scriptPackage = buildTempPackage(root, "index");
+        Files.writeString(root.resolve("pkg/scripts/utils.js"), "module.exports = {};");
+        int referencesBefore = engine.getRuntime().getReferenceCount();
+        byte[] entry = "for (let i = 0; i < 10; i++) require('./utils');".getBytes(StandardCharsets.UTF_8);
+
+        engine.executeEntry("index.js", new ByteArrayInputStream(entry), scriptPackage);
+
+        assertEquals(referencesBefore, engine.getRuntime().getReferenceCount());
     }
 
     @Test

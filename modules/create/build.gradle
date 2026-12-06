@@ -37,6 +37,7 @@ repositories {
 }
 
 useModProject(project(':modules:core'))
+useModProject(project(':modules:scripting'))
 // The Create preview demos reuse modelling's selector and smoke fixtures, so both
 // main and contentTesting must share the mod layer and its runtime dependencies below.
 useModProject(project(':modules:modelling'))

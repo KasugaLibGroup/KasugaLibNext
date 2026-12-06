@@ -4,6 +4,8 @@
 
 > For `ScriptBlockRegistry`, `ScriptSubmissionRing`, `ManagedScriptEntryPoint`, and the asynchronous `ScriptTicket` contract in the unified resource platform, see [Unified Resource Platform and Script Tickets](resource-platform.md#script-blocks-and-tickets).
 
+The global `Game` API exposes gameplay objects, events, network requests and forms, world saves, and commands. Installed content packs declare blocks, entities, and items in `entry.register` and bind their behavior in the server entry. [Game Scripting API (Chinese)](game-scripting.md)
+
 ## Modules and Coordinates
 
 | Module | Gradle Project | Mod ID / Packaging | Responsibility |

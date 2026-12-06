@@ -4,73 +4,67 @@ import com.mojang.datafixers.DataFixer;
 import lib.kasuga.core.saved.ScopedNbtSavedData;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.resources.ResourceKey;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.saveddata.SavedData;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 public class GlobalDeviceSavedData extends SavedData {
-
-    public static Factory<GlobalDeviceSavedData> FACTORY = new Factory<>(GlobalDeviceSavedData::new, GlobalDeviceSavedData::new);
+    public static final Factory<GlobalDeviceSavedData> FACTORY =
+            new Factory<>(GlobalDeviceSavedData::new, GlobalDeviceSavedData::new);
 
     protected ResourceLocation type;
-
     protected CompoundTag data = new CompoundTag();
-
     protected List<DeviceAttribute> attributes = new ArrayList<>();
 
     public GlobalDeviceSavedData(CompoundTag tag, HolderLookup.Provider provider) {
+        String savedType = tag.getString("type");
+        type = savedType.isEmpty() ? null : ResourceLocation.tryParse(savedType);
         data = tag.getCompound("deviceData");
-
-        CompoundTag attributes = tag.getCompound("attributes");
-
-        for (String allKey : attributes.getAllKeys()) {
-            ResourceLocation location = ResourceLocation.tryParse(allKey);
-            if(location == null)
-                continue;
-            CompoundTag attributeTag = attributes.getCompound(allKey);
-            DeviceAttributeType<?> type =
-                    DeviceRegistries.DEVICE_ATTRIBUTE.get(
-                            ResourceKey.create(DeviceRegistries.DEVICE_ATTRIBUTE_KEY, location)
-                    );
-            if (type != null) {
-                DeviceAttribute attribute = type.factory().apply(attributeTag.getCompound("data"), provider);
-                this.attributes.add(attribute);
+        if (tag.contains("attributes", Tag.TAG_LIST)) {
+            ListTag entries = tag.getList("attributes", Tag.TAG_COMPOUND);
+            for (int i = 0; i < entries.size(); i++) {
+                CompoundTag entry = entries.getCompound(i);
+                readAttribute(entry.getString("type"), entry.getCompound("data"), provider);
             }
+        } else {
+            CompoundTag legacy = tag.getCompound("attributes");
+            for (String key : legacy.getAllKeys()) readAttribute(key, legacy.getCompound(key).getCompound("data"), provider);
         }
+    }
+
+    private void readAttribute(String name, CompoundTag tag, HolderLookup.Provider provider) {
+        ResourceLocation id = ResourceLocation.tryParse(name);
+        if (id == null) return;
+        DeviceRegistries.DEVICE_ATTRIBUTE.getOptional(id).ifPresent(type -> attributes.add(type.factory().apply(tag, provider)));
     }
 
     public GlobalDeviceSavedData() {}
 
     public void load(Device device) {
         data = device.save(new CompoundTag());
-        this.type = DeviceRegistries.DEVICE.getKey(device.getType());
+        type = DeviceRegistries.DEVICE.getKey(device.getType());
     }
 
     public void save(Device device) {
-        if(DeviceRegistries.DEVICE.getKey(device.getType()) != this.type) {
-            return;
-        }
-        device.load(this.data);
+        if (Objects.equals(DeviceRegistries.DEVICE.getKey(device.getType()), type)) device.load(data.copy());
     }
 
     public Device create() {
-        if(this.type == null)
-            return null;
-        DeviceType<?> deviceType = DeviceRegistries.DEVICE.get(this.type);
-        if(deviceType == null) {
-            return null;
-        }
+        if (type == null) return null;
+        DeviceType<?> deviceType = DeviceRegistries.DEVICE.getOptional(type).orElse(null);
+        if (deviceType == null) return null;
         Device device = deviceType.create();
-        device.load(this.data);
+        device.load(data.copy());
         return device;
     }
 
     public static class Customized extends ScopedNbtSavedData<GlobalDeviceSavedData> {
-
         private final GlobalDeviceManager deviceManager;
 
         public Customized(GlobalDeviceManager deviceManager, Path path, HolderLookup.Provider provider, DataFixer fixer) {
@@ -86,18 +80,21 @@ public class GlobalDeviceSavedData extends SavedData {
     }
 
     @Override
-    public CompoundTag save(CompoundTag compoundTag, HolderLookup.Provider provider) {
-        compoundTag.put("deviceData", data);
-
-        CompoundTag attributesTag = new CompoundTag();
-
+    public CompoundTag save(CompoundTag tag, HolderLookup.Provider provider) {
+        if (type != null) tag.putString("type", type.toString());
+        tag.put("deviceData", data);
+        ListTag entries = new ListTag();
         for (DeviceAttribute attribute : attributes) {
-            CompoundTag attributeTag = new CompoundTag();
-            attributeTag.put("data", attribute.save(new CompoundTag(), provider));
-            String key = DeviceRegistries.DEVICE_ATTRIBUTE.getKey(attribute.getType()).toString();
-            attributesTag.put(key, attributeTag);
+            DeviceAttributeType<?> attributeType = attribute.getType();
+            if (!attributeType.persistent()) continue;
+            ResourceLocation id = DeviceRegistries.DEVICE_ATTRIBUTE.getKey(attributeType);
+            if (id == null) continue;
+            CompoundTag entry = new CompoundTag();
+            entry.putString("type", id.toString());
+            entry.put("data", attribute.save(new CompoundTag(), provider));
+            entries.add(entry);
         }
-        compoundTag.put("attributes", attributesTag);
-        return compoundTag;
+        tag.put("attributes", entries);
+        return tag;
     }
 }

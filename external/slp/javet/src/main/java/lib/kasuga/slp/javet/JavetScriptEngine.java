@@ -3,7 +3,13 @@ package lib.kasuga.slp.javet;
 import com.caoccao.javet.exceptions.JavetException;
 import com.caoccao.javet.interop.V8Host;
 import com.caoccao.javet.interop.V8Runtime;
+import com.caoccao.javet.interop.callback.IJavetDirectCallable;
+import com.caoccao.javet.interop.callback.JavetCallbackContext;
+import com.caoccao.javet.interop.callback.JavetCallbackType;
+import com.caoccao.javet.utils.JavetResourceUtils;
 import com.caoccao.javet.values.V8Value;
+import com.caoccao.javet.values.primitive.V8ValueString;
+import com.caoccao.javet.values.reference.IV8ValueArray;
 import com.caoccao.javet.values.reference.V8ValueFunction;
 import com.caoccao.javet.values.reference.V8ValueObject;
 import lib.kasuga.scripting.ScriptConsole;
@@ -34,7 +40,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 
 
 public class JavetScriptEngine implements ScriptEngine {
@@ -46,6 +54,8 @@ public class JavetScriptEngine implements ScriptEngine {
     /** sourcePath (module filePath / entry name) → the owning ResolvedPackage, for relative-require scoping. */
     private final Map<String, ResolvedPackage> sourcePathToPackage = new HashMap<>();
     private final Map<String, ScriptModule> scriptModules = new HashMap<>();
+    private final Set<String> globals = new HashSet<>();
+    private KasugaJavetConsoleInterceptor consoleInterceptor;
     private Map<EngineFeatureType<?>, EngineFeature> features = Map.of();
     private int gcTicks = 0;
     private PackageRegistry scopedPackages;
@@ -66,7 +76,7 @@ public class JavetScriptEngine implements ScriptEngine {
     public void init(ScriptConsole console) throws ScriptException {
         try {
             runtime = V8Host.getV8Instance().createV8Runtime();
-            KasugaJavetConsoleInterceptor consoleInterceptor = new KasugaJavetConsoleInterceptor(runtime, console);
+            consoleInterceptor = new KasugaJavetConsoleInterceptor(runtime, console);
             consoleInterceptor.register(runtime.getGlobalObject());
             this.converter = new FastJavetClassConverter(runtime);
             converter.setEngine(this);
@@ -197,64 +207,39 @@ public class JavetScriptEngine implements ScriptEngine {
         ScriptModuleHandle cached = loadedModules.get(sourcePath);
         if (cached != null) return cached;
 
+        String source = readSource(script);
         // Track owner so relative requires from this module scope to its own package.
         if (script.owner() != null) {
             sourcePathToPackage.put(sourcePath, script.owner());
         }
 
-        // Register partial handle to support circular requires
-        // (not yet populated, but present in cache to break cycles)
-        loadedModules.put(sourcePath, null);
-
-        String source = readSource(script);
-        try {
-            V8ValueFunction moduleFunc = runtime.getExecutor(source)
-                .setResourceName(sourcePath)
-                .compileV8ValueFunction(new String[]{"require", "exports", "module"});
-
-            V8ValueObject moduleObj = runtime.createV8ValueObject();
-            V8ValueObject exportsObj = runtime.createV8ValueObject();
+        Map<String, ScriptValue> exports = new HashMap<>();
+        try (V8ValueFunction moduleFunc = runtime.getExecutor(source).setResourceName(sourcePath)
+                    .compileV8ValueFunction(new String[]{"require", "exports", "module"});
+             V8ValueObject moduleObj = runtime.createV8ValueObject();
+             V8ValueObject exportsObj = runtime.createV8ValueObject();
+             V8Value requireFunc = createRequireFunc(sourcePath)) {
             moduleObj.set("exports", exportsObj);
-
-            V8Value requireFunc = createRequireFunc(sourcePath);
-
-            try {
-                moduleFunc.callVoid(null, requireFunc, exportsObj, moduleObj);
-
-                V8Value resultExports = moduleObj.get("exports");
-
-                Map<String, ScriptValue> exports = new HashMap<>();
-                try {
-                    if (resultExports instanceof V8ValueObject resultObj) {
-                        var propNames = resultObj.getOwnPropertyNames();
-                        try {
-                            int len = propNames.getLength();
-                            for (int i = 0; i < len; i++) {
-                                String key = propNames.getString(i);
-                                V8Value val = resultObj.get(key);
-                                exports.put(key, JavetValueBridge.wrap(val));
-                            }
-                        } finally {
-                            propNames.close();
+            moduleFunc.callVoid(null, requireFunc, exportsObj, moduleObj);
+            try (V8Value result = moduleObj.get("exports")) {
+                if (result instanceof V8ValueObject object) {
+                    try (IV8ValueArray keys = object.getOwnPropertyNames()) {
+                        int length = keys.getLength();
+                        for (int i = 0; i < length; i++) {
+                            String key = keys.getString(i);
+                            exports.put(key, JavetValueBridge.wrap(object.get(key)));
                         }
                     }
-                } finally {
-                    resultExports.close();
                 }
-
-                JavetModuleHandle handle = new JavetModuleHandle(exports, sourcePath, getType());
-                loadedModules.put(sourcePath, handle);
-                return handle;
-            } finally {
-                requireFunc.close();
-                exportsObj.close();
-                moduleFunc.close();
-                moduleObj.close();
             }
-        } catch (JavetException e) {
-            loadedModules.remove(sourcePath);
+        } catch (JavetException | RuntimeException e) {
+            for (ScriptValue value : exports.values()) release(value);
+            sourcePathToPackage.remove(sourcePath);
             throw new ScriptException(e);
         }
+        JavetModuleHandle handle = new JavetModuleHandle(exports, sourcePath, getType());
+        loadedModules.put(sourcePath, handle);
+        return handle;
     }
 
     @Override
@@ -274,25 +259,13 @@ public class JavetScriptEngine implements ScriptEngine {
             sourcePathToPackage.put(entryName, owner);
         }
         String code = readSource(source);
-        try {
-            V8ValueFunction moduleFunc = runtime.getExecutor(code)
-                .setResourceName(entryName)
-                .compileV8ValueFunction(new String[]{"require", "exports", "module"});
-
-            V8ValueObject moduleObj = runtime.createV8ValueObject();
-            V8ValueObject exportsObj = runtime.createV8ValueObject();
+        try (V8ValueFunction moduleFunc = runtime.getExecutor(code).setResourceName(entryName)
+                    .compileV8ValueFunction(new String[]{"require", "exports", "module"});
+             V8ValueObject moduleObj = runtime.createV8ValueObject();
+             V8ValueObject exportsObj = runtime.createV8ValueObject();
+             V8Value requireFunc = createRequireFunc(entryName)) {
             moduleObj.set("exports", exportsObj);
-
-            V8Value requireFunc = createRequireFunc(entryName);
-
-            try {
-                moduleFunc.callVoid(null, requireFunc, exportsObj, moduleObj);
-            } finally {
-                requireFunc.close();
-                exportsObj.close();
-                moduleFunc.close();
-                moduleObj.close();
-            }
+            moduleFunc.callVoid(null, requireFunc, exportsObj, moduleObj);
         } catch (JavetException e) {
             throw new ScriptException(e);
         }
@@ -316,29 +289,47 @@ public class JavetScriptEngine implements ScriptEngine {
 
     @Override
     public void registerGlobal(String name, Object api) {
-        try {
-            V8ValueObject v8Obj = (V8ValueObject) converter.toV8Value(runtime, api);
+        try (V8ValueObject v8Obj = converter.toV8Value(runtime, api)) {
             runtime.getGlobalObject().set(name, v8Obj);
+            globals.add(name);
         } catch (JavetException e) {
             throw new RuntimeException("Failed to register global API: " + name, e);
         }
     }
 
     public void close() {
-        loadedModules.clear();
         for (ScriptModule module : scriptModules.values()) {
             try { module.close(); } catch (Exception ignored) {}
         }
         scriptModules.clear();
-
-        if(runtime != null){
+        for (ScriptModuleHandle handle : loadedModules.values()) {
+            for (String name : handle.getExportNames()) release(handle.getExport(name));
+        }
+        loadedModules.clear();
+        sourcePathToPackage.clear();
+        if (runtime != null) {
             try {
+                V8ValueObject global = runtime.getGlobalObject();
+                for (String name : globals) global.delete(name);
+                if (consoleInterceptor != null) consoleInterceptor.unregister(global);
+            } catch (JavetException ignored) {
+            }
+            if (converter != null) converter.releaseCachedReferences();
+            try {
+                runtime.lowMemoryNotification();
                 runtime.close();
             } catch (JavetException e) {
                 // ignore
             }
             runtime = null;
         }
+        globals.clear();
+        consoleInterceptor = null;
+    }
+
+    private static void release(ScriptValue value) {
+        if (value == null) return;
+        try { value.close(); } catch (ScriptException ignored) {}
     }
 
     public FastJavetClassConverter getConverter() {
@@ -346,32 +337,36 @@ public class JavetScriptEngine implements ScriptEngine {
     }
 
     private V8Value createRequireFunc(String fromSourcePath) throws JavetException {
-        return runtime.getConverter().toV8Value(runtime,
-            (java.util.function.Function<String, V8Value>) moduleName -> {
-                if (requireResolver == null) {
-                    throw new RuntimeException("No require resolver set");
-                }
-                try {
-                    ScriptModuleHandle handle = requireResolver.resolve(moduleName, fromSourcePath);
-                    if (handle == null) {
-                        throw new RuntimeException("Module not found: " + moduleName);
+        return runtime.createV8ValueFunction(new JavetCallbackContext(
+                "require", JavetCallbackType.DirectCallNoThisAndResult,
+                (IJavetDirectCallable.NoThisAndResult<Exception>) arguments -> {
+                    if (arguments == null || arguments.length != 1 || !(arguments[0] instanceof V8ValueString name)) {
+                        throw new IllegalArgumentException("require() expects one module name string");
                     }
-                    try {
-                        V8ValueObject exports = runtime.createV8ValueObject();
-                        for (String key : handle.getExportNames()) {
-                            ScriptValue val = handle.getExport(key);
-                            if (val != null) {
-                                exports.set(key, converter.toV8Value(runtime, val));
-                            }
-                        }
-                        return exports;
-                    } catch (JavetException e) {
-                        throw new RuntimeException(e);
-                    }
-                } catch (ScriptException e) {
-                    throw new RuntimeException(e);
+                    return requireModule(name.getValue(), fromSourcePath);
+                }));
+    }
+
+    private V8ValueObject requireModule(String moduleName, String fromSourcePath) throws JavetException, ScriptException {
+        if (requireResolver == null) throw new IllegalStateException("No require resolver set");
+        ScriptModuleHandle handle = requireResolver.resolve(moduleName, fromSourcePath);
+        if (handle == null) throw new IllegalArgumentException("Module not found: " + moduleName);
+
+        V8ValueObject exports = runtime.createV8ValueObject();
+        try {
+            for (String key : handle.getExportNames()) {
+                ScriptValue value = handle.getExport(key);
+                if (value == null) continue;
+                try (V8Value converted = converter.toV8Value(runtime, value)) {
+                    exports.set(key, converted);
                 }
-            });
+            }
+            // Javet closes the reference after returning it to V8.
+            return exports;
+        } catch (JavetException | RuntimeException error) {
+            JavetResourceUtils.safeClose(exports);
+            throw error;
+        }
     }
 
     private String readSource(ResolvedScript script) throws ScriptException {

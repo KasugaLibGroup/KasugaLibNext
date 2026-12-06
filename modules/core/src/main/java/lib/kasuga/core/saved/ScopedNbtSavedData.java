@@ -1,13 +1,15 @@
 package lib.kasuga.core.saved;
 
-import com.electronwill.nightconfig.core.AbstractConfig;
+import com.mojang.logging.LogUtils;
 import com.mojang.datafixers.DataFixer;
-import net.minecraft.client.searchtree.SearchTree;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.level.storage.DimensionDataStorage;
+import net.neoforged.neoforge.common.IOUtilities;
 
 import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -38,14 +40,22 @@ public class ScopedNbtSavedData<T extends SavedData> extends CustomSavedData {
     }
     @Override
     public void save(Path path, HolderLookup.Provider provider) {
-        for (String data : pendingRemove) {
-            File f = new File(this.path.toFile(), data + ".nbt");
-            if(f.exists()) {
-                f.delete();
-            }
+        if (!pendingRemove.isEmpty()) {
+            // A previous save may still be writing a file that is now marked for deletion.
+            IOUtilities.waitUntilIOWorkerComplete();
+            pendingRemove.removeIf(this::deleteSavedFile);
         }
-
         this.dimensionDataStorage.save();
+    }
+
+    private boolean deleteSavedFile(String name) {
+        try {
+            Files.deleteIfExists(path.resolve(name + ".dat"));
+            return true;
+        } catch (IOException failure) {
+            LogUtils.getLogger().error("Could not delete saved data {}", name, failure);
+            return false;
+        }
     }
 
     public T get(String key) {
@@ -69,10 +79,10 @@ public class ScopedNbtSavedData<T extends SavedData> extends CustomSavedData {
         if(files == null) return List.of();
         ArrayList<String> list = new ArrayList<>();
         for (File file : files) {
-            if(file.isFile() && file.getName().endsWith(".nbt")) {
+            if (file.isFile() && file.getName().endsWith(".dat")) {
                 String fileName = file.getName();
-                String baseName = fileName.substring(0, fileName.length() - 4); // remove .nbt
-                list.add(baseName);
+                String baseName = fileName.substring(0, fileName.length() - 4);
+                if (!pendingRemove.contains(baseName)) list.add(baseName);
             }
         }
         return list;

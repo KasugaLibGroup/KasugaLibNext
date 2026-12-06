@@ -58,4 +58,10 @@ public abstract class UmlModelEntityRenderer<T extends Entity> extends EntityRen
             ModelRenderScheduler.markRenderedThisFrame(instance);
         }
     }
+
+    /** Draws vanilla decorations for a renderer that supplies a custom body. */
+    protected final void renderVanillaDetails(T entity, float yaw, float partialTick,
+                                              PoseStack pose, MultiBufferSource buffers, int light) {
+        super.render(entity, yaw, partialTick, pose, buffers, light);
+    }
 }

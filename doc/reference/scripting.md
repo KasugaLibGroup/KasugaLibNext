@@ -4,6 +4,8 @@
 
 > 面向统一资源平台的 `ScriptBlockRegistry`、`ScriptSubmissionRing`、`ManagedScriptEntryPoint` 与 `ScriptTicket` 异步调用契约另见 [统一资源平台与 Script Ticket](resource-platform.md#脚本块与-ticket)。
 
+游戏脚本的全局 `Game` 提供游戏对象、事件、双端消息与表单、世界存档和命令。本机安装的内容包可以通过启动入口 `entry.register` 声明自定义方块、实体和物品，再通过服务端入口绑定行为。[游戏脚本 API](game-scripting.md)
+
 ## 模块与依赖坐标
 
 | 模块 | Gradle 项目 | Mod ID / 类型 | 职责 |
@@ -111,8 +113,9 @@ client = ["index"]
 
 入口脚本过滤规则在 `ScriptPackage.startInternal(...)` 中区分两种模式：
 
-- **传统模式（`ScriptPackage.start(ScriptThreadGroup)`）**：按物理运行端 `FMLEnvironment.dist` 过滤。`Dist.DEDICATED_SERVER` 执行 `entry.common + entry.server`；`Dist.CLIENT` 执行 `entry.common + entry.client`。因此在集成服务端中也需要运行在物理客户端上的脚本，传统模式下需放入 `entry.common`（或使用下方的逻辑端受管模式）。
-- **受管模式（`ScriptPackage.startManaged(..., LogicalSide side, ...)`）**：按 `LogicalSide`（禁止传入 `LogicalSide.BOTH`）过滤：`LogicalSide.SERVER` 执行 `common + server`，`LogicalSide.CLIENT` 执行 `common + client`；同时绑定 `ScriptBlockRegistry.PackageSession`（环容量 `1024`），并注入全局 `ScriptBlocks` 与可选 `Resources`（`ScriptVfsFacade`）。
+- **游戏包（`ScriptRuntime`）**按逻辑运行端选择入口。服务端执行 `entry.common + entry.server`，单人集成服务端也适用。客户端执行 `entry.common + entry.client`。每次资源重载创建新的脚本会话和 `Game`。
+- **直接调用 `ScriptPackage.start(ScriptThreadGroup)`** 时按物理运行端 `FMLEnvironment.dist` 选择入口。专用服务端执行 `entry.common + entry.server`，物理客户端执行 `entry.common + entry.client`。
+- **受管模式（`ScriptPackage.startManaged(..., LogicalSide side, ...)`）**依据逻辑端选择入口，并绑定 `ScriptBlockRegistry.PackageSession`（环容量 `1024`）。脚本获得全局 `ScriptBlocks` 与可选的 `Resources`（`ScriptVfsFacade`）。
 
 ### ScriptThreadGroup 与 ScriptThread
 
