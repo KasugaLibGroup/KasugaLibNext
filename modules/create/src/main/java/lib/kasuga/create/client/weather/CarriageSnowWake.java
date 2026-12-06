@@ -75,7 +75,7 @@ final class CarriageSnowWake {
 
             // Snow inherits only part of the train's speed. The wheels pull away as it drifts outward.
             Vec3 velocity = forward.scale(speed * (0.25 + RANDOM.nextDouble() * 0.18))
-                    .add(outward.scale(0.035 + RANDOM.nextDouble() * 0.070))
+                    .add(outward.scale(0.050 + RANDOM.nextDouble() * 0.090))
                     .add(0, 0.036 + RANDOM.nextDouble() * 0.032, 0);
             int lifetime = 23 + RANDOM.nextInt(11);
             float opacity = (0.27f + RANDOM.nextFloat() * 0.16f) * Mth.lerp(amount, 0.65f, 1f);
