@@ -24,6 +24,7 @@ public final class ModifyContraptionWeatherEffectEvent extends Event {
     private Mode mode;
     private float fogAmount;
     private float particleAmount;
+    private float snowWakeAmount;
     private boolean requiresSkyExposure = true;
     private Direction fogWakeDirection;
 
@@ -73,6 +74,15 @@ public final class ModifyContraptionWeatherEffectEvent extends Event {
     /** Controls vanilla particles in {@link Mode#SNOW_MIST} and {@link Mode#BLOWING_SAND}. */
     public void setParticleAmount(float particleAmount) {
         this.particleAmount = normalize(particleAmount);
+    }
+
+    public float getSnowWakeAmount() {
+        return snowWakeAmount;
+    }
+
+    /** Controls how much trackside snow a moving train lifts, independently of the precipitation mode. */
+    public void setSnowWakeAmount(float snowWakeAmount) {
+        this.snowWakeAmount = normalize(snowWakeAmount);
     }
 
     public boolean requiresSkyExposure() {

@@ -253,11 +253,14 @@ flowchart LR
 
 ![实机截图：雨中行驶的 Create 车厢，车顶及侧壁外覆水雾](images/contraption-water-mist.jpg)
 
+行驶中的 Create 列车会从转向架两侧的积雪扬起贴近轨面的雪雾。雪雾从雪面升起，在世界空间向外散开并逐渐落到列车后方。晴天也会触发，出雾量随车速增加。
+
 客户端在 `NeoForge.EVENT_BUS` 上监听 `lib.kasuga.create.content.contraption.event.ModifyContraptionWeatherEffectEvent`。附近可渲染的车体每刻都会收到事件，晴天和静止时也会触发。监听器可以用 `getEntity()` 和 `getSpeed()` 获取车体及其平移速度。
 
 - `setMode(...)` 选择 `OFF`、`WATER_MIST`、`SNOW_MIST` 或 `BLOWING_SAND`。
 - `setFogAmount(...)` 控制雾量。`setParticleAmount(...)` 单独控制原版雪花或沙尘粒子量。两者范围都是 `0` 到 `1`。
-- `setRequiresSkyExposure(false)` 允许在遮挡下发射。晴天强制开启时，选择对应模式并为所需的通道设置正数。
+- `setSnowWakeAmount(...)` 独立控制扬雪量，范围为 `0` 到 `1`。设为 `0` 可关闭扬雪，轨旁有积雪时即使 `Mode.OFF` 也可扬雪。
+- `setRequiresSkyExposure(false)` 允许在遮挡下发射。晴天强制开启车身表面雾时，选择对应模式并为所需的通道设置正数。
 
 ## 6. 通用配置与默认开关
 

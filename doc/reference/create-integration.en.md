@@ -263,13 +263,16 @@ blocks whose selection shape extends outside their anchor cell:
 
 Water and snow mist hug the roof and walls of Create contraptions and fade outward. Rain striking the body is rendered as suspended water mist. Blowing sand gathers along the lower body. The mist layer moves and rotates with the contraption. Vanilla snowflakes and dust spawn from the outer collision faces and inherit the motion of the emission point before drifting away. During world rain, the entity's biome selects the effect for exposed surfaces. Default amounts rise above 0.12 blocks per tick and reach the weather-dependent maximum at 0.65 blocks per tick.
 
+Moving Create trains lift settled snow from the track shoulders beside their bogeys. The low puffs spread outward in world space and trail behind the train. The wake also forms in clear weather, with denser mist at higher speeds.
+
 ![Minecraft client screenshot of water mist on the roof and sides of a Create carriage in rain](images/contraption-water-mist.jpg)
 
 Subscribe to `lib.kasuga.create.content.contraption.event.ModifyContraptionWeatherEffectEvent` on the client-side `NeoForge.EVENT_BUS`. It fires each tick for nearby, render-ready contraptions, including in clear weather and at rest. Listeners can read the contraption and its translational speed through `getEntity()` and `getSpeed()`.
 
 - `setMode(...)` selects `OFF`, `WATER_MIST`, `SNOW_MIST`, or `BLOWING_SAND`.
 - `setFogAmount(...)` controls the mist density. `setParticleAmount(...)` independently controls the vanilla snowflakes or dust. Both amounts range from `0` to `1`.
-- `setRequiresSkyExposure(false)` allows emission under cover. To force an effect in clear weather, select a mode and set a positive amount for the desired channel.
+- `setSnowWakeAmount(...)` controls the wake density independently, from `0` to `1`. Set it to `0` to disable the wake. Settled snow can produce a wake even in `Mode.OFF`.
+- `setRequiresSkyExposure(false)` allows emission under cover. To force surface mist in clear weather, select a mode and set a positive fog amount.
 
 ## 6. Common Configuration and Default Overrides
 
