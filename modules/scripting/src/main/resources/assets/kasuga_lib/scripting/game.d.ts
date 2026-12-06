@@ -597,6 +597,8 @@ export interface ScriptHost {
     modVersion(modId: string): string | null;
     /** Read config/kasuga_lib/scripts/<package-name>.json, or package config.json. */
     config(): JsonValue | null;
+    /** Merge top-level keys, persist the JSON object and emit package.config_changed when the value changes. */
+    updateConfig(patch: Readonly<Record<string, JsonValue>>): Readonly<Record<string, JsonValue>>;
 }
 
 export interface ScheduledTask {
@@ -986,35 +988,136 @@ export interface ScriptOverlay {
     remove(done: Done<boolean>): void;
 }
 
-export interface LocalFormResult {
-    readonly status: "submitted" | "cancelled";
-    readonly values?: Readonly<Record<string, string | boolean>>;
-}
+export type LocalFormResult<Fields extends readonly FormField[] = readonly FormField[]> =
+    | { readonly status: "submitted"; readonly values: FormValues<Fields> }
+    | { readonly status: "cancelled"; readonly values?: never };
 
 export interface ScriptUi {
     /** Client only. Open a form without a server round trip. */
-    form(definition: FormDefinition, done: Done<LocalFormResult>): void;
+    form<const Fields extends readonly FormField[]>(definition: FormDefinition<Fields>, done: Done<LocalFormResult<Fields>>): void;
+    /** Client only. Prefill saved fields and persist submitted values in the package configuration. */
+    configuration<const Fields extends readonly FormField[]>(definition: FormDefinition<Fields>,
+        done: Done<LocalFormResult<Fields>>): void;
     overlay(done: Done<ScriptOverlay>): void;
+    /** Client only. Install a scripted screen, HUD panel or interactive world panel. */
+    panel<Mode extends PanelMode = "screen">(name: ResourceId,
+        definition: { readonly mode?: Mode } & ScriptPanelDefinition<Mode>,
+        done: Done<ScriptPanel<Mode>>): void;
 }
 
-export type ScriptMenuNode =
-    | { readonly type: "row" | "column"; readonly children: readonly ScriptMenuNode[] }
+type ScriptPanelDisplay =
     | { readonly type: "text"; readonly text: string }
-    | { readonly type: "button"; readonly id: string; readonly label?: string }
-    /** Player inventory slots 0–35 or container storage slots 0–53. */
-    | { readonly type: "player_slot" | "storage_slot"; readonly index: number };
+    /** Display a value from 0 to 1. Supply an ID to update an existing bar. */
+    | { readonly type: "progress"; readonly id?: string; readonly value?: number;
+        readonly width?: number; readonly height?: number }
+    /** Render a resource-pack texture. Width and height default to 16 GUI pixels. */
+    | { readonly type: "image"; readonly texture: ResourceId; readonly width?: number; readonly height?: number }
+    /** Display a registered item's icon. Width and height default to 16 GUI pixels. */
+    | { readonly type: "item"; readonly id: ResourceId; readonly width?: number; readonly height?: number }
+    | { readonly type: "spacer"; readonly width?: number; readonly height?: number };
 
-export interface ScriptMenuDefinition {
+type MenuControlOptions = {
+    /** Unique within the menu or panel. */
+    readonly id: string;
+    readonly label?: string;
+    /** Width in GUI pixels. Defaults to 120. */
+    readonly width?: number;
+};
+
+export type ScriptInputControl = MenuControlOptions & (
+    /** Single line of text. Defaults to 256 characters, up to 1024. */
+    | { readonly type: "text_field"; readonly value?: string; readonly maxLength?: number }
+    | { readonly type: "toggle"; readonly value?: boolean }
+    /** Bounds default to 0 and 1. Step defaults to one hundredth of the range. */
+    | { readonly type: "slider"; readonly value?: number; readonly min?: number; readonly max?: number; readonly step?: number }
+    /** One to 64 distinct choices. The first is selected by default. */
+    | { readonly type: "choice"; readonly value?: string; readonly options: readonly string[] }
+);
+
+type ScriptMenuControl = ScriptPanelDisplay | ScriptInputControl
+    | { readonly type: "button"; readonly id: string; readonly label?: string };
+
+export type PanelMode = "screen" | "hud" | "world";
+
+export type ScriptPanelNode<Mode extends PanelMode> =
+    | (Mode extends "hud" ? ScriptPanelDisplay : ScriptMenuControl)
+    | { readonly type: "row" | "column"; readonly children: readonly ScriptPanelNode<Mode>[] };
+
+export interface WorldPanelPlacement {
+    /** World position of the center of the panel. */
+    readonly x?: number;
+    readonly y?: number;
+    readonly z?: number;
+    /** Y-X-Z Euler rotation in degrees. */
+    readonly yaw?: number;
+    readonly pitch?: number;
+    readonly roll?: number;
+    /** Blocks per GUI pixel. Defaults to 0.01. */
+    readonly scale?: number;
+}
+
+export type ScriptPanelDefinition<Mode extends PanelMode = PanelMode> = Mode extends PanelMode ? {
+    readonly title?: string;
+    readonly width?: number;
+    readonly children: readonly ScriptPanelNode<Mode>[];
+} & (Mode extends "world" ? WorldPanelPlacement & { readonly mode: "world" }
+    : Mode extends "hud" ? { readonly mode: "hud"; readonly left?: number; readonly top?: number }
+        : { readonly mode?: "screen" }) : never;
+
+export interface ScriptPanel<Mode extends PanelMode = PanelMode> {
+    id(): ResourceId;
+    get(done: Done<{ readonly id: ResourceId; readonly mode: Mode; readonly closed: boolean }>): void;
+    setProgress(id: string, value: number, done: Done<boolean>): void;
+    readonly placement: Mode extends "world" ? (definition: WorldPanelPlacement, done: Done<boolean>) => void : never;
+    /** Open the world's free-pointer UI while no screen is active. */
+    readonly openPointer: Mode extends "world" ? (done: Done<boolean>) => void : never;
+    remove(done: Done<boolean>): void;
+}
+
+export type ScriptComposeMenuNode = ScriptMenuControl
+    | { readonly type: "row" | "column"; readonly children: readonly ScriptComposeMenuNode[] };
+
+type ScriptMenuSlot<Backend extends "vanilla" | "ldlib"> = {
+    readonly type: "player_slot" | "storage_slot";
+    /** Player inventory slots 0–35 or container storage slots 0–53. */
+    readonly index: number;
+} & (Backend extends "vanilla"
+    /** Optional paired coordinates of the upper-left corner, relative to the menu. */
+    ? { readonly x: number; readonly y: number } | { readonly x?: never; readonly y?: never }
+    : { readonly x?: never; readonly y?: never });
+
+export type ScriptMenuNode<Backend extends "vanilla" | "ldlib" = "vanilla" | "ldlib"> =
+    | ScriptMenuControl
+    | { readonly type: "row" | "column"; readonly children: readonly ScriptMenuNode<Backend>[] }
+    | ScriptMenuSlot<Backend>
+    | (Backend extends "ldlib" ? { readonly type: "compose"; readonly children: readonly ScriptComposeMenuNode[] } : never);
+
+export type ScriptMenuDefinition = {
     readonly title?: string;
     /** Layout width in GUI pixels, between 60 and 320. Defaults to 176. */
     readonly width?: number;
-    readonly children: readonly ScriptMenuNode[];
-}
+} & (
+    | { readonly backend: "vanilla"; readonly children: readonly ScriptMenuNode<"vanilla">[] }
+    /** Requires LDLib2. The default backend. */
+    | { readonly backend?: "ldlib"; readonly children: readonly ScriptMenuNode<"ldlib">[] }
+);
 
 export interface MenuAction {
     readonly id: ResourceId;
     readonly player: Uuid;
     readonly action: string;
+    readonly menu: number;
+}
+
+export interface UiInput {
+    readonly id: ResourceId;
+    readonly control: string;
+    /** Text and choice values are strings, toggles are booleans, and sliders are numbers. */
+    readonly value: string | boolean | number;
+}
+
+export interface MenuInput extends UiInput {
+    readonly player: Uuid;
     readonly menu: number;
 }
 
@@ -1024,12 +1127,18 @@ export interface ScriptMenu {
     open(player: Uuid, done: Done<number | null>): void;
     /** Bind storage slots to an unsided, accessible native block container. */
     open(player: Uuid, storage: ScriptInventory, done: Done<number | null>): void;
-    onAction(listener: Listener<{ readonly event: "menu.action" } & MenuAction>): Subscription;
+    /** Update an identified progress bar. Returns false for a closed or different window. */
+    setProgress(player: Uuid, window: number, id: string, value: number, done: Done<boolean>): void;
+    onAction(listener: Listener<GameEvent<"menu.action">>): Subscription;
+    /** Receive validated changes to controls in open instances of this menu. */
+    onInput(listener: Listener<GameEvent<"menu.input">>): Subscription;
 }
 
 export interface ScriptMenus {
     /** Whether the LDLib2 integration is installed on the current server. */
     available(): boolean;
+    /** Whether the backend is available on the current server. Opening also checks the viewer's client. */
+    available(backend: "vanilla" | "ldlib" | "compose"): boolean;
     /** Reusable menu handle for a definition belonging to the installed script package. */
     type(id: ResourceId): ScriptMenu;
 }
@@ -1222,7 +1331,14 @@ export interface GameEventMap {
     };
     "menu.click": MenuClickEvent;
     "menu.clicked": MenuClickEvent;
+    "ui.action": { readonly id: ResourceId; readonly action: string };
+    "ui.input": UiInput;
+    "package.config_changed": {
+        readonly previous: JsonValue | null;
+        readonly config: Readonly<Record<string, JsonValue>>;
+    };
     "menu.action": MenuAction;
+    "menu.input": MenuInput;
     "form.input": LiveFormInput;
     "command.before": Actor & CommandSourceSnapshot & {
         readonly command: string;

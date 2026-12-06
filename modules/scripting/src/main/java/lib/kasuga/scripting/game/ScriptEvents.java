@@ -30,7 +30,8 @@ public final class ScriptEvents implements ReusableScriptHandle {
     private static final Set<String> EVENTS = Set.of(
             "server.tick", "server.started", "server.stopping", "server.stopped", "client.tick", "client.key", "client.mouse", "client.join", "client.leave",
             "world.ready", "world.load", "world.save", "world.unload", "world.tick", "chunk.load", "chunk.unload",
-            "create.device", "menu.open", "menu.close", "menu.stack", "menu.click", "menu.clicked", "menu.action", "form.input",
+            "ui.action", "ui.input", "package.config_changed",
+            "create.device", "menu.open", "menu.close", "menu.stack", "menu.click", "menu.clicked", "menu.action", "menu.input", "form.input",
             "player.join", "player.leave", "player.respawn",
             "player.dimension", "player.chat", "block.use", "block.attack", "block.break", "block.place", "block.neighbor", "block.drops",
             "entity.join", "entity.leave", "entity.tick", "entity.interact", "entity.attack", "entity.damage", "entity.death",

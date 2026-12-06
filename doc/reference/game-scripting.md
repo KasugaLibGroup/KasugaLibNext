@@ -484,32 +484,66 @@ Game.blocks().behavior("locker", "inventory_open", ({ inventory, snapshot }) => 
 })
 ```
 
-### LDLib2 菜单
+### 脚本菜单
 
-安装双端 LDLib2 集成后，在 `entry.register` 用 `GameRegistry.menu` 声明组件树。组件包括横排、竖排、文本、按钮和原生物品槽。`Game.menus().type(id)` 返回包内复用的菜单句柄。`open(player, done)` 打开只绑定玩家库存的菜单。菜单含 `storage_slot` 时，用 `open(player, inventory, done)` 绑定同维度、交互距离内的无方向方块库存。菜单打开后继续检查该位置的容器和玩家距离。`onAction(listener)` 接收服务端按钮事件，事件含 `player`、`action`、`id` 和原生窗口号 `menu`。
+在安装内容包的 `entry.register` 中用 `GameRegistry.menu(id, definition)` 声明菜单。`Game.menus().type(id)` 返回包内复用的句柄。
+
+| 后端 | 使用方式 |
+| --- | --- |
+| 原版 | 设 `backend: "vanilla"`，在双端安装注册此菜单的内容包。支持原版鼠标操作和库存快捷转移。 |
+| LDLib2 | 省略 `backend` 或设 `backend: "ldlib"`，双端安装 KasugaLib 的 LDLib2 适配器。 |
+| Compose | 在 LDLib2 组件树中加入 `{ type: "compose", children }`，双端再安装 Compose 适配器。库存槽放在 Compose 子树外。 |
+
+`menus.available()` 检查服务端 LDLib2 适配器。可传 `"vanilla"`、`"ldlib"` 或 `"compose"` 查询指定后端。打开菜单时还会检查玩家客户端的适配能力。
+
+| 节点 `type` | 字段与行为 |
+| --- | --- |
+| `row`、`column` | `children` 是子组件数组。原版菜单和面板会将超宽的行换行。 |
+| `text`、`button` | 文本传 `text`。按钮传唯一的 `id` 和可选 `label`，按下后触发动作回调。 |
+| `text_field` | 传 `id`、可选 `label`、`value`、`width` 和 `maxLength`。初始文本为空，长度上限默认 256，可设 1–1024。只接受单行文本。 |
+| `toggle` | `value` 为布尔值，默认 `false`。同样支持 `id`、`label` 和 `width`。 |
+| `slider` | `min` 和 `max` 默认 0 和 1，`step` 默认范围的百分之一。`value` 默认为下界，交互值按步长取整，两个端点均可选中。 |
+| `choice` | `options` 提供 1–64 个互异字符串。`value` 必须是选项之一，默认第一项。 |
+| `progress` | `value` 在 0–1 之间，支持 `width`、`height`。传唯一 `id` 后可通过句柄更新。 |
+| `image`、`item`、`spacer` | 图片传 `texture`（资源 ID，如 `minecraft:textures/item/diamond.png`），图标传已注册物品的 `id`。三者均支持 `width` 和 `height`。 |
+| `player_slot`、`storage_slot` | `index` 分别是玩家主库存的 0–35 和绑定容器的 0–53。原版菜单可同时传 `x`、`y`，指定槽位左上角相对于菜单左上角的坐标，单位是 GUI 像素。 |
+
+`menu.open(player, done)` 可打开展示菜单或使用玩家库存的菜单。包含 `storage_slot` 时调用 `menu.open(player, inventory, done)`，绑定同维度、交互距离内且玩家有权限使用的无方向方块库存。打开成功返回窗口号。包卸载、玩家离开、容器被替换或 `Game.items().closeMenu()` 会关闭窗口。
+
+`menu.onAction(listener)` 订阅 `menu.action`，提供 `id`、`player`、`menu` 和 `action`。`menu.onInput(listener)` 订阅 `menu.input`，提供 `id`、`player`、`menu`、`control` 和校验后的 `value`。文本和选项返回字符串，开关返回布尔值，滑块返回数字。输入随玩家编辑发出，初始值不触发回调。`menu.setProgress(player, window, id, value, done)` 更新指定玩家窗口内的进度条，窗口已经关闭时返回 `false`。
 
 ```js
 // register.js
-GameRegistry.menu("workbench", {
+// @ts-check
+/** @type {import("game").ScriptMenuDefinition} */
+const definition = {
+  backend: "vanilla",
   title: "工坊",
   children: [
-    { type: "text", text: "材料" },
     { type: "row", children: [{ type: "storage_slot", index: 0 }, { type: "player_slot", index: 0 }] },
+    { type: "slider", id: "speed", label: "速度", min: 0, max: 100, step: 5 },
+    { type: "progress", id: "speed_preview" },
     { type: "button", id: "confirm", label: "确认" }
   ]
-})
+}
+GameRegistry.menu("workbench", definition)
 
 // server.js
-if (Game.menus().available()) {
+// @ts-check
+if (Game.menus().available("vanilla")) {
   const menu = Game.menus().type("workbench")
   menu.onAction(({ player, action }) => console.log(player, action))
+  menu.onInput(({ player, menu: window, control, value }) => {
+    if (control === "speed" && typeof value === "number") {
+      menu.setProgress(player, window, "speed_preview", value / 100, () => {})
+    }
+  })
   Game.blocks().behavior("locker", "inventory_open", ({ snapshot, inventory }) => {
     menu.open(snapshot.player, inventory, () => {})
   })
 }
 ```
 
-布局由宿主通过原生菜单数据发送，客户端按相同的组件树生成槽位。`player_slot` 使用玩家主库存的索引 0–35，`storage_slot` 使用绑定容器的索引 0–53。缺少任一端适配器时，打开操作在回调中返回错误。原生宿主拒绝打开时返回 `null`。玩家离开交互范围、容器被替换、包重载或 `Game.items().closeMenu()` 都会关闭对应窗口。[双端 UI](ldlib-compose.md)
 
 ## 世界、维度和区块
 
@@ -586,7 +620,9 @@ events.emit(name, data) 向同一逻辑端当前游戏运行时的脚本发布 c
 | `menu.open` / `menu.close` | 服务端 | 原版容器菜单的打开和关闭。快照含 player、menuId、slots 和可用的 type。 |
 | `menu.click` / `menu.clicked` | 服务端 | 脚本储物菜单的点击前后快照，含菜单槽位、点击类型、槽内与光标堆叠。`menu.click` 可拦截。 |
 | `menu.stack` | 服务端 | 原版物品叠放操作的前置通知，包含点击动作、所在菜单和两侧堆叠。可拦截。 |
-| `menu.action` | 服务端 | 活动 LDLib2 菜单的按钮事件，发给菜单所属包。 |
+| `menu.action` / `menu.input` | 服务端 | 活动脚本菜单的按钮事件与控件输入，发给菜单所属包。 |
+| `ui.action` / `ui.input` | 客户端 | 脚本屏幕或世界面板的按钮事件与控件输入。 |
+| `package.config_changed` | 配置变更的一端 | 包 JSON 配置的原值与新值。 |
 | `form.input` | 服务端 | 仅向活动表单所属包报告字段变化或按钮点击。含玩家、表单 UUID、版本和完整字段快照。 |
 | `command.before` | 服务端 | 命令文本、根节点和完整来源快照。可按根节点 ID 接管执行。 |
 | `command.result` | 服务端 | 通过脚本执行的命令结果、消息、执行来源和发起包名。 |
@@ -953,6 +989,30 @@ Game.cameras().free({ x: 0, y: 80, z: 0, width: 160, height: 90 }, (camera, erro
 
 场景、摄像机、物理、渲染效果和 UI 资源按包和所属世界的生命周期释放。自定义底层渲染后端、原生实体渲染器类和角色控制器构造使用对应的 Java 接口。
 
+### 客户端屏幕、HUD 与世界面板
+
+`Game.ui().panel(name, definition, done)` 在客户端世界内创建面板，回调返回其复用句柄。`screen`（默认）打开独立屏幕，`hud` 使用窗口左上角起算的 `left`、`top` 定位，`world` 在世界坐标 `x`、`y`、`z` 处创建面板。世界面板支持按度数设置 `yaw`、`pitch`、`roll`，用 `scale` 设置每 GUI 像素对应的方块长度，默认 `0.01`。
+
+面板复用原版菜单的组件树。库存槽使用服务端菜单。HUD 接受文本、图片、物品图标、间距和进度条。屏幕和世界面板还接受按钮与输入控件。`ui.action` 回调提供 `id` 与 `action`，`ui.input` 提供 `id`、`control` 和与菜单一致的 `value`。事件的 `id` 由包命名空间和面板名组成，可通过 `panel.id()` 获取。
+
+`panel.setProgress(id, value, done)` 更新具名进度条。`panel.placement(definition, done)` 重新设置世界面板的坐标和朝向。`panel.openPointer(done)` 在游戏中打开世界 UI 指针层，可点击和输入，按 Escape 退出指针层。关闭独立屏幕、切换客户端世界、移除句柄或卸载包时，宿主回收相应面板及输入注册。
+
+```js
+// client.js
+// @ts-check
+/** @type {import("game").ScriptPanelDefinition<"hud">} */
+const definition = {
+  mode: "hud", left: 12, top: 12, width: 160, title: "工坊",
+  children: [{ type: "progress", id: "load", value: 0.25 }]
+}
+Game.ui().panel("workshop_status", definition, (panel, error) => {
+  if (error === null) panel.setProgress("load", 0.8, () => {})
+})
+```
+
+`Game.ui().form(definition, done)` 打开客户端本地表单。`Game.ui().configuration(definition, done)` 用当前包的 JSON 配置预填表单，提交时合并表单字段并保存。取消保留之前的配置。配置变更会发出 `package.config_changed` 事件，携带原值 `previous` 和新值 `config`。`Game.host().config()` 读取配置，`Game.host().updateConfig(patch)` 可直接合并顶层键。
+
+
 ## 包资源、宿主信息与任务
 
 `Game.resources()` 以当前包目录为根查询是否存在文件、列出目录项，或将包内文件读为 UTF-8 与 Base64。单个文件的读取上限是 1 MiB。资源句柄的路径总是相对于该包目录。
@@ -1019,7 +1079,7 @@ Game.tasks().every(20, ({ tick }) => console.log("tick", tick))
 | 其他原生注册表 | 状态效果、流体、声音、创造栏、物品与文档组件、全局设备和设备属性。 | 新原生注册表类型。 |
 | 配方、标签与战利品 | 包数据生成、配方查询和原版合成试算、tag 成员、战利品抽取及掉落规则。 | 自定义配方序列化器和实时合成拦截。 |
 | 结构与世界生成 | 原版 worldgen 数据、条件方块放置特性、群系修饰器、结构读取、放置和保存。 | 自定义并行生成阶段与生成器。 |
-| 屏幕、容器布局与 HUD | 双端表单、LDLib2 菜单树与绑定槽位、原版菜单生命周期、HUD 提示和过场。 | 自定义原生控件、Compose 组件、任意菜单类型。 |
+| 屏幕、容器布局与 HUD | 双端表单、配置表单、原版与 LDLib2 菜单、Compose 子树、绑定库存槽、独立屏幕、HUD 和交互式世界面板。 | 自定义原生控件、任意 Compose 组件。 |
 | 资源与 VFS | 包文件读取、托管资源授权、可写工作区、原子事务及路径变更订阅。 | 自定义资源编译器和 VFS 后端。 |
 | 定时与任务 | 宿主 tick 任务、间隔任务和 `.dat` 持久化的版本化工作流。 | — |
 | 动画与 FSM | Animator 变量、FSM 条件和动作，以及绑定模型的方块和实体状态与参数。 | 新的原生参数 codec 和姿态后端。 |

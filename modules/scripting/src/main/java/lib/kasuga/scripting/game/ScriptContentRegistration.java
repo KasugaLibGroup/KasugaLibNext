@@ -114,6 +114,7 @@ public final class ScriptContentRegistration {
     void install() {
         modBus.addListener(this::register);
         modBus.addListener(this::registerFeature);
+        modBus.addListener(this::registerMenus);
         modBus.addListener(this::attributes);
         modBus.addListener(this::bucketCapabilities);
         modBus.addListener(this::findPacks);
@@ -127,6 +128,16 @@ public final class ScriptContentRegistration {
 
     private void registerFeature(RegisterEvent event) {
         event.register(Registries.FEATURE, ScriptBlockFeature.ID, ScriptBlockFeature::new);
+    }
+
+    private void registerMenus(RegisterEvent event) {
+        event.register(Registries.MENU, registry -> {
+            for (Map.Entry<ResourceLocation, ScriptMenuDefinition> entry : menus.entrySet()) {
+                if (entry.getValue().backend() == ScriptMenuDefinition.Backend.VANILLA) {
+                    registry.register(entry.getKey(), ScriptNativeMenu.type(entry.getKey()));
+                }
+            }
+        });
     }
 
     private void bucketCapabilities(RegisterCapabilitiesEvent event) {

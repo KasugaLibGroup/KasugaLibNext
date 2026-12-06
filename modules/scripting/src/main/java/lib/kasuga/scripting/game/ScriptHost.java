@@ -1,10 +1,14 @@
 package lib.kasuga.scripting.game;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import lib.kasuga.core.resource.pack.ScopedPackResources;
 import lib.kasuga.core.resource.routing.StrictResourceJson;
+import lib.kasuga.scripting.ScriptException;
 import lib.kasuga.scripting.module.ResolvedPackage;
 import lib.kasuga.scripting.security.Api;
 import lib.kasuga.scripting.value.ReusableScriptHandle;
+import lib.kasuga.scripting.value.ScriptValue;
 import net.minecraft.SharedConstants;
 import net.neoforged.fml.ModList;
 import net.neoforged.fml.loading.FMLPaths;
@@ -16,10 +20,13 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 public final class ScriptHost implements ReusableScriptHandle {
+    private static final int CONFIG_BYTES = 65_536;
+    private static final Object CONFIG_WRITE_LOCK = new Object();
     private final ScriptGame game;
     private final @Nullable ResolvedPackage source;
 
@@ -48,14 +55,44 @@ public final class ScriptHost implements ReusableScriptHandle {
 
     @Api public @Nullable Object config() {
         game.requireOwner();
+        return decode(readConfig());
+    }
+
+    @Api public Object updateConfig(ScriptValue patch) throws ScriptException {
+        return updateConfig(GameData.object(patch));
+    }
+
+    Object updateConfig(JsonObject changes) {
+        game.requireOwner();
+        Path path = configPath();
+        if (path == null) throw new IllegalArgumentException("Invalid package name for a configuration file");
+        JsonObject merged;
+        JsonElement previous;
+        synchronized (CONFIG_WRITE_LOCK) {
+            previous = readConfig();
+            if (previous != null && !previous.isJsonNull() && !previous.isJsonObject()) {
+                throw new IllegalStateException("Package configuration is not a JSON object");
+            }
+            merged = previous != null && previous.isJsonObject() ? previous.getAsJsonObject().deepCopy() : new JsonObject();
+            for (Map.Entry<String, JsonElement> field : changes.entrySet()) merged.add(field.getKey(), field.getValue());
+            if (merged.equals(previous)) return decode(merged);
+            writeConfig(path, merged);
+        }
+        Object value = decode(merged);
+        Map<String, Object> event = new LinkedHashMap<>();
+        event.put("event", "package.config_changed");
+        event.put("previous", decode(previous));
+        event.put("config", value);
+        game.whenReady(() -> game.events().dispatch("package.config_changed", null, event));
+        return value;
+    }
+
+    @Nullable JsonElement readConfig() {
         try {
-            if (game.packageName.matches("@?[a-zA-Z0-9_-][a-zA-Z0-9_.-]*(/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*)?")) {
-                Path path = ScopedPackResources.safeResolve(FMLPaths.CONFIGDIR.get(), "kasuga_lib", "scripts",
-                        game.packageName + ".json");
-                if (Files.isRegularFile(path)) {
-                    try (InputStream input = Files.newInputStream(path)) {
-                        return readConfig(input);
-                    }
+            Path path = configPath();
+            if (path != null && Files.isRegularFile(path)) {
+                try (InputStream input = Files.newInputStream(path)) {
+                    return readConfig(input);
                 }
             }
             if (source != null && source.packResources().isRegularFile(source.packRelativeRoot(), "config.json")) {
@@ -69,8 +106,34 @@ public final class ScriptHost implements ReusableScriptHandle {
         return null;
     }
 
-    private static Object readConfig(InputStream input) throws IOException {
-        String json = new String(ScriptResources.read(input, 65_536), StandardCharsets.UTF_8);
-        return GameData.decode(GameData.encodeJson(StrictResourceJson.parse(json, 32), 65_600));
+    private @Nullable Path configPath() {
+        if (!game.packageName.matches("@?[a-zA-Z0-9_-][a-zA-Z0-9_.-]*(/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*)?")) return null;
+        return ScopedPackResources.safeResolve(FMLPaths.CONFIGDIR.get(), "kasuga_lib", "scripts", game.packageName + ".json");
+    }
+
+    private static JsonElement readConfig(InputStream input) throws IOException {
+        return StrictResourceJson.parse(new String(ScriptResources.read(input, CONFIG_BYTES), StandardCharsets.UTF_8), 32);
+    }
+
+    private static @Nullable Object decode(@Nullable JsonElement config) {
+        return config == null ? null : GameData.decode(GameData.encodeJson(config, CONFIG_BYTES + 64));
+    }
+
+    private static void writeConfig(Path file, JsonObject config) {
+        byte[] payload = config.toString().getBytes(StandardCharsets.UTF_8);
+        if (payload.length > CONFIG_BYTES) throw new IllegalArgumentException("Package configuration exceeds 64 KiB");
+        StrictResourceJson.parse(config.toString(), 32);
+        try {
+            Files.createDirectories(file.getParent());
+            Path temporary = Files.createTempFile(file.getParent(), ".kasuga-config-", ".tmp");
+            try {
+                Files.write(temporary, payload);
+                Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } finally {
+                Files.deleteIfExists(temporary);
+            }
+        } catch (IOException failure) {
+            throw new UncheckedIOException("Could not write package configuration", failure);
+        }
     }
 }

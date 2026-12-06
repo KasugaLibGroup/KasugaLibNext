@@ -115,19 +115,39 @@ public record ScriptFormDefinition(String title, String message, List<Field> fie
         if (response.size() != fields.size()) throw new IllegalArgumentException("Form answer fields do not match");
         Map<String, Object> values = new LinkedHashMap<>();
         for (Field field : fields) {
-            JsonElement value = response.get(field.id());
-            Object answer = switch (field.kind()) {
-                case TEXT -> string(value, field.maxLength());
-                case TOGGLE -> bool(value);
-                case CHOICE -> {
-                    String selected = string(value, 64);
-                    if (!field.options().contains(selected)) throw new IllegalArgumentException("Unknown choice: " + selected);
-                    yield selected;
-                }
-            };
-            values.put(field.id(), answer);
+            values.put(field.id(), validate(field, response.get(field.id())));
         }
         return values;
+    }
+
+    ScriptFormDefinition initialValues(JsonObject values) {
+        List<Field> initialized = new ArrayList<>();
+        for (Field field : fields) {
+            JsonElement value = values.get(field.id());
+            if (value != null) {
+                try {
+                    initialized.add(new Field(field.id(), field.label(), field.kind(), validate(field, value),
+                            field.options(), field.maxLength()));
+                    continue;
+                } catch (IllegalArgumentException ignored) {
+                    // Earlier configuration versions can contain a field with a different shape.
+                }
+            }
+            initialized.add(field);
+        }
+        return new ScriptFormDefinition(title, message, List.copyOf(initialized), actions);
+    }
+
+    private static Object validate(Field field, JsonElement value) {
+        return switch (field.kind()) {
+            case TEXT -> string(value, field.maxLength());
+            case TOGGLE -> bool(value);
+            case CHOICE -> {
+                String selected = string(value, 64);
+                if (!field.options().contains(selected)) throw new IllegalArgumentException("Unknown choice: " + selected);
+                yield selected;
+            }
+        };
     }
 
     private static String string(JsonElement value, int length) {

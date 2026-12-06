@@ -57,6 +57,41 @@ public final class ScriptGamePackets {
             ScriptGameRuntime game = KasugaLib.getBean(ScriptingSystem.class).gameRuntime(player.getServer());
             if (game != null) game.pendingForms.receive(player, input);
         });
+        registrar.playToClient(NativeMenuSupport.TYPE, NativeMenuSupport.CODEC, (support, context) -> {});
+        registrar.playToServer(NativeMenuInput.TYPE, NativeMenuInput.CODEC, (input, context) -> {
+            if (!(context.player() instanceof ServerPlayer player)
+                    || player.containerMenu.containerId != input.containerId()
+                    || !(player.containerMenu instanceof ScriptNativeMenu menu)) return;
+            menu.receiveInput(player, input.session(), input.control(), input.value());
+        });
+    }
+
+    static boolean nativeMenus(ServerPlayer player) {
+        return NetworkRegistry.hasChannel(player.connection, NativeMenuSupport.TYPE.id());
+    }
+
+    private record NativeMenuSupport() implements CustomPacketPayload {
+        private static final Type<NativeMenuSupport> TYPE = ScriptGamePackets.type("script_native_menu");
+        private static final StreamCodec<FriendlyByteBuf, NativeMenuSupport> CODEC = StreamCodec.unit(new NativeMenuSupport());
+
+        @Override public Type<NativeMenuSupport> type() { return TYPE; }
+    }
+
+    public record NativeMenuInput(int containerId, UUID session, String control, String value) implements CustomPacketPayload {
+        private static final Type<NativeMenuInput> TYPE = ScriptGamePackets.type("script_native_menu_input");
+        private static final StreamCodec<FriendlyByteBuf, NativeMenuInput> CODEC = StreamCodec.ofMember(
+                NativeMenuInput::write, buffer -> new NativeMenuInput(buffer.readVarInt(),
+                        buffer.readUUID(), buffer.readUtf(MAX_CHANNEL_LENGTH),
+                        buffer.readUtf(ScriptMenuDefinition.MAX_INPUT_LENGTH)));
+
+        private void write(FriendlyByteBuf buffer) {
+            buffer.writeVarInt(containerId);
+            buffer.writeUUID(session);
+            buffer.writeUtf(control, MAX_CHANNEL_LENGTH);
+            buffer.writeUtf(value, ScriptMenuDefinition.MAX_INPUT_LENGTH);
+        }
+
+        @Override public Type<NativeMenuInput> type() { return TYPE; }
     }
 
     private static void receive(Message message, ServerPlayer player) {

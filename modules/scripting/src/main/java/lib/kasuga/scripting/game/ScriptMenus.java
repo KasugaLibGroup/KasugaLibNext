@@ -16,8 +16,19 @@ public final class ScriptMenus implements ReusableScriptHandle {
     ScriptMenus(ScriptGame game) { this.game = game; }
 
     @Api public boolean available() {
+        return available("ldlib");
+    }
+
+    @Api public boolean available(String backend) {
         game.requireOwner();
-        return game.runtime.isServer() && provider() != null;
+        ScriptMenuProvider current = provider();
+        boolean supported = switch (backend) {
+            case "vanilla" -> true;
+            case "ldlib" -> current != null;
+            case "compose" -> current != null && current.compositionAvailable();
+            default -> throw new IllegalArgumentException("Unknown script menu backend " + backend);
+        };
+        return game.runtime.isServer() && supported;
     }
 
     @Api public ScriptMenu type(String name) {
