@@ -11,7 +11,6 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 public final class ScriptWorkflow implements ReusableScriptHandle {
-    private static final long MAX_REVISION = (1L << 53) - 1;
     private final ScriptGame game;
     private final String id;
 
@@ -38,7 +37,6 @@ public final class ScriptWorkflow implements ReusableScriptHandle {
         String data = GameData.encode(state, ScriptWorldData.MAX_VALUE_LENGTH);
         game.call(done, () -> {
             CompoundTag next = new CompoundTag();
-            next.putLong("revision", revision + 1);
             next.putString("stage", nextStage);
             next.putLong("due", game.runtime.server().overworld().getGameTime() + delay);
             next.putString("state", data);
@@ -48,13 +46,7 @@ public final class ScriptWorkflow implements ReusableScriptHandle {
 
     @Api public void finish(Number expected, ScriptFunction done) throws ScriptException {
         long revision = revision(expected);
-        game.call(done, () -> {
-            CompoundTag next = current().copy();
-            if (next.isEmpty() || next.getLong("due") < 0) return false;
-            next.putLong("revision", revision + 1);
-            next.putLong("due", -1);
-            return game.data().store().transitionWorkflow(game.packageName, id, revision, next);
-        });
+        game.call(done, () -> game.data().store().finishWorkflow(game.packageName, id, revision));
     }
 
     @Api public void onDue(ScriptFunction listener) throws ScriptException {
@@ -88,7 +80,7 @@ public final class ScriptWorkflow implements ReusableScriptHandle {
     private static long revision(Number raw) {
         double value = raw.doubleValue();
         long revision = (long) value;
-        if (revision != value || revision < 0 || revision >= MAX_REVISION) {
+        if (revision != value || revision < 0 || revision > ScriptWorldData.Store.MAX_WORKFLOW_REVISION) {
             throw new IllegalArgumentException("Invalid workflow revision");
         }
         return revision;

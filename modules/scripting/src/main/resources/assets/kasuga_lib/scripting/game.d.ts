@@ -616,6 +616,7 @@ export interface ScriptTasks {
 
 export interface WorkflowSnapshot<State extends JsonValue = JsonValue> {
     readonly id: string;
+    /** A positive, persisted revision. Use the value from the snapshot for subsequent writes. */
     readonly revision: number;
     readonly stage: string;
     /** Overworld game tick at which stage delivery begins, or null after finish. */
@@ -625,9 +626,11 @@ export interface WorkflowSnapshot<State extends JsonValue = JsonValue> {
 
 export interface ScriptWorkflow {
     id(): string;
+    /** Returns the active stage, a retained completion, or null for an absent or evicted workflow. */
     get<State extends JsonValue = JsonValue>(done: Done<WorkflowSnapshot<State> | null>): void;
-    /** Use revision 0 to create. A stale revision returns false without writing. */
+    /** Use 0 for an absent workflow or the current revision to advance or reopen a retained workflow. */
     transition(expectedRevision: number, stage: string, delay: number, state: JsonValue, done: Done<boolean>): void;
+    /** Finishes the current active revision and releases its slot. Stale writes return false. */
     finish(expectedRevision: number, done: Done<boolean>): void;
     /** Replace this session's due listener. An unfinished stage may be delivered again after reload. */
     onDue<State extends JsonValue = JsonValue>(listener: Listener<WorkflowSnapshot<State>>): void;

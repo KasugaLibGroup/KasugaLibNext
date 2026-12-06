@@ -214,21 +214,33 @@ public final class ScriptWorldData implements ReusableScriptHandle {
 
     static final class Store extends SavedData {
         private static final Logger LOGGER = LogUtils.getLogger();
+        private static final int MAX_ACTIVE_WORKFLOWS = 256;
+        private static final int MAX_COMPLETED_WORKFLOWS = 256;
+        static final long MAX_WORKFLOW_REVISION = (1L << 53) - 1;
         private final CompoundTag packages;
         private final CompoundTag versions;
         private final CompoundTag workflows;
+        private final CompoundTag workflowHistory;
+        private final CompoundTag workflowRevisions;
         private volatile boolean retry;
 
-        Store() { this(new CompoundTag(), new CompoundTag(), new CompoundTag()); }
-        private Store(CompoundTag packages, CompoundTag versions, CompoundTag workflows) {
+        Store() { this(new CompoundTag(), new CompoundTag(), new CompoundTag(), new CompoundTag(), new CompoundTag()); }
+
+        private Store(CompoundTag packages, CompoundTag versions, CompoundTag workflows, CompoundTag workflowHistory,
+                      CompoundTag workflowRevisions) {
             this.packages = packages;
             this.versions = versions;
             this.workflows = workflows;
+            this.workflowHistory = workflowHistory;
+            this.workflowRevisions = workflowRevisions;
         }
 
         static Store load(CompoundTag tag, HolderLookup.Provider registries) {
-            return new Store(tag.getCompound("packages").copy(), tag.getCompound("versions").copy(),
-                    tag.getCompound("workflows").copy());
+            Store store = new Store(tag.getCompound("packages").copy(), tag.getCompound("versions").copy(),
+                    tag.getCompound("workflows").copy(), tag.getCompound("workflowHistory").copy(),
+                    tag.getCompound("workflowRevisions").copy());
+            if (!tag.contains("workflowRevisions", Tag.TAG_COMPOUND)) store.migrateWorkflows();
+            return store;
         }
 
         @Override
@@ -236,21 +248,89 @@ public final class ScriptWorldData implements ReusableScriptHandle {
             tag.put("packages", packages.copy());
             tag.put("versions", versions.copy());
             tag.put("workflows", workflows.copy());
+            tag.put("workflowHistory", workflowHistory.copy());
+            tag.put("workflowRevisions", workflowRevisions.copy());
             return tag;
         }
 
+        private void migrateWorkflows() {
+            if (workflows.isEmpty()) return;
+            for (String owner : new ArrayList<>(workflows.getAllKeys())) {
+                CompoundTag active = workflows.getCompound(owner);
+                CompoundTag history = new CompoundTag();
+                long revision = 0;
+                for (String id : new ArrayList<>(active.getAllKeys())) {
+                    CompoundTag entry = active.getCompound(id);
+                    revision = Math.max(revision, entry.getLong("revision"));
+                    if (entry.getLong("due") >= 0) continue;
+                    active.remove(id);
+                    history.put(id, entry);
+                }
+                if (active.isEmpty()) workflows.remove(owner);
+                if (!history.isEmpty()) workflowHistory.put(owner, history);
+                workflowRevisions.putLong(owner, revision);
+            }
+            setDirty();
+        }
+
         CompoundTag workflow(String owner, String id) {
-            return workflows.getCompound(owner).getCompound(id);
+            CompoundTag active = workflows.getCompound(owner).getCompound(id);
+            return active.isEmpty() ? workflowHistory.getCompound(owner).getCompound(id) : active;
         }
 
         boolean transitionWorkflow(String owner, String id, long expected, CompoundTag next) {
-            CompoundTag packageWorkflows = workflows.getCompound(owner);
-            if (packageWorkflows.getCompound(id).getLong("revision") != expected) return false;
-            if (expected == 0 && packageWorkflows.size() >= 256) throw new IllegalStateException("Too many saved workflows");
-            packageWorkflows.put(id, next);
-            workflows.put(owner, packageWorkflows);
+            CompoundTag active = workflows.getCompound(owner);
+            CompoundTag history = workflowHistory.getCompound(owner);
+            boolean alreadyActive = active.contains(id);
+            CompoundTag current = (alreadyActive ? active : history).getCompound(id);
+            if (current.getLong("revision") != expected) return false;
+            if (!alreadyActive && active.size() >= MAX_ACTIVE_WORKFLOWS) {
+                throw new IllegalStateException("Too many active workflows");
+            }
+            next.putLong("revision", nextWorkflowRevision(owner));
+            active.put(id, next);
+            workflows.put(owner, active);
+            history.remove(id);
+            if (history.isEmpty()) workflowHistory.remove(owner);
             setDirty();
             return true;
+        }
+
+        boolean finishWorkflow(String owner, String id, long expected) {
+            CompoundTag active = workflows.getCompound(owner);
+            CompoundTag current = active.getCompound(id);
+            if (current.isEmpty() || current.getLong("revision") != expected) return false;
+            CompoundTag finished = current.copy();
+            finished.putLong("revision", nextWorkflowRevision(owner));
+            finished.putLong("due", -1);
+            active.remove(id);
+            if (active.isEmpty()) workflows.remove(owner);
+            CompoundTag history = workflowHistory.getCompound(owner);
+            if (history.size() == MAX_COMPLETED_WORKFLOWS) {
+                // Legacy workflows used per-ID revisions, so break ties consistently when evicting them.
+                String oldest = null;
+                long oldestRevision = Long.MAX_VALUE;
+                for (String completedId : history.getAllKeys()) {
+                    long revision = history.getCompound(completedId).getLong("revision");
+                    if (oldest == null || revision < oldestRevision
+                            || (revision == oldestRevision && completedId.compareTo(oldest) < 0)) {
+                        oldest = completedId;
+                        oldestRevision = revision;
+                    }
+                }
+                history.remove(oldest);
+            }
+            history.put(id, finished);
+            workflowHistory.put(owner, history);
+            setDirty();
+            return true;
+        }
+
+        private long nextWorkflowRevision(String owner) {
+            long revision = workflowRevisions.getLong(owner);
+            if (revision >= MAX_WORKFLOW_REVISION) throw new IllegalStateException("Workflow revisions exhausted");
+            workflowRevisions.putLong(owner, revision + 1);
+            return revision + 1;
         }
 
         @Override

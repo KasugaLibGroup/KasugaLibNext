@@ -646,10 +646,11 @@ commands.register("javet_content_verify_host", 0, source => {
     check(workflow === tasks.workflow("coverage"), "Workflow handle identity changed")
     workflow.onDue(async event => {
         try {
-            check(event.stage === "prepare" && event.revision === 1, "Wrong workflow stage")
+            check(event.stage === "prepare" && Number.isSafeInteger(event.revision) && event.revision > 0, "Wrong workflow stage")
             check(!(await operation(done => workflow.transition(0, "invalid", 1, {}, done))), "Stale workflow write succeeded")
             check(await operation(done => workflow.finish(event.revision, done)), "Could not finish the workflow")
-            check((await operation(done => workflow.get(done)))?.due === null, "Workflow retained an active due tick")
+            const completed = await operation(done => workflow.get(done))
+            check(completed?.due === null && completed.revision > event.revision, "Wrong completed workflow snapshot")
             count("workflow")
         } catch (error) {
             if (!failure) failure = String(error)

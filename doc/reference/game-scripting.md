@@ -978,7 +978,11 @@ workspace.transaction([
 
 `Game.tasks().after(ticks, callback)` 在宿主 tick 后执行一次。`every(ticks, listener)` 创建间隔任务，`cancel(id)` 取消并释放回调。间隔限制为 1–72000 tick，包重载会释放所有任务。
 
-`Game.tasks().workflow(id)` 是随世界 `.dat` 保存的任务阶段。以版本 `0` 创建后，每次 `transition(expectedRevision, stage, delay, state, done)` 都会存入下一版本、阶段、到期游戏 tick 和 JSON。重复提交过期版本返回 `false`。`onDue` 接收当前版本的到期快照，处理完成后用该版本推进或 `finish`。脚本重载或重启后会再次投递到期且未完成的阶段，跨会话副作用应按版本去重。
+`Game.tasks().workflow(id)` 返回绑定到世界 `.dat` 的任务句柄。`transition(0, stage, delay, state, done)` 创建当前没有记录的 ID，已有记录则使用 `get` 或 `onDue` 返回的版本推进。每次成功推进或完成都会分配包内单调递增的安全整数版本，版本计数随世界保存。提交过期版本返回 `false`。
+
+每个包可以同时有 256 个活跃任务。`finish(revision, done)` 立即释放名额，并保留 `due` 为 `null` 的快照。每包最多保留 256 条完成记录，新完成时按完成版本淘汰最旧的记录。可以使用快照版本重新开启仍在历史中的 ID，也可以用 `0` 重建已淘汰的 ID。重建后的版本会大于旧任务版本。
+
+`onDue` 会投递到期的活跃阶段。脚本重载或重启后会再次投递到期且未完成的阶段，跨会话副作用应按版本去重。旧存档的活跃阶段与完成快照会在首次加载时迁移，并保留原有版本。
 
 ```js
 const delivery = Game.tasks().workflow("delivery")
