@@ -104,6 +104,12 @@ class PublicationTest(unittest.TestCase):
             'release': 'releases',
         }, pipeline.REPOSITORIES)
 
+    def test_repository_client_uses_maven_route(self):
+        self.assertEqual(
+            'https://maven.kycraft.cn/maven/nightly/',
+            pipeline.Reposilite('nightly').base,
+        )
+
     def test_http_upload_resume_conflict_and_timeout(self):
         files, puts = {}, []
 

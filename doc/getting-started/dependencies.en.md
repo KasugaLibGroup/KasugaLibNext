@@ -43,12 +43,12 @@ The default server is `https://maven.kycraft.cn`; six channels route to four rep
 
 | Channel | Repository path | Example for base `1.0.0` |
 | --- | --- | --- |
-| nightly | `/nightly/` | `1.0.0-nightly-abcdef123456` |
-| alpha | `/snapshots/` | `1.0.0-alpha.3` |
-| beta | `/snapshots/` | `1.0.0-beta.3` |
-| rc | `/snapshots/` | `1.0.0-rc.3` |
-| internal | `/internal/` | `1.0.0-internal-abcdef123456` |
-| release | `/releases/` | `1.0.0-release` |
+| nightly | `/maven/nightly/` | `1.0.0-nightly-abcdef123456` |
+| alpha | `/maven/snapshots/` | `1.0.0-alpha.3` |
+| beta | `/maven/snapshots/` | `1.0.0-beta.3` |
+| rc | `/maven/snapshots/` | `1.0.0-rc.3` |
+| internal | `/maven/internal/` | `1.0.0-internal-abcdef123456` |
+| release | `/maven/releases/` | `1.0.0-release` |
 
 These illustrate the format. Select a full version already published on the server; the configured URL does not imply example versions are available. Publication commands are in [library packaging](../reference/library-packaging.en.md#maven-publication-entry-points-and-artifacts).
 
@@ -150,7 +150,7 @@ Add the repository and main dependency in downstream `build.gradle`:
 ```groovy
 repositories {
     maven {
-        url = uri('https://maven.kycraft.cn/releases/')
+        url = uri('https://maven.kycraft.cn/maven/releases/')
         content { includeGroup 'lib.kasuga' }
     }
     mavenCentral()
@@ -172,7 +172,7 @@ For Kasuga build plugins, configure the first block of downstream `settings.grad
 pluginManagement {
     def kasugaVersion = providers.gradleProperty('kasugaVersion').get()
     repositories {
-        maven { url = uri('https://maven.kycraft.cn/releases/') }
+        maven { url = uri('https://maven.kycraft.cn/maven/releases/') }
         gradlePluginPortal()
     }
     resolutionStrategy {

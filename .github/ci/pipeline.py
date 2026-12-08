@@ -333,7 +333,7 @@ class Reposilite:
     def __init__(self, repository, name='', token=''):
         if repository not in set(REPOSITORIES.values()):
             raise ValueError('Invalid Maven destination')
-        self.base = f'https://maven.kycraft.cn/{repository}/'
+        self.base = f'https://maven.kycraft.cn/maven/{repository}/'
         self.authorization = 'Basic ' + base64.b64encode(f'{name}:{token}'.encode()).decode() if name and token else None
         self.client = build_opener(NoRedirect())
 

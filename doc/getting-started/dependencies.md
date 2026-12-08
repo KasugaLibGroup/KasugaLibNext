@@ -43,12 +43,12 @@
 
 | channel | 仓库路径 | 基础版本 `1.0.0` 的示例 |
 | --- | --- | --- |
-| nightly | `/nightly/` | `1.0.0-nightly-abcdef123456` |
-| alpha | `/snapshots/` | `1.0.0-alpha.3` |
-| beta | `/snapshots/` | `1.0.0-beta.3` |
-| rc | `/snapshots/` | `1.0.0-rc.3` |
-| internal | `/internal/` | `1.0.0-internal-abcdef123456` |
-| release | `/releases/` | `1.0.0-release` |
+| nightly | `/maven/nightly/` | `1.0.0-nightly-abcdef123456` |
+| alpha | `/maven/snapshots/` | `1.0.0-alpha.3` |
+| beta | `/maven/snapshots/` | `1.0.0-beta.3` |
+| rc | `/maven/snapshots/` | `1.0.0-rc.3` |
+| internal | `/maven/internal/` | `1.0.0-internal-abcdef123456` |
+| release | `/maven/releases/` | `1.0.0-release` |
 
 这些是版本格式示例，接入时必须选择仓库中已经发布的完整版本；配置了服务器地址不代表示例版本已经上传。版本与发布入口见 [库打包参考](../reference/library-packaging.md#maven-发布入口与制品)。
 
@@ -150,7 +150,7 @@ kasugaVersion=1.0.0-release
 ```groovy
 repositories {
     maven {
-        url = uri('https://maven.kycraft.cn/releases/')
+        url = uri('https://maven.kycraft.cn/maven/releases/')
         content { includeGroup 'lib.kasuga' }
     }
     mavenCentral()
@@ -172,7 +172,7 @@ Maven 主附件已经是聚合包，不需要在此请求 `Bundling.SHADOWED`，
 pluginManagement {
     def kasugaVersion = providers.gradleProperty('kasugaVersion').get()
     repositories {
-        maven { url = uri('https://maven.kycraft.cn/releases/') }
+        maven { url = uri('https://maven.kycraft.cn/maven/releases/') }
         gradlePluginPortal()
     }
     resolutionStrategy {

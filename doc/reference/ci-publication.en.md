@@ -1,6 +1,6 @@
 # CI builds and Maven publication
 
-`build nightly for kasugalib` builds the publication family from one commit using the nightly channel, verifies it, and uploads it to `https://maven.kycraft.cn/nightly/`. It supports manual dispatch and a daily schedule at 20:17 UTC (04:17 China time); scheduled execution requires the entry workflow to be on the GitHub default branch.
+`build nightly for kasugalib` builds the publication family from one commit using the nightly channel, verifies it, and uploads it to `https://maven.kycraft.cn/maven/nightly/`. It supports manual dispatch and a daily schedule at 20:17 UTC (04:17 China time); scheduled execution requires the entry workflow to be on the GitHub default branch.
 
 ## Workflows and artifact interfaces
 

@@ -1,6 +1,6 @@
 # CI 构建与 Maven 发布
 
-`build nightly for kasugalib` 使用 nightly channel，从同一提交构建整个发布族，经验证后上传到 `https://maven.kycraft.cn/nightly/`。可手动执行，也配置了北京时间每日 04:17 的 schedule；schedule 只有在入口位于 GitHub 默认分支时才生效。
+`build nightly for kasugalib` 使用 nightly channel，从同一提交构建整个发布族，经验证后上传到 `https://maven.kycraft.cn/maven/nightly/`。可手动执行，也配置了北京时间每日 04:17 的 schedule；schedule 只有在入口位于 GitHub 默认分支时才生效。
 
 ## 工作流与数据接口
 

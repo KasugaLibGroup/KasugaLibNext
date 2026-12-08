@@ -125,7 +125,7 @@ Generator is internal and unpublished. Other modules may keep publications witho
 # Publish the complete family to Maven Local with channel suffixes.
 ./gradlew :publishKasugaToMavenLocal -Pchannel=beta -Psnapshot_serial=3
 
-# With credentials configured, publish to https://maven.kycraft.cn/releases/.
+# With credentials configured, publish to https://maven.kycraft.cn/maven/releases/.
 ./gradlew :publishKasugaChannel -Pchannel=release
 ```
 

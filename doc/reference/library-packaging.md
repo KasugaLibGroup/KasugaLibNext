@@ -125,7 +125,7 @@
 # 发布整个主发布族到 Maven Local，保留 channel 后缀。
 ./gradlew :publishKasugaToMavenLocal -Pchannel=beta -Psnapshot_serial=3
 
-# 提供凭据后发布到 https://maven.kycraft.cn/releases/。
+# 提供凭据后发布到 https://maven.kycraft.cn/maven/releases/。
 ./gradlew :publishKasugaChannel -Pchannel=release
 ```
 
