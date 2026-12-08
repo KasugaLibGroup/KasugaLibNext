@@ -148,6 +148,8 @@ public class FastJavetClassConverter extends JavetObjectConverter {
     }
 
     private void attachGcTracker(V8ValueObject v8ValueObject, Object object, boolean snapshot) throws JavetException {
+        // Javet buffers child handles until the parent is populated. Those handles must remain strong
+        // through the conversion, including between allocations that can trigger a V8 collection.
         collectRetiredObjects();
         int id;
         do {
@@ -169,7 +171,6 @@ public class FastJavetClassConverter extends JavetObjectConverter {
         } else {
             v8ValueObject.bindFunction(tracker);
         }
-        v8ValueObject.setWeak();
     }
 
     private void collectRetiredObjects() {

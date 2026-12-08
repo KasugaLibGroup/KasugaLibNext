@@ -1,0 +1,9 @@
+name = "@test/graalpy-test"
+engine = "python"
+version = "1.0.0"
+main = "index"
+
+[entry]
+# Client-only: index.py reaches the console object and the game API surface, which a dedicated
+# server does not have. Mirrors the javet test pack's client-only entry for the same reason.
+client = ["index"]

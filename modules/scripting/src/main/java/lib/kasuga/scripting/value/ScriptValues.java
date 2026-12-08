@@ -61,14 +61,37 @@ public final class ScriptValues {
     }
 
     /**
-     * JS-truthiness for a callback result: {@code null}/undefined → {@code false}; a primitive is
-     * unpacked and interpreted as boolean ({@code Boolean}), non-zero number, or parsed string;
-     * any non-primitive value (object/array/function) is truthy.
+     * Truthiness for a callback result, under the value's <em>own language's</em> rules.
+     *
+     * <p>Delegates to {@link ScriptValue#isTrue()} so each engine applies its language's falsy
+     * rules; a {@code null} value (an engine's "no value", e.g. JS {@code undefined}) is uniformly
+     * false. Callers must not pattern-match on the value type themselves — that is what made the
+     * old shared implementation silently wrong for non-JS engines.
      */
     public static boolean isTrue(ScriptValue value) {
         if (value == null) {
             return false;
         }
+        try {
+            return value.isTrue();
+        } catch (ScriptException ignored) {
+            return false;
+        }
+    }
+
+    /**
+     * The JavaScript truthiness rule, used as the {@link ScriptValue#isTrue()} default.
+     *
+     * <p>{@code null}/undefined → false; a primitive is unpacked and interpreted as boolean,
+     * non-zero number, or <em>non-empty</em> string; any non-primitive value (object/array/function)
+     * is truthy.
+     *
+     * <p>This is not Python's rule. Python additionally treats {@code None} and the empty containers
+     * {@code []}, {@code {}}, {@code set()} and {@code ()} as false, and treats {@code "false"} and
+     * {@code "0"} as true. Engines whose language differs override {@link ScriptValue#isTrue()} on
+     * their own value types rather than changing this default.
+     */
+    public static boolean javascriptTruthy(ScriptValue value) {
         if (value instanceof ScriptPrimitive primitive) {
             try {
                 Object unwrapped = primitive.getValue();
@@ -76,10 +99,11 @@ public final class ScriptValues {
                     return b;
                 }
                 if (unwrapped instanceof Number n) {
-                    return n.doubleValue() != 0d;
+                    double number = n.doubleValue();
+                    return number != 0d && !Double.isNaN(number);
                 }
                 if (unwrapped instanceof String s) {
-                    return Boolean.parseBoolean(s);
+                    return !s.isEmpty();
                 }
                 return unwrapped != null;
             } catch (ScriptException ignored) {

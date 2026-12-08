@@ -38,5 +38,6 @@
    - **Sable / Aeronautics、Create、CC:Tweaked、LDLib2、LDLib2 Compose、ModernUI**：均由玩家环境或外部适配模组自行提供，不内嵌进 `kasuga-library`。
    - **Javet V8 原生库**（`external/slp/javet`）：模组仅声明 Java 端 `javet:5.0.1`（及开发期 `httpclient:4.5.13`），各平台 V8 原生动态库在首次启动时由 `JavetDownloader` 从 Maven 镜像下载到游戏目录 `native-libraries/javet/`，不随模组 JAR 跨平台打包。
    - **GraalJS**（`modules/shader-graal`）：`polyglot`、`js-language`、`truffle-runtime` 作为普通 Maven 依赖声明，不打入 `kasuga-library`。
+   - **GraalPy**（`external/slp/graalpy`）：配套模组的 `shadowJar` 打包 `polyglot`、`python-language`、`truffle-runtime` 和传递依赖。平台构件 `python-isolate-<os>-<arch>` 独立部署。
 3. **JPMS 模块层与单包冲突约束**：
    - 基于 ModDevGradle / FML 的 JPMS 模块层要求同一个 Java 包不能由多个独立的 `GAMELIBRARY` / 模组 JAR 同时导出。外部工程使用 `kasuga-library` 的 shadowed `-all` 产物时，必须避免将独立的 `kasuga-utils` JAR 一并放进运行时类路径，否则会在启动早期触发 `ResolutionException`（详见 [使用方](users.md) 中的 `KuaYue` 配置）。

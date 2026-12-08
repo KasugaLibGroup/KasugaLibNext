@@ -12,6 +12,7 @@ public class PackageRegistry {
 
     public synchronized void register(ResolvedPackage pkg) {
         String name = pkg.info().name();
+        if (name == null || name.isBlank()) return;
         if (packages.containsKey(name)) {
             throw new DuplicatePackageException(name, packages.get(name).packResources().getName());
         }

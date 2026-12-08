@@ -8,10 +8,10 @@ import lib.kasuga.scripting.module.*;
 import lib.kasuga.scripting.value.ScriptValue;
 import lib.kasuga.slp.javet.JavetScriptEngine;
 import lib.kasuga.slp.javet.KasugaLibJavet;
-import lib.kasuga.slp.javet.module.JavetModuleHandle;
+import lib.kasuga.scripting.module.MapScriptModuleHandle;
 import lib.kasuga.slp.javet.module.JsModuleResolver;
-import lib.kasuga.slp.javet.module.PackageAwareRequireResolver;
-import lib.kasuga.slp.javet.module.RequireResolver;
+import lib.kasuga.scripting.module.PackageAwareRequireResolver;
+import lib.kasuga.scripting.module.RequireResolver;
 import lib.kasuga.slp.javet.value.JavetValuePrimitive;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
@@ -81,7 +81,7 @@ public class ModuleResolutionTest {
                 } else {
                     exports.put("default", engine.createValue(builtin));
                 }
-                return new JavetModuleHandle(exports, "builtin:" + moduleName, engineType);
+                return new MapScriptModuleHandle(exports, "builtin:" + moduleName, engineType);
             }
             return packageAware.resolve(moduleName, fromSourcePath);
         };

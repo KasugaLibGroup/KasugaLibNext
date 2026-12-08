@@ -1,0 +1,203 @@
+plugins {
+    id 'java-library'
+    id 'maven-publish'
+    id 'net.neoforged.moddev' version '2.0.107'
+    id("com.gradleup.shadow") version '9.0.2'
+    id 'idea'
+}
+
+version = mod_version
+group = mod_group_id
+
+repositories {
+}
+
+// GraalPy ships its native libvm tree as per-platform `python-isolate-<os>-<arch>` artifacts.
+// Use the build host's artifact for local runs. A deployment provides its own matching archive.
+def graalpyOs = System.getProperty('os.name').toLowerCase(Locale.ROOT).contains('windows') ? 'windows'
+        : System.getProperty('os.name').toLowerCase(Locale.ROOT).contains('mac') ||
+          System.getProperty('os.name').toLowerCase(Locale.ROOT).contains('darwin') ? 'darwin'
+        : 'linux'
+def graalpyArch = System.getProperty('os.arch').toLowerCase(Locale.ROOT) in ['aarch64', 'arm64'] ? 'aarch64'
+        : System.getProperty('os.arch').toLowerCase(Locale.ROOT) in ['amd64', 'x86_64'] ? 'amd64'
+        : System.getProperty('os.arch').toLowerCase(Locale.ROOT)
+ext.graalpy_isolate_suffix = "${graalpyOs}-${graalpyArch}"
+
+configurations {
+    graalRuntime
+    implementation.extendsFrom graalRuntime
+    graalRuntimeClasspath {
+        canBeConsumed = false
+        canBeResolved = true
+        extendsFrom graalRuntime
+        attributes {
+            attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage, Usage.JAVA_RUNTIME))
+            attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements, LibraryElements.JAR))
+        }
+    }
+}
+
+test {
+    useJUnitPlatform()
+}
+
+// Mojang ships Java 21 to end users in 1.21.1, so mods should target Java 21.
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+neoForge {
+    version = project.neo_version
+
+    parchment {
+        mappingsVersion = project.parchment_mappings_version
+        minecraftVersion = project.parchment_minecraft_version
+    }
+
+    runs {
+        client {
+            client()
+            systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+        }
+
+        server {
+            server()
+            programArgument '--nogui'
+            systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+        }
+
+        gameTestServer {
+            type = "gameTestServer"
+            gameDirectory = file('run/gameTestServer')
+            systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+        }
+
+        data {
+            data()
+            programArguments.addAll '--mod', project.mod_id, '--all', '--output', file('src/generated/resources/').getAbsolutePath(), '--existing', file('src/main/resources/').getAbsolutePath()
+        }
+
+        configureEach {
+            systemProperty 'forge.logging.markers', 'REGISTRIES'
+            logLevel = org.slf4j.event.Level.DEBUG
+        }
+    }
+
+    mods {
+        "${mod_id}" {
+            sourceSet(sourceSets.main)
+        }
+    }
+
+    unitTest {
+        enable()
+        testedMod = mods.named(mod_id)
+    }
+}
+
+configurations {
+    runtimeClasspath.extendsFrom localRuntime
+    additionalRuntimeClasspath.extendsFrom graalRuntime
+}
+
+dependencies {
+    implementation ("io.micronaut:micronaut-inject:4.9.10") {
+        exclude group : 'org.slf4j', module: 'slf4j-api'
+    }
+
+    additionalRuntimeClasspath ("io.micronaut:micronaut-inject:4.9.10") {
+        exclude group : 'org.slf4j', module: 'slf4j-api'
+    }
+
+    additionalRuntimeClasspath ("io.micronaut:micronaut-aop:4.9.10") {
+        exclude group : 'org.slf4j', module: 'slf4j-api'
+    }
+
+    compileOnly project(":modules:core")
+    compileOnly project(":modules:inject")
+    compileOnly project(":modules:utils")
+    compileOnly project(":modules:annotations")
+    compileOnly project(":modules:scripting")
+
+    testCompileOnly project(":modules:core")
+    testCompileOnly project(":modules:scripting")
+
+    runtimeOnly (project(":modules:library")) {
+        transitive = false
+        attributes {
+            attribute(Bundling.BUNDLING_ATTRIBUTE, objects.named(Bundling, Bundling.SHADOWED))
+        }
+    }
+
+    graalRuntime "org.graalvm.polyglot:polyglot:${graal_version}"
+    graalRuntime "org.graalvm.python:python-language:${graal_version}"
+    graalRuntime "org.graalvm.truffle:truffle-runtime:${graal_version}"
+
+    runtimeOnly "org.graalvm.python:python-isolate-${graalpy_isolate_suffix}:${graal_version}"
+    additionalRuntimeClasspath "org.graalvm.python:python-isolate-${graalpy_isolate_suffix}:${graal_version}"
+
+    annotationProcessor 'io.micronaut:micronaut-inject-java:4.9.10'
+
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.7.1'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+// This block of code expands all declared replace properties in the specified resource targets.
+var generateModMetadata = tasks.register("generateModMetadata", ProcessResources) {
+    var replaceProperties = [
+            minecraft_version      : minecraft_version,
+            minecraft_version_range: minecraft_version_range,
+            neo_version            : neo_version,
+            loader_version_range   : loader_version_range,
+            mod_id                 : mod_id,
+            mod_name               : mod_name,
+            mod_license            : mod_license,
+            mod_version            : mod_version,
+            mod_authors            : mod_authors,
+            mod_description        : mod_description,
+            kasuga_lib_version_range: kasuga_lib_version_range
+    ]
+    inputs.properties replaceProperties
+    expand replaceProperties
+    from "src/main/templates"
+    into "build/generated/sources/modMetadata"
+}
+sourceSets.main.resources.srcDir generateModMetadata
+neoForge.ideSyncTask generateModMetadata
+
+def generateGraalVersion = tasks.register('generateGraalVersion', WriteProperties) {
+    destinationFile = layout.buildDirectory.file('generated/graalpy/META-INF/kasuga-graalpy.properties').get().asFile
+    property 'graal.version', graal_version
+}
+tasks.named('processResources') {
+    from(generateGraalVersion) {
+        into 'META-INF'
+    }
+}
+
+publishing {
+    publications {
+        register('mavenJava', MavenPublication) {
+            from components.java
+        }
+    }
+    repositories {
+        maven {
+            url "file://${project.projectDir}/repo"
+        }
+    }
+}
+
+shadowJar {
+    configurations = [project.configurations.graalRuntimeClasspath]
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    filesMatching('META-INF/services/**') {
+        duplicatesStrategy = DuplicatesStrategy.INCLUDE
+    }
+    mergeServiceFiles()
+    exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA'
+}
+
+assemble.dependsOn shadowJar
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}

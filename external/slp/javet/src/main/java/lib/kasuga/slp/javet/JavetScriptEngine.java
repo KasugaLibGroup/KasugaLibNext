@@ -19,19 +19,19 @@ import lib.kasuga.scripting.ScriptException;
 import lib.kasuga.scripting.feature.EngineFeature;
 import lib.kasuga.scripting.feature.EngineFeatureType;
 import lib.kasuga.scripting.module.BuiltinModuleRegistry;
+import lib.kasuga.scripting.module.MapScriptModuleHandle;
+import lib.kasuga.scripting.module.ModuleResolver;
+import lib.kasuga.scripting.module.PackageAwareRequireResolver;
 import lib.kasuga.scripting.module.PackageRegistry;
 import lib.kasuga.scripting.module.ResolvedPackage;
 import lib.kasuga.scripting.module.ResolvedScript;
+import lib.kasuga.scripting.module.RequireResolver;
 import lib.kasuga.scripting.module.ScriptModule;
 import lib.kasuga.scripting.module.ScriptModuleHandle;
 import lib.kasuga.scripting.security.SecurityEngineFeature;
 import lib.kasuga.scripting.security.SecurityEngineFeatureType;
 import lib.kasuga.scripting.value.ScriptValue;
 import lib.kasuga.slp.javet.converter.FastJavetClassConverter;
-import lib.kasuga.slp.javet.module.JavetModuleHandle;
-import lib.kasuga.slp.javet.module.JsModuleResolver;
-import lib.kasuga.slp.javet.module.PackageAwareRequireResolver;
-import lib.kasuga.slp.javet.module.RequireResolver;
 import lib.kasuga.slp.javet.value.JavetValueBridge;
 import lombok.Getter;
 import lombok.Setter;
@@ -50,7 +50,8 @@ public class JavetScriptEngine implements ScriptEngine {
     private FastJavetClassConverter converter;
     @Setter
     private RequireResolver requireResolver;
-    private final Map<String, ScriptModuleHandle> loadedModules = new HashMap<>();
+    private record ModuleKey(ResolvedPackage owner, String path) {}
+    private final Map<ModuleKey, ScriptModuleHandle> loadedModules = new HashMap<>();
     /** sourcePath (module filePath / entry name) → the owning ResolvedPackage, for relative-require scoping. */
     private final Map<String, ResolvedPackage> sourcePathToPackage = new HashMap<>();
     private final Map<String, ScriptModule> scriptModules = new HashMap<>();
@@ -108,41 +109,50 @@ public class JavetScriptEngine implements ScriptEngine {
 
     private void setupRequireResolver() {
         final PackageAwareRequireResolver packageAware = buildPackageAwareResolver();
-        this.requireResolver = (moduleName, fromSourcePath) -> {
-            // 1. Builtin ScriptModules (e.g. kasuga:timer).
-            ScriptModule module = scriptModules.get(moduleName);
-            if (module != null) {
-                try {
-                    return wrapAsModuleHandle(moduleName, module);
-                } catch (JavetException e) {
-                    throw new ScriptException(e);
-                }
+        this.requireResolver = new RequireResolver() {
+            @Override
+            public ScriptModuleHandle resolve(String moduleName, String fromSourcePath) throws ScriptException {
+                return resolve(moduleName, fromSourcePath, null);
             }
-            // 2. Builtin Supplier modules.
-            try {
-                BuiltinModuleRegistry builtinRegistry = lib.kasuga.KasugaLib.getBean(BuiltinModuleRegistry.class);
-                Object builtin = builtinRegistry.resolve(moduleName);
-                if (builtin != null) {
+
+            @Override
+            public ScriptModuleHandle resolve(String moduleName, String fromSourcePath, ResolvedPackage owner)
+                    throws ScriptException {
+                // 1. Builtin ScriptModules (e.g. kasuga:timer).
+                ScriptModule module = scriptModules.get(moduleName);
+                if (module != null) {
                     try {
-                        return wrapAsModuleHandle(moduleName, builtin);
+                        return wrapAsModuleHandle(moduleName, module);
                     } catch (JavetException e) {
                         throw new ScriptException(e);
                     }
                 }
-            } catch (ScriptException e) {
-                throw e;
-            } catch (Exception ignored) {
-                // KasugaLib not available (e.g. unit test) — skip builtins.
-            }
-            // 3. Package-by-name and in-package relative require("./...") — the production path that
-            //    was previously only wired in unit tests.
-            if (packageAware != null) {
-                ScriptModuleHandle handle = packageAware.resolve(moduleName, fromSourcePath);
-                if (handle != null) {
-                    return handle;
+                // 2. Builtin Supplier modules.
+                try {
+                    BuiltinModuleRegistry builtinRegistry = lib.kasuga.KasugaLib.getBean(BuiltinModuleRegistry.class);
+                    Object builtin = builtinRegistry.resolve(moduleName);
+                    if (builtin != null) {
+                        try {
+                            return wrapAsModuleHandle(moduleName, builtin);
+                        } catch (JavetException e) {
+                            throw new ScriptException(e);
+                        }
+                    }
+                } catch (ScriptException e) {
+                    throw e;
+                } catch (Exception ignored) {
+                    // KasugaLib not available (e.g. unit test) — skip builtins.
                 }
+                // 3. Package-by-name and in-package relative require("./...") — the production path that
+                //    was previously only wired in unit tests.
+                if (packageAware != null) {
+                    ScriptModuleHandle handle = packageAware.resolve(moduleName, fromSourcePath, owner);
+                    if (handle != null) {
+                        return handle;
+                    }
+                }
+                return null;
             }
-            return null;
         };
     }
 
@@ -156,8 +166,8 @@ public class JavetScriptEngine implements ScriptEngine {
             if (packageRegistry == null) {
                 return null;
             }
-            if (getType().resolver instanceof JsModuleResolver jsResolver) {
-                return new PackageAwareRequireResolver(this, packageRegistry, jsResolver);
+            if (getType().resolver instanceof ModuleResolver moduleResolver) {
+                return new PackageAwareRequireResolver(this, packageRegistry, moduleResolver);
             }
         } catch (Exception ignored) {
             // Bean context unavailable — builtins-only resolver.
@@ -169,7 +179,7 @@ public class JavetScriptEngine implements ScriptEngine {
         V8Value v8Value = converter.toV8Value(runtime, object);
         Map<String, ScriptValue> exportMap = new HashMap<>();
         exportMap.put("default", JavetValueBridge.wrap(v8Value));
-        return new JavetModuleHandle(exportMap, name, getType());
+        return new MapScriptModuleHandle(exportMap, name, getType());
     }
 
     @Override
@@ -204,7 +214,8 @@ public class JavetScriptEngine implements ScriptEngine {
     public ScriptModuleHandle loadModule(ResolvedScript script) throws ScriptException {
         String sourcePath = script.filePath();
 
-        ScriptModuleHandle cached = loadedModules.get(sourcePath);
+        ModuleKey moduleKey = new ModuleKey(script.owner(), sourcePath);
+        ScriptModuleHandle cached = loadedModules.get(moduleKey);
         if (cached != null) return cached;
 
         String source = readSource(script);
@@ -218,7 +229,7 @@ public class JavetScriptEngine implements ScriptEngine {
                     .compileV8ValueFunction(new String[]{"require", "exports", "module"});
              V8ValueObject moduleObj = runtime.createV8ValueObject();
              V8ValueObject exportsObj = runtime.createV8ValueObject();
-             V8Value requireFunc = createRequireFunc(sourcePath)) {
+             V8Value requireFunc = createRequireFunc(sourcePath, script.owner())) {
             moduleObj.set("exports", exportsObj);
             moduleFunc.callVoid(null, requireFunc, exportsObj, moduleObj);
             try (V8Value result = moduleObj.get("exports")) {
@@ -237,14 +248,25 @@ public class JavetScriptEngine implements ScriptEngine {
             sourcePathToPackage.remove(sourcePath);
             throw new ScriptException(e);
         }
-        JavetModuleHandle handle = new JavetModuleHandle(exports, sourcePath, getType());
-        loadedModules.put(sourcePath, handle);
+        MapScriptModuleHandle handle = new MapScriptModuleHandle(exports, sourcePath, getType());
+        loadedModules.put(moduleKey, handle);
         return handle;
     }
 
     @Override
     public ScriptModuleHandle getLoadedModule(String sourcePath) {
-        return loadedModules.get(sourcePath);
+        ScriptModuleHandle result = null;
+        for (Map.Entry<ModuleKey, ScriptModuleHandle> entry : loadedModules.entrySet()) {
+            if (!entry.getKey().path().equals(sourcePath)) continue;
+            if (result != null) return null;
+            result = entry.getValue();
+        }
+        return result;
+    }
+
+    @Override
+    public ScriptModuleHandle getLoadedModule(ResolvedScript script) {
+        return loadedModules.get(new ModuleKey(script.owner(), script.filePath()));
     }
 
     @Override
@@ -263,7 +285,7 @@ public class JavetScriptEngine implements ScriptEngine {
                     .compileV8ValueFunction(new String[]{"require", "exports", "module"});
              V8ValueObject moduleObj = runtime.createV8ValueObject();
              V8ValueObject exportsObj = runtime.createV8ValueObject();
-             V8Value requireFunc = createRequireFunc(entryName)) {
+             V8Value requireFunc = createRequireFunc(entryName, owner)) {
             moduleObj.set("exports", exportsObj);
             moduleFunc.callVoid(null, requireFunc, exportsObj, moduleObj);
         } catch (JavetException e) {
@@ -336,20 +358,20 @@ public class JavetScriptEngine implements ScriptEngine {
         return converter;
     }
 
-    private V8Value createRequireFunc(String fromSourcePath) throws JavetException {
+    private V8Value createRequireFunc(String fromSourcePath, ResolvedPackage owner) throws JavetException {
         return runtime.createV8ValueFunction(new JavetCallbackContext(
                 "require", JavetCallbackType.DirectCallNoThisAndResult,
                 (IJavetDirectCallable.NoThisAndResult<Exception>) arguments -> {
                     if (arguments == null || arguments.length != 1 || !(arguments[0] instanceof V8ValueString name)) {
                         throw new IllegalArgumentException("require() expects one module name string");
                     }
-                    return requireModule(name.getValue(), fromSourcePath);
+                    return requireModule(name.getValue(), fromSourcePath, owner);
                 }));
     }
 
-    private V8ValueObject requireModule(String moduleName, String fromSourcePath) throws JavetException, ScriptException {
+    private V8ValueObject requireModule(String moduleName, String fromSourcePath, ResolvedPackage owner) throws JavetException, ScriptException {
         if (requireResolver == null) throw new IllegalStateException("No require resolver set");
-        ScriptModuleHandle handle = requireResolver.resolve(moduleName, fromSourcePath);
+        ScriptModuleHandle handle = requireResolver.resolve(moduleName, fromSourcePath, owner);
         if (handle == null) throw new IllegalArgumentException("Module not found: " + moduleName);
 
         V8ValueObject exports = runtime.createV8ValueObject();

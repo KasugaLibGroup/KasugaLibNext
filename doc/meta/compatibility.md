@@ -34,6 +34,7 @@
 | `modules/generator` | `javaparser-core:3.27.1`、`javaparser-symbol-solver-core:3.27.1` | 仅构建期代码生成使用 |
 | `modules/resource-compiler` | `night-config:toml:3.6.7`、`gson:2.10.1` | 仅构建期 `compileResources` 使用 |
 | `modules/shader-graal` | `graalvm.polyglot` / `js-language` / `truffle-runtime` `24.1.2` | 可选模块；无需启动 Minecraft 即可在 JVM 验证 |
+| `external/slp/graalpy` | `polyglot` / `python-language` / `truffle-runtime` `24.1.2`，加 `python-isolate-<os>-<arch>` | 可选 Python 引擎后端；运行 Python 3.11.7（GraalVM Interpreted 模式），无需启动 Minecraft 即可在 JVM 验证 |
 
 ## 可选模组与适配兼容矩阵
 

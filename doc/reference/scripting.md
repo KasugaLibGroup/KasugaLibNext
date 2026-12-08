@@ -12,8 +12,11 @@
 | --- | --- | --- | --- |
 | 脚本核心运行时 | `:modules:scripting` | 并入 `kasuga_lib`（`useModProject`） | 引擎抽象、包扫描、线程模型、模块注册表、Timer、`@Api` 安全特征与 FSM API |
 | Javet V8 后端 | `:external:slp:javet` | `kasuga_lib_javet`（要求 `kasuga_lib`，`AFTER`） | `JavetScriptEngine`、`FastJavetClassConverter`、`JsModuleResolver`、`JavetDownloader` |
+| GraalPy 后端 | `:external:slp:graalpy` | `kasuga_lib_graalpy`（要求 `kasuga_lib`，`AFTER`） | `GraalPyScriptEngine`、`GraalPyHome`、`GraalPyHost`、`PyClassAccessor`、`PyModuleResolver` |
 
-`modules/library/build.gradle` 已通过 `useModProject(project(':modules:scripting'))` 将 `:modules:scripting` 打包进主发行包；`:external:slp:javet` 作为可选配套 mod 独立运行（见 [库打包与多版本结构](library-packaging.md)）。
+`modules/library/build.gradle` 已通过 `useModProject(project(':modules:scripting'))` 将 `:modules:scripting` 打包进主发行包；`:external:slp:javet` 与 `:external:slp:graalpy` 作为可选配套 mod 独立运行（见 [库打包与多版本结构](library-packaging.md)）。
+
+两个后端都只依赖 `:modules:scripting` 的抽象，核心层对具体引擎零耦合：`modules/scripting/src/main/java` 内没有任何 `caoccao` 或 `slp.javet` 的 import，也没有硬编码 `.js` / `"js"`。语言中立的 `RequireResolver`、`MapScriptModuleHandle`、`PackageAwareRequireResolver` 都住在核心层的 `lib.kasuga.scripting.module` 下，由两个后端共用。
 
 ## 引擎抽象与注册表
 
@@ -259,12 +262,34 @@ JS 守卫和动作回调收到的 `ctx` 为 `ScriptFsmContext`，仅暴露带 `@
 `JavetScriptEngine` 内置 `require(moduleName)` 的三级解析顺序：
 
 1. **引擎内 `ScriptModule`**：匹配 `scriptModules`（如 `require("kasuga:timer").default`）。
-2. **全局无状态内置模块**：查询 `BuiltinModuleRegistry.resolve(moduleName)`，包装为带 `"default"` 导出的 `JavetModuleHandle`。
+2. **全局无状态内置模块**：查询 `BuiltinModuleRegistry.resolve(moduleName)`，包装为带 `"default"` 导出的 `MapScriptModuleHandle`。
 3. **`PackageAwareRequireResolver`**：
    - **按包名导入**（如 `require("@my/pkg")`）：查找 `PackageRegistry.lookup(moduleName)`（优先作用域 `scopedPackages`，否则全局 bean），解析包 `main` 入口。
-   - **包内相对路径导入**（`./...` 或 `../...`）：根据调用方 `fromSourcePath` 的目录归一化路径段；若 `..` 试图越过包根直接返回 `null`（禁止路径逃逸）。优先在 `engine.getOwningPackage(fromSourcePath)` 所属包内查找，未命中时回退遍历 `packageRegistry.all()`（由于 `PackageRegistry` 内部使用 `HashMap` 并返回 `Map.copyOf(packages)`，遍历顺序不作保证）。
+   - **相对路径（`./...`、`../...`）**：在调用模块的所属包内解析，路径不能越过包根。旧调用方只提供源路径且归属未知时，需在同引擎的命名包中找到唯一匹配。
 
 `JsModuleResolver.locateScript(...)` 会再次对路径段执行分割与越界检查（拒绝 `..` 上越包根），并依次尝试 `<basePath>.js` 与 `<basePath>/index.js`。
+
+## GraalPy 引擎后端（`:external:slp:graalpy`）
+
+可选模组 `kasuga_lib_graalpy` 注册 `python` 引擎，在 Truffle 上运行 Python 3.11。该模组和可选 Shader DSL 前端通过 `graal_version` 固定 GraalVM 依赖版本。
+
+### 安装
+
+用 `./gradlew :external:slp:graalpy:shadowJar` 构建配套模组。`-all.jar` 包含 Polyglot API、Python 语言实现和 Truffle 运行时，和 KasugaLib 主模组一起安装。
+
+准备与游戏 JVM 平台匹配的 Maven 构件 `org.graalvm.python:python-isolate-<os>-<arch>:24.1.2`。把 JAR 放到 `<游戏目录>/native-libraries/graalpy/python-isolate-<os>-<arch>-24.1.2.jar`，或用 `-Dkasuga.graalpy.isolate=/path/to/jar` 指定路径。开发环境也可从 classpath 读取构件。`-Dkasuga.graalpy.home=/path/to/cache` 可覆盖默认解包目录。
+
+启动时，`GraalPyHome` 展开 `META-INF/resources/engine/<isolate>/libvm/` 下的 Python home 子树，在文件锁内发布带指纹的缓存目录，并复用已完成的缓存。启动探针通过 `json` 导入检查引擎可用性。
+
+### 导入与宿主互操作
+
+每个脚本包有独立的 Python 模块命名空间。`import`、`from ... import` 和 `require` 共用模块实例，支持循环导入。裸名导入优先使用 Python 常规导入机制，再查找脚本包。`require("./utils")` 相对调用文件解析，`require("@scope/package")` 可加载同引擎命名包的主模块。Python 还支持 `require("utils")`，在内建模块和命名包之后查找包内文件。脚本路径可解析为 `.py` 文件和包含 `__init__.py` 的目录。
+
+模块的公开名称作为导出。Java 调用复用共享的 `@Api` 导出规则，支持 `None`、数值（含 `BigInteger`）、字符串、数组、列表、字典与回调。`ScriptValues.isTrue` 对 Python 值调用 `bool()`，对 Javet 值使用 JavaScript 真值规则。
+
+### 执行策略
+
+引擎用于可信脚本包。Java 入口受已注册代理 API 限制，标准库加载使用宿主文件访问，引擎配置了 guest 语句计数上限。能力声明标记了宿主隔离，文件与网络隔离、执行和内存上限以及取消能力保持关闭。语言内建函数和宿主 API 的内部工作可以超出 guest 语句计数的范围。
 
 ## 验证入口
 
@@ -278,4 +303,8 @@ JS 守卫和动作回调收到的 `ctx` 为 `ScriptFsmContext`，仅暴露带 `@
 # Javet V8 引擎测试（包括安全策略、类型转换、FSM 组装与 Script Ticket 集成）
 ./gradlew :external:slp:javet:test
 ./gradlew :external:slp:javet:test --tests '*ResourceScriptTicketIntegrationTest'
+
+# GraalPy 引擎测试（模块加载、require/import/循环依赖、真值规则、@Api 互操作）
+./gradlew :external:slp:graalpy:test
+./gradlew :external:slp:graalpy:test --tests '*PyTruthinessTest'
 ```
