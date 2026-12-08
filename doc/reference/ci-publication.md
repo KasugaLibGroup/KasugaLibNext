@@ -47,7 +47,7 @@ nightly 入口显式接收组织中已配置的 `KUAYUE_MAVEN_USERNAME` 和 `KUA
 
 ## 发布保证与重试
 
-发布节点只上传已验证 artifact 中的字节，不重跑 Gradle 构建。主坐标仍为 `lib.kasuga:kasuga-lib:<完整版本>`，Maven 主 JAR 与下载附件相同。所有最终文件名中的版本均不含 GitHub Run ID 和 Attempt；这些溯源字段保留在 POM 元数据和 CI 证据中。generator 不发布；Gradle 插件及四个 marker 一起发布。
+发布节点只上传已验证 artifact 中的字节，不重跑 Gradle 构建。主坐标仍为 `lib.kasuga:kasuga-lib:<完整版本>`，Maven 主 JAR 与下载附件相同。所有最终文件名中的版本均不含 GitHub Run ID 和 Attempt；这些溯源字段保留在 POM 元数据和 CI 证据中。服务器自动为上传内容生成 md5、sha1、sha256、sha512 sidecar，CI 不把这些自动生成文件当作固定文件上传。generator 不发布；Gradle 插件及四个 marker 一起发布。
 
 已有文件内容一致时复用，不一致时失败；409、连接超时和 Cloudflare 524 等网关错误必须下载核对，不能直接当作成功。服务器可能已保存文件但未及时返回响应，核对一致即可继续。失败 receipt 记录部分发布状态，重试复用同一 plan、bundle 和证据，补齐缺失文件。普通失败不自动删除远端版本。
 

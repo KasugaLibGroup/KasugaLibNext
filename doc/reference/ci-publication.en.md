@@ -47,7 +47,7 @@ Organization secret access must include the KasugaLibNext repository. Reposilite
 
 ## Publication guarantees and retries
 
-The publisher uploads verified artifact bytes without running Gradle again. The primary coordinate remains `lib.kasuga:kasuga-lib:<full-version>`, with identical Maven and download JAR bytes. No final filename includes the GitHub Run ID or Attempt; those provenance fields remain in POM metadata and CI evidence. Generator stays internal; the Gradle implementation and four plugin markers are published together.
+The publisher uploads verified artifact bytes without running Gradle again. The primary coordinate remains `lib.kasuga:kasuga-lib:<full-version>`, with identical Maven and download JAR bytes. No final filename includes the GitHub Run ID or Attempt; those provenance fields remain in POM metadata and CI evidence. The server generates the md5, sha1, sha256 and sha512 sidecars for uploaded content, so CI does not treat those generated files as fixed uploads. Generator stays internal; the Gradle implementation and four plugin markers are published together.
 
 Identical existing files are reused; different files fail. A 409, connection timeout or gateway error such as Cloudflare 524 requires a download comparison. The server may have stored the body before the response timed out; matching content allows publication to continue. A failed receipt records partial publication; retries use the same plan, bundle and evidence to upload missing files. Failures do not automatically delete published versions.
 

@@ -36,10 +36,15 @@ COORDINATES += [(f'builder.kasuga.{name}', f'builder.kasuga.{name}.gradle.plugin
                 for name in ('generator', 'monorepo', 'resource-compiler', 'shader')]
 REPOSITORIES = {'nightly': 'nightly', 'alpha': 'snapshots', 'beta': 'snapshots',
                 'rc': 'snapshots', 'internal': 'internal', 'release': 'releases'}
+CHECKSUM_SUFFIXES = ('.md5', '.sha1', '.sha256', '.sha512')
 
 
 def digest(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def checksum_sidecar(path):
+    return str(path).endswith(CHECKSUM_SUFFIXES)
 
 
 def write_json(path, value):
@@ -442,7 +447,7 @@ def publish(args):
     root = Path(args.bundle)
     paths = [name for name in manifest['files'] if name.startswith('maven/')]
     metadata = [p for p in paths if p.endswith('/maven-metadata.xml')]
-    fixed = [p for p in paths if 'maven-metadata.xml' not in p]
+    fixed = [p for p in paths if 'maven-metadata.xml' not in p and not checksum_sidecar(p)]
     fixed.sort(key=lambda p: (p == manifest['library'], p))
     try:
         # Preflight all conflicts before writing anything. All writers share the repository lock.
@@ -474,7 +479,7 @@ def repository_check(args):
         raise ValueError('Publication receipt is not complete or belongs to another bundle')
     remote = Reposilite(plan['repository'])  # Final check is explicitly public HTTPS.
     for path, expected in manifest['files'].items():
-        if not path.startswith('maven/') or 'maven-metadata.xml' in path:
+        if not path.startswith('maven/') or 'maven-metadata.xml' in path or checksum_sidecar(path):
             continue
         data = remote.get(path.removeprefix('maven/'))
         if data is None or hashlib.sha256(data).hexdigest() != expected['sha256']:

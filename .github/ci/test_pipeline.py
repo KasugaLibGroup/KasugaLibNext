@@ -110,6 +110,12 @@ class PublicationTest(unittest.TestCase):
             pipeline.Reposilite('nightly').base,
         )
 
+    def test_server_owned_checksum_sidecars_are_identified(self):
+        for suffix in ('.md5', '.sha1', '.sha256', '.sha512'):
+            self.assertTrue(pipeline.checksum_sidecar(f'artifact.jar{suffix}'))
+        self.assertFalse(pipeline.checksum_sidecar('artifact.jar'))
+        self.assertFalse(pipeline.checksum_sidecar('artifact.pom'))
+
     def test_http_upload_resume_conflict_and_timeout(self):
         files, puts = {}, []
 
