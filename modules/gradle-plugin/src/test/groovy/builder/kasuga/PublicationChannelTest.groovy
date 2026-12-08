@@ -67,9 +67,9 @@ class PublicationChannelTest {
         def channels = [nightly: '2.3.4-nightly-abcdef123456', alpha: '2.3.4-alpha.3',
                         beta: '2.3.4-beta.3', rc: '2.3.4-rc.3',
                         internal: '2.3.4-internal-abcdef123456', release: '2.3.4-release']
-        def destinations = [nightly: 'nightly', alpha: 'snapshot', beta: 'snapshot',
-                            rc: 'snapshot', internal: 'internal', release: 'release']
-        def repositories = ['nightly', 'snapshot', 'release', 'internal'].collectEntries { name ->
+        def destinations = [nightly: 'nightly', alpha: 'snapshots', beta: 'snapshots',
+                            rc: 'snapshots', internal: 'internal', release: 'releases']
+        def repositories = ['nightly', 'snapshots', 'releases', 'internal'].collectEntries { name ->
             [(name): temporary.resolve("repository-${name}").toFile()]
         }
         def urls = repositories.collect { name, repository ->
@@ -225,24 +225,24 @@ class PublicationChannelTest {
         def shared = temporary.resolve('shared-repository').toFile().toURI().toString()
         def cases = [
                 [arguments: ['help', '-Pchannel=unknown'], error: 'Unknown channel'],
-                [arguments: ['help', "-PkasugaMavenAlphaUrl=${shared}".toString()], error: 'Use kasugaMavenSnapshotUrl instead'],
-                [arguments: ['help', "-PkasugaMavenBetaUrl=${shared}".toString()], error: 'Use kasugaMavenSnapshotUrl instead'],
-                [arguments: ['help', "-PkasugaMavenSnapshotsUrl=${shared}".toString()], error: 'Use kasugaMavenSnapshotUrl instead'],
-                [arguments: ['help', "-PkasugaMavenReleasesUrl=${shared}".toString()], error: 'Use kasugaMavenReleaseUrl instead'],
+                [arguments: ['help', "-PkasugaMavenAlphaUrl=${shared}".toString()], error: 'Use kasugaMavenSnapshotsUrl instead'],
+                [arguments: ['help', "-PkasugaMavenBetaUrl=${shared}".toString()], error: 'Use kasugaMavenSnapshotsUrl instead'],
+                [arguments: ['help', "-PkasugaMavenSnapshotUrl=${shared}".toString()], error: 'Use kasugaMavenSnapshotsUrl instead'],
+                [arguments: ['help', "-PkasugaMavenReleaseUrl=${shared}".toString()], error: 'Use kasugaMavenReleasesUrl instead'],
                 [arguments: ['help', "-PkasugaMavenInternalsUrl=${shared}".toString()], error: 'Use kasugaMavenInternalUrl instead'],
                 [arguments: ['help', '-Pchannel=alpha', '-Psnapshot_serial=-1'], error: 'non-negative integer'],
                 [arguments: ['help', '-Pchannel=rc', '-Psnapshot_serial=-1'], error: 'non-negative integer'],
                 [arguments: ['help', '-Pchannel=nightly', '-PkasugaBuildId=invalid/path'], error: 'Nightly/internal kasugaBuildId'],
                 [arguments: ['help', '-Pchannel=internal', '-PkasugaBuildId=invalid/path'], error: 'Nightly/internal kasugaBuildId'],
                 [arguments: ['help', '-PkasugaSourceSha=not-a-sha'], error: 'full 40-character Git commit SHA'],
-                [arguments: ['publish', '-Pchannel=release'], error: 'Set kasugaMavenReleaseUrl'],
-                [arguments: ['publish', '-Pchannel=alpha'], error: 'Set kasugaMavenSnapshotUrl'],
+                [arguments: ['publish', '-Pchannel=release'], error: 'Set kasugaMavenReleasesUrl'],
+                [arguments: ['publish', '-Pchannel=alpha'], error: 'Set kasugaMavenSnapshotsUrl'],
                 [arguments: ['publish', '-Pchannel=internal'], error: 'Set kasugaMavenInternalUrl'],
-                [arguments: ['help', '-Pchannel=release', '-PkasugaMavenReleaseUrl=https:relative'], error: 'must have a host'],
-                [arguments: ['help', '-Pchannel=release', '-PkasugaMavenReleaseUrl=file:relative'], error: 'absolute file paths'],
-                [arguments: ['help', '-Pchannel=release', '-PkasugaMavenReleaseUrl=https://example.test/repo?token=example'], error: 'without credentials, query or fragment'],
-                [arguments: ['help', '-Pchannel=alpha', "-PkasugaMavenSnapshotUrl=${shared}".toString(),
-                             "-PkasugaMavenReleaseUrl=${shared}".toString()], error: 'four repository groups must have distinct']
+                [arguments: ['help', '-Pchannel=release', '-PkasugaMavenReleasesUrl=https:relative'], error: 'must have a host'],
+                [arguments: ['help', '-Pchannel=release', '-PkasugaMavenReleasesUrl=file:relative'], error: 'absolute file paths'],
+                [arguments: ['help', '-Pchannel=release', '-PkasugaMavenReleasesUrl=https://example.test/repo?token=example'], error: 'without credentials, query or fragment'],
+                [arguments: ['help', '-Pchannel=alpha', "-PkasugaMavenSnapshotsUrl=${shared}".toString(),
+                             "-PkasugaMavenReleasesUrl=${shared}".toString()], error: 'four repository groups must have distinct']
         ]
         cases.each { scenario ->
             def result = runner(directory, scenario.arguments).buildAndFail()

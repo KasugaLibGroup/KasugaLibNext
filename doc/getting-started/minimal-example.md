@@ -9,7 +9,7 @@
 下文保留原有 Composite Build 示例。若没有同级 Kasuga 源码，按 [Maven 消费配置](dependencies.md#maven-制品接入无需本地-kasuga-源码) 添加仓库；将本示例的 `includeBuild` 移除，并将依赖块里的旧 `lib.kasuga:kasuga_lib` + Shadow 属性替换为：
 
 ```groovy
-repositories { maven { url = uri('https://maven.kycraft.cn/release/') } }
+repositories { maven { url = uri('https://maven.kycraft.cn/releases/') } }
 dependencies {
     // 示例格式；必须选已经发布的版本。
     implementation('lib.kasuga:kasuga-lib:1.0.0-release') { transitive = false }

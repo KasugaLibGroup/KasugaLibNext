@@ -94,6 +94,16 @@ class PublicationTest(unittest.TestCase):
         self.assertIn('-PkasugaSourceSha=' + plan['source_sha'], pipeline.properties(
             dict(plan, channel='nightly', serial='1', build_id='105.1-abcdef123456')))
 
+    def test_channels_use_current_repository_slugs(self):
+        self.assertEqual({
+            'nightly': 'nightly',
+            'alpha': 'snapshots',
+            'beta': 'snapshots',
+            'rc': 'snapshots',
+            'internal': 'internal',
+            'release': 'releases',
+        }, pipeline.REPOSITORIES)
+
     def test_http_upload_resume_conflict_and_timeout(self):
         files, puts = {}, []
 

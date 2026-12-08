@@ -44,11 +44,11 @@
 | channel | 仓库路径 | 基础版本 `1.0.0` 的示例 |
 | --- | --- | --- |
 | nightly | `/nightly/` | `1.0.0-nightly-abcdef123456` |
-| alpha | `/snapshot/` | `1.0.0-alpha.3` |
-| beta | `/snapshot/` | `1.0.0-beta.3` |
-| rc | `/snapshot/` | `1.0.0-rc.3` |
+| alpha | `/snapshots/` | `1.0.0-alpha.3` |
+| beta | `/snapshots/` | `1.0.0-beta.3` |
+| rc | `/snapshots/` | `1.0.0-rc.3` |
 | internal | `/internal/` | `1.0.0-internal-abcdef123456` |
-| release | `/release/` | `1.0.0-release` |
+| release | `/releases/` | `1.0.0-release` |
 
 这些是版本格式示例，接入时必须选择仓库中已经发布的完整版本；配置了服务器地址不代表示例版本已经上传。版本与发布入口见 [库打包参考](../reference/library-packaging.md#maven-发布入口与制品)。
 
@@ -150,7 +150,7 @@ kasugaVersion=1.0.0-release
 ```groovy
 repositories {
     maven {
-        url = uri('https://maven.kycraft.cn/release/')
+        url = uri('https://maven.kycraft.cn/releases/')
         content { includeGroup 'lib.kasuga' }
     }
     mavenCentral()
@@ -164,7 +164,7 @@ dependencies {
 }
 ```
 
-Maven 主附件已经是聚合包，不需要在此请求 `Bundling.SHADOWED`，也不需要 `:all` classifier。alpha/beta/rc 对应 `/snapshot/`，其他 channel 按上表选择路径。下游自己的 `neoforge.mods.toml` 仍须声明运行时依赖 `modId="kasuga_lib"`；使用预发布版本时，最低范围可用 `[1.0.0-alpha.0,)`，不要用 `[1.0.0,)` 排除同基础版本的 alpha/beta。
+Maven 主附件已经是聚合包，不需要在此请求 `Bundling.SHADOWED`，也不需要 `:all` classifier。alpha/beta/rc 对应 `/snapshots/`，其他 channel 按上表选择路径。下游自己的 `neoforge.mods.toml` 仍须声明运行时依赖 `modId="kasuga_lib"`；使用预发布版本时，最低范围可用 `[1.0.0-alpha.0,)`，不要用 `[1.0.0,)` 排除同基础版本的 alpha/beta。
 
 若还要使用 Kasuga 构建插件，在下游 `settings.gradle` 的第一个块中配置插件仓库和实现坐标：
 
@@ -172,7 +172,7 @@ Maven 主附件已经是聚合包，不需要在此请求 `Bundling.SHADOWED`，
 pluginManagement {
     def kasugaVersion = providers.gradleProperty('kasugaVersion').get()
     repositories {
-        maven { url = uri('https://maven.kycraft.cn/release/') }
+        maven { url = uri('https://maven.kycraft.cn/releases/') }
         gradlePluginPortal()
     }
     resolutionStrategy {

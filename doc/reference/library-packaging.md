@@ -125,11 +125,11 @@
 # 发布整个主发布族到 Maven Local，保留 channel 后缀。
 ./gradlew :publishKasugaToMavenLocal -Pchannel=beta -Psnapshot_serial=3
 
-# 提供凭据后发布到 https://maven.kycraft.cn/release/。
+# 提供凭据后发布到 https://maven.kycraft.cn/releases/。
 ./gradlew :publishKasugaChannel -Pchannel=release
 ```
 
-远端凭据按仓库名命名：`kasugaNightlyUsername/Password`、`kasugaSnapshotUsername/Password`、`kasugaReleaseUsername/Password`、`kasugaInternalUsername/Password`，放在用户 Gradle 属性或 `ORG_GRADLE_PROJECT_*` 环境变量中。nightly/internal 的远端发布必须提供非 local 的 `kasugaBuildId`。默认 URL 保存于根属性文件，可用对应 `kasugaMaven*Url` 覆盖；四个仓库组不能指向同一地址。模块内旧 `file://.../repo` 目标已移除。
+远端凭据按仓库名命名：`kasugaNightlyUsername/Password`、`kasugaSnapshotsUsername/Password`、`kasugaReleasesUsername/Password`、`kasugaInternalUsername/Password`，放在用户 Gradle 属性或 `ORG_GRADLE_PROJECT_*` 环境变量中。nightly/internal 的远端发布必须提供非 local 的 `kasugaBuildId`。默认 URL 保存于根属性文件，可用对应 `kasugaMaven*Url` 覆盖；四个仓库组不能指向同一地址。模块内旧 `file://.../repo` 目标已移除。
 
 `.github/workflows/build-library-draft.yml` 是手动构建草稿：三端编译 Box3D、合并原生库并输出聚合 JAR 与 SHA-256，尚未添加服务器发布步骤。普通本机构建只提供主机原生库；若发布已经合并三平台资源的最终 JAR，需显式传入 `-PkasugaLibraryArtifact=/path/to/final.jar`，配合相同 channel/序号/build ID。校验器验证核心类、元数据以及 `kasuga_lib` 自身的完整版本，然后原字节发布，避免重跑 Shadow 覆盖已合并资源；这不替代游戏加载验收。
 

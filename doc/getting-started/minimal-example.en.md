@@ -9,7 +9,7 @@ This page walks through a complete, runnable NeoForge `1.21.1` minimal downstrea
 The source composite example remains below. Without sibling Kasuga sources, configure the [Maven repository](dependencies.en.md#maven-artifact-integration-no-local-kasuga-sources), remove `includeBuild`, and replace the old `lib.kasuga:kasuga_lib` dependency plus its Shadow attributes with:
 
 ```groovy
-repositories { maven { url = uri('https://maven.kycraft.cn/release/') } }
+repositories { maven { url = uri('https://maven.kycraft.cn/releases/') } }
 dependencies {
     // Example format; choose an already published version.
     implementation('lib.kasuga:kasuga-lib:1.0.0-release') { transitive = false }

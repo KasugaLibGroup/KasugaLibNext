@@ -62,13 +62,13 @@ switch (channel) {
 }
 publicationVersion = publicationVersion.toString()
 
-// Keep the four repository groups; the server uses singular names.
-def repositoryChannels = [nightly: 'nightly', alpha: 'snapshot', beta: 'snapshot',
-                          rc: 'snapshot', internal: 'internal', release: 'release']
+// Keep the four repository groups; the server uses these exact slugs.
+def repositoryChannels = [nightly: 'nightly', alpha: 'snapshots', beta: 'snapshots',
+                          rc: 'snapshots', internal: 'internal', release: 'releases']
 def repositoryType = repositoryChannels[channelName]
 // Do not silently ignore an old override and publish to the default server.
-[kasugaMavenAlphaUrl: 'kasugaMavenSnapshotUrl', kasugaMavenBetaUrl: 'kasugaMavenSnapshotUrl',
- kasugaMavenSnapshotsUrl: 'kasugaMavenSnapshotUrl', kasugaMavenReleasesUrl: 'kasugaMavenReleaseUrl',
+[kasugaMavenAlphaUrl: 'kasugaMavenSnapshotsUrl', kasugaMavenBetaUrl: 'kasugaMavenSnapshotsUrl',
+ kasugaMavenSnapshotUrl: 'kasugaMavenSnapshotsUrl', kasugaMavenReleaseUrl: 'kasugaMavenReleasesUrl',
  kasugaMavenInternalsUrl: 'kasugaMavenInternalUrl'].each { oldName, newName ->
     if (propertyValue(oldName)) throw new GradleException("Use ${newName} instead of ${oldName} for the current repository names.")
 }

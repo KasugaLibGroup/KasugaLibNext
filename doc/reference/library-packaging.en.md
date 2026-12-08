@@ -125,11 +125,11 @@ Generator is internal and unpublished. Other modules may keep publications witho
 # Publish the complete family to Maven Local with channel suffixes.
 ./gradlew :publishKasugaToMavenLocal -Pchannel=beta -Psnapshot_serial=3
 
-# With credentials configured, publish to https://maven.kycraft.cn/release/.
+# With credentials configured, publish to https://maven.kycraft.cn/releases/.
 ./gradlew :publishKasugaChannel -Pchannel=release
 ```
 
-Remote credentials follow repository names: `kasugaNightlyUsername/Password`, `kasugaSnapshotUsername/Password`, `kasugaReleaseUsername/Password`, `kasugaInternalUsername/Password`. Supply them through user Gradle properties or `ORG_GRADLE_PROJECT_*` environment variables. Remote nightly/internal requires a non-local `kasugaBuildId`. Default URLs live in root properties and accept matching `kasugaMaven*Url` overrides; four groups must have distinct URLs. Old per-module `file://.../repo` destinations have been removed.
+Remote credentials follow repository names: `kasugaNightlyUsername/Password`, `kasugaSnapshotsUsername/Password`, `kasugaReleasesUsername/Password`, `kasugaInternalUsername/Password`. Supply them through user Gradle properties or `ORG_GRADLE_PROJECT_*` environment variables. Remote nightly/internal requires a non-local `kasugaBuildId`. Default URLs live in root properties and accept matching `kasugaMaven*Url` overrides; four groups must have distinct URLs. Old per-module `file://.../repo` destinations have been removed.
 
 `.github/workflows/build-library-draft.yml` is a manual draft: build Box3D on three platforms, merge natives, and output an aggregate JAR and SHA-256, without a server-publishing step. Local builds only provide host natives. To publish a final JAR already assembled with three-platform resources, supply `-PkasugaLibraryArtifact=/path/to/final.jar` and matching channel/serial/build ID. Validation checks the core class, metadata and the `kasuga_lib` mod's own full version; original bytes are published without rebuilding Shadow. This does not replace game-loading validation.
 

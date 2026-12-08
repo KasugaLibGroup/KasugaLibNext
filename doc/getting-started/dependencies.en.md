@@ -44,11 +44,11 @@ The default server is `https://maven.kycraft.cn`; six channels route to four rep
 | Channel | Repository path | Example for base `1.0.0` |
 | --- | --- | --- |
 | nightly | `/nightly/` | `1.0.0-nightly-abcdef123456` |
-| alpha | `/snapshot/` | `1.0.0-alpha.3` |
-| beta | `/snapshot/` | `1.0.0-beta.3` |
-| rc | `/snapshot/` | `1.0.0-rc.3` |
+| alpha | `/snapshots/` | `1.0.0-alpha.3` |
+| beta | `/snapshots/` | `1.0.0-beta.3` |
+| rc | `/snapshots/` | `1.0.0-rc.3` |
 | internal | `/internal/` | `1.0.0-internal-abcdef123456` |
-| release | `/release/` | `1.0.0-release` |
+| release | `/releases/` | `1.0.0-release` |
 
 These illustrate the format. Select a full version already published on the server; the configured URL does not imply example versions are available. Publication commands are in [library packaging](../reference/library-packaging.en.md#maven-publication-entry-points-and-artifacts).
 
@@ -150,7 +150,7 @@ Add the repository and main dependency in downstream `build.gradle`:
 ```groovy
 repositories {
     maven {
-        url = uri('https://maven.kycraft.cn/release/')
+        url = uri('https://maven.kycraft.cn/releases/')
         content { includeGroup 'lib.kasuga' }
     }
     mavenCentral()
@@ -164,7 +164,7 @@ dependencies {
 }
 ```
 
-The Maven main artifact is the complete aggregate. Do not request `Bundling.SHADOWED` or an `:all` classifier here. Alpha/beta/rc use `/snapshot/`; other channels use the paths above. Your `neoforge.mods.toml` must still declare `modId="kasuga_lib"`. A minimum range `[1.0.0-alpha.0,)` accepts this base's prereleases; `[1.0.0,)` excludes its alpha/beta versions.
+The Maven main artifact is the complete aggregate. Do not request `Bundling.SHADOWED` or an `:all` classifier here. Alpha/beta/rc use `/snapshots/`; other channels use the paths above. Your `neoforge.mods.toml` must still declare `modId="kasuga_lib"`. A minimum range `[1.0.0-alpha.0,)` accepts this base's prereleases; `[1.0.0,)` excludes its alpha/beta versions.
 
 For Kasuga build plugins, configure the first block of downstream `settings.gradle`:
 
@@ -172,7 +172,7 @@ For Kasuga build plugins, configure the first block of downstream `settings.grad
 pluginManagement {
     def kasugaVersion = providers.gradleProperty('kasugaVersion').get()
     repositories {
-        maven { url = uri('https://maven.kycraft.cn/release/') }
+        maven { url = uri('https://maven.kycraft.cn/releases/') }
         gradlePluginPortal()
     }
     resolutionStrategy {

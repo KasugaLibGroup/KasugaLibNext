@@ -34,8 +34,8 @@ COORDINATES = [('lib.kasuga', artifact) for artifact in LIB_KASUGA_ARTIFACTS.val
 COORDINATES += [('kasuga.build', 'gradle-plugin')]
 COORDINATES += [(f'builder.kasuga.{name}', f'builder.kasuga.{name}.gradle.plugin')
                 for name in ('generator', 'monorepo', 'resource-compiler', 'shader')]
-REPOSITORIES = {'nightly': 'nightly', 'alpha': 'snapshot', 'beta': 'snapshot',
-                'rc': 'snapshot', 'internal': 'internal', 'release': 'release'}
+REPOSITORIES = {'nightly': 'nightly', 'alpha': 'snapshots', 'beta': 'snapshots',
+                'rc': 'snapshots', 'internal': 'internal', 'release': 'releases'}
 
 
 def digest(path):
