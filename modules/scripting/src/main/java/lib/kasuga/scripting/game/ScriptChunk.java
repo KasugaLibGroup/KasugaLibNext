@@ -82,6 +82,8 @@ public final class ScriptChunk implements ReusableScriptHandle {
 
         @Override public boolean isClosed() { return !open; }
 
+        @Override public boolean isIn(ServerLevel level) { return this.level == level; }
+
         @Override public void close() {
             if (!open) return;
             level.getChunkSource().removeRegionTicket(TICKET, position, radius, id);

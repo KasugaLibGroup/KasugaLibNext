@@ -63,6 +63,7 @@ export interface EntitySnapshot extends Position {
     readonly velocity: readonly [x: number, y: number, z: number];
     readonly health?: number;
     readonly maxHealth?: number;
+    readonly projectileOwner?: Uuid | null;
 }
 
 export interface LivingEntitySnapshot extends EntitySnapshot {
@@ -71,6 +72,19 @@ export interface LivingEntitySnapshot extends EntitySnapshot {
 }
 
 export interface PlayerSnapshot extends LivingEntitySnapshot {}
+
+export interface ProjectileSnapshot extends EntitySnapshot {
+    readonly projectileOwner: Uuid | null;
+}
+
+/** A block or entity hit detected by native projectile collision. */
+export interface ProjectileImpactEvent extends ProjectileSnapshot {
+    readonly impact: { readonly point: readonly [number, number, number] } & (
+        | { readonly type: "block"; readonly block: BlockSnapshot; readonly face: string }
+        | { readonly type: "entity"; readonly target: EntitySnapshot }
+        | { readonly type: "miss" }
+    );
+}
 
 export type EquipmentSlot = "mainhand" | "offhand" | "feet" | "legs" | "chest" | "head" | "body";
 
@@ -273,12 +287,46 @@ export interface ContentAnimationSnapshot {
     readonly states: Readonly<Record<string, string>>;
 }
 
-/** Static settings for a living entity with vanilla movement, damage, and persistence. */
-export interface EntityDefinition {
+/** Codec and default value shared by FSM definitions that reference this parameter ID. */
+export type AnimationParameterDefinition = {
+    /** Include changes in native FSM synchronization. Defaults to false. */
+    readonly sync?: boolean;
+    /** Reset to the default after evaluating a tick. Defaults to false. */
+    readonly ephemeral?: boolean;
+    /** Allow writes through block and entity handles. Defaults to true. */
+    readonly externalWritable?: boolean;
+} & (
+    | { readonly type: "bool"; readonly default: boolean }
+    | { readonly type: "int" | "float"; readonly default: number; readonly min?: number; readonly max?: number }
+    | { readonly type: "string"; readonly default: string; readonly maxLength?: number }
+    | { readonly type: "choice"; readonly default: string; readonly values: readonly string[] }
+    | { readonly type: "vec3"; readonly default: readonly [number, number, number] }
+);
+
+export interface EntityRendererDefinition {
+    /** Item model fallback. Defaults to minecraft:armor_stand. */
+    readonly displayItem?: ResourceId;
+    readonly displayScale?: number;
+    readonly model?: AnimatedContentModelBinding;
+    /** Defaults to half the entity width. Zero disables the vanilla shadow. */
+    readonly shadowRadius?: number;
+    /** Defaults to yaw. Heading also follows pitch. Camera faces the current render view. */
+    readonly facing?: "yaw" | "heading" | "camera" | "fixed";
+}
+
+export interface NativeEntityDefinition extends EntityRendererDefinition {
     /** Hitbox width in blocks. Defaults to 0.6. */
     readonly width?: number;
     /** Hitbox height in blocks. Defaults to 1. */
     readonly height?: number;
+    /** Client tracking range in chunks. Defaults to 8. */
+    readonly trackingRange?: number;
+    /** Reference a renderer declared earlier in the same package, in place of inline renderer fields. */
+    readonly renderer?: ResourceId;
+}
+
+/** Static settings for a living entity with vanilla movement, damage, and persistence. */
+export interface EntityDefinition extends NativeEntityDefinition {
     /** Maximum health. Defaults to 20. */
     readonly health?: number;
     /** Base movement speed attribute. Defaults to 0.25. */
@@ -291,15 +339,41 @@ export interface EntityDefinition {
     readonly goals?: readonly EntityGoalDefinition[];
     /** Native goals for selecting an attack target. */
     readonly targetGoals?: readonly EntityTargetGoalDefinition[];
-    /** Client tracking range in chunks. Defaults to 8. */
-    readonly trackingRange?: number;
     readonly fireImmune?: boolean;
-    /** Item model rendered for this entity. Defaults to minecraft:armor_stand. */
-    readonly displayItem?: ResourceId;
-    /** Scale of the rendered item model. Defaults to 1. */
-    readonly displayScale?: number;
-    /** Client model and world scale. The display item is used if the model cannot mount. */
-    readonly model?: AnimatedContentModelBinding;
+}
+
+export interface PropDefinition extends NativeEntityDefinition {
+    /** Downward acceleration. Defaults to zero. */
+    readonly gravity?: number;
+    /** Velocity multiplier after each movement tick. Defaults to one. */
+    readonly drag?: number;
+    readonly seats?: number;
+    readonly collidable?: boolean;
+    readonly pickable?: boolean;
+    readonly persistent?: boolean;
+}
+
+export interface ProjectileDefinition extends NativeEntityDefinition {
+    /** Defaults to 0.25 for projectiles. */
+    readonly width?: number;
+    /** Defaults to 0.25 for projectiles. */
+    readonly height?: number;
+    /** Maximum lifetime in game ticks. Defaults to 200. */
+    readonly lifetime?: number;
+    readonly gravity?: number;
+    readonly damage?: number;
+    readonly discardOnHit?: boolean;
+    readonly persistent?: boolean;
+}
+
+export interface ProjectileLaunch {
+    readonly x: number;
+    readonly y: number;
+    readonly z: number;
+    readonly vx: number;
+    readonly vy: number;
+    readonly vz: number;
+    readonly owner?: Uuid;
 }
 
 export interface FoodDefinition {
@@ -337,6 +411,28 @@ export interface DocumentTextDefinition {
     /** RGB text color. Defaults to white. */
     readonly color?: number;
 }
+
+export type DocumentLayer =
+    | (DocumentTextDefinition & {
+        readonly type: "text";
+        /** Static text. Omit to use the string stored on the item. */
+        readonly text?: string;
+        readonly prefix?: string;
+        readonly suffix?: string;
+    })
+    | (DocumentTextDefinition & {
+        readonly type: "rectangle" | "texture";
+        readonly width?: number;
+        readonly height?: number;
+    } & ({ readonly type: "rectangle" } | {
+        readonly type: "texture";
+        /** Resource path including textures/ and the extension. */
+        readonly texture: ResourceId;
+    }));
+
+export type DocumentComponentDefinition =
+    | DocumentTextDefinition
+    | { readonly layers: readonly DocumentLayer[] };
 
 export interface ItemUseDefinition {
     readonly duration?: number;
@@ -391,21 +487,54 @@ export interface CreativeTabDefinition {
     readonly search?: boolean;
 }
 
+/** A file below the registering namespace in the selected native pack type. */
+export type VirtualResourceFile = { readonly path: string } & (
+    | { readonly text: string; readonly base64?: never }
+    | { readonly base64: string; readonly text?: never }
+);
+
+export type NativeConfigScope = "startup" | "common" | "server" | "client";
+export type NativeConfigScalar = boolean | number | string;
+export type NativeConfigField = { readonly comment?: string } & (
+    | { readonly type: "boolean"; readonly default: boolean }
+    | { readonly type: "string"; readonly default: string }
+    | { readonly type: "integer" | "number"; readonly default: number; readonly min?: number; readonly max?: number }
+);
+export type NativeConfigValues = Readonly<Record<string, NativeConfigScalar>>;
+
 /** Registration API injected only into the entry.register scripts of an installed content pack. */
 export interface ScriptGameRegistry {
+    /** Register the package's NeoForge TOML configuration for this scope. */
+    config(scope: NativeConfigScope, definition: Readonly<Record<string, NativeConfigField>>): void;
+    /** Read a package-relative UTF-8 source file, up to 1 MiB. */
+    readText(path: string): string;
+    /** Read a package-relative source file as base64, up to 1 MiB before encoding. */
+    readBase64(path: string): string;
+    /** Publish up to 256 UTF-8 or binary files as a VFS-backed native data or resource pack. */
+    resourcePack(id: ResourceId, type: "assets" | "data", files: readonly VirtualResourceFile[]): ResourceId;
+    /** Publish a model resource under models/ into the host pipeline's load list. */
+    modelResource(path: ResourceId): ResourceId;
+    /** Register a typed parameter shared by native FSM resources. Returns the namespaced ID. */
+    animationParameter(id: ResourceId, options: AnimationParameterDefinition): ResourceId;
     /** Register a native sound event. Omit range to let volume determine the broadcast radius. */
     sound(path: string, definition: { readonly range?: number }): ResourceId;
     /** Declare a block and return its namespaced registry ID. */
     block(id: ResourceId, options: BlockDefinition): ResourceId;
     /** Declare a living entity type and return its namespaced registry ID. */
     entity(id: ResourceId, options: EntityDefinition): ResourceId;
+    /** Declare a nonliving entity with native movement, collision and passenger slots. */
+    prop(id: ResourceId, options: PropDefinition): ResourceId;
+    /** Declare a throwable projectile with native collision and optional impact damage. */
+    projectile(id: ResourceId, options: ProjectileDefinition): ResourceId;
+    /** Register a reusable client renderer definition for the package's entity types. */
+    entityRenderer(id: ResourceId, options: EntityRendererDefinition): ResourceId;
     /** Declare an item and return its namespaced registry ID. */
     item(id: ResourceId, options: ItemDefinition): ResourceId;
     /** Declare a persistent, synchronized item data component for JSON values. */
     component(id: ResourceId): ResourceId;
     /** Declare a DocumentItem component with a text codec and renderer. */
-    documentComponent(id: ResourceId, options: DocumentTextDefinition): ResourceId;
-    /** Declare a native LDLib2 menu tree for this content package. */
+    documentComponent(id: ResourceId, options: DocumentComponentDefinition): ResourceId;
+    /** Declare a native Minecraft or LDLib2 menu tree for this content package. */
     menu(id: ResourceId, definition: ScriptMenuDefinition): ResourceId;
     /** Declare a source, flowing fluid, liquid block and optional bucket. */
     fluid(id: ResourceId, options: FluidDefinition): ResourceId;
@@ -420,6 +549,8 @@ export interface ScriptGameRegistry {
     deviceAttribute(id: ResourceId, options?: DeviceAttributeDefinition): ResourceId;
     /** Write a vanilla recipe into this content package's generated data pack. */
     recipe(id: ResourceId, definition: Record<string, JsonValue>): ResourceId;
+    /** Write a shaped or shapeless recipe with optional item-specific remainders. */
+    crafting(id: ResourceId, definition: ScriptCraftingDefinition): ResourceId;
     /** Write a vanilla loot table into this content package's generated data pack. */
     lootTable(id: ResourceId, definition: Record<string, JsonValue>): ResourceId;
     /** Write a tag for a registry such as minecraft:item or minecraft:block. */
@@ -432,7 +563,15 @@ export interface ScriptGameRegistry {
     biomeModifier(id: ResourceId, definition: Record<string, JsonValue>): ResourceId;
     /** Write a vanilla level stem definition to the generated data pack. */
     dimension(id: ResourceId, definition: Record<string, JsonValue>): ResourceId;
+    /** Declare a flat terrain generator with ordered, seeded feature stages. */
+    terrainDimension(id: ResourceId, definition: ScriptTerrainDefinition): ResourceId;
     dimensionType(id: ResourceId, definition: Record<string, JsonValue>): ResourceId;
+    /** Declare a native registry of static JSON records. Both sides load the installed content package. */
+    registry(id: ResourceId, options: { readonly sync?: boolean }): ResourceId;
+    /** Add a package-owned entry to one of its declared registries. */
+    registryEntry(registry: ResourceId, id: ResourceId, value: JsonValue): ResourceId;
+    /** Declare a reusable Brigadier grammar before referencing it from a command in this package. */
+    commandArgument(id: ResourceId, definition: CustomCommandArgument): ResourceId;
     /** Declare a native Brigadier root. Bind its handlers in entry.server. */
     command(id: ResourceId, definition: NativeCommandDefinition): ResourceId;
 }
@@ -455,6 +594,16 @@ export interface DeviceSnapshot {
     readonly dirty: boolean;
 }
 
+export interface DeviceBehaviorMap {
+    load: DeviceSnapshot;
+    create: DeviceSnapshot;
+    change: DeviceSnapshot;
+    remove: DeviceSnapshot;
+    merge: DeviceSnapshot & { readonly source: DeviceSnapshot };
+    attribute_add: DeviceSnapshot & { readonly attributeType: ResourceId | null; readonly attributeValue: JsonValue };
+    attribute_remove: DeviceBehaviorMap["attribute_add"];
+}
+
 export interface ScriptDevice {
     id(): Uuid;
     get(done: Done<DeviceSnapshot>): void;
@@ -467,6 +616,8 @@ export interface ScriptDevice {
     removeAttribute(type: ResourceId, value: JsonValue, done: Done<boolean>): void;
     /** Deletes a script-defined device and its saved data. Returns false if it is already absent. */
     remove(done: Done<boolean>): void;
+    /** Merges the data and attributes of a same-type source. Target object fields take precedence. */
+    merge(source: Uuid, done: Done<boolean>): void;
 }
 
 export interface ScriptDevices {
@@ -475,6 +626,9 @@ export interface ScriptDevices {
     get(id: Uuid): ScriptDevice;
     create(type: ResourceId, done: Done<ScriptDevice>): void;
     list(done: Done<readonly ScriptDevice[]>): void;
+    /** Observe committed changes to a global device type registered by this package. */
+    behavior<K extends keyof DeviceBehaviorMap>(type: ResourceId, hook: K,
+        listener: Listener<{ readonly hook: K; readonly device: ScriptDevice; readonly snapshot: DeviceBehaviorMap[K] }>): Subscription;
     findByAttribute(type: ResourceId, value: JsonValue, done: Done<readonly ScriptDevice[]>): void;
     /** Reusable directed graph of devices, held for the current package session. */
     graph(id: string): ScriptDeviceGraph;
@@ -521,6 +675,10 @@ export interface ScriptResources {
     readBase64(path: string): string;
     /** Return the same writable, package-local workspace for this script session. */
     workspace(): ScriptResourceWorkspace;
+    /** Mount the live workspace read-only in the host VFS and return its session-local path. */
+    mountWorkspace(done: Done<string>): void;
+    /** Unmount the workspace from the host VFS. A later mount uses the same path. */
+    unmountWorkspace(done: Done<boolean>): void;
 }
 
 export interface ResourceWorkspaceStat {
@@ -597,8 +755,13 @@ export interface ScriptHost {
     modVersion(modId: string): string | null;
     /** Read config/kasuga_lib/scripts/<package-name>.json, or package config.json. */
     config(): JsonValue | null;
-    /** Merge top-level keys, persist the JSON object and emit package.config_changed when the value changes. */
+    /** Merge top-level keys, persist the JSON object and return it. Changes emit package.config_changed. */
     updateConfig(patch: Readonly<Record<string, JsonValue>>): Readonly<Record<string, JsonValue>>;
+    /** Read this installed package's loaded NeoForge TOML values. */
+    nativeConfig(scope: NativeConfigScope, done: Done<NativeConfigValues>): void;
+    /** Validate all changed fields, update the loaded NeoForge values and save the TOML file. */
+    updateNativeConfig(scope: Exclude<NativeConfigScope, "startup">, patch: NativeConfigValues,
+        done: Done<NativeConfigValues>): void;
 }
 
 export interface ScheduledTask {
@@ -653,6 +816,8 @@ export interface LootContext {
 }
 
 export interface ScriptGameplayData {
+    /** Return the reusable handle for a script-declared native registry. Server side only. */
+    registry(id: ResourceId): ScriptRegistry;
     /** Install a server-side drop rule. Rules apply in ascending priority order. */
     dropRule(options: DropRuleDefinition): number;
     removeDropRule(id: number): boolean;
@@ -669,6 +834,45 @@ export interface ScriptGameplayData {
     rollLoot(dimension: ResourceId, table: ResourceId, x: number, y: number, z: number,
         context: LootContext | ResourceId | "", done: Done<readonly ItemSnapshot[]>): void;
     entries(registry: ResourceId, namespace: string, limit: number, done: Done<readonly ResourceId[]>): void;
+}
+
+export interface ScriptRegistry {
+    id(): ResourceId;
+    /** List entry IDs in registry ID order, optionally filtered by namespace. */
+    entries(namespace: string, limit: number, done: Done<readonly ResourceId[]>): void;
+    entry(id: ResourceId): ScriptRegistryEntry;
+}
+
+export interface ScriptRegistryEntry {
+    id(): ResourceId;
+    registry(): ScriptRegistry;
+    get<Value extends JsonValue = JsonValue>(done: Done<Value | null>): void;
+}
+
+export interface ScriptCraftingDefinition {
+    /** One native shaped or shapeless recipe body, including its result and ingredients. */
+    readonly recipe: { readonly shaped: Record<string, JsonValue>; readonly shapeless?: never }
+        | { readonly shaped?: never; readonly shapeless: Record<string, JsonValue> };
+    /** Return a fresh copy of the given stack in each matching input slot. */
+    readonly remainders?: readonly { readonly ingredient: ResourceId; readonly stack: Record<string, JsonValue> }[];
+}
+
+export interface ScriptTerrainDefinition {
+    readonly type: ResourceId;
+    /** Vanilla flat generator settings, including biome and layers. */
+    readonly settings: Record<string, JsonValue>;
+    readonly stages?: readonly ScriptTerrainStage[];
+}
+
+export interface ScriptTerrainStage {
+    readonly phase: "before_features" | "after_features";
+    readonly feature: ResourceId;
+    /** Chunk-local coordinates. x and z default to 8. y is relative to the minimum build height and defaults to 0. */
+    readonly x?: number;
+    readonly y?: number;
+    readonly z?: number;
+    /** Reciprocal probability in [1, 4096], with 1 placing the feature in every chunk. */
+    readonly chance?: number;
 }
 
 export interface RecipeInputStack {
@@ -766,6 +970,57 @@ export interface WorldLightDefinition {
     readonly temperature?: number;
 }
 
+/** Static UML pose using the same channels and coordinates as FSM state resources. */
+export interface ScenePoseDefinition {
+    readonly morphs?: Readonly<Record<string, number>>;
+    readonly bones?: readonly {
+        readonly name: string;
+        readonly mode?: "replace" | "multiply" | "add";
+        readonly transform: {
+            readonly translate?: readonly [number, number, number];
+            /** Rotation in degrees around X, Y and Z. */
+            readonly rotate?: readonly [number, number, number];
+            readonly scale?: readonly [number, number, number];
+        };
+    }[];
+    readonly frames?: readonly { readonly material: string; readonly frame: number }[];
+    readonly ik_enabled?: Readonly<Record<string, boolean>>;
+    readonly bone_visibility?: Readonly<Record<string, boolean>>;
+}
+
+export interface SceneAnimationSnapshot {
+    readonly clips: readonly string[];
+    readonly clip: string | null;
+    /** Logical playback time in seconds. */
+    readonly time: number;
+    readonly playing: boolean;
+}
+
+export interface SceneWeatherFilterDefinition {
+    readonly x?: number;
+    readonly y?: number;
+    readonly z?: number;
+    readonly sizeX?: number;
+    readonly sizeY?: number;
+    readonly sizeZ?: number;
+    readonly yaw?: number;
+    readonly pitch?: number;
+    readonly roll?: number;
+    /** Fraction of precipitation filtered out, from 0 to 1. */
+    readonly strength?: number;
+    /** Fraction of the volume softened at the boundary, from 0 to 0.49. */
+    readonly feather?: number;
+}
+
+export interface ScenePickSnapshot {
+    readonly id: ResourceId;
+    /** Source-local block coordinates. */
+    readonly block: readonly [number, number, number];
+    /** Absolute world hit point. */
+    readonly point: readonly [number, number, number];
+    readonly face: BlockFace;
+}
+
 export interface ScriptSceneNode {
     /** Resolve the current absolute position, including parent and host transforms. */
     worldPosition(done: Done<readonly [x: number, y: number, z: number] | null>): void;
@@ -779,7 +1034,23 @@ export interface ScriptSceneNode {
         done: Done<ScriptSceneNode>): void;
     light(definition: WorldLightDefinition, done: Done<ScriptSceneNode>): void;
     lightSettings(definition: WorldLightDefinition, done: Done<boolean>): void;
+    weatherFilter(definition: SceneWeatherFilterDefinition, done: Done<ScriptSceneNode>): void;
+    weatherSettings(definition: SceneWeatherFilterDefinition, done: Done<boolean>): void;
+    /** Find the nearest pickable structure block using an absolute world ray. */
+    pick(x: number, y: number, z: number, endX: number, endY: number, endZ: number,
+        done: Done<ScenePickSnapshot | null>): void;
     boneVisible(bone: string, visible: boolean, done: Done<boolean>): void;
+    /** Apply a static pose to this UML model node. */
+    pose(definition: ScenePoseDefinition, done: Done<boolean>): void;
+    animation(done: Done<SceneAnimationSnapshot>): void;
+    /** Start a named clip. Unknown clip names resolve to false. */
+    playClip(name: string, loop: boolean, done: Done<boolean>): void;
+    pauseClip(done: Done<boolean>): void;
+    resumeClip(done: Done<boolean>): void;
+    seekClip(seconds: number, done: Done<boolean>): void;
+    clipSpeed(factor: number, done: Done<boolean>): void;
+    /** Reset the direct pose driver to the model's resting pose. */
+    stopPose(done: Done<boolean>): void;
     layers(axis: "x" | "y" | "z", first: number, last: number, spacing: number, panel: boolean,
         done: Done<boolean>): void;
     remove(done: Done<boolean>): void;
@@ -823,9 +1094,41 @@ export interface PhysicsHit {
     readonly body: ScriptRigidBody | null;
 }
 
+export interface PhysicsCharacterDefinition {
+    readonly x?: number;
+    readonly y?: number;
+    readonly z?: number;
+    /** Capsule radius in blocks. Defaults to 0.35. */
+    readonly radius?: number;
+    /** Total height including both caps. Defaults to 1.8. */
+    readonly height?: number;
+    /** Maximum support-surface slope in degrees, measured from horizontal. Defaults to 50. */
+    readonly groundAngle?: number;
+}
+
+export interface PhysicsCharacterState {
+    readonly position: readonly [x: number, y: number, z: number];
+    readonly grounded: boolean;
+}
+
+export interface PhysicsCharacterMotion extends PhysicsCharacterState {
+    readonly moved: readonly [dx: number, dy: number, dz: number];
+}
+
+export interface ScriptPhysicsCharacter {
+    get(done: Done<PhysicsCharacterState>): void;
+    /** Sweep and slide against native geometry. The displacement vector can be up to eight blocks long. */
+    move(dx: number, dy: number, dz: number, done: Done<PhysicsCharacterMotion>): void;
+    /** Set the feet position directly. The next move computes grounding again. */
+    teleport(x: number, y: number, z: number, done: Done<boolean>): void;
+    remove(done: Done<boolean>): void;
+}
+
 export interface ScriptPhysicsWorld {
     dimension(): ResourceId;
     body(definition: RigidBodyDefinition, done: Done<ScriptRigidBody>): void;
+    /** Create an upright Box3D capsule controller owned by this physics world. */
+    character(definition: PhysicsCharacterDefinition, done: Done<ScriptPhysicsCharacter>): void;
     ground(y: number, done: Done<boolean>): void;
     step(seconds: number, done: Done<number>): void;
     gravity(x: number, y: number, z: number, done: Done<boolean>): void;
@@ -858,18 +1161,41 @@ export interface ScriptPhysics {
     open(dimension: ResourceId, definition: PhysicsWorldDefinition, done: Done<ScriptPhysicsWorld>): void;
 }
 
-export interface CameraDefinition {
+export interface CameraPoseDefinition {
     readonly x?: number;
     readonly y?: number;
     readonly z?: number;
     readonly yaw?: number;
     readonly pitch?: number;
     readonly roll?: number;
+}
+
+export interface CameraProjectionDefinition {
     readonly fov?: number;
     readonly width?: number;
     readonly height?: number;
+}
+
+export interface CameraRenderSettingsDefinition {
     readonly quality?: "fast" | "fancy";
     readonly distance?: number;
+    readonly mipmaps?: number;
+    readonly ambientOcclusion?: boolean;
+}
+
+export interface CameraDefinition extends CameraPoseDefinition, CameraProjectionDefinition, CameraRenderSettingsDefinition {}
+
+export type CameraEasing = "linear" | "ease_in_quad" | "ease_out_quad" | "ease_in_out_quad"
+    | "ease_in_cubic" | "ease_out_cubic" | "ease_in_out_cubic" | "ease_in_sine" | "ease_out_sine" | "ease_in_out_sine"
+    | "back" | "elastic" | "bounce";
+
+export interface CameraAnimationDefinition {
+    readonly id: ResourceId;
+    readonly duration_seconds: number;
+    readonly tracks: readonly {
+        readonly channel: "x" | "y" | "z" | "yaw" | "pitch" | "roll" | "zoom";
+        readonly keyframes: readonly { readonly time: number; readonly value: number; readonly easing?: CameraEasing }[];
+    }[];
 }
 
 export interface CameraFrame {
@@ -900,26 +1226,70 @@ export interface ScriptViewport {
     remove(done: Done<boolean>): void;
 }
 
+export interface ScriptCameraWindow {
+    /** Framebuffer size in physical pixels and total presented frames. */
+    get(done: Done<{ readonly camera: string; readonly width: number; readonly height: number;
+        readonly frames: number; readonly closed: boolean }>): void;
+    resize(width: number, height: number, done: Done<boolean>): void;
+    remove(done: Done<boolean>): void;
+}
+
+export interface CameraSnapshot {
+    readonly id: string;
+    readonly type: "player" | "free" | "fixed";
+    readonly state: "ready" | "paused" | "failed" | "closed";
+    readonly frame: number;
+    readonly failure: string | null;
+    readonly pose: {
+        readonly position: readonly [number, number, number];
+        readonly yaw: number;
+        readonly pitch: number;
+        readonly roll: number;
+        readonly fov: number;
+        readonly width: number;
+        readonly height: number;
+    } | null;
+}
+
 export interface ScriptCamera {
     id(): string;
-    get(done: Done<Readonly<Record<string, JsonValue>>>): void;
+    get(done: Done<CameraSnapshot>): void;
     move(x: number, y: number, z: number, done: Done<boolean>): void;
     rotate(yaw: number, pitch: number, roll: number, done: Done<boolean>): void;
-    projection(definition: CameraDefinition, done: Done<boolean>): void;
-    offsets(definition: CameraDefinition & { readonly followRotation?: boolean }, done: Done<boolean>): void;
+    projection(definition: CameraProjectionDefinition, done: Done<boolean>): void;
+    offsets(definition: CameraPoseDefinition & { readonly followRotation?: boolean }, done: Done<boolean>): void;
+    renderSettings(definition: CameraRenderSettingsDefinition, done: Done<boolean>): void;
+    /** Free camera only. Play tracks through the native camera animation clock. */
+    playAnimation(definition: CameraAnimationDefinition, loop: boolean, done: Done<boolean>): void;
+    animation(done: Done<{ readonly clip: ResourceId | null; readonly time: number; readonly playing: boolean }>): void;
+    pauseAnimation(done: Done<boolean>): void;
+    resumeAnimation(done: Done<boolean>): void;
+    seekAnimation(seconds: number, done: Done<boolean>): void;
+    stopAnimation(done: Done<boolean>): void;
     paused(value: boolean, done: Done<boolean>): void;
+    /** Read the next camera frame once, independently of the subscription budget. */
     capture(done: Done<CameraFrame>): void;
-    /** Sample one frame per interval in rendered frames. A busy listener skips frames. */
+    /**
+     * Make every nth rendered frame eligible for sampling. The client shares a rolling budget of
+     * 4,194,304 pixels per second across all cameras and packages. An eligible camera can share
+     * its snapshot with all due listeners. Busy listeners and over-budget samples are skipped.
+     */
     watchFrames(interval: number, listener: (frame: CameraFrame) => void, done: Done<ScriptFrameSubscription>): void;
     /** Place an offscreen camera in the HUD using its GPU output. */
     viewport(layout: CameraViewportLayout, done: Done<ScriptViewport>): void;
+    /** Route completed GPU frames into a native window. Window size is in logical pixels. */
+    window(options: { readonly title?: string; readonly width?: number; readonly height?: number;
+        /** A successful exclusive output to the player view suppresses presentation to the main window. */
+        readonly mode?: "mirror" | "offscreen_only" },
+        done: Done<ScriptCameraWindow>): void;
     remove(done: Done<boolean>): void;
 }
 
 export interface ScriptCameras {
+    /** Reuse the package's player camera while it is open. */
     player(done: Done<ScriptCamera>): void;
     free(definition: CameraDefinition, done: Done<ScriptCamera>): void;
-    follow(entity: Uuid, definition: CameraDefinition, done: Done<ScriptCamera>): void;
+    follow(entity: Uuid, definition: CameraProjectionDefinition & CameraRenderSettingsDefinition, done: Done<ScriptCamera>): void;
 }
 
 export interface BlackHoleDefinition {
@@ -933,13 +1303,81 @@ export interface BlackHoleDefinition {
     readonly depthTest?: boolean;
 }
 
-export interface ScriptRenderEffect {
-    get(done: Done<Readonly<Record<string, JsonValue>>>): void;
+export interface BillboardDefinition {
+    /** Full texture resource path, including textures/ and the image extension. */
+    readonly texture: ResourceId;
+    readonly x?: number;
+    readonly y?: number;
+    readonly z?: number;
+    /** World units per game tick. */
+    readonly vx?: number;
+    readonly vy?: number;
+    readonly vz?: number;
+    /** Client game ticks, 1–72000. Defaults to 20. */
+    readonly lifetime?: number;
+    readonly size?: number;
+    readonly endSize?: number;
+    /** Unsigned 0xRRGGBB. Defaults to white. */
+    readonly color?: number;
+    readonly endColor?: number;
+    readonly alpha?: number;
+    readonly endAlpha?: number;
+    /** Downward acceleration in world units per tick squared. */
+    readonly gravity?: number;
+    /** Velocity retained each tick, from 0 to 1. */
+    readonly drag?: number;
+    /** Initial angle in radians. */
+    readonly rotation?: number;
+    /** Radians per game tick. */
+    readonly spin?: number;
+    readonly blend?: "translucent" | "additive";
+}
+
+export interface RenderEffectSnapshot {
+    readonly type: string;
+    readonly closed: boolean;
+    readonly position: readonly [x: number, y: number, z: number];
+}
+
+export interface BlackHoleSnapshot extends RenderEffectSnapshot {
+    readonly type: "black_hole";
+    readonly radius: number;
+}
+
+export interface BillboardSnapshot extends RenderEffectSnapshot {
+    readonly type: "billboard";
+    readonly age: number;
+    readonly lifetime: number;
+    readonly texture: ResourceId;
+}
+
+export interface ScriptRenderEffect<Snapshot extends RenderEffectSnapshot = RenderEffectSnapshot> {
+    get(done: Done<Snapshot>): void;
     move(x: number, y: number, z: number, done: Done<boolean>): void;
     remove(done: Done<boolean>): void;
 }
 
-export interface PostProcessPass {
+export type ShaderUniformValue = number | boolean | readonly number[];
+
+export type ShaderUniform = { readonly name: string; readonly min?: number; readonly max?: number } & (
+    | { readonly type?: "float" | "integer"; readonly value: number }
+    | { readonly type: "boolean"; readonly value: boolean }
+    | { readonly type: "vec2"; readonly value: readonly [number, number] }
+    | { readonly type: "vec3" | "color_rgb"; readonly value: readonly [number, number, number] }
+    | { readonly type: "vec4" | "color_rgba" | "mat2"; readonly value: readonly [number, number, number, number] }
+    | { readonly type: "mat3" | "mat4"; readonly value: readonly number[] }
+);
+
+export interface PostProcessShaderBindings {
+    /** Bind a texture from the active resource packs to a shader sampler. */
+    readonly textures?: readonly { readonly sampler: string; readonly texture: ResourceId }[];
+    /** Bind an RGBA32F buffer created by Game.rendering().buffer() to a samplerBuffer uniform. */
+    readonly buffers?: readonly { readonly sampler: string; readonly buffer: ResourceId }[];
+    /** Expose and validate existing uniforms before the shader is marked ready. */
+    readonly uniforms?: readonly ShaderUniform[];
+}
+
+export interface PostProcessPass extends PostProcessShaderBindings {
     /** Shader definition under assets/<namespace>/shaders/core, without the .json suffix. */
     readonly shader: ResourceId;
     readonly colorSampler?: string;
@@ -949,6 +1387,19 @@ export interface PostProcessPass {
 
 export interface PostProcessDefinition {
     readonly passes: readonly PostProcessPass[];
+    readonly priority?: number;
+    readonly view?: string;
+}
+
+export interface PostProcessGraphDefinition {
+    readonly targets?: readonly { readonly id: string; readonly scale?: number; readonly depth?: boolean }[];
+    /** Up to 12 target and external texture inputs per shader pass. Referenced buffers must already exist. */
+    readonly passes: readonly ({ readonly to: string } & (
+        | { readonly copy: string; readonly copyDepth?: boolean }
+        | ({ readonly shader: ResourceId; readonly inputs?: readonly {
+            readonly target: string; readonly sampler: string; readonly depth?: boolean;
+        }[] } & PostProcessShaderBindings)
+    ))[];
     readonly priority?: number;
     readonly view?: string;
 }
@@ -965,17 +1416,85 @@ export interface RenderPipelineSnapshot {
     }[];
 }
 
-export interface ScriptRenderPipeline {
-    get(done: Done<RenderPipelineSnapshot>): void;
+export interface ScriptRenderPipeline<Snapshot extends RenderPipelineSnapshot = RenderPipelineSnapshot> {
+    get(done: Done<Snapshot>): void;
     enabled(enabled: boolean, done: Done<boolean>): void;
     remove(done: Done<boolean>): void;
 }
 
+export interface ScriptPostProcessPipeline extends ScriptRenderPipeline {
+    /** Changes a declared uniform by pass output. A linear chain writes pass_0, pass_1, ..., then main. */
+    setUniform(output: string, name: string, value: ShaderUniformValue, done: Done<boolean>): void;
+    /** Read the current components of an exposed shader uniform. */
+    uniform(output: string, name: string, done: Done<readonly number[]>): void;
+}
+
+export interface ScriptGpuBufferSnapshot {
+    readonly id: ResourceId;
+    readonly floatCount: number;
+    readonly vec4Count: number;
+    readonly closed: boolean;
+}
+
+/** Package-owned RGBA32F texture buffer used by resource-backed shaders. */
+export interface ScriptGpuBuffer {
+    id(): ResourceId;
+    get(done: Done<ScriptGpuBufferSnapshot>): void;
+    /** Replace the whole buffer using the same number of floats as its initial data. */
+    set(values: readonly number[], done: Done<boolean>): void;
+    /** Update complete vec4 texels at the zero-based texel offset. */
+    setRange(vec4Offset: number, values: readonly number[], done: Done<boolean>): void;
+    remove(done: Done<boolean>): void;
+}
+
+/** World-space position and unsigned 0xAARRGGBB color. */
+export type WorldMeshVertex = readonly [x: number, y: number, z: number, argb: number];
+export type TexturedWorldMeshVertex = readonly [...WorldMeshVertex, u: number, v: number];
+
+export interface WorldMeshOptions {
+    /** Defaults to "after_particles". */
+    readonly phase?: "after_sky" | "after_solid_blocks" | "after_cutout_mipped_blocks" | "after_cutout_blocks"
+        | "after_entities" | "after_block_entities" | "after_translucent_blocks" | "after_tripwire_blocks"
+        | "after_particles" | "after_weather" | "after_level";
+    readonly primitive?: "triangles" | "quads" | "debug_lines";
+    readonly blend?: "none" | "translucent" | "additive";
+    readonly depthTest?: boolean;
+    readonly depthWrite?: boolean;
+    readonly cull?: boolean;
+    readonly priority?: number;
+    /** Camera ID. Omit this to draw in all views. */
+    readonly view?: string;
+    /** Resource-backed core shader. The vertex layout follows the presence of a texture. */
+    readonly shader?: ResourceId;
+}
+
+export interface ScriptWorldMesh<Vertex extends WorldMeshVertex | TexturedWorldMeshVertex>
+    extends ScriptRenderPipeline<RenderPipelineSnapshot & { readonly vertexCount: number }> {
+    /** Replace the full geometry, in complete primitives, with at most 2048 vertices. */
+    vertices(vertices: readonly Vertex[], done: Done<boolean>): void;
+}
+
 export interface ScriptRendering {
     /** Client only. Install a resource-backed chain of fullscreen passes. */
-    postProcess(name: string, definition: PostProcessDefinition, done: Done<ScriptRenderPipeline>): void;
+    postProcess(name: string, definition: PostProcessDefinition, done: Done<ScriptPostProcessPipeline>): void;
+    /** Client only. Install a graph of render-target copies and resource-backed shader passes. */
+    postProcessGraph(name: string, definition: PostProcessGraphDefinition, done: Done<ScriptPostProcessPipeline>): void;
+    /** Client only. Allocate 1–16384 complete vec4 texture-buffer values. */
+    buffer(name: string, values: readonly number[], done: Done<ScriptGpuBuffer>): void;
+    /** Client only. Draw world-space geometry at a native world render phase. */
+    worldMesh(name: string, definition: WorldMeshOptions & {
+        readonly texture?: never;
+        readonly vertices: readonly WorldMeshVertex[];
+    }, done: Done<ScriptWorldMesh<WorldMeshVertex>>): void;
+    /** Client only. Supply UV coordinates for every vertex of a textured mesh. */
+    worldMesh(name: string, definition: WorldMeshOptions & {
+        readonly texture: ResourceId;
+        readonly vertices: readonly TexturedWorldMeshVertex[];
+    }, done: Done<ScriptWorldMesh<TexturedWorldMeshVertex>>): void;
     /** Client only. Register a black-hole post-process effect. */
-    blackHole(definition: BlackHoleDefinition, done: Done<ScriptRenderEffect>): void;
+    blackHole(definition: BlackHoleDefinition, done: Done<ScriptRenderEffect<BlackHoleSnapshot>>): void;
+    /** Client only. Spawn a managed camera-facing particle using a resource-pack texture. */
+    billboard(definition: BillboardDefinition, done: Done<ScriptRenderEffect<BillboardSnapshot>>): void;
     particles(dimension: ResourceId, x: number, y: number, z: number, particle: Record<string, JsonValue>,
         count: number, spread: number, speed: number, done: Done<number>): void;
 }
@@ -1168,6 +1687,30 @@ export interface CreateStationSnapshot {
     readonly assembling: boolean;
 }
 
+export interface CreateStationBlockSnapshot {
+    /** Null until the station is connected to a loaded track graph. */
+    readonly id: Uuid | null;
+    readonly name: string;
+    readonly assembling: boolean;
+    readonly track: readonly [x: number, y: number, z: number];
+    readonly train: Uuid | null;
+    readonly assemblyError: string | null;
+    readonly failedCarriage: number | null;
+}
+
+export interface ScriptCreateStation {
+    block(): ScriptBlock;
+    get(done: Done<CreateStationBlockSnapshot | null>): void;
+    rename(name: string, done: Done<boolean>): void;
+    /** Enter or exit Create's assembly mode. Entering can disassemble a present train. */
+    assemblyMode(enabled: boolean, done: Done<boolean>): void;
+    assemblyMode(enabled: boolean, player: Uuid, done: Done<boolean>): void;
+    /** Assemble the prepared carriages and return the new train ID. */
+    assemble(player: Uuid, done: Done<Uuid | null>): void;
+    disassemble(done: Done<boolean>): void;
+    disassemble(player: Uuid, done: Done<boolean>): void;
+}
+
 export interface CreateTrainDeviceEvent {
     readonly phase: "initialize" | "tick";
     readonly id: ResourceId;
@@ -1189,6 +1732,8 @@ export interface CreateTrackSnapshot {
     readonly material: ResourceId;
     readonly axes: readonly (readonly [x: number, y: number, z: number])[];
     readonly normal: readonly [x: number, y: number, z: number];
+    /** Other block endpoints of native Bezier connections. */
+    readonly connections: readonly (readonly [x: number, y: number, z: number])[];
 }
 
 export interface CreateTrackAlignment extends CreateTrackSnapshot {
@@ -1201,6 +1746,10 @@ export interface ScriptCreateTrack {
     block(): ScriptBlock;
     get(done: Done<CreateTrackSnapshot | null>): void;
     align(dx: number, dy: number, dz: number, done: Done<CreateTrackAlignment | null>): void;
+    /** Use Create's track placement with the player's main-hand track, orientation and inventory. */
+    connect(x: number, y: number, z: number, player: Uuid, extend: boolean, done: Done<boolean>): void;
+    /** Remove the Bezier curve at these endpoints and optionally drop its track materials. */
+    disconnect(x: number, y: number, z: number, drop: boolean, done: Done<boolean>): void;
 }
 
 export interface ScriptCreate {
@@ -1217,6 +1766,7 @@ export interface ScriptCreate {
     navigate(train: Uuid, station: Uuid, maxCost: number, done: Done<number | null>): void;
     device(train: Uuid, type: ResourceId): ScriptTrainDevice;
     trackAt(dimension: ResourceId, x: number, y: number, z: number): ScriptCreateTrack;
+    stationAt(dimension: ResourceId, x: number, y: number, z: number): ScriptCreateStation;
 }
 
 interface Actor {
@@ -1234,7 +1784,10 @@ type ItemTarget = ItemEvent & Player & {
 };
 type ItemUseEvent = ItemEvent & { readonly hand: Hand; readonly remainingTicks: number };
 type DropEventStack = ItemSnapshot & { readonly entity: Uuid };
-type MenuClickEvent = BlockSnapshot & InventoryMenuSnapshot & {
+/** Server-validated click on a native menu. The ID identifies a scripted block, registered menu type, or player inventory. */
+export type MenuClickEvent = InventoryMenuSnapshot & Partial<BlockSnapshot> & {
+    readonly dimension: ResourceId;
+    /** Menu slot index. Negative values represent clicks outside the slot list. */
     readonly slot: number;
     readonly button: number;
     readonly click: "pickup" | "quick_move" | "swap" | "clone" | "throw" | "quick_craft" | "pickup_all";
@@ -1254,6 +1807,12 @@ export interface GameEventMap {
     "client.mouse": { readonly button: number; readonly action: number; readonly modifiers: number };
     "client.join": Player;
     "client.leave": Record<never, never>;
+    "ui.action": { readonly id: ResourceId; readonly action: string };
+    "ui.input": UiInput;
+    "package.config_changed": {
+        readonly previous: JsonValue | null;
+        readonly config: Readonly<Record<string, JsonValue>>;
+    };
     "world.ready": { readonly worlds: readonly WorldSnapshot[] };
     "world.load": WorldSnapshot;
     "world.save": WorldSnapshot;
@@ -1279,6 +1838,7 @@ export interface GameEventMap {
     "entity.join": EntitySnapshot & { readonly loadedFromDisk: boolean };
     "entity.leave": EntitySnapshot;
     "entity.tick": EntitySnapshot;
+    "entity.projectile_impact": ProjectileImpactEvent;
     "entity.interact": EntityTarget;
     "entity.attack": EntityTarget & { readonly hand: "main_hand" };
     "entity.damage": EntitySnapshot & { readonly amount: number; readonly damageType: string };
@@ -1319,6 +1879,15 @@ export interface GameEventMap {
     };
     "item.toss": ItemEvent & Player & { readonly itemEntity: Uuid };
     "item.craft": ItemEvent & Player & { readonly ingredients: readonly InventorySnapshot[] };
+    "crafting.preview": {
+        readonly id: ResourceId;
+        readonly dimension: ResourceId;
+        readonly width: number;
+        readonly height: number;
+        readonly ingredients: readonly InventorySnapshot[];
+        readonly result: ItemSnapshot;
+    } & ({ readonly mode: "menu"; readonly player: Uuid; readonly actor: Uuid }
+        | { readonly mode: "crafter"; readonly x: number; readonly y: number; readonly z: number });
     "menu.open": InventoryMenuSnapshot;
     "menu.close": InventoryMenuSnapshot;
     "menu.stack": InventoryMenuSnapshot & {
@@ -1331,12 +1900,6 @@ export interface GameEventMap {
     };
     "menu.click": MenuClickEvent;
     "menu.clicked": MenuClickEvent;
-    "ui.action": { readonly id: ResourceId; readonly action: string };
-    "ui.input": UiInput;
-    "package.config_changed": {
-        readonly previous: JsonValue | null;
-        readonly config: Readonly<Record<string, JsonValue>>;
-    };
     "menu.action": MenuAction;
     "menu.input": MenuInput;
     "form.input": LiveFormInput;
@@ -1345,10 +1908,7 @@ export interface GameEventMap {
         readonly root: string | null;
         readonly id?: ResourceId;
     };
-    "command.result": CommandSourceSnapshot & CommandResult & {
-        readonly command: string;
-        readonly package: string;
-    };
+    "command.result": CommandResultEvent;
 }
 
 export interface BlockBehaviorMap {
@@ -1374,8 +1934,8 @@ export interface BlockBehaviorMap {
     inventory_change: BlockSnapshot & { readonly changedSlots: readonly InventorySnapshot[] };
     inventory_open: BlockSnapshot & InventoryMenuSnapshot;
     inventory_close: BlockSnapshot & InventoryMenuSnapshot;
-    inventory_click: MenuClickEvent;
-    inventory_clicked: MenuClickEvent;
+    inventory_click: MenuClickEvent & BlockSnapshot;
+    inventory_clicked: MenuClickEvent & BlockSnapshot;
 }
 
 export type BlockBehavior<Hook extends keyof BlockBehaviorMap> = {
@@ -1390,18 +1950,18 @@ export type BlockBehavior<Hook extends keyof BlockBehaviorMap> = {
 export type EntityRemovalReason = "killed" | "discarded" | "unloaded_to_chunk" | "unloaded_with_player" | "changed_dimension";
 
 export interface EntityBehaviorMap {
-    spawn: LivingEntitySnapshot;
-    load: LivingEntitySnapshot & { readonly loadedFromData: boolean };
-    unload: LivingEntitySnapshot & { readonly reason: Extract<EntityRemovalReason, "unloaded_to_chunk" | "unloaded_with_player" | "changed_dimension"> };
-    remove: LivingEntitySnapshot & { readonly reason: Extract<EntityRemovalReason, "killed" | "discarded"> };
-    tick: GameEventMap["entity.tick"] & LivingEntitySnapshot;
-    interact: GameEventMap["entity.interact"] & LivingEntitySnapshot;
-    attack: GameEventMap["entity.attack"] & LivingEntitySnapshot;
+    spawn: EntitySnapshot;
+    load: EntitySnapshot & { readonly loadedFromData: boolean };
+    unload: EntitySnapshot & { readonly reason: Extract<EntityRemovalReason, "unloaded_to_chunk" | "unloaded_with_player" | "changed_dimension"> };
+    remove: EntitySnapshot & { readonly reason: Extract<EntityRemovalReason, "killed" | "discarded"> };
+    tick: GameEventMap["entity.tick"];
+    interact: GameEventMap["entity.interact"];
+    attack: GameEventMap["entity.attack"];
     damage: GameEventMap["entity.damage"] & LivingEntitySnapshot;
     death: GameEventMap["entity.death"] & LivingEntitySnapshot;
     equipment_change: GameEventMap["entity.equipment_change"];
-    mount_attempt: GameEventMap["entity.mount_attempt"] & LivingEntitySnapshot;
-    dismount_attempt: GameEventMap["entity.dismount_attempt"] & LivingEntitySnapshot;
+    mount_attempt: GameEventMap["entity.mount_attempt"];
+    dismount_attempt: GameEventMap["entity.dismount_attempt"];
     effect_apply: GameEventMap["entity.effect_apply"];
     effect_remove: GameEventMap["entity.effect_remove"];
     effect_expire: GameEventMap["entity.effect_expire"];
@@ -1409,8 +1969,9 @@ export interface EntityBehaviorMap {
     goal_tick: EntityGoalEvent;
     goal_stop: EntityGoalEvent;
     spawn_attempt: GameEventMap["entity.spawn_attempt"];
-    travel: GameEventMap["entity.travel"] & LivingEntitySnapshot;
+    travel: GameEventMap["entity.travel"];
     drops: GameEventMap["entity.drops"];
+    projectile_hit: ProjectileImpactEvent;
 }
 
 type EntityGoalEvent = LivingEntitySnapshot & { readonly goal: string; readonly elapsed: number };
@@ -1478,16 +2039,18 @@ export interface ItemBehavior<Hook extends keyof ItemBehaviorMap> {
 
 export type GameEventName = keyof GameEventMap;
 export type CustomEventName = `custom:${string}`;
+export type ExternalEventName = `external:${ResourceId}`;
 type TypeFilteredEvent = {
     [Event in GameEventName]: GameEventMap[Event] extends { readonly id: ResourceId } ? Event : never;
-}[GameEventName] | "command.before";
+}[GameEventName] | "command.before" | "command.result" | "menu.click" | "menu.clicked";
 
 type InterceptableEvent =
     | "block.use" | "block.attack" | "block.break" | "block.place" | "block.drops"
     | "entity.interact" | "entity.attack" | "entity.join" | "entity.spawn_attempt" | "entity.travel" | "entity.drops"
+    | "entity.projectile_impact"
     | "item.use" | "item.use_on" | "item.interact_entity" | "item.attack_entity"
     | "item.use_start" | "item.use_tick" | "item.use_stop"
-    | "player.chat" | "command.before" | "menu.click" | "menu.stack";
+    | "player.chat" | "command.before" | "menu.click" | "menu.stack" | "crafting.preview";
 
 export type GameEvent<Name extends GameEventName> = { readonly event: Name } & GameEventMap[Name];
 export interface CustomEvent<Data extends JsonValue = JsonValue> {
@@ -1495,6 +2058,13 @@ export interface CustomEvent<Data extends JsonValue = JsonValue> {
     readonly package: string;
     readonly data: Data;
 }
+
+/** A third-party event snapshot. The host adapter defines the fields beyond the event name and filter ID. */
+export type ExternalEvent<Fields extends Readonly<Record<string, JsonValue>> = Readonly<Record<string, JsonValue>>> = Fields & {
+    readonly event: ExternalEventName;
+    /** The adapter's target ID or, by default, the adapter's own registry-style ID. */
+    readonly id: ResourceId;
+};
 
 type EventSuffix<Prefix extends string, Name extends GameEventName = GameEventName> =
     Name extends `${Prefix}.${infer Event}` ? Event : never;
@@ -1515,9 +2085,18 @@ export interface ScriptEvents {
     on<Name extends GameEventName>(event: Name, listener: Listener<GameEvent<Name>>): Subscription;
     on<Name extends TypeFilteredEvent>(event: Name, typeId: ResourceId, listener: Listener<GameEvent<Name>>): Subscription;
     on<Data extends JsonValue = JsonValue>(event: CustomEventName, listener: Listener<CustomEvent<Data>>): Subscription;
+    on<Fields extends Readonly<Record<string, JsonValue>> = Readonly<Record<string, JsonValue>>>(
+        event: ExternalEventName, listener: Listener<ExternalEvent<Fields>>,
+    ): Subscription;
+    on<Fields extends Readonly<Record<string, JsonValue>> = Readonly<Record<string, JsonValue>>>(
+        event: ExternalEventName, typeId: ResourceId, listener: Listener<ExternalEvent<Fields>>,
+    ): Subscription;
     listen<Name extends GameEventName>(event: Name, filter: EventSelection, listener: Listener<GameEvent<Name>>): Subscription;
     listen<Data extends JsonValue = JsonValue>(
         event: CustomEventName, filter: EventSelection, listener: Listener<CustomEvent<Data>>,
+    ): Subscription;
+    listen<Fields extends Readonly<Record<string, JsonValue>> = Readonly<Record<string, JsonValue>>>(
+        event: ExternalEventName, filter: EventSelection, listener: Listener<ExternalEvent<Fields>>,
     ): Subscription;
 
     /** Take over the matching vanilla behavior when the callback can be queued. Server side only. */
@@ -1525,6 +2104,13 @@ export interface ScriptEvents {
     intercept(event: "player.chat", listener: Listener<GameEvent<"player.chat">>): Subscription;
     interceptMatching<Name extends InterceptableEvent>(
         event: Name, filter: EventSelection, listener: Listener<GameEvent<Name>>,
+    ): Subscription;
+    /** External interception requires a cancellable server adapter installed by the host mod. */
+    intercept<Fields extends Readonly<Record<string, JsonValue>> = Readonly<Record<string, JsonValue>>>(
+        event: ExternalEventName, typeId: ResourceId, listener: Listener<ExternalEvent<Fields>>,
+    ): Subscription;
+    interceptMatching<Fields extends Readonly<Record<string, JsonValue>> = Readonly<Record<string, JsonValue>>>(
+        event: ExternalEventName, filter: EventSelection, listener: Listener<ExternalEvent<Fields>>,
     ): Subscription;
 
     /** Remove a subscription from this package, including subscriptions made through object APIs. */
@@ -1583,6 +2169,8 @@ export interface ScriptBlock {
     y(): number;
     z(): number;
     animation(done: Done<ContentAnimationSnapshot | null>): void;
+    /** Encode the machine's current parameter value as JSON using its registered codec. */
+    animationParameter(id: ResourceId, done: Done<JsonValue>): void;
     /** Decode a declared state machine parameter value using its registered codec. */
     setAnimationParameter(id: ResourceId, value: JsonValue, done: Done<boolean>): void;
     /** Get the block's current registry ID and state properties. */
@@ -1618,6 +2206,10 @@ export interface ScriptWorlds {
     get(dimension: ResourceId): ScriptWorld;
     /** List the server's current dimensions in registry ID order. */
     list(done: Done<readonly WorldSnapshot[]>): void;
+    /** Load a dimension registered at startup and return its reusable handle. Applied at the end of a server tick. */
+    load(dimension: ResourceId, done: Done<ScriptWorld>): void;
+    /** Save and unload an empty secondary dimension. Returns false if it is already absent. */
+    unload(dimension: ResourceId, done: Done<boolean>): void;
 }
 
 export interface ScriptChunk {
@@ -1625,7 +2217,7 @@ export interface ScriptChunk {
     x(): number;
     z(): number;
     get(done: Done<ChunkSnapshot | null>): void;
-    /** Request a native chunk ticket. The chunk can finish loading on a later tick. */
+    /** Request a native chunk ticket. The chunk can finish loading later. The ticket ends on release or unload. */
     pin(mode: "full" | "block_ticking" | "entity_ticking", done: Done<boolean>): void;
     release(done: Done<boolean>): void;
 }
@@ -1707,8 +2299,10 @@ export interface ScriptEntities {
     near(dimension: ResourceId, typeId: ResourceId, x: number, y: number, z: number, radius: number, limit: number,
         done: Done<readonly EntitySnapshot[]>): void;
     spawn(dimension: ResourceId, typeId: ResourceId, x: number, y: number, z: number, done: Done<EntitySnapshot>): void;
+    /** Launch a registered or vanilla projectile in a loaded chunk. Velocity is in blocks per tick. */
+    launch(dimension: ResourceId, typeId: ResourceId, definition: ProjectileLaunch, done: Done<ProjectileSnapshot>): void;
     on<Name extends EventSuffix<"entity">>(id: ResourceId, event: Name, listener: Listener<ContentEvent<"entity", Name>>): Subscription;
-    intercept<Name extends "interact" | "attack" | "join" | "spawn_attempt" | "travel" | "drops">(
+    intercept<Name extends "interact" | "attack" | "join" | "spawn_attempt" | "travel" | "drops" | "projectile_impact">(
         id: ResourceId, event: Name, listener: Listener<ContentEvent<"entity", Name>>,
     ): Subscription;
     /** Observe a server-side hook on an entity type declared by this installed script package. */
@@ -1721,6 +2315,9 @@ export interface ScriptEntity {
     uuid(): Uuid;
     dimension(): ResourceId;
     animation(done: Done<ContentAnimationSnapshot | null>): void;
+    /** Encode the machine's current parameter value as JSON using its registered codec. */
+    animationParameter(id: ResourceId, done: Done<JsonValue>): void;
+    /** Decode a declared state machine parameter value using its registered codec. */
     setAnimationParameter(id: ResourceId, value: JsonValue, done: Done<boolean>): void;
     /** Resolves to null when the entity is no longer loaded in this dimension. */
     get(done: Done<EntitySnapshot | null>): void;
@@ -2040,7 +2637,10 @@ export interface CommandSourceSnapshot {
     readonly player?: Uuid;
 }
 
-export type CommandArgumentValue = string | number | boolean | readonly Uuid[] | readonly [number, number, number];
+export type CustomCommandArgumentValue = Readonly<Record<string, string | number | boolean>>;
+
+export type CommandArgumentValue = string | number | boolean | readonly Uuid[] | readonly [number, number, number]
+    | CustomCommandArgumentValue;
 
 export interface CommandInvocation<Values extends Readonly<Record<string, CommandArgumentValue>> =
     Readonly<Record<string, CommandArgumentValue>>> extends CommandSourceSnapshot {
@@ -2057,7 +2657,21 @@ export type CommandParameter = { readonly name: string; readonly optional?: bool
     | { readonly type: "integer" | "double"; readonly min?: number; readonly max?: number }
     | { readonly type: "bool" | "word" | "string" | "greedy" | "resource_id" | "block_pos" | "dimension"
         | "entity" | "entities" | "player" | "players" }
+    | { readonly type: "custom"; readonly argument: ResourceId }
 );
+
+export type CustomCommandField = { readonly name: string } & (
+    | { readonly type: "word" | "id" | "bool" }
+    | { readonly type: "integer"; readonly min?: number; readonly max?: number }
+    | { readonly type: "choice"; readonly values: readonly string[] }
+);
+
+export interface CustomCommandArgument {
+    /** Separates fields within one whitespace-delimited argument. Defaults to a comma. */
+    readonly separator?: "," | ":" | "|" | "/" | "+" | "@" | "#";
+    /** 1 to 8 required fields parsed in this order. */
+    readonly fields: readonly CustomCommandField[];
+}
 
 export interface NativeCommandDefinition {
     /** Literal entered after /. Defaults to the package-qualified command ID. */
@@ -2105,6 +2719,21 @@ export interface CommandResult {
     readonly result: number;
     readonly messages: readonly string[];
 }
+
+/** A script command invocation, native invocation, or executed data-pack function line. */
+export type CommandResultEvent = CommandSourceSnapshot & CommandResult & { readonly command: string } & (
+    | { readonly origin: "script"; readonly package: string }
+    | {
+        readonly origin: "native" | "function";
+        readonly package?: never;
+        readonly root: string | null;
+        readonly id?: ResourceId;
+        /** True if Minecraft reported a numeric outcome. Successful fork results are summed. */
+        readonly reported: boolean;
+        /** Native output is delivered to the original command source. */
+        readonly messages: readonly [];
+    }
+);
 
 export interface ScriptCommands {
     /** Register a server command under /kasuga_script. */

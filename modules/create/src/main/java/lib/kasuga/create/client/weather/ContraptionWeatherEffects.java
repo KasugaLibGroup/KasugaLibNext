@@ -3,7 +3,6 @@ package lib.kasuga.create.client.weather;
 import com.simibubi.create.content.contraptions.AbstractContraptionEntity;
 import com.simibubi.create.content.contraptions.Contraption;
 import com.simibubi.create.content.trains.entity.CarriageContraptionEntity;
-import lib.kasuga.KasugaLib;
 import lib.kasuga.create.client.model.CreateSceneHosts;
 import lib.kasuga.create.content.contraption.event.ModifyContraptionWeatherEffectEvent;
 import lib.kasuga.create.content.contraption.event.ModifyContraptionWeatherEffectEvent.Mode;
@@ -25,9 +24,6 @@ import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.Tags;
@@ -40,7 +36,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-@EventBusSubscriber(modid = KasugaLib.MODID, value = Dist.CLIENT)
 public final class ContraptionWeatherEffects {
     static final int DISTANCE = 64;
     private static final int MAX_EMISSION_PER_TICK = 128;
@@ -57,7 +52,6 @@ public final class ContraptionWeatherEffects {
         EXTERIORS.remove(contraption);
     }
 
-    @SubscribeEvent
     public static void onClientTick(ClientTickEvent.Post event) {
         Minecraft minecraft = Minecraft.getInstance();
         ClientLevel level = minecraft.level;

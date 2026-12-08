@@ -4,6 +4,7 @@ import lib.kasuga.core.resource.identity.*;
 import lib.kasuga.core.resource.source.ResourceSnapshot;
 import lib.kasuga.core.vfs.*;
 import lib.kasuga.core.vfs.backend.InMemoryVfs;
+import lib.kasuga.core.vfs.backend.ReadOnlyVfs;
 import org.jetbrains.annotations.Nullable;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
@@ -35,13 +36,21 @@ public final class ResourceAccess implements AutoCloseable {
         private final String owner, source, root;
         private final long maxBytes;
         private final InMemoryVfs files;
+        private final VirtualFileSystem readOnly;
         private Map<VfsPath, Long> sizes = Map.of();
         private long usedBytes;
         private boolean closed;
         public Workspace(String owner, String source, String root, long maxBytes) {
             this.owner = ResourcePaths.id(owner); this.source = ResourcePaths.id(source); this.root = ResourcePaths.id(root);
             if (maxBytes < 1) throw new IllegalArgumentException("Invalid workspace budget");
-            this.maxBytes = maxBytes; files = new InMemoryVfs("workspace-" + source);
+            this.maxBytes = maxBytes;
+            files = new InMemoryVfs("workspace-" + source);
+            readOnly = new ReadOnlyVfs(files);
+        }
+        /** Host access to this workspace's live data without write access or ownership. */
+        public synchronized VirtualFileSystem readOnlyView() {
+            if (closed) throw new IllegalStateException("Workspace closed");
+            return readOnly;
         }
         @Override public synchronized void close() throws IOException { if (!closed) { closed = true; files.close(); } }
     }

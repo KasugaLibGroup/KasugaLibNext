@@ -9,15 +9,12 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.Containers;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.inventory.ChestMenu;
-import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
@@ -126,12 +123,6 @@ class ScriptContentBlock extends DataDrivenBlock implements EntityBlock {
     void inventoryChanged(ServerLevel level, ScriptContentInventory inventory) {
         ScriptContentEvents events = content.world(level.getServer());
         if (events != null && level.getServer().isSameThread()) events.inventoryChanged(inventory);
-    }
-
-    boolean inventoryInput(ScriptContentInventory inventory, ChestMenu menu, ServerPlayer player,
-                           int slot, int button, ClickType click, boolean before) {
-        ScriptContentEvents events = content.world(player.serverLevel().getServer());
-        return events != null && events.menuInput(inventory, menu, player, slot, button, click, before);
     }
 
     @Override

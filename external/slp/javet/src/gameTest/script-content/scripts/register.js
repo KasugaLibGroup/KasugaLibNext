@@ -12,6 +12,22 @@ function rejected(/** @type {() => void} */ declare) {
     throw Error("Registration accepted an invalid declaration")
 }
 
+rejected(() => GameRegistry.resourcePack("compiled", "data", [
+    {path: "function/sibling.mcfunction", text: "return 42\n"},
+    {path: "../illegal.txt", text: "should never publish"}
+]))
+rejected(() => GameRegistry.resourcePack("compiled", "data", [
+    {path: "function/file", text: "file"}, {path: "function/file/child.txt", text: "child"}
+]))
+const number = Number(GameRegistry.readText("compiler_input.txt").trim())
+GameRegistry.resourcePack("compiled", "data", [
+    {path: "function/compiler_result.mcfunction", text: `return ${number * 2}\n`},
+    {path: "function/binary_result.mcfunction", base64: GameRegistry.readBase64("compiler_binary.txt")}
+])
+GameRegistry.resourcePack("compiled_assets", "assets", [
+    {path: "lang/en_us.json", text: JSON.stringify({"javet_content_test.compiler_status": "Compiled by script"})}
+])
+
 GameRegistry.item("gadget", { maxStackSize: 8 })
 rejected(() => GameRegistry.block("gadget", {}))
 GameRegistry.block("gadget", { item: false })
@@ -21,8 +37,28 @@ GameRegistry.item("bad_stack", { durability: 32 })
 GameRegistry.component("charge")
 const displayModel = "javet_content_test:models/obj/display.obj"
 const animationModel = {id: displayModel, stateMachine: "javet_content_test:script_model"}
+rejected(() => GameRegistry.animationParameter("stance", {type: "choice", values: ["idle", "alert"], default: "other"}))
+rejected(() => GameRegistry.animationParameter("count", {type: "int", min: 0, max: 5, default: 1.5}))
+if (GameRegistry.animationParameter("stance", {type: "choice", values: ["idle", "alert"], default: "idle", sync: true})
+    !== "javet_content_test:stance") throw Error("Wrong registered animation parameter ID")
+rejected(() => GameRegistry.animationParameter("stance", {type: "bool", default: false}))
+const sharedEntityRenderer = GameRegistry.entityRenderer("probe_renderer", {
+    displayItem: "minecraft:spyglass", model: {id: displayModel, scale: .85}, facing: "camera", shadowRadius: 0
+})
+GameRegistry.prop("probe_seat", {renderer: sharedEntityRenderer, seats: 1, collidable: true})
+GameRegistry.projectile("probe_bolt", {renderer: sharedEntityRenderer, gravity: 0, lifetime: 50})
+rejected(() => GameRegistry.entity("probe_bolt", {}))
+rejected(() => GameRegistry.prop("bad_prop", {renderer: sharedEntityRenderer, displayScale: 2}))
 GameRegistry.block("animated", {item: false, model: animationModel})
 GameRegistry.documentComponent("document_title", {x: 8, y: 12, color: 0x243844})
+GameRegistry.documentComponent("document_banner", {layers: [
+    {type: "rectangle", x: 0, y: 30, width: 120, height: 24, color: 0x242424},
+    {type: "texture", x: 8, y: 32, width: 16, height: 16, texture: "minecraft:textures/item/diamond.png"},
+    {type: "text", x: 30, y: 36, prefix: "Owner: "}
+]})
+rejected(() => GameRegistry.documentComponent("bad_document", {layers: [
+    {type: "rectangle", x: 127, y: 126, width: 20, height: 2}
+]}))
 GameRegistry.item("document", {document: true, maxStackSize: 1})
 GameRegistry.menu("workbench", {title: "Script Workshop", children: [
     {type: "text", text: "Script content"},
@@ -91,7 +127,7 @@ GameRegistry.effect("focus", {
 rejected(() => GameRegistry.sound("bell", { range: 0 }))
 GameRegistry.sound("bell", { range: 24 })
 GameRegistry.sound("variable_bell", {})
-GameRegistry.device("ledger", {revision: 0})
+GameRegistry.device("ledger", {revision: 0, imported: "source-data"})
 GameRegistry.trainDevice("telemetry", {arrivals: 0}, 20)
 GameRegistry.deviceAttribute("owner", {unique: true, indexable: true})
 GameRegistry.deviceAttribute("session", {indexable: true, persistent: false})
@@ -101,9 +137,18 @@ GameRegistry.recipe("gadget_from_stick", {
     ingredients: [{item: "minecraft:stick"}],
     result: {id: "javet_content_test:gadget", count: 1}
 })
+GameRegistry.crafting("quartz_test", {
+    recipe: {shapeless: {ingredients: [{item: "minecraft:quartz"}], result: {id: "minecraft:amethyst_shard"}}},
+    remainders: [{ingredient: "minecraft:quartz", stack: {id: "minecraft:glass_bottle"}}]
+})
 GameRegistry.lootTable("test_gifts", {
     type: "minecraft:chest",
     pools: [{rolls: 1, entries: [{type: "minecraft:item", name: "minecraft:apple"}]}]
+})
+GameRegistry.config("startup", { seed: {type: "integer", default: 7, min: 1, max: 100} })
+GameRegistry.config("server", {
+    rate: {type: "integer", default: 3, min: 1, max: 10},
+    label: {type: "string", default: "initial"}
 })
 GameRegistry.lootTable("test_generic", {
     type: "minecraft:generic",
@@ -115,6 +160,9 @@ GameRegistry.blockFeature("marker_feature", {placements: [
     {offset: [0, 1, 0], state: {Name: "minecraft:diamond_block"},
         when: {type: "minecraft:matching_blocks", blocks: ["minecraft:barrier"]}}
 ]})
+GameRegistry.worldgen("minecraft:worldgen/placed_feature", "marker_stage", {
+    feature: "javet_content_test:marker_feature", placement: []
+})
 rejected(() => GameRegistry.fluid("mist", {tint: 24.5}))
 GameRegistry.fluid("mist", {
     density: 1300, viscosity: 2200, light: 4, tickRate: 1200, tint: 0xff6699cc
@@ -131,13 +179,13 @@ GameRegistry.dimensionType("workshop", {
     infiniburn: "#minecraft:infiniburn_overworld", piglin_safe: false, bed_works: true,
     respawn_anchor_works: false, has_raids: false, monster_spawn_light_level: 0, monster_spawn_block_light_limit: 0
 })
-GameRegistry.dimension("workshop", {
-    type: "javet_content_test:workshop", generator: {
-        type: "minecraft:flat", settings: {
-            biome: "minecraft:plains", lakes: false, features: false,
-            layers: [{block: "minecraft:bedrock", height: 1}, {block: "minecraft:grass_block", height: 1}]
-        }
-    }
+GameRegistry.terrainDimension("workshop", {
+    type: "javet_content_test:workshop",
+    settings: {
+        biome: "minecraft:plains", lakes: false, features: false,
+        layers: [{block: "minecraft:bedrock", height: 1}, {block: "minecraft:grass_block", height: 1}]
+    },
+    stages: [{phase: "after_features", feature: "javet_content_test:marker_stage", x: 1, y: 4, z: 1}]
 })
 rejected(() => GameRegistry.command("options", {parameters: [{name: "limit", type: "integer", min: 5, max: 1}]}))
 GameRegistry.command("options", {
@@ -160,3 +208,19 @@ GameRegistry.command("operations", {
         {path: ["station", "list"]}
     ]
 })
+
+const channel = GameRegistry.commandArgument("channel", {
+    fields: [
+        {name: "face", type: "choice", values: ["east", "west"]},
+        {name: "strength", type: "integer", min: 1, max: 15},
+        {name: "enabled", type: "bool"}
+    ]
+})
+GameRegistry.command("signal", {
+    root: "ksg_signal",
+    parameters: [{name: "channel", type: "custom", argument: channel}]
+})
+
+const materials = GameRegistry.registry("materials", {sync: true})
+GameRegistry.registryEntry(materials, "brass", {conductivity: 4, tags: ["wire", "plate"]})
+rejected(() => GameRegistry.registryEntry(materials, "brass", {}))

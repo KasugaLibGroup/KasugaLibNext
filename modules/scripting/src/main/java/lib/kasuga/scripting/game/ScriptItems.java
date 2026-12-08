@@ -111,17 +111,25 @@ public final class ScriptItems implements ReusableScriptHandle {
     }
 
     static Map<String, Object> menuSnapshot(ServerPlayer player, AbstractContainerMenu menu) {
+        return menuSnapshot(player, menu, menuType(menu));
+    }
+
+    static Map<String, Object> menuSnapshot(ServerPlayer player, AbstractContainerMenu menu, @Nullable ResourceLocation type) {
         Map<String, Object> fields = new LinkedHashMap<>();
         fields.put("player", player.getStringUUID());
         fields.put("menuId", menu.containerId);
         fields.put("slots", menu.slots.size());
+        if (type != null) fields.put("type", type.toString());
+        return fields;
+    }
+
+    static @Nullable ResourceLocation menuType(AbstractContainerMenu menu) {
         try {
-            ResourceLocation type = BuiltInRegistries.MENU.getKey(menu.getType());
-            if (type != null) fields.put("type", type.toString());
+            return BuiltInRegistries.MENU.getKey(menu.getType());
         } catch (UnsupportedOperationException unregistered) {
             // Some vanilla menus open through a dedicated packet and have no registry type.
+            return null;
         }
-        return fields;
     }
 
     static Direction side(String name) {

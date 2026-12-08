@@ -49,6 +49,10 @@ public final class ScriptBlock implements ReusableScriptHandle {
         ScriptContentAnimation.set(game, this::animationModel, id, value, done);
     }
 
+    @Api public void animationParameter(String id, ScriptFunction done) throws ScriptException {
+        ScriptContentAnimation.get(game, this::animationModel, id, done);
+    }
+
     private @Nullable FsmAnimatedModel animationModel() {
         BlockEntity tile = level().getBlockEntity(position);
         if (tile instanceof ScriptContentBlock.Storage storage) return storage.animation();

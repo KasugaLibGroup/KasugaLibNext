@@ -5,6 +5,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -28,5 +29,12 @@ public interface ScriptCreateProvider {
     boolean setTrainDevice(MinecraftServer server, UUID train, ResourceLocation type, String data);
     Map<String, Object> trackNetworks(MinecraftServer server, int limit);
     @Nullable Map<String, Object> track(ServerLevel level, BlockPos pos, @Nullable Vec3 direction);
+    boolean connectTrack(ServerLevel level, BlockPos from, BlockPos to, ServerPlayer player, boolean extend);
+    boolean disconnectTrack(ServerLevel level, BlockPos from, BlockPos to, boolean drop);
+    @Nullable Map<String, Object> station(ServerLevel level, BlockPos pos);
+    boolean renameStation(ServerLevel level, BlockPos pos, String name);
+    boolean stationAssemblyMode(ServerLevel level, BlockPos pos, boolean enabled, @Nullable ServerPlayer player);
+    @Nullable UUID assembleTrain(ServerLevel level, BlockPos pos, ServerPlayer player);
+    boolean disassembleTrain(ServerLevel level, BlockPos pos, @Nullable ServerPlayer player);
     SceneHost contraptionHost(Entity entity);
 }

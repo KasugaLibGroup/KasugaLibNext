@@ -33,16 +33,17 @@ public final class ScriptDevice implements ReusableScriptHandle {
     @Api public String id() { return id.toString(); }
 
     @Api public void get(ScriptFunction callback) throws ScriptException {
-        game.call(callback, () -> {
-            Device device = device();
-            ResourceLocation type = DeviceRegistries.DEVICE.getKey(device.getType());
-            Map<String, Object> snapshot = new LinkedHashMap<>();
-            snapshot.put("id", id());
-            snapshot.put("type", type == null ? null : type.toString());
-            snapshot.put("data", device instanceof ScriptDeviceValue scripted ? GameData.decode(scripted.value()) : null);
-            snapshot.put("dirty", device.isDirty());
-            return snapshot;
-        });
+        game.call(callback, () -> snapshot(id, device()));
+    }
+
+    static Map<String, Object> snapshot(UUID id, Device device) {
+        ResourceLocation type = DeviceRegistries.DEVICE.getKey(device.getType());
+        Map<String, Object> snapshot = new LinkedHashMap<>();
+        snapshot.put("id", id.toString());
+        snapshot.put("type", type == null ? null : type.toString());
+        snapshot.put("data", device instanceof ScriptDeviceValue scripted ? GameData.decode(scripted.value()) : null);
+        snapshot.put("dirty", device.isDirty());
+        return snapshot;
     }
 
     @Api public void setData(ScriptValue value, ScriptFunction callback) throws ScriptException {
@@ -52,7 +53,10 @@ public final class ScriptDevice implements ReusableScriptHandle {
             if (!(current instanceof ScriptDeviceValue scripted)) {
                 throw new IllegalStateException("Only script-defined devices accept generic JSON data");
             }
-            scripted.value(encoded);
+            if (!encoded.equals(scripted.value())) {
+                scripted.value(encoded);
+                game.runtime.deviceManager().markChanged(id);
+            }
             return true;
         });
     }
@@ -116,6 +120,20 @@ public final class ScriptDevice implements ReusableScriptHandle {
                 throw new IllegalStateException("Only script-defined devices can be removed");
             }
             devices.remove(id);
+            return true;
+        });
+    }
+
+    @Api public void merge(String sourceId, ScriptFunction callback) throws ScriptException {
+        UUID source = UUID.fromString(sourceId);
+        game.call(callback, () -> {
+            GlobalDeviceManager devices = game.runtime.deviceManager();
+            Device from = devices.getDevice(source);
+            if (id.equals(source) || from == null) return false;
+            if (!(device() instanceof ScriptDeviceValue) || !(from instanceof ScriptDeviceValue)) {
+                throw new IllegalArgumentException("Merging through scripts requires two script-defined devices");
+            }
+            devices.merge(id, source);
             return true;
         });
     }

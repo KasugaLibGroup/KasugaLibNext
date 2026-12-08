@@ -27,11 +27,12 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 record ScriptCommandDefinition(ResourceLocation id, String root, List<String> aliases, int permission,
                                boolean playerOnly, @Nullable PermissionNode<Boolean> permissionNode, List<Route> routes) {
-    static ScriptCommandDefinition parse(ResourceLocation id, JsonObject json) {
+    static ScriptCommandDefinition parse(ResourceLocation id, JsonObject json, Map<ResourceLocation, ScriptCommandArgument> arguments) {
         ScriptContentDefinitions.Options options = new ScriptContentDefinitions.Options(json);
         String root = root(options.string("root", id.toString()));
         int permission = options.integer("permission", 0, 0, 4);
@@ -40,14 +41,15 @@ record ScriptCommandDefinition(ResourceLocation id, String root, List<String> al
                         (player, uuid, context) -> player != null && player.hasPermissions(permission)) : null;
         ScriptCommandDefinition definition = new ScriptCommandDefinition(id, root,
                 aliases(options.values().remove("aliases"), root), permission, options.flag("playerOnly", false),
-                node, routes(options.values().remove("parameters"), options.values().remove("branches")));
+                node, routes(id, options.values().remove("parameters"), options.values().remove("branches"), arguments));
         options.finish();
         return definition;
     }
 
-    private static List<Route> routes(@Nullable JsonElement main, @Nullable JsonElement branches) {
+    private static List<Route> routes(ResourceLocation id, @Nullable JsonElement main, @Nullable JsonElement branches,
+                                      Map<ResourceLocation, ScriptCommandArgument> arguments) {
         List<Route> result = new ArrayList<>();
-        if (main != null || branches == null) result.add(new Route(List.of(), parameters(main)));
+        if (main != null || branches == null) result.add(new Route(List.of(), parameters(id, main, arguments)));
         if (branches == null) return List.copyOf(result);
         if (!branches.isJsonArray() || branches.getAsJsonArray().isEmpty() || branches.getAsJsonArray().size() > 32) {
             throw new IllegalArgumentException("Expected between 1 and 32 command branches");
@@ -70,7 +72,7 @@ record ScriptCommandDefinition(ResourceLocation id, String root, List<String> al
                 path.add(value.getAsString());
             }
             if (!paths.add(path)) throw new IllegalArgumentException("Duplicate command branch: " + path);
-            result.add(new Route(List.copyOf(path), parameters(options.values().remove("parameters"))));
+            result.add(new Route(List.copyOf(path), parameters(id, options.values().remove("parameters"), arguments)));
             options.finish();
         }
         for (Route parent : result) {
@@ -113,7 +115,8 @@ record ScriptCommandDefinition(ResourceLocation id, String root, List<String> al
         return List.copyOf(aliases);
     }
 
-    private static List<Parameter> parameters(JsonElement value) {
+    private static List<Parameter> parameters(ResourceLocation command, @Nullable JsonElement value,
+                                              Map<ResourceLocation, ScriptCommandArgument> arguments) {
         if (value == null) return List.of();
         if (!value.isJsonArray() || value.getAsJsonArray().size() > 16) {
             throw new IllegalArgumentException("Expected at most 16 command parameters");
@@ -134,7 +137,14 @@ record ScriptCommandDefinition(ResourceLocation id, String root, List<String> al
             if (type == ParameterType.GREEDY && result.size() + 1 < value.getAsJsonArray().size()) {
                 throw new IllegalArgumentException("A greedy command parameter must be last");
             }
-            ArgumentType<?> argument = type.argument(options);
+            ArgumentType<?> argument;
+            if (type == ParameterType.CUSTOM) {
+                ResourceLocation id = ScriptContentKind.BLOCK.id(command.getNamespace(), options.string("argument", ""));
+                argument = arguments.get(id);
+                if (argument == null) throw new IllegalArgumentException("Unknown custom command argument: " + id);
+            } else {
+                argument = type.argument(options);
+            }
             options.finish();
             result.add(new Parameter(name, type, argument, optional));
             requiresOptional |= optional;
@@ -159,7 +169,7 @@ record ScriptCommandDefinition(ResourceLocation id, String root, List<String> al
     }
 
     enum ParameterType {
-        BOOL, INTEGER, DOUBLE, WORD, STRING, GREEDY, RESOURCE_ID, BLOCK_POS, DIMENSION, ENTITY, ENTITIES, PLAYER, PLAYERS;
+        BOOL, INTEGER, DOUBLE, WORD, STRING, GREEDY, RESOURCE_ID, BLOCK_POS, DIMENSION, ENTITY, ENTITIES, PLAYER, PLAYERS, CUSTOM;
 
         ArgumentType<?> argument(ScriptContentDefinitions.Options options) {
             return switch (this) {
@@ -186,6 +196,7 @@ record ScriptCommandDefinition(ResourceLocation id, String root, List<String> al
                 case ENTITIES -> EntityArgument.entities();
                 case PLAYER -> EntityArgument.player();
                 case PLAYERS -> EntityArgument.players();
+                case CUSTOM -> throw new IllegalArgumentException("Custom command argument requires a declared grammar");
             };
         }
 
@@ -205,6 +216,7 @@ record ScriptCommandDefinition(ResourceLocation id, String root, List<String> al
                 case ENTITIES -> EntityArgument.getEntities(context, name).stream().limit(256).map(Entity::getStringUUID).toList();
                 case PLAYER -> EntityArgument.getPlayer(context, name).getStringUUID();
                 case PLAYERS -> EntityArgument.getPlayers(context, name).stream().limit(256).map(Entity::getStringUUID).toList();
+                case CUSTOM -> context.getArgument(name, ScriptCommandArgument.Value.class).fields();
             };
         }
     }

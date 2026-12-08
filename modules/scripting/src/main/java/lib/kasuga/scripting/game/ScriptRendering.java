@@ -3,8 +3,11 @@ package lib.kasuga.scripting.game;
 import com.google.gson.JsonObject;
 import com.mojang.serialization.JsonOps;
 import lib.kasuga.scripting.ScriptException;
+import lib.kasuga.rendering.effect.builtin.BillboardBlendMode;
+import lib.kasuga.rendering.effect.builtin.BillboardEffect;
 import lib.kasuga.scripting.game.client.ScriptRenderClient;
 import lib.kasuga.scripting.game.client.ScriptPostProcess;
+import lib.kasuga.scripting.game.client.ScriptWorldMeshClient;
 import lib.kasuga.scripting.security.Api;
 import lib.kasuga.scripting.value.ReusableScriptHandle;
 import lib.kasuga.scripting.value.ScriptFunction;
@@ -15,8 +18,12 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
+
 public final class ScriptRendering implements ReusableScriptHandle {
     private final ScriptGame game;
+    private final Map<ResourceLocation, ScriptGpuBuffer> buffers = new LinkedHashMap<>();
 
     ScriptRendering(ScriptGame game) { this.game = game; }
 
@@ -40,16 +47,94 @@ public final class ScriptRendering implements ReusableScriptHandle {
         });
     }
 
-    @Api public void postProcess(String name, ScriptValue definition, ScriptFunction callback) throws ScriptException {
-        ResourceLocation key = ScriptContentKind.BLOCK.id(game.packageName, name);
-        ResourceLocation id = key.withPrefix("script/post_process/");
-        ScriptRenderPipeline.Definition pipeline = ScriptRenderPipeline.Definition.parse(GameData.object(definition));
-        game.call(callback, () -> {
+    @Api public void billboard(ScriptValue definition, ScriptFunction done) throws ScriptException {
+        ScriptContentDefinitions.Options options = new ScriptContentDefinitions.Options(GameData.object(definition));
+        ResourceLocation texture = GameData.id(options.string("texture", ""));
+        Vec3 position = new Vec3(options.numberInRange("x", 0, -30_000_000, 30_000_000),
+                options.numberInRange("y", 0, -30_000_000, 30_000_000),
+                options.numberInRange("z", 0, -30_000_000, 30_000_000));
+        Vec3 velocity = new Vec3(options.number("vx", 0, -16, 16), options.number("vy", 0, -16, 16),
+                options.number("vz", 0, -16, 16));
+        float startSize = options.number("size", 1, .001f, 128);
+        float endSize = options.number("endSize", startSize, 0, 128);
+        int rgb = options.integer("color", 0xffffff, 0, 0xffffff);
+        int endRgb = options.integer("endColor", rgb, 0, 0xffffff);
+        float alpha = options.number("alpha", 1, 0, 1), endAlpha = options.number("endAlpha", 0, 0, 1);
+        BillboardBlendMode blend = switch (options.string("blend", "translucent")) {
+            case "translucent" -> BillboardBlendMode.TRANSLUCENT;
+            case "additive" -> BillboardBlendMode.ADDITIVE;
+            default -> throw new IllegalArgumentException("Unknown billboard blend mode");
+        };
+        int lifetime = options.integer("lifetime", 20, 1, 72000);
+        float gravity = options.number("gravity", 0, -16, 16), drag = options.number("drag", 1, 0, 1);
+        float rotation = options.number("rotation", 0, -3600, 3600), spin = options.number("spin", 0, -32, 32);
+        options.finish();
+        game.call(done, () -> {
             game.runtime.requireClient();
-            ScriptRenderPipeline handle = new ScriptRenderPipeline(game, new ScriptPostProcess(id, pipeline));
+            BillboardEffect effect = BillboardEffect.builder(texture, position).velocity(velocity).lifetime(lifetime)
+                    .size(startSize, endSize).color(color(rgb, alpha), color(endRgb, endAlpha))
+                    .motion(gravity, drag).rotation(rotation, spin).build();
+            ScriptRenderEffect handle = new ScriptRenderEffect(game, ScriptRenderClient.billboard(blend, effect));
             game.hostResources.add(handle);
             return handle;
         });
+    }
+
+    private static BillboardEffect.Color color(int rgb, float alpha) {
+        return new BillboardEffect.Color((rgb >> 16 & 255) / 255f, (rgb >> 8 & 255) / 255f,
+                (rgb & 255) / 255f, alpha);
+    }
+
+    @Api public void postProcess(String name, ScriptValue definition, ScriptFunction callback) throws ScriptException {
+        postProcess(name, ScriptRenderPipeline.Definition.parse(GameData.object(definition)), callback);
+    }
+
+    @Api public void postProcessGraph(String name, ScriptValue definition, ScriptFunction callback) throws ScriptException {
+        postProcess(name, ScriptRenderPipeline.Definition.graph(GameData.object(definition)), callback);
+    }
+
+    @Api public void worldMesh(String name, ScriptValue definition, ScriptFunction callback) throws ScriptException {
+        ScriptWorldMesh.Definition mesh = ScriptWorldMesh.Definition.parse(
+                GameData.parse(GameData.encode(definition, ScriptWorldMesh.MAX_DEFINITION_LENGTH)));
+        ResourceLocation id = ScriptContentKind.BLOCK.id(game.packageName, name).withPrefix("script/world_mesh/");
+        game.call(callback, () -> {
+            game.runtime.requireClient();
+            ScriptWorldMesh handle = new ScriptWorldMesh(game, mesh, new ScriptWorldMeshClient(id, mesh));
+            game.hostResources.add(handle);
+            return handle;
+        });
+    }
+
+    @Api public void buffer(String name, ScriptValue values, ScriptFunction callback) throws ScriptException {
+        float[] initial = ScriptGpuBuffer.values(values);
+        ResourceLocation id = GameData.id(game.packageName + ":" + GameData.name(name)).withPrefix("script/gpu_buffer/");
+        game.call(callback, () -> {
+            game.runtime.requireClient();
+            buffers.values().removeIf(ScriptGpuBuffer::isClosed);
+            if (buffers.containsKey(id)) throw new IllegalArgumentException("Duplicate script GPU buffer: " + id);
+            ScriptGpuBuffer buffer = new ScriptGpuBuffer(game, id.toString(), initial);
+            game.hostResources.add(buffer);
+            buffers.put(id, buffer);
+            return buffer;
+        });
+    }
+
+    private void postProcess(String name, ScriptRenderPipeline.Definition pipeline, ScriptFunction callback) throws ScriptException {
+        ResourceLocation key = ScriptContentKind.BLOCK.id(game.packageName, name);
+        ResourceLocation id = key.withPrefix("script/post_process/");
+        game.call(callback, () -> {
+            game.runtime.requireClient();
+            ScriptPostProcessPipeline handle = new ScriptPostProcessPipeline(game,
+                    new ScriptPostProcess(id, pipeline, this::gpuBuffer));
+            game.hostResources.add(handle);
+            return handle;
+        });
+    }
+
+    private lib.kasuga.rendering.models.uml.backend.gpu.buf.tbo.TBOBuffer gpuBuffer(ResourceLocation id) {
+        ScriptGpuBuffer buffer = buffers.get(id);
+        if (buffer == null) throw new IllegalArgumentException("Unknown script GPU buffer: " + id);
+        return buffer.textureBuffer();
     }
 
     @Api public void particles(String dimension, Number x, Number y, Number z, ScriptValue definition, int count,

@@ -39,6 +39,7 @@ public class ScriptingSystem implements ScopedResourceManagerConsumer {
     @PostConstruct()
     void init() {
         eventBus.addListener(this::onServerTick);
+        eventBus.addListener(EventPriority.LOWEST, this::onServerTickEnd);
         eventBus.addListener(this::onServerStarted);
         eventBus.addListener(EventPriority.HIGHEST, this::onServerStopping);
         eventBus.addListener(EventPriority.LOWEST, this::onServerStopped);
@@ -91,6 +92,11 @@ public class ScriptingSystem implements ScopedResourceManagerConsumer {
     public void onServerTick(ServerTickEvent.Pre event) {
         ScriptRuntime scriptRuntime = serverRuntime.get(event.getServer());
         if (scriptRuntime != null) scriptRuntime.tick();
+    }
+
+    private void onServerTickEnd(ServerTickEvent.Post event) {
+        ScriptGameRuntime gameRuntime = gameRuntime(event.getServer());
+        if (gameRuntime != null) gameRuntime.finishServerTick();
     }
 
     public void onClientTick(ClientTickEvent.Pre event) {

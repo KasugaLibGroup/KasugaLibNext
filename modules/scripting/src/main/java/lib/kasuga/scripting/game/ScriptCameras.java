@@ -18,11 +18,16 @@ import java.util.function.Supplier;
 public final class ScriptCameras implements ReusableScriptHandle {
     private final ScriptGame game;
     private final Set<ScriptCamera> active = new HashSet<>();
+    private ScriptCamera player;
 
     ScriptCameras(ScriptGame game) { this.game = game; }
 
     @Api public void player(ScriptFunction callback) throws ScriptException {
-        create(callback, ScriptCameraClient::player);
+        game.call(callback, () -> {
+            game.runtime.requireClient();
+            if (player == null || player.isClosed()) player = create(ScriptCameraClient::player);
+            return player;
+        });
     }
 
     @Api public void free(ScriptValue definition, ScriptFunction callback) throws ScriptException {
@@ -53,13 +58,17 @@ public final class ScriptCameras implements ReusableScriptHandle {
     private void create(ScriptFunction callback, Supplier<ScriptCamera.View> factory) throws ScriptException {
         game.call(callback, () -> {
             game.runtime.requireClient();
-            active.removeIf(ScriptCamera::isClosed);
-            if (active.size() >= 4) throw new IllegalStateException("The script package already owns four cameras");
-            ScriptCamera camera = new ScriptCamera(game, factory.get());
-            game.hostResources.add(camera);
-            active.add(camera);
-            return camera;
+            return create(factory);
         });
+    }
+
+    private ScriptCamera create(Supplier<ScriptCamera.View> factory) {
+        active.removeIf(ScriptCamera::isClosed);
+        if (active.size() >= 4) throw new IllegalStateException("The script package already owns four cameras");
+        ScriptCamera camera = new ScriptCamera(game, factory.get());
+        game.hostResources.add(camera);
+        active.add(camera);
+        return camera;
     }
 
     static CameraProjection projection(ScriptContentDefinitions.Options options) {
@@ -67,12 +76,14 @@ public final class ScriptCameras implements ReusableScriptHandle {
                 options.integer("width", 320, 16, 1024), options.integer("height", 180, 16, 1024));
     }
 
-    private static CameraRenderSettings settings(ScriptContentDefinitions.Options options) {
+    static CameraRenderSettings settings(ScriptContentDefinitions.Options options) {
         CameraRenderSettings.Quality quality = switch (options.string("quality", "fast")) {
             case "fast" -> CameraRenderSettings.Quality.FAST;
             case "fancy" -> CameraRenderSettings.Quality.FANCY;
             default -> throw new IllegalArgumentException("Unknown camera quality");
         };
-        return new CameraRenderSettings(options.integer("distance", 4, 2, 16), quality, CameraRenderSettings.Shader.disabled());
+        return new CameraRenderSettings(options.integer("distance", 4, 2, 16), quality,
+                CameraRenderSettings.Shader.disabled(), java.util.List.of(), options.integer("mipmaps", 0, 0, 4),
+                options.flag("ambientOcclusion", true));
     }
 }

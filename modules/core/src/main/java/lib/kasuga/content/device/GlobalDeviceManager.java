@@ -5,6 +5,7 @@ import io.micronaut.context.annotation.Context;
 import jakarta.inject.Inject;
 import jakarta.inject.Named;
 import lib.kasuga.core.saved.CustomSavedDataManager;
+import net.minecraft.server.MinecraftServer;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
@@ -19,19 +20,23 @@ import org.jetbrains.annotations.Nullable;
 @Context()
 public class GlobalDeviceManager {
     private static final Logger LOGGER = LogUtils.getLogger();
+    private final IEventBus eventBus;
     HashMap<UUID, Device> devices = new HashMap<>();
     GlobalDeviceSavedData.Customized manager;
+    private MinecraftServer server;
 
     @Inject() CustomSavedDataManager dataManager;
 
     AttributeIndex index = new AttributeIndex();
 
     public GlobalDeviceManager(@Named("forgeEventBus")IEventBus eventBus) {
+        this.eventBus = eventBus;
         eventBus.addListener(this::onServerStarted);
         eventBus.addListener(this::onServerStopped);
     }
     public void onServerStarted(ServerStartedEvent event) {
         devices.clear();
+        server = event.getServer();
         manager = dataManager.get(
                 GlobalDeviceSavedData.Customized.class,
                 (p,r,f)->new GlobalDeviceSavedData.Customized(this, p, r, f)
@@ -54,12 +59,16 @@ public class GlobalDeviceManager {
             }
         }
         index.reindex(allSavedData);
+        for (Map.Entry<UUID, Device> entry : Map.copyOf(devices).entrySet()) {
+            publish(GlobalDeviceEvent.Action.LOAD, entry.getKey(), entry.getValue(), null, null);
+        }
     }
 
     public void onServerStopped(ServerStoppedEvent event) {
         devices.clear();
         index.clear();
         manager = null;
+        server = null;
     }
 
     public void saveToData() {
@@ -81,6 +90,7 @@ public class GlobalDeviceManager {
         index.notifyAttributeAdded(deviceId, attribute);
         savedData.attributes.add(attribute);
         savedData.setDirty();
+        publish(GlobalDeviceEvent.Action.ATTRIBUTE_ADD, deviceId, devices.get(deviceId), null, attribute);
     }
 
     public void removeAttribute(UUID deviceId, DeviceAttribute attribute) {
@@ -90,6 +100,7 @@ public class GlobalDeviceManager {
         if (!savedData.attributes.remove(attribute)) return;
         index.notifyAttributeRemoved(deviceId, attribute);
         savedData.setDirty();
+        publish(GlobalDeviceEvent.Action.ATTRIBUTE_REMOVE, deviceId, devices.get(deviceId), null, attribute);
     }
 
     public List<DeviceAttribute> getAttributes(UUID deviceId) {
@@ -99,13 +110,14 @@ public class GlobalDeviceManager {
     }
 
     public void remove(UUID deviceId) {
-        if(!this.devices.containsKey(deviceId))
-            return;
+        Device device = devices.get(deviceId);
+        if (device == null) return;
         for (DeviceAttribute attribute : getAttributes(deviceId)) {
             index.notifyAttributeRemoved(deviceId, attribute);
         }
         this.devices.remove(deviceId);
         manager.remove(deviceId.toString());
+        publish(GlobalDeviceEvent.Action.REMOVE, deviceId, device, null, null);
     }
 
     public UUID createDevice(DeviceType<?> type) {
@@ -121,7 +133,15 @@ public class GlobalDeviceManager {
         data.setDirty();
         devices.put(id, device);
         device.cleanDirty();
+        publish(GlobalDeviceEvent.Action.CREATE, id, device, null, null);
         return id;
+    }
+
+    public void markChanged(UUID id) {
+        Device device = devices.get(id);
+        if (device == null) return;
+        device.setDirty();
+        publish(GlobalDeviceEvent.Action.CHANGE, id, device, null, null);
     }
 
     public @Nullable Device getDevice(UUID id) {
@@ -140,11 +160,25 @@ public class GlobalDeviceManager {
     }
 
     public void merge(UUID target, UUID from) {
-        if(!this.devices.containsKey(target) || !this.devices.containsKey(from))
-            return;
+        if (target.equals(from)) return;
         Device targetDevice = this.devices.get(target);
         Device fromDevice = this.devices.get(from);
-        remove(from);
+        if (targetDevice == null || fromDevice == null) return;
+        List<DeviceAttribute> attributes = List.copyOf(getAttributes(from));
         targetDevice.acceptMerge(fromDevice);
+        GlobalDeviceSavedData destination = manager.computeIfAbsent(target.toString());
+        for (DeviceAttribute attribute : attributes) {
+            if (destination.attributes.contains(attribute)) continue;
+            index.notifyAttributeAdded(target, attribute);
+            destination.attributes.add(attribute);
+            destination.setDirty();
+        }
+        remove(from);
+        publish(GlobalDeviceEvent.Action.MERGE, target, targetDevice, new GlobalDeviceEvent.Source(from, fromDevice), null);
+    }
+
+    private void publish(GlobalDeviceEvent.Action action, UUID id, Device device,
+                         @Nullable GlobalDeviceEvent.Source source, @Nullable DeviceAttribute attribute) {
+        eventBus.post(new GlobalDeviceEvent(server, action, id, device, source, attribute));
     }
 }

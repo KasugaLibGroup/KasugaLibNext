@@ -1,6 +1,7 @@
 package lib.kasuga.scripting.game;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.level.pathfinder.Path;
@@ -66,6 +67,18 @@ final class ScriptNavigation {
             Path path = navigation.getPath();
             if (path != null && path.getTarget().equals(entry.getValue().target())) navigation.stop();
             iterator.remove();
+        }
+    }
+
+    void unload(ServerLevel level) {
+        Iterator<Map.Entry<Mob, Journey>> iterator = journeys.entrySet().iterator();
+        while (iterator.hasNext()) {
+            Map.Entry<Mob, Journey> entry = iterator.next();
+            Mob mob = entry.getKey();
+            if (mob.level() != level) continue;
+            mob.getNavigation().stop();
+            iterator.remove();
+            entry.getValue().callback().complete(Map.of("status", "unloaded"), null);
         }
     }
 

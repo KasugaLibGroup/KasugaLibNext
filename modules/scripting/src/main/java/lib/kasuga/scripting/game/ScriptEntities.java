@@ -4,6 +4,7 @@ import lib.kasuga.scripting.ScriptException;
 import lib.kasuga.scripting.security.Api;
 import lib.kasuga.scripting.value.ReusableScriptHandle;
 import lib.kasuga.scripting.value.ScriptFunction;
+import lib.kasuga.scripting.value.ScriptValue;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
@@ -13,6 +14,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobSpawnType;
+import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.level.entity.EntityTypeTest;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -108,19 +110,54 @@ public final class ScriptEntities implements ReusableScriptHandle {
             ServerLevel level = game.runtime.level(levelId);
             BlockPos position = BlockPos.containing(px, py, pz);
             ScriptGameRuntime.requireLoaded(level, position);
-            EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.getOptional(id)
-                    .orElseThrow(() -> new IllegalArgumentException("Unknown entity type: " + id));
-            Entity entity = type.create(level);
-            if (entity == null) throw new IllegalArgumentException("Entity type cannot be spawned: " + id);
+            Entity entity = create(level, id);
             entity.moveTo(px, py, pz, 0, 0);
             if (entity instanceof Mob mob) {
                 net.neoforged.neoforge.event.EventHooks.finalizeMobSpawn(
                         mob, level, level.getCurrentDifficultyAt(position), MobSpawnType.COMMAND, null);
             }
-            if (!level.addFreshEntity(entity)) throw new IllegalStateException("Entity spawn was rejected: " + id);
-            at(entity);
-            return ScriptEntity.snapshot(entity);
+            return add(level, id, entity);
         });
+    }
+
+    @Api public void launch(String dimension, String typeId, ScriptValue definition, ScriptFunction callback) throws ScriptException {
+        ResourceLocation levelId = GameData.id(dimension);
+        ResourceLocation id = GameData.id(typeId);
+        ScriptContentDefinitions.Options options = new ScriptContentDefinitions.Options(GameData.object(definition));
+        Vec3 position = new Vec3(options.numberInRange("x", 0, -30_000_000, 30_000_000),
+                options.numberInRange("y", 0, -30_000_000, 30_000_000), options.numberInRange("z", 0, -30_000_000, 30_000_000));
+        Vec3 velocity = new Vec3(options.number("vx", 0, -8, 8), options.number("vy", 0, -8, 8), options.number("vz", 0, -8, 8));
+        if (velocity.lengthSqr() < 1e-8 || velocity.lengthSqr() > 64) {
+            throw new IllegalArgumentException("Projectile velocity must be non-zero and at most eight blocks per tick");
+        }
+        String owner = options.string("owner", "");
+        UUID ownerId = owner.isEmpty() ? null : UUID.fromString(owner);
+        options.finish();
+        game.call(callback, () -> {
+            ServerLevel level = game.runtime.level(levelId);
+            ScriptGameRuntime.requireLoaded(level, BlockPos.containing(position));
+            Entity source = ownerId == null ? null : level.getEntity(ownerId);
+            if (ownerId != null && (source == null || source.isRemoved())) throw new IllegalArgumentException("Projectile owner is not loaded");
+            if (!(create(level, id) instanceof Projectile projectile)) throw new IllegalArgumentException("Expected a projectile type: " + id);
+            projectile.setOwner(source);
+            projectile.moveTo(position.x, position.y, position.z, 0, 0);
+            projectile.shoot(velocity.x, velocity.y, velocity.z, (float) velocity.length(), 0);
+            return add(level, id, projectile);
+        });
+    }
+
+    private static Entity create(ServerLevel level, ResourceLocation id) {
+        EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.getOptional(id)
+                .orElseThrow(() -> new IllegalArgumentException("Unknown entity type: " + id));
+        Entity entity = type.create(level);
+        if (entity == null) throw new IllegalArgumentException("Entity type cannot be spawned: " + id);
+        return entity;
+    }
+
+    private Map<String, Object> add(ServerLevel level, ResourceLocation id, Entity entity) {
+        if (!level.addFreshEntity(entity)) throw new IllegalStateException("Entity spawn was rejected: " + id);
+        at(entity);
+        return ScriptEntity.snapshot(entity);
     }
 
     @Api

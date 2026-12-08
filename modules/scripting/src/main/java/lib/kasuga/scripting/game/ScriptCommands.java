@@ -22,6 +22,7 @@ import lib.kasuga.scripting.security.Api;
 import lib.kasuga.scripting.value.ReusableScriptHandle;
 import lib.kasuga.scripting.value.ScriptFunction;
 import lib.kasuga.scripting.value.ScriptValue;
+import net.minecraft.commands.CommandResultCallback;
 import net.minecraft.commands.CommandSource;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -256,7 +257,7 @@ public final class ScriptCommands implements ReusableScriptHandle {
 
     private Map<String, Object> execute(CommandSourceStack source, String command) {
         CommandOutput output = new CommandOutput();
-        CommandSourceStack captured = source.withSource(output).withCallback(output::completed);
+        CommandSourceStack captured = source.withSource(output).withCallback(output);
         source.getServer().getCommands().performPrefixedCommand(captured, command);
         Map<String, Object> result = Map.of("success", output.success, "result", output.result, "messages", List.copyOf(output.messages));
         String event = "command.result";
@@ -266,6 +267,7 @@ public final class ScriptCommands implements ReusableScriptHandle {
             snapshot.put("event", event);
             snapshot.put("command", command);
             snapshot.put("package", game.packageName);
+            snapshot.put("origin", "script");
             game.runtime.emit(event, null, snapshot);
         }
         return result;
@@ -460,7 +462,7 @@ public final class ScriptCommands implements ReusableScriptHandle {
     private record Completion(SuggestionsBuilder builder, CompletableFuture<Suggestions> future) {}
     private record CommandPath(CommandNode<CommandSourceStack> node, List<String> path) {}
 
-    private static final class CommandOutput implements CommandSource {
+    static final class CommandOutput implements CommandSource, CommandResultCallback {
         private final List<String> messages = new ArrayList<>();
         private boolean success;
         private int result;
@@ -475,7 +477,8 @@ public final class ScriptCommands implements ReusableScriptHandle {
         @Override public boolean acceptsFailure() { return true; }
         @Override public boolean shouldInformAdmins() { return false; }
 
-        private void completed(boolean successful, int value) {
+        @Override
+        public void onResult(boolean successful, int value) {
             success |= successful;
             if (successful) result += value;
         }

@@ -26,9 +26,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.state.BlockState;
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.level.LevelEvent;
 import org.jetbrains.annotations.Nullable;
 
@@ -39,7 +36,6 @@ import java.util.function.BiFunction;
 import java.util.function.Supplier;
 
 /** Draws a bogey in a caller's local frame, without installing a world model for that host. */
-@EventBusSubscriber(modid = KasugaLib.MODID, value = Dist.CLIENT)
 public final class BogeyModelRenderer {
     private static final Map<McModelAssemblies.Reference, UmlPreviewSource> MODELS = new HashMap<>();
 
@@ -124,7 +120,6 @@ public final class BogeyModelRenderer {
         return source == null ? null : source.pipeline().getModel(source.key());
     }
 
-    @SubscribeEvent
     public static void levelUnloaded(LevelEvent.Unload event) {
         if (!event.getLevel().isClientSide()) return;
         for (UmlPreviewSource source : MODELS.values()) source.close();

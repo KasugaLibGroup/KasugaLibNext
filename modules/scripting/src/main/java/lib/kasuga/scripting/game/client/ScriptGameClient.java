@@ -1,6 +1,7 @@
 package lib.kasuga.scripting.game.client;
 
 import lib.kasuga.KasugaLib;
+import lib.kasuga.rendering.output.mc.MinecraftWorldViews;
 import lib.kasuga.scripting.ScriptingSystem;
 import lib.kasuga.scripting.game.ScriptFormDefinition;
 import lib.kasuga.scripting.game.ScriptGamePackets;
@@ -31,10 +32,10 @@ public final class ScriptGameClient {
 
     public static void execute(Runnable action) { Minecraft.getInstance().execute(action); }
 
-    public static Level currentLevel() { return Minecraft.getInstance().level; }
+    public static Level currentLevel() { return MinecraftWorldViews.sourceLevel(); }
 
     static ClientLevel level() {
-        ClientLevel level = Minecraft.getInstance().level;
+        ClientLevel level = MinecraftWorldViews.sourceLevel();
         if (level == null) throw new IllegalStateException("This operation requires a client world");
         return level;
     }

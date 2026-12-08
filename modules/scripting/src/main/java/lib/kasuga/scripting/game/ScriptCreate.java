@@ -11,10 +11,11 @@ import java.util.UUID;
 
 public final class ScriptCreate implements ReusableScriptHandle {
     private record Address(UUID train, ResourceLocation type) {}
-    private record TrackAddress(ResourceLocation dimension, BlockPos pos) {}
+    private record BlockAddress(ResourceLocation dimension, BlockPos pos) {}
     private final ScriptGame game;
     private final GameHandles<Address, ScriptTrainDevice> devices = new GameHandles<>();
-    private final GameHandles<TrackAddress, ScriptCreateTrack> tracks = new GameHandles<>();
+    private final GameHandles<BlockAddress, ScriptCreateTrack> tracks = new GameHandles<>();
+    private final GameHandles<BlockAddress, ScriptCreateStation> stations = new GameHandles<>();
 
     ScriptCreate(ScriptGame game) { this.game = game; }
 
@@ -74,8 +75,15 @@ public final class ScriptCreate implements ReusableScriptHandle {
     @Api public ScriptCreateTrack trackAt(String dimension, int x, int y, int z) {
         game.requireOwner();
         game.runtime.server();
-        TrackAddress address = new TrackAddress(GameData.id(dimension), new BlockPos(x, y, z));
+        BlockAddress address = new BlockAddress(GameData.id(dimension), new BlockPos(x, y, z));
         return tracks.get(address, key -> new ScriptCreateTrack(game, key.dimension(), key.pos()));
+    }
+
+    @Api public ScriptCreateStation stationAt(String dimension, int x, int y, int z) {
+        game.requireOwner();
+        game.runtime.server();
+        BlockAddress address = new BlockAddress(GameData.id(dimension), new BlockPos(x, y, z));
+        return stations.get(address, key -> new ScriptCreateStation(game, key.dimension(), key.pos()));
     }
 
     ScriptCreateProvider provider() {

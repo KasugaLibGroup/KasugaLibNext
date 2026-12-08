@@ -3,6 +3,7 @@ package lib.kasuga.scripting.game.client;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import lib.kasuga.rendering.effect.RenderPipelineScope;
 import lib.kasuga.rendering.effect.post.FullscreenPassBuilder;
+import lib.kasuga.rendering.effect.post.FullscreenPassRenderer;
 import lib.kasuga.rendering.effect.post.PostProcessTargetDescriptor;
 import lib.kasuga.rendering.effect.post.graph.PostProcessGraph;
 import lib.kasuga.rendering.effect.post.graph.PostProcessGraphPassDescriptor;
@@ -10,29 +11,39 @@ import lib.kasuga.rendering.effect.post.graph.PostProcessGraphTarget;
 import lib.kasuga.rendering.effect.shader.RenderShaderDescriptor;
 import lib.kasuga.rendering.effect.shader.RenderShaderHandle;
 import lib.kasuga.rendering.effect.shader.ShaderStatus;
+import lib.kasuga.scripting.game.ScriptPostProcessPipeline;
 import lib.kasuga.scripting.game.ScriptRenderPipeline;
+import lib.kasuga.rendering.models.uml.backend.gpu.buf.tbo.TBOBuffer;
+import lib.kasuga.shader.ShaderParameter;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.resources.ResourceLocation;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
 
-public final class ScriptPostProcess implements ScriptRenderPipeline.Pipeline {
+public final class ScriptPostProcess implements ScriptPostProcessPipeline.Passes {
     private static final PostProcessGraphTarget MAIN = PostProcessGraphTarget.main();
+    private record Binding(PostProcessGraphTarget target, String sampler, boolean depth) {}
     private final ClientLevel level = ScriptGameClient.level();
     private final RenderPipelineScope scope;
-    private final List<RenderShaderHandle> shaders = new ArrayList<>();
+    private final Map<String, RenderShaderHandle> shaders = new LinkedHashMap<>();
+    private final Set<TBOBuffer> buffers = new LinkedHashSet<>();
     private boolean enabled = true;
     private long frames;
 
-    public ScriptPostProcess(ResourceLocation id, ScriptRenderPipeline.Definition definition) {
+    public ScriptPostProcess(ResourceLocation id, ScriptRenderPipeline.Definition definition,
+                             Function<ResourceLocation, TBOBuffer> bufferLookup) {
         scope = RenderPipelineScope.create(id);
         try {
-            install(id, definition);
+            install(id, definition, bufferLookup);
         } catch (RuntimeException failure) {
             try { scope.close(); }
             catch (RuntimeException cleanup) { failure.addSuppressed(cleanup); }
@@ -40,37 +51,80 @@ public final class ScriptPostProcess implements ScriptRenderPipeline.Pipeline {
         }
     }
 
-    private void install(ResourceLocation id, ScriptRenderPipeline.Definition definition) {
-        ResourceLocation sceneId = id.withSuffix("/scene");
-        PostProcessGraphTarget scene = PostProcessGraphTarget.managed(sceneId);
+    private void install(ResourceLocation id, ScriptRenderPipeline.Definition definition,
+                         Function<ResourceLocation, TBOBuffer> bufferLookup) {
         PostProcessGraph.Builder graph = PostProcessGraph.builder(id)
                 .prepare((context, frame) -> ready() && enabled && (definition.view() == null
                         || definition.view().equals(context.world().viewId())));
-        boolean depth = definition.passes().stream().anyMatch(stage -> stage.depthSampler() != null);
-        graph.target(target(sceneId, 1, depth));
-        graph.pass(PostProcessGraphPassDescriptor.builder(id.withSuffix("/capture"), context -> {
-            context.copyColor(MAIN, scene, true);
-            if (depth) context.copyDepth(MAIN, scene);
-        }).reads(MAIN).writes(scene).build());
-
-        PostProcessGraphTarget source = scene;
+        Map<String, PostProcessGraphTarget> targets = new LinkedHashMap<>();
+        targets.put("main", MAIN);
+        for (ScriptRenderPipeline.Target target : definition.targets()) {
+            ResourceLocation key = id.withSuffix("/" + target.name());
+            graph.target(target(key, target.scale(), target.depth()));
+            targets.put(target.name(), PostProcessGraphTarget.managed(key));
+        }
+        List<ResourceLocation> managedPasses = new ArrayList<>();
+        for (int i = 0; i < definition.passes().size(); i++) {
+            if (!definition.passes().get(i).output().equals("main")) managedPasses.add(id.withSuffix("/pass_" + i));
+        }
         for (int i = 0; i < definition.passes().size(); i++) {
             ScriptRenderPipeline.Stage pass = definition.passes().get(i);
             ResourceLocation passId = id.withSuffix("/pass_" + i);
-            boolean last = i == definition.passes().size() - 1;
-            PostProcessGraphTarget input = source;
-            PostProcessGraphTarget output = last ? MAIN : PostProcessGraphTarget.managed(passId);
-            if (!last) graph.target(target(passId, pass.scale(), false));
-            RenderShaderHandle shader = scope.shader(RenderShaderDescriptor.builder(passId, DefaultVertexFormat.BLIT_SCREEN)
-                    .factory((resources, alias, format) -> new ShaderInstance(resources, pass.shader(), format)).build()).handle();
-            shaders.add(shader);
-            graph.pass(PostProcessGraphPassDescriptor.builder(passId, context -> {
-                FullscreenPassBuilder draw = context.fullscreen(output, shader).colorSampler(pass.colorSampler(), context.read(input));
-                if (pass.depthSampler() != null) draw.depthSampler(pass.depthSampler(), context.read(scene));
-                draw.draw(!last);
-                if (last) frames++;
-            }).reads(input, pass.depthSampler() == null ? input : scene).writes(output).build());
-            source = output;
+            PostProcessGraphTarget output = targets.get(pass.output());
+            List<Binding> inputs = new ArrayList<>();
+            for (ScriptRenderPipeline.Input input : pass.inputs()) {
+                inputs.add(new Binding(targets.get(input.target()), input.sampler(), input.depth()));
+            }
+            PostProcessGraphPassDescriptor.Builder builder;
+            if (pass.shader() == null) {
+                PostProcessGraphTarget input = inputs.getFirst().target();
+                builder = PostProcessGraphPassDescriptor.builder(passId, context -> {
+                    context.copyColor(input, output, true);
+                    if (pass.copyDepth()) context.copyDepth(input, output);
+                    if (output.isMain()) frames++;
+                });
+            } else {
+                Map<String, TBOBuffer> passBuffers = new LinkedHashMap<>();
+                for (ScriptRenderPipeline.Buffer buffer : pass.buffers()) {
+                    TBOBuffer resource = bufferLookup.apply(buffer.resource());
+                    passBuffers.put(buffer.sampler(), resource);
+                    buffers.add(resource);
+                }
+                List<String> textureSamplers = new ArrayList<>();
+                for (Binding input : inputs) textureSamplers.add(input.sampler());
+                for (ScriptRenderPipeline.Texture texture : pass.textures()) textureSamplers.add(texture.sampler());
+                RenderShaderDescriptor.Builder descriptor = RenderShaderDescriptor.builder(passId, DefaultVertexFormat.BLIT_SCREEN)
+                        .factory((resources, alias, format) -> {
+                            ShaderInstance instance = new ShaderInstance(resources, pass.shader(), format);
+                            try {
+                                FullscreenPassRenderer.validateTextureSamplers(instance, textureSamplers);
+                                return instance;
+                            } catch (RuntimeException failure) {
+                                instance.close();
+                                throw failure;
+                            }
+                        });
+                for (ShaderParameter uniform : pass.uniforms()) descriptor.expose(uniform);
+                RenderShaderHandle shader = scope.shader(descriptor.build()).handle();
+                shaders.put(pass.output(), shader);
+                builder = PostProcessGraphPassDescriptor.builder(passId, context -> {
+                    FullscreenPassBuilder draw = context.fullscreen(output, shader);
+                    for (Binding input : inputs) {
+                        if (input.depth()) draw.depthSampler(input.sampler(), context.read(input.target()));
+                        else draw.colorSampler(input.sampler(), context.read(input.target()));
+                    }
+                    for (ScriptRenderPipeline.Texture texture : pass.textures()) {
+                        draw.textureSampler(texture.sampler(), Minecraft.getInstance().getTextureManager()
+                                .getTexture(texture.resource()).getId());
+                    }
+                    passBuffers.forEach(draw::bufferSampler);
+                    draw.draw(!output.isMain());
+                    if (output.isMain()) frames++;
+                });
+            }
+            for (Binding input : inputs) builder.reads(input.target());
+            if (output.isMain()) builder.after(managedPasses.toArray(ResourceLocation[]::new));
+            graph.pass(builder.writes(output).build());
         }
         scope.graph(graph.build(), definition.priority());
     }
@@ -82,7 +136,8 @@ public final class ScriptPostProcess implements ScriptRenderPipeline.Pipeline {
 
     private boolean ready() {
         if (ScriptGameClient.currentLevel() != level) return false;
-        for (RenderShaderHandle shader : shaders) if (!shader.isReady()) return false;
+        for (TBOBuffer buffer : buffers) if (buffer.isClosed()) return false;
+        for (RenderShaderHandle shader : shaders.values()) if (!shader.isReady()) return false;
         return true;
     }
 
@@ -92,6 +147,12 @@ public final class ScriptPostProcess implements ScriptRenderPipeline.Pipeline {
     }
 
     @Override public Map<String, Object> snapshot() {
+        boolean closed = isClosed();
+        return Map.of("enabled", enabled, "ready", !closed && ready(), "closed", closed, "frames", (double) frames,
+                "shaders", shaderStatuses(shaders.values()));
+    }
+
+    static List<Map<String, Object>> shaderStatuses(Iterable<RenderShaderHandle> shaders) {
         List<Map<String, Object>> statuses = new ArrayList<>();
         for (RenderShaderHandle shader : shaders) {
             ShaderStatus status = shader.status();
@@ -101,7 +162,22 @@ public final class ScriptPostProcess implements ScriptRenderPipeline.Pipeline {
             snapshot.put("error", status.error());
             statuses.add(snapshot);
         }
-        return Map.of("enabled", enabled, "ready", ready(), "closed", isClosed(), "frames", (double) frames, "shaders", statuses);
+        return statuses;
+    }
+
+    @Override public void setUniform(String output, String name, double[] values) {
+        RenderShaderHandle shader = shaders.get(output);
+        if (shader == null) throw new IllegalArgumentException("No shader writes post-process target: " + output);
+        shader.parameters().set(name, values);
+    }
+
+    @Override public List<Double> uniform(String output, String name) {
+        RenderShaderHandle shader = shaders.get(output);
+        if (shader == null) throw new IllegalArgumentException("No shader writes post-process target: " + output);
+        double[] values = shader.parameters().values(name);
+        List<Double> result = new ArrayList<>(values.length);
+        for (double value : values) result.add(value);
+        return List.copyOf(result);
     }
 
     @Override public void enabled(boolean value) { enabled = value; }

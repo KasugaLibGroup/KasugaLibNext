@@ -4,11 +4,7 @@ import com.mojang.logging.LogUtils;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Containers;
-import net.minecraft.world.inventory.ChestMenu;
-import net.minecraft.world.inventory.ClickType;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import org.jetbrains.annotations.Nullable;
@@ -19,7 +15,6 @@ import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -53,31 +48,6 @@ final class ScriptContentEvents {
     void behavior(ScriptContentKind kind, ResourceLocation id, String hook, Supplier<Map<String, Object>> data) {
         ScriptGameRuntime active = runtime;
         if (active != null && active.listensContent(kind, id, hook)) active.dispatchContent(kind, id, hook, data.get());
-    }
-
-    boolean menuInput(ScriptContentInventory inventory, ChestMenu menu, ServerPlayer player, int slot, int button,
-                      ClickType click, boolean before) {
-        ScriptGameRuntime active = runtime;
-        if (active == null || !(inventory.getBlockState().getBlock() instanceof ScriptContentBlock block)) return false;
-        ResourceLocation id = block.scriptId();
-        String hook = before ? "inventory_click" : "inventory_clicked";
-        String event = before ? "menu.click" : "menu.clicked";
-        boolean observeContent = active.listensContent(BLOCK, id, hook);
-        boolean observeEvent = active.listens(event, id.toString());
-        if (!observeContent && !observeEvent) return false;
-        Map<String, Object> snapshot = ScriptBlock.snapshot(player.serverLevel().dimension().location(),
-                inventory.getBlockPos(), inventory.getBlockState());
-        snapshot.putAll(ScriptItems.menuSnapshot(player, menu));
-        snapshot.put("slot", slot);
-        snapshot.put("button", button);
-        snapshot.put("click", click.name().toLowerCase(Locale.ROOT));
-        ItemStack selected = slot >= 0 && slot < menu.slots.size() ? menu.getSlot(slot).getItem() : ItemStack.EMPTY;
-        snapshot.put("slotItem", ScriptItem.snapshot(selected));
-        snapshot.put("carried", ScriptItem.snapshot(menu.getCarried()));
-        if (observeContent) active.dispatchContent(BLOCK, id, hook, snapshot);
-        if (!observeEvent) return false;
-        snapshot.put("event", event);
-        return active.emit(event, id.toString(), snapshot);
     }
 
     synchronized void lifecycle(ScriptContentKind kind, ResourceLocation id, String hook,

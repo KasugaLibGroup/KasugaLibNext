@@ -1,10 +1,15 @@
 package test.kasuga.slp.javet.gameTest;
 
 import lib.kasuga.KasugaLib;
+import lib.kasuga.core.resource.ResourceSystem;
+import lib.kasuga.core.vfs.VfsPath;
+import lib.kasuga.core.vfs.VfsReadOnlyException;
+import lib.kasuga.core.vfs.backend.MountTableVfs;
 import lib.kasuga.scripting.ScriptConsole;
 import lib.kasuga.scripting.ScriptingSystem;
 import lib.kasuga.scripting.discovery.ScriptThread;
 import lib.kasuga.scripting.discovery.ScriptThreadGroup;
+import lib.kasuga.scripting.game.ScriptExternalEvents;
 import lib.kasuga.scripting.game.ScriptGame;
 import lib.kasuga.scripting.game.ScriptGameEventBridge;
 import lib.kasuga.scripting.game.ScriptGamePackets;
@@ -32,6 +37,7 @@ import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.network.protocol.game.ClientboundStopSoundPacket;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.ServerLevel;
@@ -48,7 +54,9 @@ import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.BusBuilder;
+import net.neoforged.bus.api.Event;
 import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.ICancellableEvent;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -66,6 +74,7 @@ import net.neoforged.neoforge.network.registration.NetworkRegistry;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Map;
 import java.util.UUID;
 
 @GameTestHolder
@@ -99,10 +108,19 @@ public final class ScriptGameApiGameTest {
         ServerLevel nether = server.getLevel(Level.NETHER);
         helper.assertTrue(nether != null, "Test server did not create the Nether");
         nether.setChunkForced(0, 0, true);
+        nether.getChunk(0, 0);
         helper.getLevel().setBlockAndUpdate(position.east(), Blocks.REDSTONE_BLOCK.defaultBlockState());
         Results results = new Results();
         UUID offlinePlayer = UUID.randomUUID();
         ScriptThreadGroup group = new ScriptThreadGroup("game-api-test", null);
+        IEventBus externalBus = BusBuilder.builder().build();
+        ScriptExternalEvents.Subscription monitor = ScriptExternalEvents.bindServer(externalBus, ExternalProbeEvent.class,
+                ResourceLocation.parse("javet_content_test:external_monitor"), EventPriority.HIGH,
+                event -> event.player.getServer(), event -> Map.of("signal", event.signal));
+        ScriptExternalEvents.Subscription external = ScriptExternalEvents.bindCancellableServer(externalBus, ExternalProbeEvent.class,
+                ResourceLocation.parse("javet_content_test:external_probe"), EventPriority.LOWEST,
+                event -> event.player.getServer(), event -> Map.of("id", "javet_content_test:machine",
+                        "player", event.player.getStringUUID(), "signal", event.signal));
 
         String script = """
                 function checked(next) {
@@ -162,6 +180,8 @@ public final class ScriptGameApiGameTest {
                 let gotRpcReply = false
                 let rpcTokenConsumed = false
                 let observedCommandResult = false
+                let externalObserved = false
+                let externalIntercepted = false
                 let offHand = false
                 let itemUsedOnBlock = false
                 let attacked = false
@@ -180,11 +200,33 @@ public final class ScriptGameApiGameTest {
                 function finish() {
                     const missing = Object.entries({gotForm, liveChanged, staleUpdateRejected, liveSubmitted, workspaceChanged,
                         gotRpcReply, rpcTokenConsumed, observedCommandResult, offHand, itemUsedOnBlock, attacked, attackedBlock,
-                        pickedUp, tossed, worldReady, worldTick, worldLoaded, worldSaved, worldUnloaded, chunkLoaded, chunkUnloaded})
+                        pickedUp, tossed, worldReady, worldTick, worldLoaded, worldSaved, worldUnloaded, chunkLoaded, chunkUnloaded,
+                        externalObserved, externalIntercepted})
                         .filter(([, observed]) => !observed).map(([event]) => event)
                     TestResults.observed(missing.join(", "))
                     if (missing.length === 0) TestResults.passed()
                 }
+                const events = Game.events()
+                events.listen("external:javet_content_test:external_monitor", {id: "javet_content_test:external_monitor",
+                    fields: {signal: 3}}, checked(event => {
+                    check(!externalObserved && event.signal === 3, "External event monitor snapshot")
+                    externalObserved = true
+                    finish()
+                }))
+                events.interceptMatching("external:javet_content_test:external_probe", {
+                    id: "javet_content_test:machine", player, fields: {signal: 7}
+                }, checked(event => {
+                    check(!externalIntercepted && event.player === player && event.signal === 7, "External event filter")
+                    externalIntercepted = true
+                    finish()
+                }))
+                let readOnlyEventRejected = false
+                try {
+                    events.interceptMatching("external:javet_content_test:external_monitor", {}, () => {})
+                } catch (error) {
+                    readOnlyEventRejected = String(error).includes("Event cannot be intercepted")
+                }
+                check(readOnlyEventRejected, "External monitor allowed an interception")
                 const workspace = Game.resources().workspace()
                 check(workspace === Game.resources().workspace(), "Workspace wrapper identity")
                 const changes = workspace.watch("live", checked(change => {
@@ -341,7 +383,8 @@ public final class ScriptGameApiGameTest {
                 })
                 Game.events().on("command.result", checked(event => {
                     if (event.command !== "time query daytime") return
-                    check(event.success && event.messages.length > 0 && event.package === "kasuga:game-api-test",
+                    check(!observedCommandResult && event.origin === "script" && event.success && event.messages.length > 0
+                          && event.package === "kasuga:game-api-test",
                           "script command result event")
                     observedCommandResult = true
                     finish()
@@ -505,7 +548,53 @@ public final class ScriptGameApiGameTest {
                     check(saved[0].value === 1 && saved[1].value === (contenders[0] ? "first" : "second")
                         && !saved[2].exists && !saved[3].exists, "transaction applied an incomplete change")
                     await verifyPlayerData(result)
+                    await verifyWorkspaceMount(result)
+                    await verifyCharacter(result)
                     await verifyEnvironment()
+                }
+                async function verifyCharacter(result) {
+                    TestResults.stage("physics character")
+                    const physics = Game.physics()
+                    if (!await result(done => physics.available(done))) return
+                    const simulation = await result(done => physics.open(world.dimension(), {}, done))
+                    await result(done => simulation.ground(0, done))
+                    const actor = await result(done => simulation.character({x: 0, y: 2, z: 0}, done))
+                    const landing = await result(done => actor.move(2, -3, 0, done))
+                    check(landing.grounded && Math.abs(landing.position[1]) < .04 && Math.abs(landing.moved[0] - 2) < .04,
+                        "Native character did not land and slide")
+                    const jump = await result(done => actor.move(0, 1, 0, done))
+                    check(!jump.grounded && jump.position[1] > .9, "Character was stuck on the ground")
+                    await result(done => simulation.remove(done))
+                    let retired = false
+                    try { await result(done => actor.get(done)) }
+                    catch (error) { retired = String(error).includes("Physics character is closed") }
+                    check(retired, "Physics character survived closing its world")
+
+                    const terrainBlock = blocks.at(world.dimension(), block.x() + 2, block.y(), block.z())
+                    await result(done => terrainBlock.set("minecraft:stone", {}, done))
+                    const terrain = await result(done => physics.open(world.dimension(), {terrain: true}, done))
+                    const walker = await result(done => terrain.character({x: terrainBlock.x() + .5,
+                        y: terrainBlock.y() + 2, z: terrainBlock.z() + .5}, done))
+                    const onStone = await result(done => walker.move(0, -2, 0, done))
+                    check(onStone.grounded && Math.abs(onStone.position[1] - terrainBlock.y() - 1) < .04,
+                        "Physics character did not collide with loaded Minecraft terrain")
+                    await result(done => terrain.remove(done))
+                }
+                async function verifyWorkspaceMount(result) {
+                    TestResults.stage("workspace mount")
+                    const resources = Game.resources()
+                    const path = await result(done => resources.mountWorkspace(done))
+                    check(path === await result(done => resources.mountWorkspace(done)), "Workspace mount changed identity")
+                    workspace.writeText("export/value.txt", "first")
+                    check(TestResults.readMount(path, "first"), "Host VFS did not read the mounted workspace")
+                    workspace.transaction([{type: "write_text", path: "export/value.txt", text: "second"}])
+                    check(TestResults.readMount(path, "second"), "Host VFS did not see the workspace edit")
+                    check(await result(done => resources.unmountWorkspace(done)), "Workspace unmount did not succeed")
+                    check(!TestResults.hasMount(path) && !await result(done => resources.unmountWorkspace(done)),
+                        "Workspace mount survived explicit unmount")
+                    check(path === await result(done => resources.mountWorkspace(done))
+                        && TestResults.readMount(path, "second"), "Remount discarded the workspace")
+                    TestResults.workspaceMount(path)
                 }
                 async function verifyPlayerData(result) {
                     TestResults.stage("offline player data")
@@ -590,6 +679,8 @@ public final class ScriptGameApiGameTest {
                 """.formatted(dimension, position.getX(), position.getY(), position.getZ(), player.getStringUUID(), offlinePlayer);
 
         helper.runAfterDelay(220, () -> {
+            external.close();
+            monitor.close();
             group.shutdown();
             helper.fail("Game API script did not finish during " + results.stage + ". Missing events: "
                     + results.missing + ". Script failure: " + results.failure);
@@ -611,6 +702,8 @@ public final class ScriptGameApiGameTest {
                 }
             });
         } catch (Exception error) {
+            external.close();
+            monitor.close();
             group.shutdown();
             helper.fail("Could not start V8 game API test: " + error);
             return;
@@ -620,6 +713,10 @@ public final class ScriptGameApiGameTest {
             runMockClient(helper, player, results);
             if (results.target != null && !results.eventsPosted) {
                 results.eventsPosted = true;
+                helper.assertTrue(!externalBus.post(new ExternalProbeEvent(player, 3)).isCanceled(),
+                        "External event filter cancelled an unrelated event");
+                helper.assertTrue(externalBus.post(new ExternalProbeEvent(player, 7)).isCanceled(),
+                        "External event filter did not cancel the native event");
                 Entity target = helper.getLevel().getEntity(UUID.fromString(results.target));
                 helper.assertTrue(target != null, "Scripted pig is missing");
                 helper.assertTrue(NeoForge.EVENT_BUS.post(new AttackEntityEvent(player, target)).isCanceled(),
@@ -644,6 +741,8 @@ public final class ScriptGameApiGameTest {
                 lifecycle.post(new ChunkEvent.Unload(helper.getLevel().getChunkAt(position)));
             }
             if (results.failure != null) {
+                external.close();
+                monitor.close();
                 group.shutdown();
                 helper.fail(results.failure);
             }
@@ -652,13 +751,31 @@ public final class ScriptGameApiGameTest {
             helper.assertTrue(results.broadcast && results.rpcResponse && results.rpcUnavailable, "Waiting for all network packets");
             helper.assertTrue(results.liveFormClosed, "Waiting for the server to close the submitted live form");
         }).thenExecute(() -> {
+            external.close();
+            monitor.close();
+            helper.assertTrue(!externalBus.post(new ExternalProbeEvent(player, 7)).isCanceled(),
+                    "Closed external event bridge remained registered");
             helper.assertTrue(helper.getLevel().getBlockState(position).is(Blocks.LEVER)
                             && helper.getLevel().getBlockState(position).getValue(LeverBlock.POWERED), "Script did not change the real block");
             server.overworld().getDataStorage().save();
             nether.setChunkForced(0, 0, false);
             group.shutdown();
             server.getPlayerList().remove(player);
-        }).thenWaitUntil(() -> checkSavedData(helper, server, "api-test/" + player.getStringUUID() + "/test", offlinePlayer)).thenSucceed();
+        }).thenWaitUntil(() -> {
+            checkSavedData(helper, server, "api-test/" + player.getStringUUID() + "/test", offlinePlayer);
+            helper.assertTrue(results.workspaceMount != null && !results.hasMount(results.workspaceMount),
+                    "Workspace mount survived script teardown");
+        }).thenSucceed();
+    }
+
+    public static final class ExternalProbeEvent extends Event implements ICancellableEvent {
+        private final ServerPlayer player;
+        private final int signal;
+
+        private ExternalProbeEvent(ServerPlayer player, int signal) {
+            this.player = player;
+            this.signal = signal;
+        }
     }
 
     private static void runMockClient(GameTestHelper helper, ServerPlayer player, Results results) {
@@ -788,6 +905,7 @@ public final class ScriptGameApiGameTest {
         private volatile String missing = "all";
         private volatile boolean passed;
         private volatile String target;
+        private volatile String workspaceMount;
         private boolean eventsPosted;
         private boolean soundPacket;
         private boolean stopSoundPacket;
@@ -801,5 +919,20 @@ public final class ScriptGameApiGameTest {
         @Api public void observed(String missing) { this.missing = missing; }
         @Api public void passed() { passed = true; }
         @Api public void target(String uuid) { target = uuid; }
+        @Api public void workspaceMount(String path) { workspaceMount = path; }
+        @Api public boolean hasMount(String path) {
+            return KasugaLib.getBean(ResourceSystem.class).getUnifiedVfs().mounts().containsKey(VfsPath.of(path));
+        }
+        @Api public boolean readMount(String root, String expected) throws IOException {
+            MountTableVfs vfs = KasugaLib.getBean(ResourceSystem.class).getUnifiedVfs();
+            VfsPath path = VfsPath.of(root).resolve("export/value.txt");
+            if (!expected.equals(vfs.readString(path))) return false;
+            try {
+                vfs.writeString(path, "unexpected write");
+                return false;
+            } catch (VfsReadOnlyException expectedFailure) {
+                return true;
+            }
+        }
     }
 }

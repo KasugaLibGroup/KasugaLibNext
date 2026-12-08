@@ -38,15 +38,11 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fStack;
 
 import java.util.List;
 
-@EventBusSubscriber(modid = KasugaLib.MODID, value = Dist.CLIENT)
 public final class ContraptionSurfaceMistRenderer {
     private static final ResourceLocation ID = ResourceLocation.fromNamespaceAndPath(KasugaLib.MODID, "weather/contraption_mist");
     private static final int MAX_QUADS = 24_000;
@@ -61,7 +57,6 @@ public final class ContraptionSurfaceMistRenderer {
 
     private ContraptionSurfaceMistRenderer() {}
 
-    @SubscribeEvent
     public static void register(RegisterRenderPipelinesEvent event) {
         RenderPipelineRegistrar registrar = event.registrar(ID);
         RenderShaderHandle shader = registrar.shader(

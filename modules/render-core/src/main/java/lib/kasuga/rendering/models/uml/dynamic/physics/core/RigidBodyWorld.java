@@ -4,6 +4,7 @@ import lib.kasuga.rendering.models.uml.dynamic.physics.core.Frames.Pose;
 import org.joml.Vector3d;
 import org.joml.Vector3dc;
 import org.joml.Vector3f;
+import org.joml.Vector3fc;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -251,6 +252,30 @@ public final class RigidBodyWorld implements AutoCloseable {
             return java.util.Optional.empty();
         }
         return backend.raycast(origin, normalized.normalize(), maximumDistance);
+    }
+
+    public record CharacterMotion(Vector3f feet, boolean grounded) {}
+
+    /** Slides an upright capsule along native collision geometry without advancing the simulation clock. */
+    public CharacterMotion moveCharacter(Vector3fc feet, float radius, float height, float floorNormalY,
+                                         Vector3fc displacement) {
+        ensureOpen();
+        Objects.requireNonNull(feet, "feet");
+        Objects.requireNonNull(displacement, "displacement");
+        if (!feet.isFinite() || !displacement.isFinite() || !Float.isFinite(radius) || radius <= 0
+                || !Float.isFinite(height) || height < 2 * radius || !Float.isFinite(floorNormalY)
+                || floorNormalY < 0 || floorNormalY > 1) {
+            throw new IllegalArgumentException("Invalid capsule movement");
+        }
+        if (collisionEnvironment != null) {
+            Vector3d start = new Vector3d(worldOrigin).add(feet.x(), feet.y(), feet.z());
+            Vector3d end = new Vector3d(start).add(displacement.x(), displacement.y(), displacement.z());
+            double width = radius + 0.05;
+            Vector3d minimum = new Vector3d(start).min(end).sub(width, 0.05, width);
+            Vector3d maximum = new Vector3d(start).max(end).add(width, height + 0.05, width);
+            collisionEnvironment.updateQuery(this, minimum, maximum);
+        }
+        return backend.moveCharacter(feet, radius, height, floorNormalY, displacement);
     }
 
     public boolean beginDrag(SimBody body, Vector3f worldPoint) {

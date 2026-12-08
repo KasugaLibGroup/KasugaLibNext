@@ -1,30 +1,45 @@
 package lib.kasuga.create.scripting;
 
 import com.simibubi.create.Create;
+import com.simibubi.create.AllDataComponents;
 import com.simibubi.create.content.contraptions.AbstractContraptionEntity;
+import com.simibubi.create.content.contraptions.AssemblyException;
 import com.simibubi.create.content.trains.track.ITrackBlock;
 import com.simibubi.create.content.trains.entity.Train;
 import com.simibubi.create.content.trains.graph.DiscoveredPath;
 import com.simibubi.create.content.trains.graph.EdgePointType;
 import com.simibubi.create.content.trains.graph.TrackGraph;
 import com.simibubi.create.content.trains.station.GlobalStation;
+import com.simibubi.create.content.trains.station.StationBlockEntity;
 import com.simibubi.create.content.trains.graph.TrackNodeLocation;
+import com.simibubi.create.content.trains.track.BezierConnection;
+import com.simibubi.create.content.trains.track.TrackBlock;
+import com.simibubi.create.content.trains.track.TrackBlockEntity;
+import com.simibubi.create.content.trains.track.TrackBlockItem;
+import com.simibubi.create.content.trains.track.TrackPropagator;
 import io.micronaut.context.annotation.Context;
 import lib.kasuga.create.CreateModBeans;
 import lib.kasuga.create.client.model.CreateSceneHosts;
 import lib.kasuga.create.content.train.device.TrainDeviceManager;
 import lib.kasuga.create.content.train.device.TrainDeviceRegistry;
 import lib.kasuga.create.content.train.device.TrainDeviceSystemType;
+import lib.kasuga.create.mixins.StationAssemblyAccessor;
 import lib.kasuga.scripting.game.ScriptCreateProvider;
 import lib.kasuga.scene.SceneHost;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
@@ -49,6 +64,9 @@ public final class CreateScriptProvider implements ScriptCreateProvider {
         List<List<Double>> axes = track.getTrackAxes(level, pos, state).stream().map(CreateScriptProvider::vector).toList();
         value.put("axes", axes);
         value.put("normal", vector(track.getUpNormal(level, pos, state)));
+        List<BlockPos> connections = level.getBlockEntity(pos) instanceof TrackBlockEntity block
+                ? block.getConnections().keySet().stream().sorted().toList() : List.of();
+        value.put("connections", connections.stream().map(CreateScriptProvider::position).toList());
         if (direction != null && !axes.isEmpty()) {
             var nearest = track.getNearestTrackAxis(level, pos, state, direction);
             value.put("axis", vector(nearest.getFirst()));
@@ -57,12 +75,103 @@ public final class CreateScriptProvider implements ScriptCreateProvider {
         return value;
     }
 
+    @Override public boolean connectTrack(ServerLevel level, BlockPos from, BlockPos to, ServerPlayer player, boolean extend) {
+        if (from.equals(to) || player.isShiftKeyDown() || !player.getAbilities().mayBuild
+                || !level.mayInteract(player, from) || !level.mayInteract(player, to)) return false;
+        BlockState start = level.getBlockState(from);
+        BlockState end = level.getBlockState(to);
+        if (!(start.getBlock() instanceof ITrackBlock track) || !(end.getBlock() instanceof ITrackBlock target)
+                || !start.hasProperty(TrackBlock.HAS_BE) || !start.hasProperty(TrackBlock.SHAPE)
+                || !end.hasProperty(TrackBlock.HAS_BE) || !end.hasProperty(TrackBlock.SHAPE)
+                || track.getTrackAxes(level, from, start).size() != 1 || target.getTrackAxes(level, to, end).isEmpty()) return false;
+        if (level.getBlockEntity(from) instanceof TrackBlockEntity block && block.isTilted()) return false;
+        ItemStack held = player.getMainHandItem();
+        if (!(held.getItem() instanceof TrackBlockItem item)) return false;
+        ItemStack selection = held.copy();
+        if (!TrackBlockItem.select(level, from, player.getLookAngle(), selection)) return false;
+        selection.set(AllDataComponents.TRACK_EXTENDED_CURVE, extend);
+        BlockHitResult hit = new BlockHitResult(Vec3.atCenterOf(to), Direction.UP, to, false);
+        return item.useOn(new UseOnContext(level, player, InteractionHand.MAIN_HAND, selection, hit) {}).consumesAction();
+    }
+
+    @Override public boolean disconnectTrack(ServerLevel level, BlockPos from, BlockPos to, boolean drop) {
+        if (!(level.getBlockEntity(from) instanceof TrackBlockEntity source)) return false;
+        BezierConnection connection = source.getConnections().get(to);
+        if (connection == null) return false;
+        source.removeConnection(to);
+        if (level.getBlockEntity(to) instanceof TrackBlockEntity target) target.removeConnection(from);
+        TrackPropagator.onRailRemoved(level, from, level.getBlockState(from));
+        level.scheduleTick(from, level.getBlockState(from).getBlock(), 1);
+        level.scheduleTick(to, level.getBlockState(to).getBlock(), 1);
+        if (drop) connection.spawnItems(level);
+        connection.spawnDestroyParticles(level);
+        return true;
+    }
+
+    @Override public @Nullable Map<String, Object> station(ServerLevel level, BlockPos pos) {
+        if (!(level.getBlockEntity(pos) instanceof StationBlockEntity block)) return null;
+        BlockPos target = block.edgePoint.getGlobalPosition();
+        GlobalStation station = level.hasChunkAt(target) ? block.getStation() : null;
+        Train train = station == null ? null : station.getPresentTrain();
+        StationAssemblyAccessor assembly = (StationAssemblyAccessor) block;
+        AssemblyException error = assembly.kasuga$assemblyError();
+        Map<String, Object> snapshot = new LinkedHashMap<>();
+        snapshot.put("id", station == null ? null : station.id.toString());
+        snapshot.put("name", station == null || station.name == null ? "" : station.name);
+        snapshot.put("assembling", block.isAssembling());
+        snapshot.put("track", position(target));
+        snapshot.put("train", train == null ? null : train.id.toString());
+        snapshot.put("assemblyError", error == null ? null : error.component.getString());
+        snapshot.put("failedCarriage", error == null || assembly.kasuga$failedCarriage() < 0 ? null : assembly.kasuga$failedCarriage());
+        return snapshot;
+    }
+
+    @Override public boolean renameStation(ServerLevel level, BlockPos pos, String name) {
+        StationBlockEntity block = activeStation(level, pos);
+        return block != null && block.updateName(name);
+    }
+
+    @Override public boolean stationAssemblyMode(ServerLevel level, BlockPos pos, boolean enabled, @Nullable ServerPlayer player) {
+        StationBlockEntity block = activeStation(level, pos);
+        if (block == null || block.isAssembling() == enabled) return false;
+        if (enabled) return block.enterAssemblyMode(player);
+        block.exitAssemblyMode();
+        return !block.isAssembling();
+    }
+
+    @Override public @Nullable UUID assembleTrain(ServerLevel level, BlockPos pos, ServerPlayer player) {
+        StationBlockEntity block = activeStation(level, pos);
+        if (block == null || !block.isAssembling()) return null;
+        GlobalStation station = block.getStation();
+        if (station.getPresentTrain() != null) return null;
+        block.assemble(player.getUUID());
+        Train train = station.getPresentTrain();
+        if (train == null) return null;
+        block.exitAssemblyMode();
+        return train.id;
+    }
+
+    @Override public boolean disassembleTrain(ServerLevel level, BlockPos pos, @Nullable ServerPlayer player) {
+        StationBlockEntity block = activeStation(level, pos);
+        if (block == null || !block.tryDisassembleTrain(player)) return false;
+        if (block.isAssembling()) block.refreshAssemblyInfo();
+        else block.enterAssemblyMode(player);
+        return true;
+    }
+
+    private static @Nullable StationBlockEntity activeStation(ServerLevel level, BlockPos pos) {
+        if (!(level.getBlockEntity(pos) instanceof StationBlockEntity block)) return null;
+        if (!level.hasChunkAt(block.edgePoint.getGlobalPosition()) || !block.edgePoint.hasValidTrack()) return null;
+        return block.getStation() == null ? null : block;
+    }
+
     @Override public SceneHost contraptionHost(Entity entity) {
         if (!(entity instanceof AbstractContraptionEntity contraption)) throw new IllegalArgumentException("Entity is not a Create contraption");
         return CreateSceneHosts.contraption(contraption);
     }
 
     private static List<Double> vector(Vec3 vector) { return List.of(vector.x, vector.y, vector.z); }
+    private static List<Integer> position(BlockPos position) { return List.of(position.getX(), position.getY(), position.getZ()); }
 
     @Override public Map<String, Object> train(MinecraftServer server, UUID id) {
         Train train = Create.RAILWAYS.trains.get(id);

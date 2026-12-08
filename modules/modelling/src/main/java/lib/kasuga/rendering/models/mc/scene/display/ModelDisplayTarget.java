@@ -2,6 +2,8 @@ package lib.kasuga.rendering.models.mc.scene.display;
 
 import lib.kasuga.rendering.models.mc.scene.*;
 import lib.kasuga.rendering.models.mc.backend.ui.ModelDisplayPanel;
+import lib.kasuga.rendering.models.mc.backend.UmlPreviewSource;
+import lib.kasuga.rendering.models.uml.dynamic.ModelInstance;
 import net.minecraft.resources.ResourceLocation;
 import org.joml.Matrix4f;
 import java.util.*;
@@ -49,6 +51,11 @@ public final class ModelDisplayTarget extends WorldDisplayTarget {
         return panel(placement,260,240);
     }
     @Override protected List<Panel> contentPanels() { return panel==null?List.of():List.of(new Panel(panel,panelPlacement)); }
+    @Override protected void tickChildren(long tick, double deltaSeconds) {
+        if (!(source instanceof UmlPreviewSource uml)) return;
+        ModelInstance instance = uml.instance();
+        if (instance != null) instance.animate((float) deltaSeconds);
+    }
     @Override protected Snapshot contentSnapshot(LayerLayout requested,float partial) {
         LayerLayout selected=requested.equals(LayerLayout.ASSEMBLED)?layout:requested;
         if(stacking.state()==LayerStackAnimation.State.COMPLETE || coordinates.isEmpty())return source.snapshot(selected,partial);

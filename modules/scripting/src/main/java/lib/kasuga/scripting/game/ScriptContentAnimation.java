@@ -42,17 +42,36 @@ final class ScriptContentAnimation {
         Id key = Id.parse(id);
         JsonElement input = GameData.json(value, ScriptWorldData.MAX_VALUE_LENGTH);
         game.call(done, () -> {
-            FsmAnimatedModel model = lookup.get();
-            if (model == null) throw new IllegalStateException("Target has no content animation");
-            StateMachine<?> machine = model.machine(game.runtime.server().overworld());
-            if (machine == null) throw new IllegalStateException("State machine definition is unavailable");
-            for (StateVar<?> variable : machine.declaredVars()) {
-                if (!variable.id().equals(key)) continue;
-                set(machine, variable, input);
-                return true;
-            }
-            throw new IllegalArgumentException("Undeclared state machine parameter: " + key);
+            StateMachine<?> machine = requireMachine(game, lookup);
+            set(machine, findParameter(machine, key), input);
+            return true;
         });
+    }
+
+    static void get(ScriptGame game, Supplier<FsmAnimatedModel> lookup, String id, ScriptFunction done) throws ScriptException {
+        Id key = Id.parse(id);
+        game.call(done, () -> {
+            StateMachine<?> machine = requireMachine(game, lookup);
+            return get(machine, findParameter(machine, key));
+        });
+    }
+
+    private static StateMachine<?> requireMachine(ScriptGame game, Supplier<FsmAnimatedModel> lookup) {
+        FsmAnimatedModel model = lookup.get();
+        if (model == null) throw new IllegalStateException("Target has no content animation");
+        StateMachine<?> machine = model.machine(game.runtime.server().overworld());
+        if (machine == null) throw new IllegalStateException("State machine definition is unavailable");
+        return machine;
+    }
+
+    private static StateVar<?> findParameter(StateMachine<?> machine, Id key) {
+        for (StateVar<?> variable : machine.declaredVars()) if (variable.id().equals(key)) return variable;
+        throw new IllegalArgumentException("Undeclared state machine parameter: " + key);
+    }
+
+    private static <T> Object get(StateMachine<?> machine, StateVar<T> variable) {
+        JsonElement json = variable.codec().encodeStart(JsonOps.INSTANCE, machine.vars().get(variable)).getOrThrow();
+        return GameData.decode(GameData.encodeJson(json, ScriptWorldData.MAX_VALUE_LENGTH));
     }
 
     private static <T> void set(StateMachine<?> machine, StateVar<T> variable, JsonElement input) {

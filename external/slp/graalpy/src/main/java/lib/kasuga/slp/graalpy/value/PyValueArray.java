@@ -20,9 +20,20 @@ public class PyValueArray extends PyValue implements ScriptArray {
 
     @Override
     public ScriptValue[] asArray() throws ScriptException {
+        return asArray(Integer.MAX_VALUE);
+    }
+
+    @Override
+    public ScriptValue[] asArray(int maximumLength) throws ScriptException {
+        long size;
         try {
-            int size = Math.toIntExact(delegate.getArraySize());
-            ScriptValue[] values = new ScriptValue[size];
+            size = delegate.getArraySize();
+        } catch (RuntimeException failure) {
+            throw new ScriptException(failure);
+        }
+        if (size > maximumLength) throw new IllegalArgumentException("Script array exceeds " + maximumLength + " elements");
+        try {
+            ScriptValue[] values = new ScriptValue[(int) size];
             for (int i = 0; i < values.length; i++) {
                 values[i] = PyValueBridge.wrap(host, delegate.getArrayElement(i));
             }

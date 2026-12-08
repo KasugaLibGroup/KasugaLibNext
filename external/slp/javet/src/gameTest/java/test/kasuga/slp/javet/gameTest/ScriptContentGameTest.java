@@ -6,6 +6,8 @@ import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.suggestion.Suggestion;
 import com.mojang.brigadier.suggestion.Suggestions;
 import io.netty.buffer.Unpooled;
+import io.netty.channel.embedded.EmbeddedChannel;
+import it.unimi.dsi.fastutil.ints.Int2ObjectMaps;
 import lib.kasuga.KasugaLib;
 import lib.kasuga.content.device.AttributeIndex;
 import lib.kasuga.content.device.DeviceAttribute;
@@ -16,6 +18,7 @@ import lib.kasuga.core.saved.CustomSavedDataManager;
 import lib.kasuga.core.resource.ResourceSystem;
 import net.minecraft.commands.CommandSource;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.functions.CommandFunction;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
@@ -29,6 +32,9 @@ import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundContainerSetContentPacket;
+import net.minecraft.network.protocol.game.ServerboundChatCommandPacket;
+import net.minecraft.network.protocol.game.ServerboundContainerClickPacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -43,7 +49,10 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.ContainerLevelAccess;
@@ -57,6 +66,7 @@ import net.minecraft.world.item.UseAnim;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ComparatorBlock;
@@ -64,6 +74,7 @@ import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.RedstoneLampBlock;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.CrafterBlockEntity;
 import net.minecraft.world.level.block.entity.HopperBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
@@ -84,6 +95,8 @@ import net.neoforged.neoforge.network.connection.ConnectionType;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -99,6 +112,9 @@ public final class ScriptContentGameTest {
     public static void registeredContentBehavesAndPersists(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         MinecraftServer server = level.getServer();
+        ServerLevel initialNether = Objects.requireNonNull(server.getLevel(Level.NETHER), "Test dimension did not load");
+        initialNether.setChunkForced(0, 0, true);
+        initialNether.getChunk(0, 0);
         helper.assertTrue(DeviceRegistries.DEVICE.getOptional(id("ledger")).isPresent(),
                 "Script device registry did not contain ledger, keys=" + DeviceRegistries.DEVICE.keySet());
         ResourceLocation markerId = id("marker");
@@ -147,6 +163,16 @@ public final class ScriptContentGameTest {
                 "Rejected definitions reserved a registry ID");
         helper.assertTrue(server.getPackRepository().getSelectedIds().contains("kasuga/script-content/kasuga-javet-test"),
                 "Assets and data of the installed content pack were not enabled");
+        helper.assertTrue(server.getPackRepository().getSelectedIds().contains("kasuga/script-virtual/javet_content_test/compiled"),
+                "The script-provided virtual data pack was not selected");
+        int[] compiledResult = {0};
+        CommandSourceStack compilerSource = server.createCommandSourceStack().withSuppressedOutput()
+                .withCallback((success, value) -> { if (success) compiledResult[0] = value; });
+        server.getCommands().performPrefixedCommand(compilerSource, "function javet_content_test:compiler_result");
+        helper.assertTrue(compiledResult[0] == 42, "Minecraft did not execute the function compiled from a text source");
+        compiledResult[0] = 0;
+        server.getCommands().performPrefixedCommand(compilerSource, "function javet_content_test:binary_result");
+        helper.assertTrue(compiledResult[0] == 73, "Minecraft did not execute the function published as base64");
 
         BlockPos pos = helper.absolutePos(new BlockPos(1, 1, 1));
         BlockPos next = pos.above(2);
@@ -155,6 +181,7 @@ public final class ScriptContentGameTest {
         BlockPos unpoweredLamp = pos.south();
         BlockPos comparator = pos.west(2);
         BlockPos arena = new ChunkPos(pos).getBlockAt(5, pos.getY() + 6, 8);
+        BlockPos crafterPos = pos.above(7);
         ServerPlayer player = ScriptTestPlayer.join(helper);
         Probe before = new Probe();
         Probe after = new Probe();
@@ -166,6 +193,12 @@ public final class ScriptContentGameTest {
             CommandDispatcher<CommandSourceStack> dispatcher = server.getCommands().getDispatcher();
             helper.assertTrue(dispatcher.parse("ksg_options east 99", source).getReader().canRead(),
                     "Brigadier accepted an out-of-bounds script command value");
+            helper.assertTrue(dispatcher.parse("ksg_signal west,16,true", source).getReader().canRead(),
+                    "Brigadier accepted an out-of-bounds custom argument field");
+            helper.assertTrue(dispatcher.getCompletionSuggestions(dispatcher.parse("ksg_signal west,7,t", source)).join()
+                            .getList().stream().map(Suggestion::getText).anyMatch("west,7,true"::equals),
+                    "Brigadier did not complete the partial field in the custom argument");
+            server.getCommands().performPrefixedCommand(source, "ksg_signal west,7,true");
             server.getCommands().performPrefixedCommand(source, "ksg_options east");
             server.getCommands().performPrefixedCommand(source, "ksg_options_alias north 3 true");
             helper.assertTrue(dispatcher.getRoot().getChild("ksg_operations").getCommand() == null,
@@ -181,13 +214,39 @@ public final class ScriptContentGameTest {
                     });
             BlockPos craftingPos = pos.above(6);
             level.setBlockAndUpdate(craftingPos, Blocks.CRAFTING_TABLE.defaultBlockState());
-            CraftingMenu crafting = new CraftingMenu(127, player.getInventory(), ContainerLevelAccess.create(level, craftingPos));
+            CraftingMenu crafting = new CraftingMenu(127, player.getInventory(), ContainerLevelAccess.create(level, craftingPos)) {
+                @Override public boolean stillValid(Player actor) { return true; }
+
+                @Override
+                public void clicked(int slot, int button, ClickType click, Player actor) {
+                    if (slot == 2) player.closeContainer();
+                    else super.clicked(slot, button, click, actor);
+                }
+            };
+            player.containerMenu = crafting;
             crafting.getSlot(1).set(new ItemStack(Items.STICK));
             helper.assertTrue(crafting.getSlot(0).getItem().is(gadget), "Generated recipe was not usable in a native crafting menu");
-            crafting.clicked(0, 0, ClickType.PICKUP, player);
+            click(player, crafting, crafting.containerId + 1, 1, ItemStack.EMPTY);
+            click(player, crafting, crafting.containerId, 110, ItemStack.EMPTY);
+            click(player, crafting, crafting.containerId, 1, new ItemStack(Items.STICK));
+            helper.assertTrue(crafting.getSlot(1).getItem().is(Items.STICK) && crafting.getCarried().isEmpty(),
+                    "Interception did not preserve the native crafting input");
+            click(player, crafting, crafting.containerId, 0, new ItemStack(gadget));
             helper.assertTrue(crafting.getCarried().is(gadget), "Vanilla crafting did not produce the scripted item");
             crafting.setCarried(ItemStack.EMPTY);
+            crafting.getSlot(1).set(new ItemStack(Items.QUARTZ));
+            helper.assertTrue(crafting.getSlot(0).getItem().isEmpty() && crafting.getSlot(1).getItem().is(Items.QUARTZ),
+                    "Crafting interception left a collectible result or consumed the input");
+            crafting.getSlot(1).set(ItemStack.EMPTY);
+            level.setBlockAndUpdate(crafterPos, Blocks.CRAFTER.defaultBlockState());
+            CrafterBlockEntity crafter = (CrafterBlockEntity) level.getBlockEntity(crafterPos);
+            crafter.setItem(0, new ItemStack(Items.QUARTZ));
+            level.scheduleTick(crafterPos, Blocks.CRAFTER, 1);
+            click(player, crafting, crafting.containerId, 2, new ItemStack(Items.DIAMOND));
+            helper.assertTrue(player.containerMenu == player.inventoryMenu, "The overriding menu did not close during its click");
+            click(player, player.inventoryMenu, 0, -999, ItemStack.EMPTY);
             level.setBlockAndUpdate(craftingPos, Blocks.AIR.defaultBlockState());
+            verifyCommandResults(helper, player, pos);
 
             BlockPos lootPos = pos.above(8);
             level.setBlockAndUpdate(lootPos, Blocks.DIRT.defaultBlockState());
@@ -260,10 +319,26 @@ public final class ScriptContentGameTest {
             before.expect(helper, "scheduled_tick", 1);
             before.expect(helper, "spawn", 1);
             before.expect(helper, "device_api", 1);
+            before.expect(helper, "device_create", 2);
+            before.expect(helper, "device_change", 1);
+            before.expect(helper, "device_attribute_add", 2);
+            before.expect(helper, "device_attribute_remove", 1);
+            before.expect(helper, "device_merge", 1);
+            before.expect(helper, "device_remove", 1);
             before.expect(helper, "gameplay_api", 1);
+            before.expect(helper, "dimension_lifecycle", 1);
+            ServerLevel nether = server.getLevel(Level.NETHER);
+            helper.assertTrue(nether != null && nether != initialNether
+                            && nether.getForcedChunks().contains(ChunkPos.asLong(0, 0)),
+                    "Dimension reload did not replace the native level and restore the persistent ticket");
             before.expect(helper, "workflow", 1);
             before.expect(helper, "server_started", 1);
             before.expect(helper, "native_optional", 1);
+            before.expect(helper, "native_custom_argument", 1);
+            before.expect(helper, "crafting_preview_menu", 1);
+            before.expect(helper, "crafting_preview_crafter", 1);
+            helper.assertTrue(((CrafterBlockEntity) level.getBlockEntity(crafterPos)).getItem(0).is(Items.QUARTZ),
+                    "Crafter consumed the intercepted input");
             before.expect(helper, "native_alias", 1);
             before.expect(helper, "native_branch_parent", 1);
             before.expect(helper, "native_branch_set", 1);
@@ -407,10 +482,11 @@ public final class ScriptContentGameTest {
             ChestMenu menu = (ChestMenu) player.containerMenu;
             menu.getSlot(4).set(new ItemStack(Items.STICK));
             menu.getSlot(5).set(new ItemStack(Items.CARROT));
-            menu.clicked(4, 0, ClickType.PICKUP, player);
+            click(player, menu, menu.containerId, 4, new ItemStack(Items.STICK));
             helper.assertTrue(menu.getCarried().isEmpty() && menu.getSlot(4).getItem().is(Items.STICK),
                     "Script did not cancel the matching native menu click");
-            menu.clicked(5, 0, ClickType.PICKUP, player);
+            assertMenuResynchronized(helper, player, menu);
+            click(player, menu, menu.containerId, 5, new ItemStack(Items.CARROT));
             helper.assertTrue(menu.getCarried().is(Items.CARROT) && menu.getSlot(5).getItem().isEmpty(),
                     "Unmatched menu click did not complete normally");
             menu.setCarried(ItemStack.EMPTY);
@@ -419,8 +495,29 @@ public final class ScriptContentGameTest {
             for (String hook : new String[]{"locker_exercised", "locker_transfer", "locker_hopper", "blocked_click", "completed_click"}) {
                 before.expect(helper, hook, 1);
             }
+            before.expect(helper, "native_craft_switched", 1);
+            before.expect(helper, "player_inventory_click", 1);
+            before.expect(helper, "native_command_success", 1);
+            before.expect(helper, "native_command_player", 1);
+            before.expect(helper, "native_command_parse_failure", 1);
+            before.expect(helper, "native_command_execution_failure", 1);
+            before.expect(helper, "native_command_cancelled", 1);
+            before.expect(helper, "native_command_fork", 1);
+            before.expect(helper, "native_command_function", 1);
+            before.expect(helper, "function_command_result", 2);
+            before.expect(helper, "prop_spawn", 1);
+            before.expect(helper, "projectile_hit", 1);
+            before.expect(helper, "native_entity_types", 1);
             for (String hook : new String[]{"locker_open", "locker_close", "menu_open", "menu_close"}) before.expect(helper, hook, 2);
         }).thenExecute(() -> {
+            before.exact(helper, "native_craft_before", 3);
+            before.exact(helper, "native_craft_complete", 1);
+            before.exact(helper, "native_craft_switched", 1);
+            before.exact(helper, "native_command_fork", 1);
+            before.exact(helper, "function_command_result", 2);
+            before.exact(helper, "projectile_hit", 1);
+            before.exact(helper, "blocked_click", 1);
+            before.exact(helper, "completed_click", 1);
             helper.assertTrue(player.containerMenu == player.inventoryMenu, "Script left the container open");
             assertLocker(helper, gadget, level.getBlockEntity(pos));
             helper.assertTrue(level.getBlockState(pos).getAnalogOutputSignal(level, pos) > 0,
@@ -467,6 +564,60 @@ public final class ScriptContentGameTest {
             after.exact(helper, "block_remove", 0);
             server.getPlayerList().remove(player);
         }).thenSucceed();
+    }
+
+    private static void click(ServerPlayer player, AbstractContainerMenu menu, int containerId, int slot, ItemStack predicted) {
+        player.connection.handleContainerClick(new ServerboundContainerClickPacket(containerId, menu.getStateId(), slot,
+                0, ClickType.PICKUP, predicted, Int2ObjectMaps.singleton(slot, ItemStack.EMPTY)));
+    }
+
+    private static void assertMenuResynchronized(GameTestHelper helper, ServerPlayer player, AbstractContainerMenu menu) {
+        EmbeddedChannel connection = (EmbeddedChannel) player.connection.getConnection().channel();
+        connection.flushOutbound();
+        connection.runPendingTasks();
+        ClientboundContainerSetContentPacket latest = null;
+        Object outgoing;
+        while ((outgoing = connection.readOutbound()) != null) {
+            if (outgoing instanceof ClientboundContainerSetContentPacket packet && packet.getContainerId() == menu.containerId) {
+                latest = packet;
+            }
+        }
+        helper.assertTrue(latest != null && latest.getStateId() == menu.getStateId()
+                        && latest.getItems().get(4).is(Items.STICK) && latest.getCarriedItem().isEmpty(),
+                "The client did not receive the authoritative slot and cursor when its prediction was rejected");
+    }
+
+    private static void verifyCommandResults(GameTestHelper helper, ServerPlayer player, BlockPos pos) {
+        ServerLevel level = helper.getLevel();
+        MinecraftServer server = level.getServer();
+        CommandSourceStack source = server.createCommandSourceStack();
+        int[] nativeCallback = new int[1];
+        server.getCommands().performPrefixedCommand(source.withCallback((success, value) -> {
+            if (success) nativeCallback[0] += value;
+        }), "return 17");
+        helper.assertTrue(nativeCallback[0] == 17, "The observer replaced the existing Minecraft result consumer");
+        player.connection.handleChatCommand(new ServerboundChatCommandPacket("list"));
+        server.getCommands().performPrefixedCommand(source, "time query command_result_probe");
+        server.getCommands().performPrefixedCommand(source, "data get entity @e[tag=ksg_empty_probe,limit=1]");
+        server.getCommands().performPrefixedCommand(source, "return 23");
+
+        ArmorStand first = Objects.requireNonNull(EntityType.ARMOR_STAND.create(level));
+        ArmorStand second = Objects.requireNonNull(EntityType.ARMOR_STAND.create(level));
+        for (ArmorStand stand : new ArmorStand[]{first, second}) {
+            stand.addTag("ksg_command_probe");
+            stand.setPos(pos.getX() + 0.5, pos.getY() + 1, pos.getZ() + 0.5);
+            helper.assertTrue(level.addFreshEntity(stand), "Could not spawn a command fork target");
+        }
+        try {
+            server.getCommands().performPrefixedCommand(source,
+                    "execute as @e[type=minecraft:armor_stand,tag=ksg_command_probe] run execute if entity @s");
+        } finally {
+            first.discard();
+            second.discard();
+        }
+        CommandFunction<CommandSourceStack> function = server.getFunctions().get(id("command_result")).orElseThrow();
+        server.getCommands().performPrefixedCommand(source, "function javet_content_test:command_result");
+        server.getFunctions().execute(function, source);
     }
 
     private static void assertLocker(GameTestHelper helper, Item gadget, BlockEntity storage) {
@@ -534,8 +685,10 @@ public final class ScriptContentGameTest {
     private static void assertScriptDeviceData(GameTestHelper helper, MinecraftServer server, String deviceId) {
         UUID id = UUID.fromString(deviceId);
         GlobalDeviceManager devices = KasugaLib.getBean(GlobalDeviceManager.class);
-        DeviceAttribute attribute = devices.getAttributes(id).stream()
-                .filter(candidate -> candidate.getType().persistent()).findFirst().orElseThrow();
+        List<DeviceAttribute> persistent = devices.getAttributes(id).stream()
+                .filter(candidate -> candidate.getType().persistent()).toList();
+        helper.assertTrue(persistent.size() == 2, "The source device's persistent attribute was lost");
+        DeviceAttribute attribute = persistent.getFirst();
         CustomSavedDataManager saves = KasugaLib.getBean(CustomSavedDataManager.class);
         Path root = saves.getLevelPath(server);
         GlobalDeviceSavedData.Customized store = deviceStore(saves);
@@ -551,9 +704,11 @@ public final class ScriptContentGameTest {
 
         CompoundTag serialized = savedData.save(new CompoundTag(), server.registryAccess());
         ListTag attributes = serialized.getList("attributes", Tag.TAG_COMPOUND);
-        helper.assertTrue(attributes.size() == 1
-                        && attributes.getCompound(0).getString("type").equals("javet_content_test:owner"),
-                "Script device attributes were not encoded in saved NBT");
+        helper.assertTrue(attributes.size() == 2, "Script device attributes were not encoded in saved NBT");
+        for (int index = 0; index < attributes.size(); index++) {
+            helper.assertTrue(attributes.getCompound(index).getString("type").equals("javet_content_test:owner"),
+                    "Unexpected persisted device attribute type");
+        }
 
         store.save(root, server.registryAccess());
         IOUtilities.waitUntilIOWorkerComplete();
@@ -562,13 +717,17 @@ public final class ScriptContentGameTest {
         GlobalDeviceSavedData.Customized reopened = new GlobalDeviceSavedData.Customized(devices, root,
                 server.registryAccess(), server.getFixerUpper());
         GlobalDeviceSavedData fromDisk = reopened.get(deviceId);
-        helper.assertTrue(fromDisk != null && fromDisk.create().save(new CompoundTag()).getString("value").contains("\"revision\":1"),
-                "The updated script device data did not survive a read from disk");
+        helper.assertTrue(fromDisk != null, "The merged device was not reloaded from disk");
+        String persisted = fromDisk.create().save(new CompoundTag()).getString("value");
+        helper.assertTrue(persisted.contains("\"revision\":1") && persisted.contains("\"imported\":\"source-data\""),
+                "The merged script device data did not survive a read from disk");
         AttributeIndex restored = new AttributeIndex();
         restored.reindex(Map.of(id, fromDisk));
-        helper.assertTrue(restored.queryAttribute(attribute).equals(java.util.List.of(id)),
-                "The attribute index could not be rebuilt from persisted device data");
-        helper.assertTrue(fromDisk.save(new CompoundTag(), server.registryAccess()).getList("attributes", Tag.TAG_COMPOUND).size() == 1,
+        for (DeviceAttribute original : persistent) {
+            helper.assertTrue(restored.queryAttribute(original).equals(List.of(id)),
+                    "The attribute index could not be rebuilt from persisted device data");
+        }
+        helper.assertTrue(fromDisk.save(new CompoundTag(), server.registryAccess()).getList("attributes", Tag.TAG_COMPOUND).size() == 2,
                 "Transient device attributes were written to disk");
     }
 

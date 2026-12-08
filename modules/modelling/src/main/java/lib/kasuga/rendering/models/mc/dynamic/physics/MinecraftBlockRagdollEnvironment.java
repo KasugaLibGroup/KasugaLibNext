@@ -14,8 +14,9 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import org.joml.Vector3f;
 import org.joml.Vector3d;
+import org.joml.Vector3dc;
+import org.joml.Vector3f;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -144,15 +145,25 @@ public final class MinecraftBlockRagdollEnvironment
 
     @Override
     public void update(RigidBodyWorld world) {
+        update(world, null);
+    }
+
+    @Override
+    public void updateQuery(RigidBodyWorld world, Vector3dc minimum, Vector3dc maximum) {
+        update(world, new Bounds(new Vector3d(minimum).sub(padding, padding, padding),
+                new Vector3d(maximum).add(padding, padding, padding)));
+    }
+
+    private void update(RigidBodyWorld world, Bounds queryBounds) {
         Objects.requireNonNull(world, "world");
         Level level = levelSupplier.get();
         if (attachedWorld != world || cachedLevel != level) attach(world, level);
-        if (level == null || world.bodies().isEmpty()) {
+        if (level == null || (queryBounds == null && world.bodies().isEmpty())) {
             detachMesh();
             return;
         }
 
-        Bounds bounds = bounds(world);
+        Bounds bounds = queryBounds == null ? bounds(world) : queryBounds;
         int nextMinX = Mth.floor(bounds.minimum.x);
         int nextMinY = Mth.floor(bounds.minimum.y);
         int nextMinZ = Mth.floor(bounds.minimum.z);

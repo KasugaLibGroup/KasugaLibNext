@@ -45,6 +45,7 @@ import java.util.concurrent.ConcurrentSkipListMap;
 
 public final class ScriptGameplayData implements ReusableScriptHandle {
     private final ScriptGame game;
+    private final GameHandles<ResourceLocation, ScriptRegistry> registries = new GameHandles<>();
     private final Map<Integer, ScriptDropRule> dropRules = new ConcurrentSkipListMap<>();
     private int nextRule;
 
@@ -185,6 +186,12 @@ public final class ScriptGameplayData implements ReusableScriptHandle {
                 .sorted().limit(limit).map(ResourceLocation::toString).toList());
     }
 
+    @Api public ScriptRegistry registry(String id) {
+        game.requireOwner();
+        game.runtime.server();
+        return registries.get(GameData.id(id), key -> new ScriptRegistry(game, key));
+    }
+
     private Registry<?> registry(ResourceLocation type) {
         MinecraftServer server = game.runtime.server();
         Registry<?> registry = server.registryAccess().registry(ResourceKey.createRegistryKey(type)).orElse(null);
@@ -199,7 +206,7 @@ public final class ScriptGameplayData implements ReusableScriptHandle {
                 .sorted(Comparator.naturalOrder()).limit(limit).map(ResourceLocation::toString).toList();
     }
 
-    private static void checkLimit(int limit) {
+    static void checkLimit(int limit) {
         if (limit < 1 || limit > 4096) throw new IllegalArgumentException("Registry result limit must be 1–4096");
     }
 

@@ -1,16 +1,22 @@
 package lib.kasuga.scripting.game;
 
+import lib.kasuga.KasugaLib;
+import lib.kasuga.core.resource.ResourceSystem;
 import lib.kasuga.core.resource.pack.HierarchicalScopedPackResources;
 import lib.kasuga.core.resource.pack.ScopedPackResources;
 import lib.kasuga.core.resource.view.ResourceAccess;
 import lib.kasuga.core.resource.view.ResourceCatalog;
+import lib.kasuga.core.vfs.VfsPath;
+import lib.kasuga.core.vfs.VfsSubscription;
 import lib.kasuga.scripting.ScriptEngine;
+import lib.kasuga.scripting.ScriptException;
 import lib.kasuga.scripting.discovery.ScriptThread;
 import lib.kasuga.scripting.module.ResolvedPackage;
 import lib.kasuga.scripting.resource.ScriptResourceWorkspace;
 import lib.kasuga.scripting.resource.ScriptVfsFacade;
 import lib.kasuga.scripting.security.Api;
 import lib.kasuga.scripting.value.ReusableScriptHandle;
+import lib.kasuga.scripting.value.ScriptFunction;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
@@ -21,6 +27,7 @@ import java.util.Base64;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 public final class ScriptResources implements ReusableScriptHandle {
     private static final int MAX_READ = 1_048_576;
@@ -30,8 +37,9 @@ public final class ScriptResources implements ReusableScriptHandle {
     private final @Nullable ResolvedPackage source;
     private final ScriptThread thread;
     private final ScriptEngine engine;
-    private @Nullable ResourceAccess.Workspace scratch;
-    private @Nullable ScriptVfsFacade workspaceAccess;
+    private @Nullable WorkspaceSession scratch;
+    private @Nullable VfsPath mountPath;
+    private @Nullable MountedWorkspace mounted;
 
     ScriptResources(ScriptGame game, @Nullable ResolvedPackage source, ScriptThread thread, ScriptEngine engine) {
         this.game = game;
@@ -66,30 +74,58 @@ public final class ScriptResources implements ReusableScriptHandle {
     }
 
     @Api public ScriptResourceWorkspace workspace() {
+        return workspaceSession().access().workspace("package");
+    }
+
+    @Api public void mountWorkspace(ScriptFunction callback) throws ScriptException {
+        ResourceAccess.Workspace files = workspaceSession().files();
+        game.call(callback, () -> {
+            if (mountPath == null) mountPath = VfsPath.ofSegments(List.of("script-workspaces", game.side(), UUID.randomUUID().toString()));
+            if (mounted == null || mounted.isClosed()) {
+                ResourceSystem resources = KasugaLib.getBean(ResourceSystem.class);
+                mounted = new MountedWorkspace(resources.getUnifiedVfs().mount(mountPath, files.readOnlyView()));
+                game.hostResources.add(mounted);
+            }
+            return mountPath.asString();
+        });
+    }
+
+    @Api public void unmountWorkspace(ScriptFunction callback) throws ScriptException {
+        game.call(callback, () -> {
+            if (mounted == null || mounted.isClosed()) return false;
+            mounted.close();
+            mounted = null;
+            return true;
+        });
+    }
+
+    private WorkspaceSession workspaceSession() {
         game.requireOwner();
-        if (workspaceAccess == null) {
-            scratch = new ResourceAccess.Workspace("game", "package", "session", WORKSPACE_SIZE);
-            ResourceAccess.Grant grant = new ResourceAccess.Grant("game", "package", "session", "",
-                    EnumSet.allOf(ResourceAccess.Operation.class));
-            ResourceCatalog catalog = new ResourceCatalog(game.packageName, 0, List.of());
-            workspaceAccess = new ScriptVfsFacade(new ResourceAccess(catalog, List.of(grant), Map.of("package", scratch),
-                    MAX_READ, WORKSPACE_READ_BUDGET), thread, engine);
-        }
-        return workspaceAccess.workspace("package");
+        if (scratch != null) return scratch;
+        ResourceAccess.Workspace files = new ResourceAccess.Workspace("game", "package", "session", WORKSPACE_SIZE);
+        ResourceAccess.Grant grant = new ResourceAccess.Grant("game", "package", "session", "",
+                EnumSet.allOf(ResourceAccess.Operation.class));
+        ResourceCatalog catalog = new ResourceCatalog(game.packageName, 0, List.of());
+        ScriptVfsFacade access = new ScriptVfsFacade(new ResourceAccess(catalog, List.of(grant), Map.of("package", files),
+                MAX_READ, WORKSPACE_READ_BUDGET), thread, engine);
+        scratch = new WorkspaceSession(files, access);
+        return scratch;
     }
 
     void close() {
-        if (workspaceAccess != null) workspaceAccess.close();
         if (scratch == null) return;
-        try {
-            scratch.close();
-        } catch (IOException failure) {
-            throw new UncheckedIOException(failure);
+        try (ResourceAccess.Workspace files = scratch.files()) {
+            scratch.access().close();
+        } catch (IOException error) {
+            throw new UncheckedIOException(error);
         }
     }
 
     private byte[] read(String path) {
-        ResolvedPackage owner = owner();
+        return read(owner(), path);
+    }
+
+    static byte[] read(ResolvedPackage owner, String path) {
         try (InputStream input = owner.packResources().open(owner.packRelativeRoot(), path(path, false))) {
             return read(input, MAX_READ);
         } catch (IOException failure) {
@@ -114,4 +150,11 @@ public final class ScriptResources implements ReusableScriptHandle {
         if (normalized.isEmpty() && !directory) throw new IllegalArgumentException("Expected a file path");
         return normalized;
     }
+
+    private record MountedWorkspace(VfsSubscription subscription) implements ScriptHostResources.Resource {
+        @Override public boolean isClosed() { return subscription.isClosed(); }
+        @Override public void close() { subscription.close(); }
+    }
+
+    private record WorkspaceSession(ResourceAccess.Workspace files, ScriptVfsFacade access) {}
 }

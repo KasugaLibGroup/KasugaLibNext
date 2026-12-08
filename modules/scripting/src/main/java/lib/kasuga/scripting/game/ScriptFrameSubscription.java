@@ -21,7 +21,7 @@ public final class ScriptFrameSubscription implements ReusableScriptHandle, Scri
         this.game = game;
         this.camera = camera;
         this.listener = listener;
-        this.feed = camera.subscribe(interval, () -> !pending.get(), this::accept);
+        this.feed = camera.subscribe(interval, () -> !closed && !pending.get(), this::accept);
     }
 
     private void accept(Map<String, Object> frame) {

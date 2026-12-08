@@ -1,20 +1,26 @@
 package lib.kasuga.scripting.game.client;
 
 import lib.kasuga.KasugaLib;
+import lib.kasuga.rendering.output.FrameOutputMode;
 import lib.kasuga.rendering.output.FrameTexture;
 import lib.kasuga.rendering.output.OutputFrame;
 import lib.kasuga.rendering.output.WorldCameraView;
+import lib.kasuga.rendering.output.camera.CameraAnimationPlayer;
 import lib.kasuga.rendering.output.camera.CameraFollowSettings;
 import lib.kasuga.rendering.output.camera.CameraHandle;
 import lib.kasuga.rendering.output.camera.CameraProjection;
 import lib.kasuga.rendering.output.camera.CameraRenderSettings;
 import lib.kasuga.rendering.output.camera.CameraState;
 import lib.kasuga.rendering.output.gl.RgbaReadback;
+import lib.kasuga.rendering.output.gl.FramePreviewWindow;
 import lib.kasuga.rendering.output.mc.MinecraftCameras;
+import lib.kasuga.rendering.output.mc.MinecraftFrameWindows;
 import lib.kasuga.scripting.game.ScriptCamera;
+import lib.kasuga.scripting.game.ScriptCameraWindow;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Base64;
@@ -28,6 +34,11 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 public final class ScriptCameraClient {
+    private static final int MAX_CAPTURE_PIXELS = 4_194_304;
+    private static final FrameReadbackBudget READBACK_BUDGET = new FrameReadbackBudget();
+    private static final List<Sample> FRAME_SAMPLES = new ArrayList<>();
+    private static long sampleSequence;
+
     private ScriptCameraClient() {}
 
     public static ScriptCamera.View player() {
@@ -53,7 +64,7 @@ public final class ScriptCameraClient {
     private static String id() { return KasugaLib.MODID + ":script_camera/" + UUID.randomUUID(); }
 
     private static Map<String, Object> snapshot(OutputFrame<FrameTexture> output) {
-        if ((long) output.width() * output.height() > 4_194_304) {
+        if ((long) output.width() * output.height() > MAX_CAPTURE_PIXELS) {
             throw new IllegalArgumentException("Camera capture exceeds the pixel limit");
         }
         String rgba = Base64.getEncoder().encodeToString(RgbaReadback.copy(output.resource()));
@@ -61,10 +72,50 @@ public final class ScriptCameraClient {
                 "rgbaBase64", rgba);
     }
 
+    /** Called after the main view has published, while this frame's textures are still valid. */
+    public static void sampleCurrentFrame() {
+        if (FRAME_SAMPLES.isEmpty()) return;
+        try {
+            Sample selected = null;
+            for (Sample sample : FRAME_SAMPLES) {
+                if (!sample.isCurrent()) continue;
+                if (selected == null || sample.camera().lastSample < selected.camera().lastSample) selected = sample;
+            }
+            if (selected == null || !READBACK_BUDGET.tryAcquire(System.nanoTime(), selected.pixels())) return;
+            selected.camera().lastSample = ++sampleSequence;
+            selected.deliver();
+        } finally {
+            FRAME_SAMPLES.clear();
+        }
+    }
+
+    private record Sample(Camera camera, OutputFrame<FrameTexture> output, List<Camera.Feed> feeds,
+                          @Nullable Map<String, Object> captured) {
+        private boolean isCurrent() {
+            if (camera.frame != output.frameNumber() || camera.handle.state() != CameraState.READY) return false;
+            for (Camera.Feed feed : feeds) if (!feed.closed && feed.ready.getAsBoolean()) return true;
+            return false;
+        }
+
+        private int pixels() { return output.width() * output.height(); }
+
+        private void deliver() {
+            try {
+                Map<String, Object> value = captured == null ? snapshot(output) : captured;
+                for (Camera.Feed feed : feeds) {
+                    if (!feed.closed && feed.ready.getAsBoolean()) feed.listener.accept(value);
+                }
+            } catch (RuntimeException failure) {
+                for (Camera.Feed feed : feeds) feed.close();
+            }
+        }
+    }
+
     private static final class Camera implements ScriptCamera.View {
         private final ClientLevel level;
         private CameraHandle handle;
         private long frame;
+        private long lastSample;
         private long deadline;
         private BiConsumer<Map<String, Object>, String> pending;
         private final List<Feed> feeds = new ArrayList<>();
@@ -106,6 +157,22 @@ public final class ScriptCameraClient {
         @Override public void rotate(float yaw, float pitch, float roll) { handle.rotateTo(yaw, pitch, roll); }
         @Override public void projection(CameraProjection projection) { handle.setProjection(projection); }
         @Override public void offsets(CameraFollowSettings settings) { handle.updateFollowSettings(settings); }
+        @Override public void renderSettings(CameraRenderSettings settings) { handle.updateRenderSettings(settings); }
+        @Override public CameraAnimationPlayer animation() { return handle.animation(); }
+
+        @Override public ScriptCameraWindow.Window window(String title, int width, int height, FrameOutputMode mode) {
+            MinecraftFrameWindows.WindowOutput output = MinecraftFrameWindows.open(id(), mode, new FramePreviewWindow.Options(title, width, height));
+            return new ScriptCameraWindow.Window() {
+                @Override public boolean isClosed() { return output.isClosed(); }
+                @Override public int[] size() { return output.framebufferSize(); }
+                @Override public long frames() { return output.presentedFrames(); }
+                @Override public void resize(int width, int height) { output.resize(width, height); }
+                @Override public void close() {
+                    try { output.close(); }
+                    catch (Exception failure) { throw new IllegalStateException("Could not close camera preview", failure); }
+                }
+            };
+        }
         @Override public void paused(boolean pause) {
             if (pause) {
                 handle.pause();
@@ -130,21 +197,35 @@ public final class ScriptCameraClient {
 
         private void frame(OutputFrame<FrameTexture> output) {
             frame = output.frameNumber();
-            BiConsumer<Map<String, Object>, String> completion = pending;
-            pending = null;
-            List<Feed> due = new ArrayList<>();
+            Map<String, Object> captured = capturePending(output);
+            if (feeds.isEmpty()) return;
+            List<Feed> due = null;
             for (Feed feed : feeds) {
-                if (frame % feed.interval == 0 && feed.ready.getAsBoolean()) due.add(feed);
+                if (frame % feed.interval != 0 || !feed.ready.getAsBoolean()) continue;
+                if (due == null) due = new ArrayList<>();
+                due.add(feed);
             }
-            if (completion == null && due.isEmpty()) return;
-            try {
-                Map<String, Object> snapshot = ScriptCameraClient.snapshot(output);
-                if (completion != null) completion.accept(snapshot, null);
-                for (Feed feed : due) feed.listener.accept(snapshot);
-            } catch (RuntimeException failure) {
-                if (completion != null) completion.accept(null, "Camera readback failed: " + failure.getMessage());
+            if (due == null) return;
+            if ((long) output.width() * output.height() > MAX_CAPTURE_PIXELS) {
                 for (Feed feed : due) feed.close();
+                return;
             }
+            FRAME_SAMPLES.add(new Sample(this, output, due, captured));
+        }
+
+        private @Nullable Map<String, Object> capturePending(OutputFrame<FrameTexture> output) {
+            BiConsumer<Map<String, Object>, String> completion = pending;
+            if (completion == null) return null;
+            pending = null;
+            Map<String, Object> value;
+            try {
+                value = ScriptCameraClient.snapshot(output);
+            } catch (RuntimeException failure) {
+                completion.accept(null, "Camera readback failed: " + failure.getMessage());
+                return null;
+            }
+            completion.accept(value, null);
+            return value;
         }
 
         private void failCapture(String reason) {

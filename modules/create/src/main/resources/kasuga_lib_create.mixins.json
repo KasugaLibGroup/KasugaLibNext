@@ -16,6 +16,7 @@
     "OrientedContraptionEntityMixin",
     "SignalPropagatorMixin",
     "StationBlockEntityMixin",
+    "StationAssemblyAccessor",
     "TrackGraphAccessor",
     "TrackGraphMixin",
     "TrainMixin"

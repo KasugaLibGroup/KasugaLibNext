@@ -3,6 +3,7 @@ package lib.kasuga.rendering.models.uml.dynamic.physics.core;
 import lib.kasuga.rendering.models.uml.dynamic.physics.box3d.NativeBox3D;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
+import org.joml.Vector3fc;
 
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
@@ -60,6 +61,7 @@ final class Box3DBackend implements AutoCloseable {
             = new IdentityHashMap<>();
     private final float[] state = new float[13];
     private final float[] rayHit = new float[7];
+    private final float[] characterMotion = new float[4];
     private long dragAnchor;
     private long dragJoint;
     private boolean collisionsEnabled = true;
@@ -414,6 +416,22 @@ final class Box3DBackend implements AutoCloseable {
                 new Vector3f(rayHit[0], rayHit[1], rayHit[2]), rayHit[6]));
     }
 
+    RigidBodyWorld.CharacterMotion moveCharacter(Vector3fc feet, float radius, float height,
+                                                 float floorNormalY, Vector3fc displacement) {
+        syncEnvironmentMeshes();
+        if (!collisionsEnabled) setQueryFilters(true);
+        try {
+            if (!NativeBox3D.moveCharacter(worldId, feet.x(), feet.y(), feet.z(), radius, height, floorNormalY,
+                    displacement.x(), displacement.y(), displacement.z(), characterMotion)) {
+                throw new IllegalStateException("Box3D capsule movement failed");
+            }
+            return new RigidBodyWorld.CharacterMotion(new Vector3f(characterMotion[0], characterMotion[1], characterMotion[2]),
+                    characterMotion[3] != 0);
+        } finally {
+            if (!collisionsEnabled) setQueryFilters(false);
+        }
+    }
+
     boolean beginDrag(SimBody body, Vector3f worldPoint, DragSettings settings) {
         BodyHandle handle = bodies.get(body);
         if (handle == null || dragJoint != 0L) return false;
@@ -632,11 +650,11 @@ final class Box3DBackend implements AutoCloseable {
         for (StaticEnvironmentMesh mesh : environmentMeshes) {
             EnvironmentMeshHandle current = environmentMeshHandles.get(mesh);
             if (current != null && current.revision == mesh.revision()) continue;
-            if (current != null) destroyEnvironmentMesh(current);
             StaticEnvironmentMesh.TerrainGeometry geometry = mesh.geometry();
             if (geometry.indices().length == 0) {
                 environmentMeshHandles.put(mesh,
                         new EnvironmentMeshHandle(mesh.revision(), 0L, 0L));
+                if (current != null) destroyEnvironmentMesh(current);
                 continue;
             }
             long[] nativeMesh = NativeBox3D.createStaticMesh(worldId,
@@ -647,6 +665,7 @@ final class Box3DBackend implements AutoCloseable {
             }
             environmentMeshHandles.put(mesh,
                     new EnvironmentMeshHandle(mesh.revision(), nativeMesh[0], nativeMesh[1]));
+            if (current != null) destroyEnvironmentMesh(current);
         }
     }
 

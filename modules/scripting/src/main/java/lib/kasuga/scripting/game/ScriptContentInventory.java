@@ -6,7 +6,6 @@ import net.minecraft.core.NonNullList;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
 import net.minecraft.world.ContainerHelper;
 import net.minecraft.world.MenuProvider;
@@ -14,7 +13,6 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ChestMenu;
-import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -96,22 +94,7 @@ final class ScriptContentInventory extends ScriptContentBlock.Storage implements
     @Override
     public @Nullable AbstractContainerMenu createMenu(int menuId, Inventory playerInventory, Player player) {
         if (!stillValid(player)) return null;
-        return new ChestMenu(MENU_TYPES.get(definition.rows() - 1), menuId, playerInventory, this, definition.rows()) {
-            @Override
-            public void clicked(int slot, int button, ClickType click, Player actor) {
-                if (!(actor instanceof ServerPlayer serverPlayer)
-                        || !(getBlockState().getBlock() instanceof ScriptContentBlock block)) {
-                    super.clicked(slot, button, click, actor);
-                    return;
-                }
-                if (block.inventoryInput(ScriptContentInventory.this, this, serverPlayer, slot, button, click, true)) {
-                    broadcastFullState();
-                    return;
-                }
-                super.clicked(slot, button, click, actor);
-                block.inventoryInput(ScriptContentInventory.this, this, serverPlayer, slot, button, click, false);
-            }
-        };
+        return new ChestMenu(MENU_TYPES.get(definition.rows() - 1), menuId, playerInventory, this, definition.rows());
     }
 
     @Override

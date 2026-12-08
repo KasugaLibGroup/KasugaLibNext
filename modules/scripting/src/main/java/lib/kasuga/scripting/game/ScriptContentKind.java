@@ -17,13 +17,14 @@ enum ScriptContentKind {
     ENTITY("entity", BuiltInRegistries.ENTITY_TYPE, Set.of(
             "spawn", "load", "unload", "remove", "tick", "interact", "attack", "damage", "death",
             "equipment_change", "mount_attempt", "dismount_attempt", "effect_apply", "effect_remove", "effect_expire",
-            "goal_start", "goal_tick", "goal_stop", "spawn_attempt", "travel", "drops")),
+            "goal_start", "goal_tick", "goal_stop", "spawn_attempt", "travel", "drops", "projectile_hit")),
     ITEM("item", BuiltInRegistries.ITEM, Set.of(
             "inventory_tick", "craft", "use", "use_on", "interact_entity", "attack_entity", "finish", "pickup", "toss",
             "use_start", "use_tick", "use_stop")),
     EFFECT("effect", BuiltInRegistries.MOB_EFFECT, Set.of("apply", "tick", "remove", "expire")),
     SOUND("sound", BuiltInRegistries.SOUND_EVENT, Set.of()),
-    DEVICE("device", DeviceRegistries.DEVICE, Set.of()),
+    DEVICE("device", DeviceRegistries.DEVICE, Set.of(
+            "load", "create", "change", "remove", "merge", "attribute_add", "attribute_remove")),
     DEVICE_ATTRIBUTE("device_attribute_type", DeviceRegistries.DEVICE_ATTRIBUTE, Set.of()),
     DOCUMENT_COMPONENT("document_component_type", lib.kasuga.content.document.DocumentComponentRegistries.DOCUMENT_COMPONENT_REGISTRY, Set.of()),
     ITEM_COMPONENT("data_component_type", BuiltInRegistries.DATA_COMPONENT_TYPE, Set.of()),

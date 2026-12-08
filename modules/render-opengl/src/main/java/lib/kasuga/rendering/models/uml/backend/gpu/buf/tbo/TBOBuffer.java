@@ -66,8 +66,13 @@ public class TBOBuffer extends GpuBuffer<TBOBuffer> {
     public void bind(int index) {
         checkOpen(CLOSE_MSG);
         if (index < 0) return;
-        context.enter(this);
-        GL13.glActiveTexture(GL13.GL_TEXTURE0 + textureUnitId);
+        bindAtTextureUnit(textureUnitId);
+    }
+
+    /** Bind to a draw-specific sampler unit, restoring that unit on unbind. */
+    public void bindAtTextureUnit(int textureUnit) {
+        checkOpen(CLOSE_MSG);
+        ((TBOContext) context).enter(textureUnit);
         GL11.glBindTexture(GL31.GL_TEXTURE_BUFFER, textureId);
     }
 

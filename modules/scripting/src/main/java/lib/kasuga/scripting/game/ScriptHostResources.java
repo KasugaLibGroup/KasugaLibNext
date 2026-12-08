@@ -1,6 +1,7 @@
 package lib.kasuga.scripting.game;
 
 import com.mojang.logging.LogUtils;
+import net.minecraft.server.level.ServerLevel;
 import org.slf4j.Logger;
 
 import java.util.ArrayList;
@@ -14,6 +15,7 @@ final class ScriptHostResources {
 
     interface Resource extends AutoCloseable {
         boolean isClosed();
+        default boolean isIn(ServerLevel level) { return false; }
         @Override void close();
     }
 
@@ -28,14 +30,24 @@ final class ScriptHostResources {
 
     void prune() { resources.removeIf(Resource::isClosed); }
 
+    void closeIn(ServerLevel level) {
+        resources.removeIf(resource -> {
+            if (!resource.isIn(level)) return false;
+            close(resource);
+            return true;
+        });
+    }
+
     void close() {
-        for (Resource resource : resources) {
-            try {
-                resource.close();
-            } catch (RuntimeException failure) {
-                LOGGER.error("Could not close a script game resource", failure);
-            }
-        }
+        for (Resource resource : resources) close(resource);
         resources.clear();
+    }
+
+    private static void close(Resource resource) {
+        try {
+            resource.close();
+        } catch (RuntimeException failure) {
+            LOGGER.error("Could not close a script game resource", failure);
+        }
     }
 }

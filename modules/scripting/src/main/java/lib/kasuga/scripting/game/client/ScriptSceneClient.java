@@ -5,13 +5,16 @@ import lib.kasuga.rendering.models.mc.api.McModelAssemblies;
 import lib.kasuga.rendering.models.mc.backend.UmlPreviewSource;
 import lib.kasuga.rendering.models.mc.dynamic.fsm.KasugaModelPipelines;
 import lib.kasuga.rendering.models.mc.scene.LayerLayout;
+import lib.kasuga.rendering.models.mc.scene.MinecraftModelSource;
 import lib.kasuga.rendering.models.mc.scene.MinecraftModelSources;
 import lib.kasuga.rendering.models.mc.scene.display.ModelDisplayTarget;
 import lib.kasuga.rendering.models.mc.scene.display.WorldDisplayScene;
 import lib.kasuga.rendering.models.mc.scene.display.WorldDisplayTarget;
 import lib.kasuga.rendering.models.mc.scene.display.WorldLightTarget;
+import lib.kasuga.rendering.models.mc.scene.display.WorldWeatherFilterTarget;
 import lib.kasuga.rendering.models.uml.dynamic.ModelInstance;
 import lib.kasuga.rendering.models.uml.structure.Model;
+import lib.kasuga.rendering.weather.WeatherFilterVolume;
 import lib.kasuga.scene.SceneModels;
 import lib.kasuga.scene.SceneHost;
 import lib.kasuga.scene.ScenePose;
@@ -20,6 +23,7 @@ import lib.kasuga.scripting.game.ScriptCreateProvider;
 import lib.kasuga.scripting.game.ScriptSceneNode;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
@@ -155,11 +159,36 @@ public final class ScriptSceneClient {
             light.source(settings);
         }
 
-        @Override public boolean boneVisible(String name, boolean visible) {
+        @Override public Node weatherFilter(WeatherFilterVolume volume) {
+            return child(container(), new WorldWeatherFilterTarget(volume), "weather_filter", null);
+        }
+
+        @Override public void weatherSettings(WeatherFilterVolume volume) {
+            if (!(target instanceof WorldWeatherFilterTarget filter)) throw new IllegalStateException("Expected a weather filter node");
+            filter.volume(volume);
+        }
+
+        @Override public @Nullable Map<String, Object> pick(Vec3 from, Vec3 to) {
+            ScenePose pose = entry.samplePose(1);
+            if (pose == null) return null;
+            for (Node node = parent; node != null; node = node.parent) if (!node.target.visible()) return null;
+            if (parent != null) pose = pose.compose(Vec3.ZERO, parent.composedTransform());
+            MinecraftModelSource.Snapshot frame = target.snapshot(LayerLayout.ASSEMBLED, 1);
+            if (frame == null) return null;
+            MinecraftModelSource.BlockHit hit = frame.pick(pose.toLocal(from), pose.toLocal(to)).orElse(null);
+            if (hit == null) return null;
+            Vec3 location = pose.toWorld(hit.location());
+            BlockPos block = hit.position();
+            return Map.of("id", BuiltInRegistries.BLOCK.getKey(hit.state().getBlock()).toString(),
+                    "block", List.of(block.getX(), block.getY(), block.getZ()),
+                    "point", List.of(location.x, location.y, location.z), "face", hit.face().getName());
+        }
+
+        @Override public ModelInstance modelInstance() {
             if (uml == null) throw new IllegalStateException("Expected a UML model node");
-            ModelInstance instance = uml.instance();
-            if (instance == null) throw new IllegalStateException("Model instance awaits its first rendered frame");
-            return instance.getSkeletonInstance().setBoneVisible(name, visible);
+            ModelInstance instance = uml.prepareInstance();
+            if (instance == null) throw new IllegalStateException("Model resource is unavailable");
+            return instance;
         }
 
         @Override public void layers(String axis, int first, int last, float separation, boolean panel) {

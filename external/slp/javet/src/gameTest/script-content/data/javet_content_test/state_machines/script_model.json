@@ -3,7 +3,8 @@
     {
       "id": "javet_content_test:script_model",
       "state_vars": [
-        {"name": "start", "type": "bool", "default": false, "sync": true, "ephemeral": true}
+        {"name": "start", "type": "bool", "default": false, "sync": true, "ephemeral": true},
+        {"name": "stance", "reference": "javet_content_test:stance"}
       ],
       "layers": [
         {

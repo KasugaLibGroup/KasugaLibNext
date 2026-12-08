@@ -3,6 +3,10 @@ package lib.kasuga.scripting.game.client;
 import com.google.gson.JsonObject;
 import com.mojang.serialization.JsonOps;
 import lib.kasuga.KasugaLib;
+import lib.kasuga.rendering.effect.EffectHandle;
+import lib.kasuga.rendering.effect.builtin.BillboardBlendMode;
+import lib.kasuga.rendering.effect.builtin.BillboardEffect;
+import lib.kasuga.rendering.effect.builtin.BillboardEffects;
 import lib.kasuga.rendering.effect.builtin.blackhole.BlackHoleEffect;
 import lib.kasuga.rendering.effect.builtin.blackhole.BlackHoleEffects;
 import lib.kasuga.scripting.game.ScriptRenderEffect;
@@ -27,6 +31,26 @@ public final class ScriptRenderClient {
                 .eventHorizonRadius(radius).influenceRadius(influence).distortionStrength(distortion)
                 .glowStrength(glow).depthTest(depthTest).build();
         return new BlackHole(level, BlackHoleEffects.register(effect));
+    }
+
+    public static ScriptRenderEffect.Effect billboard(BillboardBlendMode blend, BillboardEffect effect) {
+        ClientLevel level = ScriptGameClient.level();
+        EffectHandle<BillboardEffect> handle = BillboardEffects.spawnManaged(blend, effect);
+        return new ScriptRenderEffect.Effect() {
+            @Override public boolean isClosed() {
+                if (level != ScriptGameClient.currentLevel()) close();
+                return !handle.isActive() || !effect.isAlive();
+            }
+
+            @Override public Map<String, Object> snapshot() {
+                Vec3 position = effect.position(1);
+                return Map.of("type", "billboard", "closed", isClosed(), "position", List.of(position.x, position.y, position.z),
+                        "age", effect.age(), "lifetime", effect.lifetime(), "texture", effect.texture().toString());
+            }
+
+            @Override public void move(Vec3 position) { effect.moveTo(position); }
+            @Override public void close() { handle.remove(); }
+        };
     }
 
     public static int particles(ResourceLocation dimension, Vec3 pos, JsonObject definition, int count,

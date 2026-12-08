@@ -1,10 +1,12 @@
 package lib.kasuga.scripting.game;
 
 import com.mojang.brigadier.context.CommandContextBuilder;
+import lib.kasuga.KasugaLib;
 import lib.kasuga.scripting.ScriptingSystem;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.protocol.game.ServerboundContainerClickPacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -13,12 +15,19 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
@@ -29,6 +38,7 @@ import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
 import net.neoforged.neoforge.event.entity.EntityMountEvent;
 import net.neoforged.neoforge.event.entity.EntityTravelToDimensionEvent;
+import net.neoforged.neoforge.event.entity.ProjectileImpactEvent;
 import net.neoforged.neoforge.event.entity.item.ItemTossEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
@@ -62,6 +72,7 @@ import static lib.kasuga.scripting.game.ScriptContentKind.ENTITY;
 import static lib.kasuga.scripting.game.ScriptContentKind.ITEM;
 
 public final class ScriptGameEventBridge {
+    private static final ResourceLocation PLAYER_INVENTORY = ResourceLocation.withDefaultNamespace("inventory");
     private final ScriptingSystem system;
 
     public ScriptGameEventBridge(ScriptingSystem system) { this.system = system; }
@@ -95,6 +106,7 @@ public final class ScriptGameEventBridge {
         bus.addListener(this::leaveEntity);
         bus.addListener(EventPriority.LOWEST, this::spawnEntity);
         bus.addListener(EventPriority.LOWEST, this::travel);
+        bus.addListener(EventPriority.LOWEST, this::projectileImpact);
         bus.addListener(this::tickEntity);
         bus.addListener(EventPriority.LOWEST, this::interactEntity);
         bus.addListener(EventPriority.LOWEST, this::attackEntity);
@@ -120,6 +132,46 @@ public final class ScriptGameEventBridge {
 
     private void closeMenu(PlayerContainerEvent.Close event) { menu(event, "menu.close", "inventory_close"); }
 
+    public static boolean menuClick(ServerLevel level, ServerPlayer player, AbstractContainerMenu menu,
+                                    ServerboundContainerClickPacket packet, boolean before) {
+        if (!KasugaLib.isRunning()) return false;
+        ScriptGameRuntime runtime = KasugaLib.getBean(ScriptingSystem.class).gameRuntime(level.getServer());
+        if (runtime == null) return false;
+
+        String event = before ? "menu.click" : "menu.clicked";
+        String hook = before ? "inventory_click" : "inventory_clicked";
+        ScriptContentInventory inventory = scriptInventory(menu);
+        ResourceLocation blockId = inventory != null && inventory.getBlockState().getBlock() instanceof ScriptContentBlock block
+                ? block.scriptId() : null;
+        boolean contentListener = blockId != null && runtime.listensContent(BLOCK, blockId, hook);
+        if (!contentListener && !runtime.listens(event)) return false;
+
+        ResourceLocation type = ScriptItems.menuType(menu);
+        ResourceLocation eventId = blockId != null ? blockId : menu == player.inventoryMenu ? PLAYER_INVENTORY : type;
+        String id = eventId == null ? null : eventId.toString();
+        boolean eventListener = runtime.listens(event, id);
+        if (!contentListener && !eventListener) return false;
+
+        Map<String, Object> snapshot = ScriptItems.menuSnapshot(player, menu, type);
+        ResourceLocation dimension = level.dimension().location();
+        snapshot.put("dimension", dimension.toString());
+        if (id != null) snapshot.put("id", id);
+        if (blockId != null) snapshot.putAll(ScriptBlock.snapshot(dimension, inventory.getBlockPos(), inventory.getBlockState()));
+        int slot = packet.getSlotNum();
+        snapshot.put("slot", slot);
+        snapshot.put("button", packet.getButtonNum());
+        snapshot.put("click", packet.getClickType().name().toLowerCase(Locale.ROOT));
+        ItemStack item = slot >= 0 && slot < menu.slots.size() ? menu.getSlot(slot).getItem() : ItemStack.EMPTY;
+        snapshot.put("slotItem", ScriptItem.snapshot(item));
+        snapshot.put("carried", ScriptItem.snapshot(menu.getCarried()));
+        if (contentListener) runtime.dispatchContent(BLOCK, blockId, hook, snapshot);
+        return eventListener && emit(runtime, event, snapshot);
+    }
+
+    private static @Nullable ScriptContentInventory scriptInventory(AbstractContainerMenu menu) {
+        return menu instanceof ChestMenu chest && chest.getContainer() instanceof ScriptContentInventory inventory ? inventory : null;
+    }
+
     private void stackItems(ItemStackedOnOtherEvent event) {
         if (!(event.getPlayer() instanceof ServerPlayer player)) return;
         ScriptGameRuntime runtime = runtime(player.serverLevel());
@@ -139,18 +191,19 @@ public final class ScriptGameEventBridge {
         ScriptGameRuntime runtime = runtime(player.serverLevel());
         if (runtime == null) return;
         boolean general = runtime.listens(name);
-        if (event.getContainer() instanceof ChestMenu chest && chest.getContainer() instanceof ScriptContentInventory inventory
-                && inventory.getLevel() instanceof ServerLevel level
+        AbstractContainerMenu menu = event.getContainer();
+        ScriptContentInventory inventory = scriptInventory(menu);
+        if (inventory != null && inventory.getLevel() instanceof ServerLevel level
                 && inventory.getBlockState().getBlock() instanceof ScriptContentBlock block) {
             ResourceLocation id = block.scriptId();
             if (runtime.listensContent(BLOCK, id, hook)) {
                 Map<String, Object> snapshot = ScriptBlock.snapshot(level.dimension().location(), inventory.getBlockPos(),
                         inventory.getBlockState());
-                snapshot.putAll(ScriptItems.menuSnapshot(player, chest));
+                snapshot.putAll(ScriptItems.menuSnapshot(player, menu));
                 runtime.dispatchContent(BLOCK, id, hook, snapshot);
             }
         }
-        if (general) emit(runtime, name, ScriptItems.menuSnapshot(player, event.getContainer()));
+        if (general) emit(runtime, name, ScriptItems.menuSnapshot(player, menu));
     }
 
     private void loadWorld(LevelEvent.Load event) { world("world.load", event); }
@@ -282,6 +335,34 @@ public final class ScriptGameEventBridge {
                 Map.of("hand", hand(event.getHand()), "result", ScriptItem.snapshot(event.getResultStack())));
     }
 
+    public static boolean interceptCrafting(ServerLevel level, CraftingInput input, ResourceLocation recipe, ItemStack result,
+                                             @Nullable Player player, @Nullable BlockPos position) {
+        if (result.isEmpty() || !result.isItemEnabled(level.enabledFeatures())) return false;
+        ScriptGameRuntime runtime = KasugaLib.getBean(ScriptingSystem.class).gameRuntime(level.getServer());
+        String event = "crafting.preview";
+        if (runtime == null || !runtime.listens(event, recipe.toString())) return false;
+        Map<String, Object> snapshot = new LinkedHashMap<>();
+        snapshot.put("event", event);
+        snapshot.put("id", recipe.toString());
+        snapshot.put("dimension", level.dimension().location().toString());
+        snapshot.put("mode", player == null ? "crafter" : "menu");
+        snapshot.put("width", input.width());
+        snapshot.put("height", input.height());
+        snapshot.put("result", ScriptItem.snapshot(result));
+        if (position != null) {
+            snapshot.put("x", position.getX());
+            snapshot.put("y", position.getY());
+            snapshot.put("z", position.getZ());
+        }
+        addActor(snapshot, player);
+        List<Map<String, Object>> ingredients = new ArrayList<>(input.size());
+        for (int index = 0; index < input.size(); index++) {
+            ingredients.add(ScriptInventory.slotSnapshot(index, input.getItem(index)));
+        }
+        snapshot.put("ingredients", ingredients);
+        return runtime.emit(event, recipe.toString(), snapshot);
+    }
+
     private void craftItem(PlayerEvent.ItemCraftedEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
         ScriptGameRuntime runtime = runtime(player.serverLevel());
@@ -352,6 +433,28 @@ public final class ScriptGameEventBridge {
 
     private void joinEntity(EntityJoinLevelEvent event) {
         if (entity("entity.join", event.getEntity(), Map.of("loadedFromDisk", event.loadedFromDisk()))) event.setCanceled(true);
+    }
+
+    private void projectileImpact(ProjectileImpactEvent event) {
+        Projectile projectile = event.getProjectile();
+        if (!(projectile.level() instanceof ServerLevel level)) return;
+        ScriptGameRuntime runtime = runtime(level);
+        if (runtime == null || !runtime.listens("entity.projectile_impact")) return;
+        if (entity("entity.projectile_impact", projectile, projectileHit(projectile, event.getRayTraceResult()))) event.setCanceled(true);
+    }
+
+    static Map<String, Object> projectileHit(Projectile projectile, HitResult hit) {
+        Vec3 point = hit.getLocation();
+        Map<String, Object> impact = new LinkedHashMap<>();
+        impact.put("point", List.of(point.x, point.y, point.z));
+        impact.put("type", hit.getType().name().toLowerCase(Locale.ROOT));
+        if (hit instanceof EntityHitResult target) impact.put("target", ScriptEntity.snapshot(target.getEntity()));
+        else if (hit.getType() == HitResult.Type.BLOCK && hit instanceof BlockHitResult block) {
+            impact.put("block", ScriptBlock.snapshot(projectile.level().dimension().location(), block.getBlockPos(),
+                    projectile.level().getBlockState(block.getBlockPos())));
+            impact.put("face", block.getDirection().getSerializedName());
+        }
+        return Map.of("impact", impact);
     }
 
     private void spawnEntity(FinalizeSpawnEvent event) {
@@ -458,7 +561,7 @@ public final class ScriptGameEventBridge {
     private boolean entity(String name, Entity actor, Map<String, Object> fields) {
         if (!(actor.level() instanceof ServerLevel level)) return false;
         ScriptGameRuntime runtime = runtime(level);
-        boolean scriptEntity = actor instanceof ScriptContentMob;
+        boolean scriptEntity = actor instanceof ScriptEntityLifecycle.Owner;
         if (runtime == null || !scriptEntity && !runtime.listens(name)) return false;
         ResourceLocation id = BuiltInRegistries.ENTITY_TYPE.getKey(actor.getType());
         String hook = name.substring("entity.".length());

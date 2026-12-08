@@ -209,18 +209,14 @@ final class ScriptContentDefinitions {
     }
 
     record Entity(float width, float height, float health, float speed, float followRange, float attackDamage,
-                  int trackingRange, boolean fireImmune, ResourceLocation displayItem, float displayScale,
-                  @Nullable ModelBinding model, ScriptMobGoals ai) {
-        static Entity parse(JsonObject json) {
+                  int trackingRange, boolean fireImmune, ScriptEntityVisual visual, ScriptMobGoals ai) {
+        static Entity parse(JsonObject json, java.util.function.Function<String, ScriptEntityVisual> renderer) {
             Options options = new Options(json);
             Entity definition = new Entity(options.number("width", 0.6F, 0.01F, 32),
                     options.number("height", 1.0F, 0.01F, 32), options.number("health", 20, 1, 1024),
                     options.number("speed", 0.25F, 0, 16), options.number("followRange", 16, 0, 2048),
                     options.number("attackDamage", 2, 0, 2048), options.integer("trackingRange", 8, 1, 32),
-                    options.flag("fireImmune", false),
-                    GameData.id(options.string("displayItem", "minecraft:armor_stand")),
-                    options.number("displayScale", 1, 0.01F, 32),
-                    ModelBinding.parse(options.values.remove("model"), "scale"),
+                    options.flag("fireImmune", false), ScriptEntityVisual.read(options, renderer),
                     ScriptMobGoals.parse(options.values.remove("goals"), options.values.remove("targetGoals")));
             options.finish();
             return definition;

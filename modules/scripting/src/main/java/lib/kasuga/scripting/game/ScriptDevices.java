@@ -64,6 +64,10 @@ public final class ScriptDevices implements ReusableScriptHandle {
                 .map(this::getFromHost).toList());
     }
 
+    @Api public int behavior(String type, String hook, ScriptFunction listener) throws ScriptException {
+        return game.behavior(ScriptContentKind.DEVICE, type, hook, listener);
+    }
+
     @Api public void findByAttribute(String type, ScriptValue data,
                                      ScriptFunction callback) throws ScriptException {
         game.runtime.server();

@@ -8,9 +8,11 @@ import lib.kasuga.scripting.ScriptException;
 import lib.kasuga.scripting.module.ResolvedPackage;
 import lib.kasuga.scripting.security.Api;
 import lib.kasuga.scripting.value.ReusableScriptHandle;
+import lib.kasuga.scripting.value.ScriptFunction;
 import lib.kasuga.scripting.value.ScriptValue;
 import net.minecraft.SharedConstants;
 import net.neoforged.fml.ModList;
+import net.neoforged.fml.config.ModConfig;
 import net.neoforged.fml.loading.FMLPaths;
 import org.jetbrains.annotations.Nullable;
 
@@ -60,6 +62,28 @@ public final class ScriptHost implements ReusableScriptHandle {
 
     @Api public Object updateConfig(ScriptValue patch) throws ScriptException {
         return updateConfig(GameData.object(patch));
+    }
+
+    @Api public void nativeConfig(String scope, ScriptFunction done) throws ScriptException {
+        ModConfig.Type type = ScriptNativeConfig.type(scope);
+        game.call(done, () -> nativeConfig(type).snapshot());
+    }
+
+    @Api public void updateNativeConfig(String scope, ScriptValue patch, ScriptFunction done) throws ScriptException {
+        ModConfig.Type type = ScriptNativeConfig.type(scope);
+        JsonObject changes = GameData.object(patch);
+        game.call(done, () -> {
+            if (type == ModConfig.Type.STARTUP) throw new IllegalArgumentException("Startup config is read-only for running scripts");
+            if (type == ModConfig.Type.CLIENT) game.runtime.requireClient();
+            if (type == ModConfig.Type.SERVER) game.runtime.server();
+            return nativeConfig(type).update(changes);
+        });
+    }
+
+    private ScriptNativeConfig nativeConfig(ModConfig.Type type) {
+        if (!game.contentOwner) throw new IllegalStateException("NeoForge config requires the installed script package");
+        if (type == ModConfig.Type.CLIENT) game.runtime.requireClient();
+        return game.runtime.configuration(game.packageName, type);
     }
 
     Object updateConfig(JsonObject changes) {

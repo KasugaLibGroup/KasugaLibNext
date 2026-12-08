@@ -35,16 +35,18 @@ public final class ScriptEvents implements ReusableScriptHandle {
             "player.join", "player.leave", "player.respawn",
             "player.dimension", "player.chat", "block.use", "block.attack", "block.break", "block.place", "block.neighbor", "block.drops",
             "entity.join", "entity.leave", "entity.tick", "entity.interact", "entity.attack", "entity.damage", "entity.death",
-            "entity.spawn_attempt", "entity.travel", "entity.drops",
+            "entity.spawn_attempt", "entity.travel", "entity.drops", "entity.projectile_impact",
             "entity.equipment_change", "entity.mount_attempt", "entity.dismount_attempt",
             "entity.effect_apply", "entity.effect_remove", "entity.effect_expire",
             "item.use", "item.use_on", "item.interact_entity", "item.attack_entity", "item.finish", "item.pickup",
-            "item.toss", "item.craft", "item.use_start", "item.use_tick", "item.use_stop", "command.before", "command.result");
+            "item.toss", "item.craft", "item.use_start", "item.use_tick", "item.use_stop", "command.before", "command.result",
+            "crafting.preview");
     private static final Set<String> INTERCEPTABLE = Set.of(
             "block.use", "block.attack", "block.break", "block.place", "block.drops",
-            "entity.interact", "entity.attack", "entity.join", "entity.spawn_attempt", "entity.travel", "entity.drops",
+            "entity.interact", "entity.attack", "entity.join", "entity.spawn_attempt", "entity.travel", "entity.drops", "entity.projectile_impact",
             "item.use", "item.use_on", "item.interact_entity", "item.attack_entity",
-            "item.use_start", "item.use_tick", "item.use_stop", "player.chat", "command.before", "menu.click", "menu.stack");
+            "item.use_start", "item.use_tick", "item.use_stop", "player.chat", "command.before", "menu.click", "menu.stack",
+            "crafting.preview");
     private static final ScriptContract EVENT = new ScriptContract(List.of(ScriptContract.Type.OBJECT), ScriptContract.Type.VOID);
 
     private final ScriptGame game;
@@ -75,16 +77,12 @@ public final class ScriptEvents implements ReusableScriptHandle {
 
     @Api
     public int interceptMatching(String event, ScriptValue filter, ScriptFunction callback) throws ScriptException {
-        if (!INTERCEPTABLE.contains(event)) throw new IllegalArgumentException("Event cannot be intercepted: " + event);
-        game.runtime.server();
-        return subscribe(event, Selection.parse(GameData.object(filter)), true, callback);
+        return subscribe(interceptable(event), Selection.parse(GameData.object(filter)), true, callback);
     }
 
     @Api
     public int intercept(String event, String typeId, ScriptFunction callback) throws ScriptException {
-        if (!INTERCEPTABLE.contains(event)) throw new IllegalArgumentException("Event cannot be intercepted: " + event);
-        game.runtime.server();
-        return register(event, GameData.id(typeId).toString(), true, callback);
+        return register(interceptable(event), GameData.id(typeId).toString(), true, callback);
     }
 
     @Api
@@ -121,7 +119,18 @@ public final class ScriptEvents implements ReusableScriptHandle {
     private static String checked(String event) {
         if (EVENTS.contains(event)) return event;
         if (event.startsWith("custom:")) return "custom:" + GameData.name(event.substring("custom:".length()));
+        String external = ScriptExternalEvents.name(event);
+        if (external != null) return external;
         throw new IllegalArgumentException("Unknown game event: " + event);
+    }
+
+    private String interceptable(String event) {
+        String name = checked(event);
+        if (!INTERCEPTABLE.contains(name) && !ScriptExternalEvents.canIntercept(name)) {
+            throw new IllegalArgumentException("Event cannot be intercepted: " + event);
+        }
+        game.runtime.server();
+        return name;
     }
 
     int register(String event, @Nullable String id, boolean intercept, ScriptFunction function) throws ScriptException {

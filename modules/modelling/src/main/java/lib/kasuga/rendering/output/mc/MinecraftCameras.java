@@ -23,7 +23,9 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -31,24 +33,24 @@ import java.util.function.Supplier;
 @EventBusSubscriber(modid = KasugaLib.MODID, value = Dist.CLIENT)
 public final class MinecraftCameras {
     private static final LinkedHashMap<String, OwnedCamera> CAMERAS = new LinkedHashMap<>();
+    private static final Set<OwnedCamera> PLAYER_OUTPUTS = new LinkedHashSet<>();
     private static float playerFov = Float.NaN;
     private MinecraftCameras() {}
 
-    /** Player output shares the native final frame and all of the player's current rendering settings. */
+    /** Each handle subscribes independently to the same native final frame. */
     public static CameraHandle createPlayer(Consumer<OutputFrame<FrameTexture>> consumer) {
         RenderSystem.assertOnRenderThread();
         Objects.requireNonNull(consumer);
         String viewId = MinecraftFrameOutputs.MAIN_VIEW;
-        if (CAMERAS.containsKey(viewId)) throw new IllegalArgumentException("Duplicate camera: " + viewId);
         OwnedCamera[] owner = new OwnedCamera[1];
         var output = new PlayerOutput(frame -> {
             try { consumer.accept(frame); }
             catch (RuntimeException failure) { owner[0].fail(failure); throw failure; }
         });
         var camera = new OwnedCamera(viewId, new CameraSource.Player(MinecraftCameras::playerPose),
-                output, output, RenderSystem::assertOnRenderThread, () -> CAMERAS.remove(viewId, owner[0]));
+                output, output, RenderSystem::assertOnRenderThread, () -> PLAYER_OUTPUTS.remove(owner[0]));
         owner[0] = camera;
-        CAMERAS.put(viewId, camera);
+        PLAYER_OUTPUTS.add(camera);
         return camera;
     }
 
@@ -111,7 +113,9 @@ public final class MinecraftCameras {
                                                CameraRenderSettings settings, Consumer<OutputFrame<FrameTexture>> consumer) {
         RenderSystem.assertOnRenderThread();
         Objects.requireNonNull(source); Objects.requireNonNull(consumer);
-        if (CAMERAS.containsKey(viewId)) throw new IllegalArgumentException("Duplicate camera: " + viewId);
+        if (MinecraftFrameOutputs.MAIN_VIEW.equals(viewId) || CAMERAS.containsKey(viewId)) {
+            throw new IllegalArgumentException("Duplicate camera: " + viewId);
+        }
         OwnedCamera[] owner = new OwnedCamera[1];
         var producer = MinecraftWorldViews.registerWhenAvailable(viewId,
                 () -> owner[0].sampleAvailablePose(Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(true)).orElse(null), settings);
@@ -191,9 +195,12 @@ public final class MinecraftCameras {
     /** Close every camera before renderer/window teardown. */
     public static void shutdown() {
         RenderSystem.assertOnRenderThread();
-        for (var camera : CAMERAS.values().toArray(OwnedCamera[]::new)) {
-            try { camera.close(); }
-            catch (Exception failure) { LogUtils.getLogger().error("Cannot release camera {}", camera.viewId(), failure); }
-        }
+        for (OwnedCamera camera : PLAYER_OUTPUTS.toArray(OwnedCamera[]::new)) close(camera);
+        for (OwnedCamera camera : CAMERAS.values().toArray(OwnedCamera[]::new)) close(camera);
+    }
+
+    private static void close(OwnedCamera camera) {
+        try { camera.close(); }
+        catch (Exception failure) { LogUtils.getLogger().error("Cannot release camera {}", camera.viewId(), failure); }
     }
 }

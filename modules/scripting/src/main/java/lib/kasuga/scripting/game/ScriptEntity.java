@@ -20,6 +20,7 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.level.portal.DimensionTransition;
@@ -54,9 +55,13 @@ public final class ScriptEntity implements ReusableScriptHandle {
         ScriptContentAnimation.set(game, this::animationModel, id, value, done);
     }
 
+    @Api public void animationParameter(String id, ScriptFunction done) throws ScriptException {
+        ScriptContentAnimation.get(game, this::animationModel, id, done);
+    }
+
     private FsmAnimatedModel animationModel() {
         Entity target = entity();
-        if (target instanceof ScriptContentMob mob) return mob.animation();
+        if (target instanceof ScriptEntityLifecycle.Owner owner) return owner.scripting().animation();
         return null;
     }
 
@@ -528,6 +533,10 @@ public final class ScriptEntity implements ReusableScriptHandle {
         if (entity instanceof LivingEntity living) {
             data.put("health", living.getHealth());
             data.put("maxHealth", living.getMaxHealth());
+        }
+        if (entity instanceof Projectile projectile) {
+            Entity owner = projectile.getOwner();
+            data.put("projectileOwner", owner == null ? null : owner.getStringUUID());
         }
         return data;
     }

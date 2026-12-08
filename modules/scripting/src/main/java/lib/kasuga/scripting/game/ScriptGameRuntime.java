@@ -9,6 +9,7 @@ import lib.kasuga.scripting.game.client.ScriptGameClient;
 import lib.kasuga.scripting.module.ResolvedPackage;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
@@ -17,9 +18,11 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.fml.config.ModConfig;
 
 import javax.annotation.Nullable;
 import java.util.Map;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -36,6 +39,7 @@ public final class ScriptGameRuntime implements AutoCloseable {
     private final java.util.function.IntSupplier serverStartedTick;
     private final Map<String, ScriptGame> packages = new ConcurrentHashMap<>();
     private final Map<String, ScriptCommands.Registration> commands = new ConcurrentHashMap<>();
+    private final ArrayDeque<Runnable> worldChanges = new ArrayDeque<>();
     final ScriptForms.PendingForms pendingForms = new ScriptForms.PendingForms();
     // Simulation binding is owned by the logical server thread across script packages.
     final Map<UUID, ScriptRigidBody> drivenEntities = new LinkedHashMap<>();
@@ -92,6 +96,7 @@ public final class ScriptGameRuntime implements AutoCloseable {
 
     public CompletableFuture<Void> beginStop() {
         stopping = true;
+        worldChanges.clear();
         for (ScriptGame game : packages.values()) cleanHost(game);
         return lifecycle("server.stopping");
     }
@@ -139,6 +144,19 @@ public final class ScriptGameRuntime implements AutoCloseable {
         return content == null ? null : content.menu(id);
     }
 
+    ScriptNativeConfig configuration(String namespace, ModConfig.Type type) {
+        ScriptNativeConfig config = content == null ? null : content.configuration(namespace, type);
+        if (config == null) throw new IllegalArgumentException("No NeoForge config declared for " + namespace + " in " + type);
+        return config;
+    }
+
+    Registry<ScriptRegistryEntry.Value> scriptRegistry(ResourceLocation id) {
+        server();
+        Registry<ScriptRegistryEntry.Value> registry = content == null ? null : content.nativeRegistry(id);
+        if (registry == null) throw new IllegalArgumentException("Unknown script registry: " + id);
+        return registry;
+    }
+
     @Nullable ScriptCreateProvider createProvider() {
         return KasugaLib.getContext().findBean(ScriptCreateProvider.class).orElse(null);
     }
@@ -168,6 +186,20 @@ public final class ScriptGameRuntime implements AutoCloseable {
         ServerLevel level = server().getLevel(ResourceKey.create(Registries.DIMENSION, dimension));
         if (level == null) throw new IllegalArgumentException("Unknown dimension: " + dimension);
         return level;
+    }
+
+    void deferWorldChange(Runnable change) {
+        worldChanges.addLast(change);
+    }
+
+    public void finishServerTick() {
+        if (!active || stopping || worldChanges.isEmpty()) return;
+        worldChanges.removeFirst().run();
+    }
+
+    void worldRetired(ServerLevel level) {
+        navigation.unload(level);
+        for (ScriptGame game : packages.values()) game.hostResources.closeIn(level);
     }
 
     ServerPlayer player(UUID id) {
@@ -273,6 +305,7 @@ public final class ScriptGameRuntime implements AutoCloseable {
                 data.put("effect", game.effects().type(id.toString()));
                 data.put("entity", game.entities().get((String) snapshot.get("dimension"), (String) snapshot.get("entity")));
             }
+            case DEVICE -> data.put("device", game.devices().get((String) snapshot.get("id")));
             default -> throw new IllegalArgumentException("Content kind has no behavior hooks: " + kind);
         }
         return data;

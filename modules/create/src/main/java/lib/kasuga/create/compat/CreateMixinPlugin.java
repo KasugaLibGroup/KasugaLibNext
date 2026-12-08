@@ -8,28 +8,44 @@ import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 import org.spongepowered.asm.service.MixinService;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.List;
 import java.util.Set;
 
 /** Select the actual Create curve API before loading its classes; never relax injection checks. */
 public final class CreateMixinPlugin implements IMixinConfigPlugin {
-    private Boolean legacyCurve;
+    private enum CurveApi { ABSENT, LEGACY, MODERN }
+
+    private CurveApi curveApi;
     @Override public void onLoad(String mixinPackage) {}
     @Override public String getRefMapperConfig() { return null; }
     @Override public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
-        if (mixinClassName.endsWith(".BezierConnectionMixin")) return legacy();
-        if (mixinClassName.endsWith(".ModernBezierSegmentsMixin") || mixinClassName.endsWith(".ModernBezierGirdersMixin")) return !legacy();
+        CurveApi api = curveApi();
+        if (api == CurveApi.ABSENT) return false;
+        if (mixinClassName.endsWith(".BezierConnectionMixin")) return api == CurveApi.LEGACY;
+        if (mixinClassName.endsWith(".ModernBezierSegmentsMixin") || mixinClassName.endsWith(".ModernBezierGirdersMixin")) {
+            return api == CurveApi.MODERN;
+        }
         return true;
     }
-    private boolean legacy() {
-        if (legacyCurve == null) {
-            try (var input = MixinService.getService().getResourceAsStream("com/simibubi/create/content/trains/track/BezierConnection.class")) {
-                if (input == null) throw new IllegalStateException("Create BezierConnection is missing");
-                var node = new ClassNode(); new ClassReader(input).accept(node, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
-                legacyCurve = legacyCurve(node);
-            } catch (IOException error) { throw new IllegalStateException("Cannot inspect Create curve API", error); }
+
+    private CurveApi curveApi() {
+        if (curveApi != null) return curveApi;
+        try (InputStream input = MixinService.getService().getResourceAsStream("com/simibubi/create/content/trains/track/BezierConnection.class")) {
+            if (input == null) {
+                try (InputStream create = MixinService.getService().getResourceAsStream("com/simibubi/create/Create.class")) {
+                    if (create != null) throw new IllegalStateException("Create BezierConnection is missing");
+                }
+                curveApi = CurveApi.ABSENT;
+                return curveApi;
+            }
+            ClassNode node = new ClassNode();
+            new ClassReader(input).accept(node, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+            curveApi = legacyCurve(node) ? CurveApi.LEGACY : CurveApi.MODERN;
+            return curveApi;
+        } catch (IOException error) {
+            throw new IllegalStateException("Cannot inspect Create curve API", error);
         }
-        return legacyCurve;
     }
     static boolean legacyCurve(ClassNode node) {
         for (var method : node.methods) if (method.name.equals("getBakedSegments")) {

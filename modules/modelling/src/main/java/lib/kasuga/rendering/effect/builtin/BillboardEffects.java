@@ -4,6 +4,7 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import lib.kasuga.KasugaLib;
 import lib.kasuga.rendering.effect.EffectRenderPipeline;
+import lib.kasuga.rendering.effect.EffectHandle;
 import lib.kasuga.rendering.effect.RenderPipelineRegistrar;
 import lib.kasuga.rendering.effect.pipeline.*;
 import net.minecraft.client.renderer.RenderStateShard;
@@ -38,14 +39,18 @@ public final class BillboardEffects {
     }
 
     public static BillboardEffect spawn(BillboardBlendMode blendMode, BillboardEffect effect) {
+        spawnManaged(blendMode, effect);
+        return effect;
+    }
+
+    public static EffectHandle<BillboardEffect> spawnManaged(BillboardBlendMode blendMode, BillboardEffect effect) {
         if (translucent == null || additive == null) {
             throw new IllegalStateException("Billboard pipelines have not been registered");
         }
-        switch (blendMode) {
+        return switch (blendMode) {
             case TRANSLUCENT -> translucent.spawn(effect);
             case ADDITIVE -> additive.spawn(effect);
-        }
-        return effect;
+        };
     }
 
     public static void clear() {

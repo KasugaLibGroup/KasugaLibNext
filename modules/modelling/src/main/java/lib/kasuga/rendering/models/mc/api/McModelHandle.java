@@ -454,13 +454,16 @@ public final class McModelHandle {
 
     /** Sets the root rotation as XYZ Euler degrees (vanilla convention). */
     public McModelHandle setRotationDegrees(float x, float y, float z) {
+        return setRotation(new Quaternionf().rotationXYZ((float) Math.toRadians(x), (float) Math.toRadians(y), (float) Math.toRadians(z)));
+    }
+
+    /** Sets the root orientation, preserving the position and scale. */
+    public McModelHandle setRotation(org.joml.Quaternionfc rotation) {
+        Objects.requireNonNull(rotation, "rotation");
         Transform pose = ensurePose();
         Vector3f position = pose.getPosition();
         Vector3f scale = pose.transform().getScale(new Vector3f());
-        pose.set(new org.joml.Matrix4f().translationRotateScale(position,
-                new Quaternionf().rotationXYZ(
-                        (float) Math.toRadians(x), (float) Math.toRadians(y), (float) Math.toRadians(z)),
-                scale));
+        pose.set(new org.joml.Matrix4f().translationRotateScale(position, rotation, scale));
         flushPose();
         return this;
     }

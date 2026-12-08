@@ -2,6 +2,10 @@ package lib.kasuga.rendering.models.uml.dynamic.fsm.codec;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import lib.kasuga.rendering.models.uml.dynamic.fsm.ApplyMode;
+import lib.kasuga.rendering.models.uml.dynamic.fsm.Pose;
+import lib.kasuga.rendering.models.uml.math.Transform;
+import org.joml.Vector3f;
 
 import java.util.List;
 import java.util.Map;
@@ -36,6 +40,24 @@ public record PoseDefinition(
             Codec.unboundedMap(Codec.STRING, Codec.BOOL).optionalFieldOf("bone_visibility", Map.of())
                     .forGetter(PoseDefinition::boneVisibility)
     ).apply(instance, PoseDefinition::new));
+
+    /** Compile the same static pose for a state machine or a directly controlled model. */
+    public Pose toPose() {
+        Pose.Builder pose = new Pose.Builder();
+        ikEnabled.forEach(pose::ikEnabled);
+        boneVisibility.forEach(pose::boneVisible);
+        morphs.forEach((name, value) -> pose.morph(name, value, 1f));
+        for (BoneDefinition bone : bones) {
+            Vector3f translate = bone.transform().translate();
+            Vector3f rotate = bone.transform().rotate();
+            Vector3f scale = bone.transform().scale();
+            Transform transform = new Transform().translate(translate.x, translate.y, translate.z)
+                    .rotate(rotate.x, rotate.y, rotate.z, true).scale(scale.x, scale.y, scale.z);
+            pose.bone(bone.name(), transform, ApplyMode.byName(bone.mode()));
+        }
+        for (FrameDefinition frame : frames) pose.frame(frame.material(), frame.frame());
+        return pose.build();
+    }
 
     public record BoneDefinition(
             String name,

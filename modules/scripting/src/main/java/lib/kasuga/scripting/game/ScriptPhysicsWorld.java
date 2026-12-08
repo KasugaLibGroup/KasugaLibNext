@@ -10,14 +10,17 @@ import lib.kasuga.scripting.security.Api;
 import lib.kasuga.scripting.value.ReusableScriptHandle;
 import lib.kasuga.scripting.value.ScriptFunction;
 import lib.kasuga.scripting.value.ScriptValue;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Supplier;
 
 public final class ScriptPhysicsWorld implements ReusableScriptHandle, ScriptHostResources.Resource {
@@ -25,6 +28,7 @@ public final class ScriptPhysicsWorld implements ReusableScriptHandle, ScriptHos
     final Level level;
     final RigidBodyWorld world;
     final Map<SimBody, ScriptRigidBody> bodies = new IdentityHashMap<>();
+    private final Set<ScriptPhysicsCharacter> characters = new HashSet<>();
     private final Supplier<Level> currentLevel;
     private int colliders;
     private boolean closed;
@@ -85,6 +89,28 @@ public final class ScriptPhysicsWorld implements ReusableScriptHandle, ScriptHos
             return true;
         });
     }
+
+    @Api
+    public void character(ScriptValue definition, ScriptFunction callback) throws ScriptException {
+        ScriptContentDefinitions.Options options = new ScriptContentDefinitions.Options(GameData.object(definition));
+        Vector3f feet = new Vector3f(options.number("x", 0, -30_000_000, 30_000_000),
+                options.number("y", 0, -30_000_000, 30_000_000), options.number("z", 0, -30_000_000, 30_000_000));
+        float radius = options.number("radius", .35F, .05F, 2);
+        float height = options.number("height", 1.8F, .1F, 8);
+        if (height < radius * 2) throw new IllegalArgumentException("Character height must be at least twice its radius");
+        float floorNormalY = (float) Math.cos(Math.toRadians(options.number("groundAngle", 50, 0, 80)));
+        options.finish();
+        game.call(callback, () -> {
+            requireOpen();
+            if (characters.size() >= 32) throw new IllegalStateException("Physics world already owns 32 characters");
+            ScriptPhysicsCharacter character = new ScriptPhysicsCharacter(this, feet, radius, height, floorNormalY);
+            characters.add(character);
+            return character;
+        });
+    }
+
+    boolean has(ScriptPhysicsCharacter character) { return !isClosed() && characters.contains(character); }
+    boolean remove(ScriptPhysicsCharacter character) { return !isClosed() && characters.remove(character); }
 
     @Api
     public void step(Number delta, ScriptFunction callback) throws ScriptException {
@@ -163,6 +189,8 @@ public final class ScriptPhysicsWorld implements ReusableScriptHandle, ScriptHos
         return closed;
     }
 
+    @Override public boolean isIn(ServerLevel level) { return this.level == level; }
+
     @Override public void close() {
         if (closed) return;
         closed = true;
@@ -170,14 +198,21 @@ public final class ScriptPhysicsWorld implements ReusableScriptHandle, ScriptHos
         finally {
             for (ScriptRigidBody body : bodies.values()) body.releaseEntity();
             bodies.clear();
+            characters.clear();
         }
     }
 
     static Vector3f vector(Number x, Number y, Number z) {
-        Vector3f vector = new Vector3f(x.floatValue(), y.floatValue(), z.floatValue());
-        if (!vector.isFinite() || Math.abs(vector.x) > 30_000_000 || Math.abs(vector.y) > 30_000_000
-                || Math.abs(vector.z) > 30_000_000) throw new IllegalArgumentException("Physics vector is outside coordinate limits");
-        return vector;
+        double px = x.doubleValue(), py = y.doubleValue(), pz = z.doubleValue();
+        checkCoordinates(px, py, pz);
+        return new Vector3f((float) px, (float) py, (float) pz);
+    }
+
+    static void checkCoordinates(double x, double y, double z) {
+        if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z) || Math.abs(x) > 30_000_000
+                || Math.abs(y) > 30_000_000 || Math.abs(z) > 30_000_000) {
+            throw new IllegalArgumentException("Physics vector is outside coordinate limits");
+        }
     }
 
     static float positive(Number value, float max, String name) {

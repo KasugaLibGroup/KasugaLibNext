@@ -1,7 +1,14 @@
 package lib.kasuga.scripting.game;
 
+import com.mojang.serialization.JsonOps;
 import lib.kasuga.rendering.lighting.LightColor;
 import lib.kasuga.rendering.lighting.LightSource;
+import lib.kasuga.rendering.models.uml.dynamic.ModelInstance;
+import lib.kasuga.rendering.models.uml.dynamic.ModelPosing;
+import lib.kasuga.rendering.models.uml.dynamic.fsm.Pose;
+import lib.kasuga.rendering.models.uml.dynamic.fsm.codec.PoseDefinition;
+import lib.kasuga.rendering.models.uml.dynamic.fsm.codec.TransformDefinition;
+import lib.kasuga.rendering.weather.WeatherFilterVolume;
 import lib.kasuga.scripting.ScriptException;
 import lib.kasuga.scripting.security.Api;
 import lib.kasuga.scripting.value.ReusableScriptHandle;
@@ -13,7 +20,10 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 public final class ScriptSceneNode implements ReusableScriptHandle, ScriptHostResources.Resource {
@@ -29,7 +39,10 @@ public final class ScriptSceneNode implements ReusableScriptHandle, ScriptHostRe
         View capture(BlockPos min, BlockPos max);
         View light(LightSource settings);
         void lightSettings(LightSource settings);
-        boolean boneVisible(String bone, boolean visible);
+        View weatherFilter(WeatherFilterVolume volume);
+        void weatherSettings(WeatherFilterVolume volume);
+        @Nullable Map<String, Object> pick(Vec3 from, Vec3 to);
+        ModelInstance modelInstance();
         void layers(String axis, int first, int last, float separation, boolean panel);
         void close();
     }
@@ -119,12 +132,103 @@ public final class ScriptSceneNode implements ReusableScriptHandle, ScriptHostRe
         change(callback, () -> view.lightSettings(settings));
     }
 
+    @Api public void weatherFilter(ScriptValue definition, ScriptFunction callback) throws ScriptException {
+        WeatherFilterVolume volume = weatherVolume(definition);
+        add(callback, () -> view.weatherFilter(volume));
+    }
+
+    @Api public void weatherSettings(ScriptValue definition, ScriptFunction callback) throws ScriptException {
+        WeatherFilterVolume volume = weatherVolume(definition);
+        change(callback, () -> view.weatherSettings(volume));
+    }
+
+    @Api public void pick(Number x, Number y, Number z, Number endX, Number endY, Number endZ, ScriptFunction callback)
+            throws ScriptException {
+        Vec3 from = GameData.vector(x, y, z);
+        Vec3 to = GameData.vector(endX, endY, endZ);
+        if (from.distanceToSqr(to) > 512 * 512) throw new IllegalArgumentException("Scene pick ray exceeds 512 blocks");
+        game.call(callback, () -> {
+            requireOpen();
+            return view.pick(from, to);
+        });
+    }
+
+    private static WeatherFilterVolume weatherVolume(ScriptValue definition) throws ScriptException {
+        ScriptContentDefinitions.Options options = new ScriptContentDefinitions.Options(GameData.object(definition));
+        WeatherFilterVolume volume = WeatherFilterVolume.box(options.number("sizeX", 1, 0.001f, 256),
+                        options.number("sizeY", 1, 0.001f, 256), options.number("sizeZ", 1, 0.001f, 256))
+                .position(options.number("x", 0, -1024, 1024), options.number("y", 0, -1024, 1024),
+                        options.number("z", 0, -1024, 1024))
+                .rotation(options.number("yaw", 0, -360, 360), options.number("pitch", 0, -360, 360),
+                        options.number("roll", 0, -360, 360))
+                .strength(options.number("strength", 1, 0, 1)).feather(options.number("feather", 0, 0, 0.49f)).build();
+        options.finish();
+        return volume;
+    }
+
     @Api
     public void boneVisible(String bone, boolean visible, ScriptFunction callback) throws ScriptException {
         game.call(callback, () -> {
             requireOpen();
-            return view.boneVisible(bone, visible);
+            return view.modelInstance().getSkeletonInstance().setBoneVisible(bone, visible);
         });
+    }
+
+    @Api public void pose(ScriptValue definition, ScriptFunction callback) throws ScriptException {
+        PoseDefinition poseDefinition = PoseDefinition.CODEC.parse(JsonOps.INSTANCE, GameData.object(definition)).getOrThrow();
+        for (Float morph : poseDefinition.morphs().values()) {
+            if (!Float.isFinite(morph)) throw new IllegalArgumentException("Non-finite morph weight");
+        }
+        for (PoseDefinition.BoneDefinition bone : poseDefinition.bones()) {
+            TransformDefinition transform = bone.transform();
+            if (!transform.translate().isFinite() || !transform.rotate().isFinite() || !transform.scale().isFinite()) {
+                throw new IllegalArgumentException("Non-finite bone transform: " + bone.name());
+            }
+        }
+        Pose pose = poseDefinition.toPose();
+        animate(callback, posing -> posing.pose(pose));
+    }
+
+    @Api public void animation(ScriptFunction callback) throws ScriptException {
+        game.call(callback, () -> {
+            requireOpen();
+            ModelInstance instance = view.modelInstance();
+            ModelPosing posing = instance.getPosing();
+            Map<String, Object> state = new LinkedHashMap<>();
+            state.put("clips", List.copyOf(instance.getModel().getAnimations().clips().keySet()));
+            state.put("clip", posing.currentClip());
+            state.put("time", posing.currentTime());
+            state.put("playing", posing.isPlaying());
+            return state;
+        });
+    }
+
+    @Api public void playClip(String clip, boolean loop, ScriptFunction callback) throws ScriptException {
+        if (clip.isEmpty() || clip.length() > 256) throw new IllegalArgumentException("Expected an animation clip name");
+        game.call(callback, () -> {
+            requireOpen();
+            return view.modelInstance().getPosing().play(clip, loop);
+        });
+    }
+
+    @Api public void pauseClip(ScriptFunction callback) throws ScriptException { animate(callback, ModelPosing::pause); }
+    @Api public void resumeClip(ScriptFunction callback) throws ScriptException { animate(callback, ModelPosing::resume); }
+    @Api public void stopPose(ScriptFunction callback) throws ScriptException { animate(callback, ModelPosing::stop); }
+
+    @Api public void seekClip(Number seconds, ScriptFunction callback) throws ScriptException {
+        float time = seconds.floatValue();
+        if (!Float.isFinite(time) || time < 0) throw new IllegalArgumentException("Expected nonnegative animation time");
+        animate(callback, posing -> posing.seek(time));
+    }
+
+    @Api public void clipSpeed(Number factor, ScriptFunction callback) throws ScriptException {
+        float speed = factor.floatValue();
+        if (!Float.isFinite(speed) || speed < 0 || speed > 64) throw new IllegalArgumentException("Expected an animation speed from 0 to 64");
+        animate(callback, posing -> posing.setSpeed(speed));
+    }
+
+    private void animate(ScriptFunction callback, Consumer<ModelPosing> control) throws ScriptException {
+        change(callback, () -> control.accept(view.modelInstance().getPosing()));
     }
 
     @Api

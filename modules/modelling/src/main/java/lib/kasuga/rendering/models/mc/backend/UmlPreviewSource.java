@@ -4,13 +4,17 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import lib.kasuga.rendering.models.mc.scene.*;
 import lib.kasuga.rendering.models.uml.dynamic.ModelInstance;
+import lib.kasuga.rendering.models.uml.dynamic.ModelPoseBinding;
+import lib.kasuga.rendering.models.uml.dynamic.RebindablePoseDriver;
 import lib.kasuga.rendering.models.uml.math.Transform;
 import lib.kasuga.rendering.models.uml.structure.Model;
+import lib.kasuga.rendering.models.uml.structure.basic.Vertex;
 import lib.kasuga.rendering.models.uml.structure.material.MaterialSetInstance;
 import net.minecraft.client.renderer.RenderStateShard;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import org.joml.Matrix4f;
+import org.joml.Vector3f;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.opengl.GL11;
 
@@ -44,26 +48,45 @@ public final class UmlPreviewSource implements MinecraftModelSource {
     }
     @Nullable public ModelInstance instance() { return instance; }
 
-    @Override public Snapshot snapshot(LayerLayout layout, float partialTick) {
+    /** Resolve the CPU instance on the client thread without starting a draw or allocating a GPU backend. */
+    @Nullable public ModelInstance prepareInstance() {
         if (closed) return null;
         Model next = source.get();
-        if (next != asset) {
+        if (next == asset) return instance;
+        if (next == null) {
             release();
-            if (next != null) {
-                asset = next;
-                instance = new ModelInstance(asset, new Transform(), null, null,
-                        new MaterialSetInstance(asset.getMaterialSet()), null);
-                instance.updateImmediate();
-                for (var vertex : asset.getVertices()) {
-                    var p = vertex.getPosition();
-                    if (!p.isFinite()) throw new IllegalArgumentException("Non-finite UML vertex");
-                    var point = new ModelBounds(p.x, p.y, p.z, p.x, p.y, p.z);
-                    bounds = bounds == null ? point : bounds.union(point);
-                }
-                if (bounds == null) bounds = new ModelBounds(-.5, -.5, -.5, .5, .5, .5);
-            }
+            return null;
         }
-        if (instance == null) return null;
+        ModelBounds nextBounds = null;
+        for (Vertex vertex : next.getVertices()) {
+            Vector3f point = vertex.getPosition();
+            if (!point.isFinite()) throw new IllegalArgumentException("Non-finite UML vertex");
+            ModelBounds vertexBounds = new ModelBounds(point.x, point.y, point.z, point.x, point.y, point.z);
+            nextBounds = nextBounds == null ? vertexBounds : nextBounds.union(vertexBounds);
+        }
+        ModelInstance fresh = new ModelInstance(next, new Transform(), null, null,
+                new MaterialSetInstance(next.getMaterialSet()), null);
+        try {
+            if (instance != null) {
+                instance.getSkeletonInstance().copyMissingBoneVisibilityTo(fresh.getSkeletonInstance());
+                if (instance.getPoseDriver() instanceof ModelPoseBinding binding && binding.source() instanceof RebindablePoseDriver) {
+                    binding.rebind(fresh);
+                }
+            }
+            fresh.updateImmediate();
+            release();
+        } catch (RuntimeException | Error failure) {
+            fresh.close();
+            throw failure;
+        }
+        asset = next;
+        instance = fresh;
+        bounds = nextBounds == null ? new ModelBounds(-.5, -.5, -.5, .5, .5, .5) : nextBounds;
+        return instance;
+    }
+
+    @Override public Snapshot snapshot(LayerLayout layout, float partialTick) {
+        if (prepareInstance() == null) return null;
         return new Snapshot(bounds, List.of(new Part("uml", 0, bounds, context -> {
             if (gpu == null) gpu = new BackendInstance(instance, ForkJoinPool.commonPool(), false, !world);
             instance.sample(context.partialTick());

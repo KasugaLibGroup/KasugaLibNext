@@ -9,10 +9,13 @@ import jakarta.inject.Inject;
 import jakarta.inject.Named;
 import lib.kasuga.KasugaLib;
 import lib.kasuga.KasugaLibApplication;
+import lib.kasuga.content.device.DeviceRegistries;
+import lib.kasuga.content.device.GlobalDeviceEvent;
 import lib.kasuga.core.resource.pack.ScopedPackResources;
 import lib.kasuga.core.resource.pack.ScopedVanillaPathResourcePack;
 import lib.kasuga.core.resource.pack.VfsPackResourcesBridge;
 import lib.kasuga.core.vfs.VfsPath;
+import lib.kasuga.core.vfs.VfsWriteTransaction;
 import lib.kasuga.core.vfs.backend.InMemoryVfs;
 import lib.kasuga.registration.kasuga.device.attribute.DeviceAttributeReg;
 import lib.kasuga.registration.kasuga.device.global.GlobalDeviceReg;
@@ -25,6 +28,7 @@ import lib.kasuga.registration.minecraft.item.ItemReg;
 import lib.kasuga.registration.kasuga.document.DocumentComponentReg;
 import lib.kasuga.registration.minecraft.sound.SoundReg;
 import lib.kasuga.registration.data_driven.state.StatePropertyContext;
+import lib.kasuga.rendering.models.uml.dynamic.fsm.FsmRegistries;
 import lib.kasuga.scripting.ScriptingSystem;
 import lib.kasuga.scripting.discovery.PackageSystem;
 import lib.kasuga.scripting.discovery.ScriptPackage;
@@ -32,9 +36,12 @@ import lib.kasuga.scripting.module.PackageRegistry;
 import lib.kasuga.scripting.module.ResolvedPackage;
 import net.minecraft.network.chat.Component;
 import net.minecraft.SharedConstants;
+import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.commands.synchronization.ArgumentTypeInfos;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.packs.PackLocationInfo;
@@ -44,12 +51,15 @@ import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.PathPackResources;
 import net.minecraft.server.packs.repository.Pack;
 import net.minecraft.server.packs.repository.PackSource;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.bus.api.EventPriority;
+import net.neoforged.fml.ModContainer;
+import net.neoforged.fml.config.ModConfig;
 import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
@@ -64,10 +74,12 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.fluids.capability.wrappers.FluidBucketWrapper;
 import net.neoforged.neoforge.registries.NewRegistryEvent;
 import net.neoforged.neoforge.registries.RegisterEvent;
+import net.neoforged.neoforge.registries.RegistryBuilder;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -75,6 +87,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -87,11 +100,14 @@ import java.util.stream.Stream;
 public final class ScriptContentRegistration {
     private static final Logger LOGGER = LogUtils.getLogger();
     private record InstalledPack(Path path, PackLocationInfo location, ScopedPackResources scripts) {}
+    private record VirtualPack(PackType type, Pack pack) {}
     record RegisteredEntity(EntityReg<ScriptContentMob> reg, ScriptContentDefinitions.Entity definition) {}
+    record RegisteredRenderer<T extends Entity & ScriptEntityLifecycle.Owner>(EntityReg<T> reg, ScriptEntityVisual visual, float width) {}
     record RegisteredItemModel(ItemReg<Item> reg, ScriptContentDefinitions.ModelBinding model) {}
 
     private final Map<MinecraftServer, ScriptContentEvents> worlds = new ConcurrentHashMap<>();
     private final List<RegisteredEntity> entities = new ArrayList<>();
+    private final List<RegisteredRenderer<?>> entityRenderers = new ArrayList<>();
     private final List<ItemReg<Item>> documentItems = new ArrayList<>();
     private final List<ItemReg<ScriptContentItem.AsBucket>> fluidBuckets = new ArrayList<>();
     private final Map<DocumentComponentReg<ScriptDocumentText.Type>,
@@ -101,24 +117,31 @@ public final class ScriptContentRegistration {
     private volatile List<InstalledPack> packs = List.of();
     private volatile @Nullable Pack generatedData;
     private volatile @Nullable Pack generatedAssets;
+    private volatile List<VirtualPack> virtualPacks = List.of();
     private Map<String, ResolvedPackage> owners = Map.of();
     private Set<ScriptContentKind.Key> keys = Set.of();
     private Map<ResourceLocation, ScriptCommandDefinition> commands = Map.of();
     private Map<ResourceLocation, ScriptMenuDefinition> menus = Map.of();
+    private Map<String, Map<ModConfig.Type, ScriptNativeConfig>> configurations = Map.of();
+    private record NativeRegistry(Registry<ScriptRegistryEntry.Value> registry,
+                                  Map<ResourceLocation, ScriptRegistryEntry.Value> entries) {}
+    private final Map<ResourceLocation, NativeRegistry> nativeRegistries = new LinkedHashMap<>();
 
     @Inject PackageSystem packages;
     @Inject @Named("modEventBus") IEventBus modBus;
     @Inject @Named("forgeEventBus") IEventBus gameBus;
+    @Inject @Named("modContainer") ModContainer modContainer;
 
     @PostConstruct
     void install() {
         modBus.addListener(this::register);
-        modBus.addListener(this::registerFeature);
+        modBus.addListener(this::registerScriptTypes);
         modBus.addListener(this::registerMenus);
         modBus.addListener(this::attributes);
         modBus.addListener(this::bucketCapabilities);
         modBus.addListener(this::findPacks);
         gameBus.addListener(this::startWorld);
+        gameBus.addListener(this::deviceLifecycle);
         gameBus.addListener(this::finishCapturedRemoval);
         gameBus.addListener(this::tickWorld);
         gameBus.addListener(this::stopWorld);
@@ -126,8 +149,18 @@ public final class ScriptContentRegistration {
         gameBus.addListener(this::registerPermissions);
     }
 
-    private void registerFeature(RegisterEvent event) {
+    private void registerScriptTypes(RegisterEvent event) {
         event.register(Registries.FEATURE, ScriptBlockFeature.ID, ScriptBlockFeature::new);
+        event.register(Registries.CHUNK_GENERATOR, ScriptTerrainGenerator.ID, () -> ScriptTerrainGenerator.SCRIPT_CODEC);
+        event.register(Registries.RECIPE_SERIALIZER, ScriptCraftingRecipe.ID, () -> ScriptCraftingRecipe.SERIALIZER);
+        event.register(Registries.COMMAND_ARGUMENT_TYPE, ScriptCommandArgument.ID,
+                () -> ArgumentTypeInfos.registerByClass(ScriptCommandArgument.class, ScriptCommandArgument.INFO));
+        NativeRegistry declared = nativeRegistries.get(event.getRegistryKey().location());
+        if (declared != null) {
+            for (Map.Entry<ResourceLocation, ScriptRegistryEntry.Value> entry : declared.entries().entrySet()) {
+                event.register(declared.registry().key(), entry.getKey(), entry::getValue);
+            }
+        }
     }
 
     private void registerMenus(RegisterEvent event) {
@@ -204,8 +237,7 @@ public final class ScriptContentRegistration {
             if (owner.info().entry().register().isEmpty()) continue;
             String name = owner.info().name();
             try {
-                ScriptGameRegistry registry = new ScriptGameRegistry(Objects.requireNonNull(name, "Content package requires a name"),
-                        reserved, commandRoots);
+                ScriptGameRegistry registry = new ScriptGameRegistry(owner, reserved, commandRoots);
                 try {
                     ScriptPackage.registerContent(owner, isolated, registry);
                 } finally {
@@ -221,19 +253,41 @@ public final class ScriptContentRegistration {
 
         Map<ResourceLocation, ScriptCommandDefinition> declaredCommands = new LinkedHashMap<>();
         Map<ResourceLocation, ScriptMenuDefinition> declaredMenus = new LinkedHashMap<>();
+        Map<String, Map<ModConfig.Type, ScriptNativeConfig>> declaredConfigs = new LinkedHashMap<>();
         for (ScriptGameRegistry registry : declarations) {
             addRegistrations(registry);
+            registry.animationParameters.values().forEach(FsmRegistries.GLOBAL.vars()::registerShared);
+            registry.nativeRegistries.forEach((id, definition) -> {
+                ResourceKey<Registry<ScriptRegistryEntry.Value>> key = ResourceKey.createRegistryKey(id);
+                Registry<ScriptRegistryEntry.Value> created = event.create(new RegistryBuilder<>(key).sync(definition.sync()));
+                nativeRegistries.put(id, new NativeRegistry(created, new LinkedHashMap<>(definition.entries())));
+            });
             declaredCommands.putAll(registry.commands);
             declaredMenus.putAll(registry.menus);
+            if (!registry.configurations.isEmpty()) {
+                registry.configurations.forEach((type, config) -> config.register(modContainer, registry.namespace(), type));
+                declaredConfigs.put(registry.namespace(), Map.copyOf(registry.configurations));
+            }
         }
         generatedData = generatedData(declarations);
         generatedAssets = generatedAssets(declarations);
+        virtualPacks = virtualPacks(declarations);
         commands = Map.copyOf(declaredCommands);
         menus = Map.copyOf(declaredMenus);
+        configurations = Map.copyOf(declaredConfigs);
         owners = Map.copyOf(contentOwners);
         keys = Set.copyOf(reserved);
         packs = List.copyOf(installed);
         if (!keys.isEmpty()) LOGGER.info("Declared {} script content types in {} packages", keys.size(), owners.size());
+    }
+
+    @Nullable ScriptNativeConfig configuration(String namespace, ModConfig.Type type) {
+        return configurations.getOrDefault(namespace, Map.of()).get(type);
+    }
+
+    @Nullable Registry<ScriptRegistryEntry.Value> nativeRegistry(ResourceLocation id) {
+        NativeRegistry declared = nativeRegistries.get(id);
+        return declared == null ? null : declared.registry();
     }
 
     private void addRegistrations(ScriptGameRegistry declarations) {
@@ -284,10 +338,21 @@ public final class ScriptContentRegistration {
         declarations.entities.forEach((id, definition) -> {
             EntityReg<ScriptContentMob> entity = EntityReg.of(id.getPath(),
                     (type, level) -> new ScriptContentMob(type, level, this, id, definition));
-            entity.size(definition.width(), definition.height()).clientTrackingRange(definition.trackingRange());
             if (definition.fireImmune()) entity.fireImmune();
-            entity.withProperty(ResourceLocation.class, ignored -> id).setParent(KasugaLibApplication.REGISTRY);
+            registerEntity(entity, id, definition.width(), definition.height(), definition.trackingRange(), definition.visual());
             entities.add(new RegisteredEntity(entity, definition));
+        });
+        declarations.props.forEach((id, definition) -> {
+            EntityReg<ScriptContentProp> entity = EntityReg.of(id.getPath(),
+                    (type, level) -> new ScriptContentProp(type, level, this, id, definition));
+            if (!definition.persistent()) entity.noSave();
+            registerEntity(entity, id, definition.width(), definition.height(), definition.trackingRange(), definition.visual());
+        });
+        declarations.projectiles.forEach((id, definition) -> {
+            EntityReg<ScriptContentProjectile> entity = EntityReg.of(id.getPath(),
+                    (type, level) -> new ScriptContentProjectile(type, level, this, id, definition));
+            if (!definition.persistent()) entity.noSave();
+            registerEntity(entity, id, definition.width(), definition.height(), definition.trackingRange(), definition.visual());
         });
         declarations.items.forEach((id, definition) -> {
             ItemReg<Item> item = ItemReg.<Item>of(id.getPath(), properties -> definition.document()
@@ -330,6 +395,13 @@ public final class ScriptContentRegistration {
                         .setParent(KasugaLibApplication.REGISTRY));
     }
 
+    private <T extends Entity & ScriptEntityLifecycle.Owner> void registerEntity(EntityReg<T> reg, ResourceLocation id,
+            float width, float height, int trackingRange, ScriptEntityVisual visual) {
+        reg.size(width, height).clientTrackingRange(trackingRange);
+        reg.withProperty(ResourceLocation.class, ignored -> id).setParent(KasugaLibApplication.REGISTRY);
+        entityRenderers.add(new RegisteredRenderer<>(reg, visual, width));
+    }
+
     private void attributes(EntityAttributeCreationEvent event) {
         for (RegisteredEntity entity : entities) {
             ScriptContentDefinitions.Entity definition = entity.definition();
@@ -344,7 +416,7 @@ public final class ScriptContentRegistration {
         for (ScriptCreativeTabDefinition tab : creativeTabs) tab.validateItems();
     }
 
-    List<RegisteredEntity> entities() { return entities; }
+    List<RegisteredRenderer<?>> entityRenderers() { return entityRenderers; }
     List<ItemReg<Item>> documentItems() { return documentItems; }
     List<ItemReg<ScriptContentItem.AsBucket>> fluidBuckets() { return fluidBuckets; }
     Map<DocumentComponentReg<ScriptDocumentText.Type>,
@@ -368,12 +440,19 @@ public final class ScriptContentRegistration {
         Map<String, String> files = new LinkedHashMap<>();
         Set<ResourceLocation> modelResources = new java.util.LinkedHashSet<>();
         for (ScriptGameRegistry registry : declarations) {
+            modelResources.addAll(registry.modelResources);
             registry.fluids.forEach((id, fluid) -> addFluidModels(files, id, fluid));
             for (ScriptContentDefinitions.Block block : registry.blocks.values()) {
                 if (block.model() != null) modelResources.add(block.model().id());
             }
             for (ScriptContentDefinitions.Entity entity : registry.entities.values()) {
-                if (entity.model() != null) modelResources.add(entity.model().id());
+                if (entity.visual().model() != null) modelResources.add(entity.visual().model().id());
+            }
+            for (ScriptContentProp.Definition prop : registry.props.values()) {
+                if (prop.visual().model() != null) modelResources.add(prop.visual().model().id());
+            }
+            for (ScriptContentProjectile.Definition projectile : registry.projectiles.values()) {
+                if (projectile.visual().model() != null) modelResources.add(projectile.visual().model().id());
             }
             for (Map.Entry<ResourceLocation, ScriptContentDefinitions.ItemType> entry : registry.items.entrySet()) {
                 ScriptContentDefinitions.ItemType item = entry.getValue();
@@ -417,16 +496,38 @@ public final class ScriptContentRegistration {
     private static @Nullable Pack generatedPack(String name, String description, PackType type, Pack.Position position,
                                                 Map<String, String> files) {
         if (files.isEmpty()) return null;
+        Map<VfsPath, byte[]> payload = new LinkedHashMap<>();
+        files.forEach((nameInPack, value) -> payload.put(VfsPath.of(nameInPack).requirePortable(),
+                value.getBytes(StandardCharsets.UTF_8)));
+        return vfsPack(name, description, type, position, payload);
+    }
+
+    private static List<VirtualPack> virtualPacks(List<ScriptGameRegistry> declarations) {
+        Map<ResourceLocation, VirtualPack> packs = new LinkedHashMap<>();
+        for (ScriptGameRegistry registry : declarations) {
+            for (Map.Entry<ResourceLocation, ScriptResourcePack> entry : registry.resourcePacks.entrySet()) {
+                ResourceLocation id = entry.getKey();
+                if (packs.containsKey(id)) throw new IllegalArgumentException("Duplicate virtual resource pack: " + id);
+                String name = "kasuga/script-virtual/" + id.getNamespace() + "/" + id.getPath();
+                ScriptResourcePack contents = entry.getValue();
+                Pack pack = vfsPack(name, "Kasuga script pack " + id, contents.type(), Pack.Position.TOP, contents.files());
+                packs.put(id, new VirtualPack(contents.type(), pack));
+            }
+        }
+        return List.copyOf(packs.values());
+    }
+
+    private static Pack vfsPack(String name, String description, PackType type, Pack.Position position,
+                                Map<VfsPath, byte[]> files) {
         InMemoryVfs vfs = new InMemoryVfs(name);
-        try {
-            vfs.writeString(VfsPath.of("pack.mcmeta"), """
+        try (VfsWriteTransaction writes = vfs.beginTransaction()) {
+            writes.putString(VfsPath.of("pack.mcmeta"), """
                     {"pack":{"pack_format":%d,"description":"%s"}}
                     """.formatted(SharedConstants.getCurrentVersion().getPackVersion(type), description));
-            for (Map.Entry<String, String> file : files.entrySet()) {
-                VfsPath path = VfsPath.of(file.getKey()).requirePortable();
-                vfs.mkdirs(path.parent());
-                vfs.writeString(path, file.getValue());
+            for (Map.Entry<VfsPath, byte[]> file : files.entrySet()) {
+                writes.putBytes(file.getKey(), file.getValue());
             }
+            writes.commit();
         } catch (IOException failure) {
             throw new IllegalStateException("Could not build " + description, failure);
         }
@@ -456,6 +557,9 @@ public final class ScriptContentRegistration {
             }
             if (type == PackType.SERVER_DATA && generatedData != null) output.accept(generatedData);
             if (type == PackType.CLIENT_RESOURCES && generatedAssets != null) output.accept(generatedAssets);
+            for (VirtualPack virtualPack : virtualPacks) {
+                if (virtualPack.type() == type) output.accept(virtualPack.pack());
+            }
         });
     }
 
@@ -493,9 +597,31 @@ public final class ScriptContentRegistration {
     @Nullable ScriptCommandDefinition command(ResourceLocation id) { return commands.get(id); }
 
     @Nullable ScriptMenuDefinition menu(ResourceLocation id) { return menus.get(id); }
+    Map<ResourceLocation, ScriptMenuDefinition> menus() { return menus; }
 
     private void startWorld(ServerAboutToStartEvent event) {
         if (!keys.isEmpty()) worlds.put(event.getServer(), new ScriptContentEvents());
+    }
+
+    private void deviceLifecycle(GlobalDeviceEvent event) {
+        ScriptContentEvents world = world(event.server());
+        if (world == null || !(event.device() instanceof ScriptDeviceValue device)) return;
+        ResourceLocation type = DeviceRegistries.DEVICE.getKey(device.getType());
+        if (type == null) return;
+        String hook = event.action().name().toLowerCase(Locale.ROOT);
+        world.lifecycle(ScriptContentKind.DEVICE, type, hook, () -> {
+            Map<String, Object> snapshot = ScriptDevice.snapshot(event.id(), device);
+            if (event.source() != null) {
+                snapshot.put("source", ScriptDevice.snapshot(event.source().id(), event.source().device()));
+            }
+            if (event.attribute() != null) {
+                ResourceLocation attributeType = DeviceRegistries.DEVICE_ATTRIBUTE.getKey(event.attribute().getType());
+                snapshot.put("attributeType", attributeType == null ? null : attributeType.toString());
+                snapshot.put("attributeValue", event.attribute() instanceof ScriptDeviceAttribute attribute
+                        ? GameData.decode(attribute.value()) : null);
+            }
+            return snapshot;
+        });
     }
 
     private void tickWorld(ServerTickEvent.Pre event) {

@@ -184,6 +184,32 @@ GameRegistry.item("compass_tool", {
 
 方块和实体都可用 `model.stateMachine` 绑定资源包中的 FSM。服务端通过 `block.animation(done)` 或 `entity.animation(done)` 读取当前机器 ID、版本和各层的活动状态。`setAnimationParameter(id, value, done)` 通过声明的参数 codec 解码 JSON，并交给原生 FSM 处理。参数 ID 使用定义展开后的完整地址，例如 `workshop:helper/start`。FSM 在服务端推进，通过 KasugaLib 的原生同步驱动客户端姿态。[状态机资源与脚本](scripting.md)
 
+`GameRegistry.animationParameter(id, options)` 在启动期声明可跨 FSM 复用的原生参数。类型包括 `bool`、带可选范围的 `int` 和 `float`、带长度限制的 `string`、带候选值的 `choice`，以及三元素 `vec3`。每个参数必须提供合法的 `default`。`sync` 启用原生同步，`ephemeral` 让值在 FSM 每次求值后重置，`externalWritable: false` 将写入限定为机器内部。FSM 资源用 `state_vars` 中的 `reference` 引用共享参数，多个实例各自保存参数值。通过 `block.animationParameter(id, done)` 或 `entity.animationParameter(id, done)` 可以读回当前 JSON 值。
+
+```js
+GameRegistry.animationParameter("stance", { type: "choice", values: ["idle", "alert"], default: "idle", sync: true })
+```
+
+```json
+{"state_vars": [{"name": "stance", "reference": "workshop:stance"}]}
+```
+
+### 非活体实体、投射物和渲染器
+
+`GameRegistry.prop(id, options)` 注册非活体实体。`width`、`height` 和 `trackingRange` 设置原版碰撞盒与跟踪范围。可指定 `gravity`、每 tick 的速度系数 `drag`、乘客数量 `seats`、碰撞开关 `collidable` 和是否能被选中 `pickable`。`persistent: false` 跳过区块存档。通过 `entities.spawn` 生成，用同一个 `ScriptEntity` 句柄移动、搭载乘客、读写数据或移除。
+
+`GameRegistry.projectile(id, options)` 注册原生可投掷实体。`lifetime` 和 `gravity` 控制飞行，`damage` 设置命中实体时的原版投掷伤害。`discardOnHit` 默认为 `true`。`entities.launch(dimension, id, { x, y, z, vx, vy, vz, owner }, done)` 在已加载区块发射投射物。速度用每 tick 的位移表示。指定施放者时，原版伤害归属使用该维度中已加载的实体。`entity.projectile_impact` 可拦截原版命中流程，`projectile_hit` 则在脚本投射物处理命中后通知。
+
+`GameRegistry.entityRenderer(id, options)` 声明可被多类实体复用的客户端渲染器。使用 `renderer` 引用同包已声明的 ID。选项包括物品模型 `displayItem`、缩放 `displayScale`、KasugaLib 模型 `model`、原版阴影 `shadowRadius` 和朝向模式 `facing`。`yaw` 随水平朝向，`heading` 同时使用俯仰角，`camera` 面向当前渲染视角，`fixed` 使用固定朝向。
+
+```js
+const markerRenderer = GameRegistry.entityRenderer("marker_renderer", {
+  displayItem: "minecraft:amethyst_shard", facing: "camera", shadowRadius: 0
+})
+GameRegistry.prop("marker", { renderer: markerRenderer, collidable: true })
+GameRegistry.projectile("pulse", { renderer: markerRenderer, gravity: 0, lifetime: 60 })
+```
+
 ### 原版实体 AI
 
 在 `GameRegistry.entity()` 的声明中用 `goals` 组合行动，用 `targetGoals` 组合攻击目标选择。两个数组都使用原版 GoalSelector，较小的 `priority` 优先。省略时该选择器没有已注册目标。实体仍可通过 `entity.navigate()` 和 `entity.setTarget()` 由脚本直接控制。
@@ -283,6 +309,7 @@ Game.effects().behavior("focus", "tick", ({ entity, effect, snapshot }) => {
 | 实体 | `mount_attempt` / `dismount_attempt` | 原版进入上坐骑或离开坐骑的校验流程，快照含坐骑 `vehicle`。 |
 | 实体 | `effect_apply` / `effect_remove` / `effect_expire` | 观察状态效果处理流程，快照附带 `effect`。应用流程中还可带已有的 `previous` 和施加者 UUID `source`。 |
 | 实体 | `spawn_attempt` / `travel` / `drops` | 进入原版生成、跨维度或死亡掉落流程，字段与对应的 `entity.*` 事件一致。 |
+| 实体 | `projectile_hit` | 脚本投射物完成一次命中处理。快照含 `projectileOwner`、命中位置 `impact.point`，以及 `impact.block` 或 `impact.target`。 |
 | 物品 | `inventory_tick` / `craft` | 玩家库存中的堆叠被 tick，快照含全局槽位号 `slotIndex` 和选中状态 `selected`。玩家取出合成结果时触发 `craft`。 |
 | 物品 | `use` / `use_on` / `interact_entity` / `attack_entity` / `finish` / `pickup` / `toss` | 尝试使用、对方块或实体操作、完成使用、拾取或丢弃。物品自身字段与对应的 `item.*` 事件一致。 |
 | 物品 | `use_start` / `use_tick` / `use_stop` | 开始持续使用、每个使用 tick 和主动松开。快照含使用手和 `remainingTicks`。 |
@@ -353,6 +380,7 @@ events.on("block.break", "minecraft:lever", event => {
 | --- | --- |
 | `entities.get(dimension, uuid)` | 按维度和 UUID 获取实体句柄。 |
 | `entities.spawn(dimension, type, x, y, z, done)` | 在已加载位置生成实体，返回实体快照。Mob 使用原版生成初始化。 |
+| `entities.launch(dimension, type, options, done)` | 在已加载位置发射原版或脚本投射物，返回含施放者 UUID 的快照。速度大小最多每 tick 八格。 |
 | `entities.players(done)` | 返回当前在线玩家的实体快照列表。 |
 | `entities.near(dimension, x, y, z, radius, limit, done)` / `entities.near(dimension, typeId, x, y, z, radius, limit, done)` | 查找球形范围内已加载的实体。第二种调用可指定实体类型。半径最大 128 格，最多返回 512 个，结果顺序由世界查询决定。 |
 | `entity.uuid()` / `dimension()` | 读取句柄的地址。 |
@@ -552,10 +580,11 @@ if (Game.menus().available("vanilla")) {
 | API | 行为 |
 | --- | --- |
 | `worlds.list(done)` / `worlds.get(dimension)` | 列出当前维度快照，或取得指定维度的句柄。 |
+| `worlds.load(dimension, done)` / `worlds.unload(dimension, done)` | 装载启动时注册的维度，或保存并卸载无玩家的副维度。 |
 | `world.get(done)` | 返回维度 ID、游戏时间、昼夜时间、建筑高度范围、难度、天空光和当前天气。上界 `maxY` 不含该高度。 |
 | `world.block(x, y, z)` | 复用相同地址的 `Game.blocks().at()` 句柄。 |
 | `world.chunk(chunkX, chunkZ, done)` | 查询已在内存中的完整区块，返回区块坐标及当前 tick 状态，查不到返回 `null`。坐标单位是区块。 |
-| `world.chunkHandle(chunkX, chunkZ)` | 返回该区块的复用句柄。`pin(mode, done)` 申请原版区块票据，`get(done)` 查询完成后的状态。`release(done)` 或脚本包卸载会归还票据。 |
+| `world.chunkHandle(chunkX, chunkZ)` | 返回该区块的复用句柄。`pin(mode, done)` 申请原版区块票据，`get(done)` 查询完成后的状态。主动释放、维度卸载或脚本包卸载时归还票据。 |
 | `world.biomeAt(x, y, z, done)` / `world.heightAt(x, z, heightmap, done)` | 查询已加载位置的生物群系 ID 或高度图。高度图返回匹配顶方块的上一格 Y，支持 `world_surface`、`ocean_floor`、`motion_blocking` 和 `motion_blocking_no_leaves`。 |
 | `world.blocks(x, y, z, endX, endY, endZ, done)` / `world.fill(..., id, properties, done)` | 读取或替换两个含端点角之间的区域。最多 4096 格，操作前校验整个区域已加载。读取时 X 先递增，填充返回实际改变数。 |
 | `world.raycast(ray, done)` | 对已加载区域执行 128 格以内的原版方块和流体射线。命中包含方块句柄、面、坐标和是否从内部开始，未命中返回 null。 |
@@ -565,6 +594,8 @@ if (Game.menus().available("vanilla")) {
 | `world.setDayTime(ticks, done)` / `world.setWeather(type, duration, done)` | 设定昼夜时间或一段时间的天气。tick 为游戏刻，天气为 `clear`、`rain` 或 `thunder`。 |
 
 脚本入口可以订阅 `world.ready` 获取会话启用时已经存在的维度。后续的 `world.load`、`world.unload` 和区块钩子通知原生生命周期。区块加载通知可能早于其进入可访问状态，后续操作可用 `world.chunk()` 检查当前状态。
+
+每个服务端 tick 结束时依次执行至多一个装卸请求。`load` 返回与 `get` 相同的世界句柄，维度已加载时直接返回该句柄。卸载成功返回 `true`，已经卸载时返回 `false`。主世界和有玩家的维度会返回错误。卸载结束维度中的脚本寻路和物理模拟，重新装载时会恢复磁盘中的原版和 NeoForge 持久化区块票据。世界、区块和方块句柄可在重载后继续使用。运行期装卸状态仅在当前服务器会话内有效。
 
 ```js
 // @ts-check
@@ -618,17 +649,36 @@ events.emit(name, data) 向同一逻辑端当前游戏运行时的脚本发布 c
 | `item.toss` | 服务端 | 玩家丢弃物品的快照，以及将生成的掉落物 UUID itemEntity。 |
 | `item.craft` | 服务端 | 玩家取出合成产物时报告产物和当时的合成格内容。 |
 | `menu.open` / `menu.close` | 服务端 | 原版容器菜单的打开和关闭。快照含 player、menuId、slots 和可用的 type。 |
-| `menu.click` / `menu.clicked` | 服务端 | 脚本储物菜单的点击前后快照，含菜单槽位、点击类型、槽内与光标堆叠。`menu.click` 可拦截。 |
+| `menu.click` / `menu.clicked` | 服务端 | 玩家通过服务端校验的菜单点击前后快照，含菜单槽位、点击类型、槽内与光标堆叠。`menu.click` 可拦截。 |
+| `crafting.preview` | 服务端 | 原生合成菜单准备显示产物时，或合成器准备产出时发送。按配方 ID 筛选，可拦截。 |
 | `menu.stack` | 服务端 | 原版物品叠放操作的前置通知，包含点击动作、所在菜单和两侧堆叠。可拦截。 |
 | `menu.action` / `menu.input` | 服务端 | 活动脚本菜单的按钮事件与控件输入，发给菜单所属包。 |
 | `ui.action` / `ui.input` | 客户端 | 脚本屏幕或世界面板的按钮事件与控件输入。 |
 | `package.config_changed` | 配置变更的一端 | 包 JSON 配置的原值与新值。 |
 | `form.input` | 服务端 | 仅向活动表单所属包报告字段变化或按钮点击。含玩家、表单 UUID、版本和完整字段快照。 |
 | `command.before` | 服务端 | 命令文本、根节点和完整来源快照。可按根节点 ID 接管执行。 |
-| `command.result` | 服务端 | 通过脚本执行的命令结果、消息、执行来源和发起包名。 |
+| `command.result` | 服务端 | 脚本执行、原生调用和数据包函数指令行的命令结果，含执行来源、成功状态和数值结果。 |
 | `create.device` | 服务端 | 脚本列车设备的初始化与间隔 tick，含设备类型、列车 UUID 和当前维度。 |
 
 `server.stopping` 在宿主开始停服时发出，`server.stopped` 在世界保存和宿主关闭后发出。回调在所属脚本线程依次处理，事件携带最终 tick。两者用于记录和清理脚本内部状态。世界写入应在停服前通过世界数据 API 完成。
+
+`menu.click` 和 `menu.clicked` 覆盖原生、第三方及脚本菜单。按 `id` 过滤时，脚本储物菜单使用方块 ID，已注册菜单使用菜单类型 ID，玩家随身库存使用 `minecraft:inventory`。方块储物菜单还提供方块坐标和状态属性。点击遭接管时，服务端重发槽位和光标状态。本次点击只发出前置事件。若点击关闭或切换菜单，后置事件仍携带原菜单的快照。方块的 `inventory_click` 和 `inventory_clicked` 行为回调共用同一次点击产生的快照。`menu.stack` 对应原版菜单内的物品叠放动作。
+
+`command.result` 的 `origin` 可为 `script`、`native` 或 `function`。脚本发起的命令返回消息和包名。原生命令与函数指令行可按命令根 ID 过滤，消息沿原生路径发给原执行来源。执行队列汇总当前指令的成功回调，`execute` 分叉时将成功分支的结果相加。`reported` 表示引擎确实回报了结果。解析失败、执行被接管或函数没有返回值时，`reported` 为 `false`。函数中的每条已执行指令各自报告结果。
+
+### 第三方事件
+
+扩展模组可用 Java 的 `ScriptExternalEvents.bindServer`、`bindCancellableServer` 或 `bindClient` 把 NeoForge 事件总线上的事件声明为 `external:<namespace>:<path>`。注册时指定总线、事件类、事件优先级、适配器 ID 和快照函数。服务端绑定还需要提供从事件取出服务器实例的函数。返回的订阅可用 `close()` 注销。可拦截的适配器应在服务端脚本初始化前注册。
+
+快照函数在发出原生事件的线程上运行。快照字段使用 JSON 兼容值，`event` 由桥接层填写，`id` 默认为适配器 ID，也可以通过快照设置目标资源 ID。提供 `dimension`、`player` 或 `actor` 字段时，可沿用 `EventSelection` 的对应过滤器。只有使用 `bindCancellableServer` 声明的事件可以被脚本接管。
+
+```js
+const events = Game.events()
+events.listen("external:workshop:machine_start", {
+  id: "workshop:press",
+  fields: { automatic: true }
+}, event => console.log(event.id))
+```
 
 ## 客户端和服务端通信
 
@@ -811,6 +861,8 @@ commands.register("workshop_time", 2, call => {
 
 参数按声明顺序解析，支持整数、浮点数、布尔、单词、带引号的字符串、剩余文本、资源 ID、方块坐标、维度、实体和玩家选择器。可选参数应放在必填参数之后。`values` 使用参数名索引，坐标为三元素数组，单个实体或玩家为 UUID，选择多个目标时返回 UUID 数组。补全函数可以在一秒内调用 `commands.suggest` 回复候选值。
 
+用 `GameRegistry.commandArgument(id, { fields, separator })` 声明可复用的 Brigadier 参数，再在同包命令的参数列表中用 `{ name, type: "custom", argument: id }` 引用。一个参数占一个无空白单词，包含 1–8 个由分隔符连接的字段。默认分隔符为逗号。字段支持 `word`、资源 `id`、`bool`、带边界的 `integer` 和固定候选 `choice`。客户端命令树包含同一份解析规则。服务端默认补全布尔值和枚举候选，也可绑定脚本补全。回调的 `values[name]` 以字段名为键返回已解析的对象。
+
 ```js
 // register.js
 GameRegistry.command("relay", {
@@ -897,9 +949,19 @@ GameRegistry.lootTable("starter", {
 
 `matchCrafting(dimension, width, height, slots, done)` 使用原版配方管理器匹配 1–3 格宽、1–3 格高的合成输入。按行传入物品堆，空槽用 `null`。成功返回配方 ID、产物快照及与输入槽位对齐的剩余物品，查无匹配时返回 `null`。方法只试算配方，不消耗库存。
 
+`GameRegistry.crafting(id, { recipe, remainders })` 声明由脚本配方序列化器加载的合成配方。`recipe` 包含 `shaped` 或 `shapeless` 的原版配方体。`remainders` 中每项用 `ingredient` 指定输入物品 ID，用 `stack` 指定每个匹配槽位留下的物品堆。玩家可以手工放料，合成器也使用相同的配方。
+
+`crafting.preview` 携带配方 ID、输入格宽高、槽位和产物快照。模式 `menu` 携带玩家 UUID，模式 `crafter` 携带方块坐标。拦截菜单模式会清除本次结果，拦截合成器模式会保留本次输入。试算接口只求值配方。
+
 `Game.gameplay().dropRule(options)` 在原版生成方块或实体的掉落后、加入世界前应用规则，可移除、替换或追加堆叠，也可设置方块掉落的经验。替换项使用指定类型的默认堆叠。低优先级先应用，高优先级能继续修改结果。`removeDropRule(id)` 撤销规则，脚本包重载也会撤销旧规则。
 
 `GameRegistry.dimensionType` 和 `dimension` 分别向生成的数据包写入原版维度类型和维度定义。与其他 worldgen JSON 一样，注册入口执行后由 Minecraft 在读档时加载。
+
+`GameRegistry.terrainDimension(id, { type, settings, stages })` 在原版平坦地形设置上增加自定义生成阶段。每项 `stage` 引用一个 placed feature，在 `before_features` 或 `after_features` 阶段按声明顺序运行。种子随世界和区块坐标变化，`chance: n` 表示每个区块有 1/n 的概率进入该特性。`x`、`z` 是区块内坐标，默认 8，`y` 从该维度最低高度计算，默认 0。生成线程读取注册时的数据并通过原版生成接口放置特性。
+
+### 脚本原生注册表
+
+`GameRegistry.registry(id, { sync })` 创建一个由 NeoForge 管理的静态注册表。`GameRegistry.registryEntry(registry, id, value)` 把包内 JSON 值注册到其中。客户端和服务器都从已安装的内容包加载值。`sync: true` 同步注册表的数字 ID 映射。服务端通过 `Game.gameplay().registry(id)` 取得复用句柄，用 `entries(namespace, limit, done)` 列出条目，再用 `entry(id).get(done)` 读取快照。条目未注册时返回 `null`。
 
 `GameRegistry.blockFeature` 可以声明最多 96 项相对方块放置。每项带有 `offset`、原版 `state` 及可选的原版方块谓词 `when`，按声明顺序应用。可用 `worldgen("placed_feature", …)` 绑定原版放置修饰器，用 `GameRegistry.biomeModifier` 把放置特性加入群系。`Game.gameplay().placeBlockFeature(dimension, id, x, y, z, done)` 可在运行时手动放置，要求原点和所有目标区块已加载。世界生成线程直接使用声明中的数据和原版谓词。
 
@@ -929,6 +991,8 @@ GameRegistry.deviceAttribute("group", { indexable: true })
 
 `Game.devices()` 返回可复用句柄，可以创建和列举当前世界中的设备，读写或删除脚本定义设备，添加、移除和查询注册属性。设备和持久属性在原版存档或正常停服时写入世界的 `devices/`。属性查询按 JSON 值匹配，对象字段顺序不影响结果。重复增删同一属性返回 `false`，已被其他设备占用的唯一属性会返回错误。
 
+`device.merge(source, done)` 合并同类型设备。JSON 对象的源字段补入目标，重名字段保留目标值。相同的非对象值也可合并。两个不同的非对象值或类型不匹配时返回错误。合并成功后，源属性转移到目标，源设备从存档移除。
+
 ```js
 Game.devices().create("workshop:counter", (device, error) => {
   if (error !== null) return
@@ -955,21 +1019,53 @@ if (create.available()) {
 }
 ```
 
-`trackAt(dimension, x, y, z)` 复用一个轨道地址句柄。`get(done)` 读取材质、轨道轴向及法向量。`align(dx, dy, dz, done)` 加上由 Create 选择的轴向和正负方向。`block()` 返回相同坐标的普通方块句柄。客户端可用 `Game.scenes().followContraption(entity, x, y, z, done)` 把场景挂在已追踪的车体或其他 Create 机械结构上。
+`trackAt(dimension, x, y, z)` 复用一个轨道地址句柄。`get(done)` 读取材质、轴向、法向量和曲线的另一端坐标。`align(dx, dy, dz, done)` 加上由 Create 选择的轴向和正负方向。`connect(x, y, z, player, extend, done)` 使用在线玩家的朝向与主手轨道，调用 Create 放置流程在两个现有端点间铺设轨道。生存模式按 Create 规则消耗库存材料。`disconnect(x, y, z, drop, done)` 删除两个端点间的贝塞尔曲线并更新路网；`drop` 控制是否掉落材料。`block()` 返回相同坐标的普通方块句柄。客户端可用 `Game.scenes().followContraption(entity, x, y, z, done)` 把场景挂在已追踪的车体或其他 Create 机械结构上。
 
-在注册入口用 `GameRegistry.trainDevice("counter", { trips: 0 }, 20)` 给每列车附加一个设备系统。第三个参数是 tick 间隔，`0` 仅启用初始化通知。服务端通过 `create.device` 事件取得列车 UUID、设备类型和 `initialize` 或 `tick` 阶段，并用 `Game.create().device(train, type)` 读写该列车存档中的 JSON。可用性由双端各自安装的 Create 集成决定，车站装配和原生线路编辑通过 Create 自身的宿主流程操作。
+`stationAt(dimension, x, y, z)` 按站点方块地址复用句柄。`get(done)` 查询站名、关联轨道、装配模式及停靠列车 ID。`rename` 修改站名。`assemblyMode(enabled, [player,] done)` 切换原生装配模式，进入时可能拆解当前列车。`assemble(player, done)` 使用同维度在线玩家作为列车所有者，按 Create 规则装配已放置的转向架和车厢。成功后返回新列车 ID。`disassemble([player,] done)` 拆解停靠列车并开启装配模式，按 Create 规则归还或掉落时刻表。
+
+在注册入口用 `GameRegistry.trainDevice("counter", { trips: 0 }, 20)` 给每列车附加一个设备系统。第三个参数是 tick 间隔，`0` 仅启用初始化通知。服务端通过 `create.device` 事件取得列车 UUID、设备类型和 `initialize` 或 `tick` 阶段，并用 `Game.create().device(train, type)` 读写该列车存档中的 JSON。可用性由双端各自安装的 Create 集成决定。
 
 ## 客户端场景、物理、摄像机、渲染与 UI
 
 `Game.scenes()`、`cameras()`、`rendering()` 和 `ui()` 提供客户端场景、相机、界面和渲染。场景树中的组、模型、结构快照及点光源、面光源和体积光均返回可复用句柄。释放父节点或更换世界也会释放子节点。光源可设置 RGB 或色温、范围与强度，并继承父节点变换。`followEntity`、`followBody` 和 `followContraption` 分别把场景挂在客户端实体、当前包的物理刚体或 Create 机械结构上。`worldPosition` 返回应用挂载和父子变换后的坐标。
 
+客户端模型节点可用 `pose(definition, done)` 设置静态姿态，字段沿用 FSM 的骨骼变换、morph 权重、材质帧、IK 与骨骼可见性。`animation(done)` 返回模型内置的片段名、当前片段、播放时间与播放状态。`playClip(name, loop, done)` 开始播放，`pauseClip`、`resumeClip`、`seekClip` 和 `clipSpeed` 控制播放，`stopPose` 恢复静态基准。播放按客户端游戏 tick 推进，摄像机渲染只采样同一时间线。`boneVisible` 可在模型节点创建后直接使用。
+
+用 `GameRegistry.modelResource("models/display.bbmodel")` 将独立场景模型加入宿主加载列表。自定义格式可在启动脚本中用 `readText` 或 `readBase64` 读取并转换，再用 `resourcePack` 发布为宿主支持的 OBJ、Blockbench、glTF 等格式。场景的 `weatherFilter` 添加随父节点运动的降水过滤体，`weatherSettings` 修改体积、强度与边缘过渡。`pick` 对节点子树中可拾取的结构方块发射世界空间射线，返回最近命中的方块 ID、源内坐标、世界命中点和面。
+
 `Game.physics()` 在客户端和服务端复用 Box3D，提供三种刚体形状、地面、可选 Minecraft 地形碰撞、步进、射线、接触、力、冲量和距离关节。`available` 查询原生库可用性。服务端通过 `body.driveEntity(uuid, done)` 把仿真的刚体位置用于驱动同维度已加载的非玩家实体。实体须未乘坐其他实体。一个实体同时只能有一个驱动刚体，`releaseEntity` 或释放刚体可解除绑定。
 
-摄像机包括玩家相机、自由相机和跟随客户端可见实体的相机。帧捕获返回宽高及 Base64 RGBA 像素。渲染 API 还提供原版粒子发射和客户端黑洞后处理效果。UI API 提供本地表单、世界提示、曲目面板与渐黑转场。
+`physicsWorld.character({ x, y, z, radius, height, groundAngle }, done)` 创建 Box3D 的直立胶囊角色控制器，坐标为脚底位置，`height` 包含两端圆帽。`character.move(dx, dy, dz, done)` 使用原生扫掠和碰撞平面求解滑动，返回脚底位置、实际位移和接地状态。单次位移最多八格。`groundAngle` 指定计为地面的最大坡度，默认 50 度。打开物理世界时启用 `terrain: true`，即可在扫掠区域使用已加载的 Minecraft 方块碰撞形状。脚本提供每次位移，包含重力或跳跃需要的垂直分量。`teleport` 设置脚底位置，下一次 `move` 重新计算接地。释放物理世界也会释放所有角色控制器。
 
-`camera.watchFrames(interval, listener, done)` 按渲染帧数采样，回调仍在脚本线程运行。上一帧尚在等待或处理时会跳过新样本。`camera.viewport(layout, done)` 把离屏相机的 GPU 输出显示在 HUD。`x`、`y`、`width`、`height` 使用从窗口左上角起算的比例坐标，多个视口按 `order` 叠放。离屏相机的基础资源包含本机安装的脚本内容包和生成的物品模型。订阅和视口均可通过句柄释放，释放相机也会关闭所属资源。
+摄像机包括玩家相机、自由相机和跟随客户端可见实体的相机。重复取得玩家摄像机返回包内同一个活动句柄。帧捕获返回宽高及 Base64 RGBA 像素。渲染 API 还提供原版粒子发射和客户端黑洞后处理效果。UI API 提供本地表单、世界提示、曲目面板与渐黑转场。
 
-`Game.rendering().postProcess(name, { view, priority, passes }, done)` 把全屏处理链加入指定视图。每个 pass 使用 `assets/<命名空间>/shaders/core/` 下的资源声明，配置颜色、深度采样器名和输出比例。GLSL 保存在资源文件中。`get` 可查询 shader 状态和已渲染帧数，`enabled` 切换管线，`remove` 释放效果。
+`camera.watchFrames(interval, listener, done)` 每隔 `interval` 个渲染帧尝试采样。客户端的所有包和相机共享每滚动一秒 4,194,304 像素的读回预算，相当于每秒最多读回四张 1024 × 1024 的帧。当同一渲染帧有多路相机可采样时，优先选择最久未收到样本的一路。同一相机本次到期的订阅共用一份帧快照，回调在各自的脚本线程运行。预算不足或上一帧仍在等待、处理时，直接跳过当前样本。`camera.capture(done)` 独立取得下一帧的单次截图。
+
+`camera.viewport(layout, done)` 直接将离屏相机的 GPU 纹理绘制到 HUD。`x`、`y`、`width`、`height` 使用从窗口左上角起算的比例坐标，多个视口按 `order` 叠放。离屏相机的基础资源包含本机安装的脚本内容包和生成的物品模型。订阅和视口均可通过句柄释放，释放相机也会关闭所属资源。
+
+`camera.window({ title, width, height, mode }, done)` 将 GPU 纹理输出到独立原生窗口。默认 `mode` 为 `mirror`，主画面仍显示 Minecraft；`offscreen_only` 在窗口成功接收帧时隐藏主画面。窗口句柄可查询物理像素、已呈现帧数和关闭状态，也可缩放或释放。关闭窗口会释放对应输出订阅。离屏摄像机的 `renderSettings` 可设置渲染距离、质量、mipmap 和环境遮蔽。自由相机的 `playAnimation` 接收按秒计时的位置、角度与光学缩放轨道，支持独立暂停、继续、定位及停止。
+
+`Game.rendering().postProcess(name, { view, priority, passes }, done)` 把全屏处理链加入指定视图。每个 pass 使用 `assets/<命名空间>/shaders/core/` 下的资源声明，可绑定资源包纹理、由脚本显式开放的 uniform，以及 `Game.rendering().buffer()` 创建的 RGBA32F 缓冲采样器。uniform 的类型和取值范围在 shader 加载前校验。`pipeline.setUniform(output, name, value, done)` 可在运行时更新暴露的 uniform。GLSL 保存在资源文件中。`get` 可查询 shader 状态和已渲染帧数，`enabled` 切换管线，`remove` 释放效果。
+
+`Game.rendering().postProcessGraph(name, { view, priority, targets, passes }, done)` 声明非线性的处理链。`targets` 配置中间纹理的分辨率比例和深度附件。pass 可以用 `copy` 复制纹理，也可通过 `shader` 和 `inputs` 把多个目标绑定为命名采样器。`textures` 和 `buffers` 分别绑定 Minecraft 资源纹理与脚本 RGBA32F 采样缓冲，`uniforms` 声明可热更新的标量、向量和矩阵参数。每个目标只能有一个写入者，宿主按依赖顺序执行，最终写回 `main`。`view` 可使用 `camera.id()` 指定某台相机。同一客户端所有脚本包合计最多同时分配八个脚本 GPU 缓冲，每个缓冲最多 16,384 个 vec4，资源随包或客户端世界卸载释放。
+
+每个 pass 的 `inputs` 和 `textures` 合计最多 12 个。先创建 `buffers` 引用的缓冲，再创建后处理管线。释放绑定的缓冲会使管线进入未就绪状态。需要更换缓冲时，使用新缓冲重新创建管线。
+
+`Game.rendering().buffer(name, values, done)` 创建可由后处理 shader 读取的 RGBA32F 缓冲。初始数据按连续 vec4 保存，`set` 替换等长数据，`setRange` 按 vec4 偏移写入完整 texel。图形 API 仍由宿主管理，脚本绘制使用本页描述的后处理 pass、场景光源和 world mesh。
+
+```js
+const graphics = Game.rendering()
+graphics.buffer("instances", [0, 0, 0, 1, 1, 1, 1, 1], (buffer, error) => {
+  if (error !== null) return
+  const data = buffer.id()
+  graphics.postProcessGraph("buffer-preview", {
+    view: camera.id(),
+    passes: [{ to: "main", shader: "workshop:buffer_preview", buffers: [
+      { sampler: "InstanceData", buffer: data }
+    ] }]
+  }, () => {})
+})
+```
 
 ```js
 Game.scenes().open(0, 65, 0, (root, error) => {
@@ -987,7 +1083,7 @@ Game.cameras().free({ x: 0, y: 80, z: 0, width: 160, height: 90 }, (camera, erro
 })
 ```
 
-场景、摄像机、物理、渲染效果和 UI 资源按包和所属世界的生命周期释放。自定义底层渲染后端、原生实体渲染器类和角色控制器构造使用对应的 Java 接口。
+场景、摄像机、物理、渲染效果和 UI 资源按包和所属世界的生命周期释放。
 
 ### 客户端屏幕、HUD 与世界面板
 
@@ -1023,6 +1119,8 @@ Game.ui().panel("workshop_status", definition, (panel, error) => {
 
 `workspace.watch(path, listener)` 按路径前缀订阅，空字符串表示工作区根。每次提交发送一个变化批次。回调在本包脚本线程运行，`unwatch(token)` 释放订阅，也可在回调内调用。托管脚本用 `Resources.workspace(id)` 访问宿主授权的工作区。需要随世界存档的数据可用 `Game.data()`。
 
+`Game.resources().mountWorkspace(done)` 把该工作区挂到 KasugaLib 统一 VFS，返回本会话的挂载路径。通过 `workspace.transaction()` 提交的文件与变更订阅即时对宿主 VFS 消费者可见，消费端以只读方式打开文件。重复挂载返回同一路径，`unmountWorkspace(done)` 解除挂载，包退出时自动解除。工作区在同一会话内重新挂载时保留原有文件。
+
 ```js
 const workspace = Game.resources().workspace()
 const token = workspace.watch("drafts", ({ changes }) => {
@@ -1031,6 +1129,15 @@ const token = workspace.watch("drafts", ({ changes }) => {
 workspace.transaction([
   { type: "write_text", path: "drafts/new.json", text: JSON.stringify({ enabled: true }) },
   { type: "move", path: "drafts/new.json", target: "drafts/current.json" }
+])
+```
+
+在 `entry.register` 中，`GameRegistry.readText(path)` 和 `readBase64(path)` 读取包目录中的素材，每个文件上限为 1 MiB。脚本可以转换源数据后调用 `resourcePack(id, type, files)`，把结果注册为 Minecraft 原生资源包。`type` 取 `assets` 或 `data`，文件的 `path` 相对于本包命名空间，`text` 写入 UTF-8，`base64` 写入原始字节。每个脚本包可注册最多 16 个虚拟资源包，每个资源包最多 256 个文件。每个文件最多 1 MiB，合计最多 8 MiB。宿主用 VFS 读取启动时生成的内容。修改生成脚本后重启宿主。
+
+```js
+const reward = Number(GameRegistry.readText("reward.txt").trim())
+GameRegistry.resourcePack("compiled_rewards", "data", [
+  { path: "function/reward.mcfunction", text: `return ${reward}\n` }
 ])
 ```
 
@@ -1063,31 +1170,31 @@ Game.tasks().every(20, ({ tick }) => console.log("tick", tick))
 
 ## Minecraft 宿主覆盖清单
 
-下表按 Minecraft 宿主的 24 个能力组列出玩法入口。Java 扩展列列出仍由宿主扩展实现的相关能力。事件与注册接口以本页和 `game.d.ts` 的声明为准。
+24 个能力组均有脚本入口。20 组覆盖了表中列出的脚本工作流；4 类宿主扩展能力仍未下放到脚本，跨越屏幕、渲染、设备与文档、模组配置等 5 行。未覆盖项按各自行列出。事件与注册接口以本页和 `game.d.ts` 的声明为准。
 
-| 能力 | 脚本入口 | Java 宿主扩展 |
+| 能力 | 脚本入口 | 尚未下放的宿主扩展 |
 | --- | --- | --- |
 | 方块 | 注册、方块状态、红石、含水、形状、放置与生命周期、方块实体数据、容器及模型。 | — |
-| 实体与玩家 | 活体注册、属性、生命周期、生成、伤害、装备、效果、坐骑、传送、寻路、AI 和模型。 | 自定义原生实体类和渲染器。 |
+| 实体与玩家 | 原生活体、非活体和投射物注册，可复用实体渲染器，生命周期及命中回调，属性、生成、伤害、装备、效果、坐骑、传送、寻路与 AI。 | — |
 | 物品与库存 | 注册、堆叠、耐久、食物、持有行为、掉落、组件、容器间移动和物品模型。 | — |
-| 事件 | 两端 tick、玩家、方块、实体、物品、菜单、命令和自定义事件。支持条件、优先级和规定事件的接管。 | 第三方总线事件桥接、任意菜单的全量点击前后拦截。 |
+| 事件 | 两端 tick、玩家、方块、实体、物品、菜单、命令、自定义和第三方总线事件。支持条件、优先级和规定事件的接管。 | — |
 | 双端通信与表单 | JSON 消息、单发、群发、双向请求响应、字段和按钮事件、版本化更新与关闭。 | — |
 | 世界数据 | 世界 `.dat`、离线玩家数据、多键读写、原子比较与更新、版本迁移、显式写盘及停服通知。 | — |
-| 自定义命令 | 固定根与 Brigadier 根、参数、分支、别名、NeoForge 权限、补全和回复。 | 自定义 Brigadier 参数解析器。 |
-| 游戏内指令 | 服务端执行、玩家身份执行、客户端发送、读取命令树、执行前接管及脚本发起的命令结果。 | 全局命令结果钩子。 |
-| 世界、维度和区块 | 数据包维度、原版区块票据、区域与射线、群系、高度图、游戏规则、边界与时间天气。 | 维度运行期装卸。 |
-| 其他原生注册表 | 状态效果、流体、声音、创造栏、物品与文档组件、全局设备和设备属性。 | 新原生注册表类型。 |
-| 配方、标签与战利品 | 包数据生成、配方查询和原版合成试算、tag 成员、战利品抽取及掉落规则。 | 自定义配方序列化器和实时合成拦截。 |
-| 结构与世界生成 | 原版 worldgen 数据、条件方块放置特性、群系修饰器、结构读取、放置和保存。 | 自定义并行生成阶段与生成器。 |
+| 自定义命令 | 固定根与 Brigadier 根、原生及自定义组合参数、分支、别名、NeoForge 权限、补全和回复。 | — |
+| 游戏内指令 | 服务端执行、玩家身份执行、客户端发送、读取命令树、执行前接管，以及脚本、原生命令和数据包函数指令行的结果。 | — |
+| 世界、维度和区块 | 数据包维度及运行期装卸、原版区块票据、区域与射线、群系、高度图、游戏规则、边界与时间天气。 | — |
+| 其他原生注册表 | 状态效果、流体、声音、创造栏、物品与文档组件、全局设备、设备属性和自定义 JSON 注册表。 | — |
+| 配方、标签与战利品 | 包数据生成、自定义合成配方和余留物、原版合成试算和实时接管、tag 成员、战利品抽取及掉落规则。 | — |
+| 结构与世界生成 | 原版 worldgen 数据、条件方块放置特性、群系修饰器、自定义地形生成器和声明式并行阶段、结构读取、放置和保存。 | — |
 | 屏幕、容器布局与 HUD | 双端表单、配置表单、原版与 LDLib2 菜单、Compose 子树、绑定库存槽、独立屏幕、HUD 和交互式世界面板。 | 自定义原生控件、任意 Compose 组件。 |
-| 资源与 VFS | 包文件读取、托管资源授权、可写工作区、原子事务及路径变更订阅。 | 自定义资源编译器和 VFS 后端。 |
+| 资源与 VFS | 包文件读取、启动期资源编译与原生包注册、可写工作区、原子事务、路径变更订阅和宿主 VFS 挂载。 | — |
 | 定时与任务 | 宿主 tick 任务、间隔任务和 `.dat` 持久化的版本化工作流。 | — |
-| 动画与 FSM | Animator 变量、FSM 条件和动作，以及绑定模型的方块和实体状态与参数。 | 新的原生参数 codec 和姿态后端。 |
-| 场景与模型 | 组、模型、结构快照、变换、骨骼显隐、层布局、光源，支持实体、刚体和 Create 车体挂载。 | 自定义模型格式和场景节点类型。 |
-| 物理与碰撞 | 刚体、地面、地形、力和冲量、关节、接触、射线及实体位置驱动。 | Box3D 原生角色控制器。 |
-| 摄像机、视图和帧输出 | 玩家与离屏相机、姿态和投影、RGBA 捕获、帧订阅与 HUD 视口。 | 自定义图形后端。 |
-| 渲染、粒子、光源与后处理 | 场景光源、原版粒子、黑洞效果、资源驱动的全屏处理链与 shader 状态。 | 自定义渲染视图和底层渲染管线。 |
+| 动画与 FSM | Animator 变量、FSM 条件和动作、共享参数 codec、绑定模型的方块和实体状态与参数，以及场景模型的静态姿态和片段控制。 | — |
+| 场景与模型 | 组、模型、结构快照与拾取、变换、骨骼显隐、层布局、光源、天气过滤体和启动期脚本格式转换，支持实体、刚体和 Create 车体挂载。 | — |
+| 物理与碰撞 | 刚体、地面、地形、力和冲量、关节、接触、射线、实体位置驱动及 Box3D 胶囊角色控制器。 | — |
+| 摄像机、视图和帧输出 | 玩家与离屏相机、姿态与投影、渲染配置、动画轨道、RGBA 捕获、帧订阅、HUD 视口与原生窗口。 | GPU 后端和原生上下文管理。 |
+| 渲染、粒子、光源与后处理 | 场景光源、原版粒子、托管 billboard、黑洞效果、world mesh、按视图组织的全屏处理图、资源纹理、RGBA32F 采样缓冲和已声明的 shader uniform。 | 可编程原生绘制命令、任意 GPU 资源格式和原生渲染管线注册。 |
 | 音频 | 声音注册、服务端广播、客户端空间声源、场景跟随、混音总线与曲目元数据。 | — |
-| 设备、连通图与文档组件 | 持久化设备与属性、有向图寻径与拓扑排序、文本组件与 DocumentItem 渲染。 | 自定义设备实现和文档组件渲染器。 |
-| Create 集成 | 列车、轨网、轨道轴向、原生站点导航、车体挂载和持久化列车设备。 | 站点装配、线路编辑和原生设备实现。 |
-| 模组宿主生命周期与配置 | 端、包名、版本和模组信息、JSON 配置、启动与停服事件和重载。 | Java 模组扩展入口和配置界面。 |
+| 设备、连通图与文档组件 | 脚本设备类型与行为钩子、持久化属性、有向图、文本、矩形和纹理文档层。 | 任意 Java 设备实现和可编程 DocumentItem 自定义绘制器。 |
+| Create 集成 | 列车、轨网、轨道铺设与曲线移除、站点导航与装配、车体挂载和持久化列车设备。 | — |
+| 模组宿主生命周期与配置 | 端、包名、版本和模组信息、JSON 配置、声明式 NeoForge TOML 配置读写、脚本配置表单、启动与停服事件和重载。 | Java 模组扩展入口、自定义 Mod Config 屏幕与设置控件。 |
