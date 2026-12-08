@@ -218,6 +218,29 @@ public class GraalPyEngineTest {
     }
 
     @Test
+    void registeredGlobalsAreAvailableInPackEntries() throws Exception {
+        engine.registerGlobal("Game", new GameApi());
+        String source = """
+                SIDE = Game.side()
+                def later():
+                    return Game.side()
+                """;
+        engine.executeEntry("entry.py", new ByteArrayInputStream(source.getBytes(StandardCharsets.UTF_8)), testPackage);
+        ScriptModuleHandle handle = engine.getLoadedModule("entry.py");
+        assertNotNull(handle);
+        assertEquals("server", handle.getExport("SIDE").asString());
+        assertEquals("server", ((lib.kasuga.scripting.value.ScriptFunction) handle.getExport("later")).execute().asString());
+        assertFalse(handle.getExportNames().contains("Game"));
+    }
+
+    public static final class GameApi {
+        @lib.kasuga.scripting.security.Api
+        public String side() {
+            return "server";
+        }
+    }
+
+    @Test
     void retriesFailedImportsAndKeepsPackagesSeparate(@org.junit.jupiter.api.io.TempDir Path root) throws Exception {
         Path scripts = java.nio.file.Files.createDirectory(root.resolve("scripts"));
         Path shared = scripts.resolve("shared.py");

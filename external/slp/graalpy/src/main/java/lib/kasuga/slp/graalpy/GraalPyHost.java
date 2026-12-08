@@ -69,14 +69,13 @@ public final class GraalPyHost {
                     return spec
 
             _builtins.__import__ = _kasuga_import
-            _kasuga_builtins = dict(vars(_builtins))
             """;
 
     private final Context context;
     private final Value exec;
     private final Value eval;
     private final Value names;
-    private final Value builtins;
+    private final Value registerGlobal;
     private final Value importModule;
     private final Value moduleType;
     private final Value string;
@@ -94,7 +93,7 @@ public final class GraalPyHost {
         this.exec = context.eval("python", "_kasuga_exec");
         this.eval = context.eval("python", "_kasuga_eval");
         this.names = context.eval("python", "_kasuga_names");
-        this.builtins = context.eval("python", "_kasuga_builtins");
+        this.registerGlobal = context.eval("python", "lambda name, value: setattr(_builtins, str(name), value)");
         this.importModule = context.eval("python", "lambda name: _importlib.import_module(str(name))");
         this.moduleType = context.eval("python", "lambda name: __import__('types').ModuleType(str(name))");
         this.string = context.eval("python", "lambda value: str(value)");
@@ -111,8 +110,8 @@ public final class GraalPyHost {
         return context;
     }
 
-    public Value builtins() {
-        return builtins;
+    public void registerGlobal(String name, Object value) {
+        registerGlobal.executeVoid(name, value);
     }
 
     public Value noneValue() {

@@ -333,7 +333,6 @@ public class GraalPyScriptEngine implements ScriptEngine {
         ModuleSource source = Objects.requireNonNull(locateModule(name), name);
         if (source.path().isEmpty()) return host.noneValue();
         Value module = arguments[1];
-        module.putMember("__builtins__", host.builtins());
         module.putMember("require", (ProxyExecutable) args -> {
             if (args.length != 1 || !args[0].isString()) {
                 throw new IllegalArgumentException("require() expects one module name string");
@@ -399,7 +398,7 @@ public class GraalPyScriptEngine implements ScriptEngine {
     public void registerGlobal(String name, Object api) {
         try {
             Object value = converter.toPython(api);
-            host.builtins().putHashEntry(host.string(name), value);
+            host.registerGlobal(name, value);
             context.getBindings("python").putMember(name, value);
         } catch (RuntimeException e) {
             throw new RuntimeException("Failed to register global API: " + name, e);
