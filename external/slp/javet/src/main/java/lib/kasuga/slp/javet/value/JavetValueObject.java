@@ -66,17 +66,14 @@ public class JavetValueObject<T extends V8ValueObject> extends JavetValue<T> imp
     @Override
     public ScriptValue[] getObjectKeys() throws ScriptException {
         assertNotClosing();
-        IV8ValueArray keys = null;
-        IV8Value[] rollbackArray = null;
-        try {
-            keys = delegate.getOwnPropertyNames();
+        IV8Value[] readKeys = null;
+        try (IV8ValueArray keys = delegate.getOwnPropertyNames()) {
             int length = keys.getLength();
-
             ScriptValue[] result = new ScriptValue[length];
-            rollbackArray = new IV8Value[length];
+            readKeys = new IV8Value[length];
             for (int i = 0; i < length; i++) {
                 IV8Value value = keys.get(i);
-                rollbackArray[i] = value;
+                readKeys[i] = value;
                 if(value instanceof IV8ValueReference reference) {
                     reference.clearWeak();
                 }
@@ -84,8 +81,11 @@ public class JavetValueObject<T extends V8ValueObject> extends JavetValue<T> imp
             }
             return result;
         } catch (JavetException e) {
-            JavetResourceUtils.safeClose(keys, rollbackArray);
+            JavetResourceUtils.safeClose((Object) readKeys);
             throw new ScriptException(e);
+        } catch (RuntimeException e) {
+            JavetResourceUtils.safeClose((Object) readKeys);
+            throw e;
         }
     }
 

@@ -126,6 +126,10 @@ public final class NativeBox3D {
     public static native long raycast(int worldId, float originX, float originY, float originZ,
                                       float directionX, float directionY, float directionZ,
                                       float maximumDistance, float[] hit);
+    /** Sweeps an upright capsule and writes the resulting feet position xyz and grounded flag. */
+    public static native boolean moveCharacter(int worldId, float x, float y, float z,
+                                                float radius, float height, float floorNormalY,
+                                                float dx, float dy, float dz, float[] result);
 
     public static native long createBody(int worldId, int bodyType,
                                          float positionX, float positionY, float positionZ,

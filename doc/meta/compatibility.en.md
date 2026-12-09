@@ -34,6 +34,7 @@ The following baseline comes from `gradle.properties`, `build.gradle`, and `grad
 | `modules/generator` | `javaparser-core:3.27.1`, `javaparser-symbol-solver-core:3.27.1` | Build-time code generation only |
 | `modules/resource-compiler` | `night-config:toml:3.6.7`, `gson:2.10.1` | Build-time `compileResources` only |
 | `modules/shader-graal` | `graalvm.polyglot` / `js-language` / `truffle-runtime` `24.1.2` | Optional module; verifiable on plain JVM without launching Minecraft |
+| `external/slp/graalpy` | `polyglot` / `python-language` / `truffle-runtime` `24.1.2`, plus `python-isolate-<os>-<arch>` | Optional Python engine backend; runs Python 3.11.7 (GraalVM interpreted mode), verifiable on plain JVM without launching Minecraft |
 
 ## Optional Mods and Adapter Compatibility
 

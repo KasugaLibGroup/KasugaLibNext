@@ -3,7 +3,6 @@ package lib.kasuga.create.client.weather;
 import com.simibubi.create.content.contraptions.AbstractContraptionEntity;
 import com.simibubi.create.content.contraptions.Contraption;
 import com.simibubi.create.content.trains.entity.CarriageContraptionEntity;
-import lib.kasuga.KasugaLib;
 import lib.kasuga.create.client.model.CreateSceneHosts;
 import lib.kasuga.create.content.contraption.event.ModifyContraptionWeatherEffectEvent;
 import lib.kasuga.create.content.contraption.event.ModifyContraptionWeatherEffectEvent.Mode;
@@ -25,9 +24,6 @@ import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.Tags;
@@ -40,7 +36,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-@EventBusSubscriber(modid = KasugaLib.MODID, value = Dist.CLIENT)
 public final class ContraptionWeatherEffects {
     static final int DISTANCE = 64;
     private static final int MAX_EMISSION_PER_TICK = 128;
@@ -57,7 +52,6 @@ public final class ContraptionWeatherEffects {
         EXTERIORS.remove(contraption);
     }
 
-    @SubscribeEvent
     public static void onClientTick(ClientTickEvent.Post event) {
         Minecraft minecraft = Minecraft.getInstance();
         ClientLevel level = minecraft.level;
@@ -86,11 +80,20 @@ public final class ContraptionWeatherEffects {
             Vec3 motion = entity.position().subtract(entity.getPrevPositionVec());
             double speed = motion.length();
             Mode mode = weatherMode(level, entity.blockPosition(), rain);
-            float amount = mode == Mode.OFF ? 0f : rain * speedAmount(speed);
+            float speedFactor = speedAmount(speed);
+            float amount = mode == Mode.OFF ? 0f : rain * speedFactor;
             float grains = mode == Mode.WATER_MIST ? 0f : amount;
-            ModifyContraptionWeatherEffectEvent effect = NeoForge.EVENT_BUS.post(
-                    new ModifyContraptionWeatherEffectEvent(entity, speed, mode, amount, grains));
-            if (effect.getMode() == Mode.OFF || entity.isRemoved()) continue;
+            ModifyContraptionWeatherEffectEvent effect =
+                    new ModifyContraptionWeatherEffectEvent(entity, speed, mode, amount, grains);
+            if (entity instanceof CarriageContraptionEntity) effect.setSnowWakeAmount(speedFactor);
+            NeoForge.EVENT_BUS.post(effect);
+            if (entity.isRemoved()) continue;
+            float distanceFade = (float) Math.min(1, (DISTANCE - distance) / 16);
+            if (effect.getSnowWakeAmount() > 0f && entity instanceof CarriageContraptionEntity carriage) {
+                CarriageSnowWake.emit(level, carriage, motion, effect.getSnowWakeAmount() * distanceFade,
+                        effect.requiresSkyExposure());
+            }
+            if (effect.getMode() == Mode.OFF) continue;
             if (effect.getFogAmount() > 0f) {
                 boolean drifting = effect.getMode() == Mode.WATER_MIST
                         && (entity instanceof CarriageContraptionEntity || effect.getFogWakeDirection() != null);
@@ -98,8 +101,7 @@ public final class ContraptionWeatherEffects {
                 if (drifting) emitMist(level, effect, motion);
             }
             if (budget > 0 && effect.getParticleAmount() > 0f) {
-                float density = particleDensity * (float) Math.min(1, (DISTANCE - distance) / 16);
-                budget -= emit(minecraft.particleEngine, level, effect, motion, density, budget);
+                budget -= emit(minecraft.particleEngine, level, effect, motion, particleDensity * distanceFade, budget);
             }
         }
         fog = nextFog;
@@ -186,7 +188,7 @@ public final class ContraptionWeatherEffects {
             int baseLifetime = (rear ? 30 : 17) + RANDOM.nextInt(9);
             int lifetime = Math.max(1, (int) Math.round(baseLifetime * lifetimeScale));
             float alpha = (rear ? 0.22f : 0.14f) * Material.WATER.mistWeight(anchor);
-            ContraptionSurfaceMistRenderer.spawnMist(new ContraptionMistPuff(point, velocity, lifetime,
+            ContraptionSurfaceMistRenderer.spawnMist(new ContraptionMistPuff(Material.WATER, point, velocity, lifetime,
                     alpha, RANDOM.nextFloat() * 32f, effect.requiresSkyExposure()));
         }
     }
@@ -236,7 +238,7 @@ public final class ContraptionWeatherEffects {
         return emitted;
     }
 
-    private static int emissionCount(float rate) {
+    static int emissionCount(float rate) {
         int whole = (int) rate;
         return whole + (RANDOM.nextFloat() < rate - whole ? 1 : 0);
     }

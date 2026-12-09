@@ -1,6 +1,7 @@
 package lib.kasuga.core.vfs;
 
 import java.io.IOException;
+import java.util.List;
 
 /**
  * Reversible commit participant, confined to the thread that prepared it. Preparation reserves
@@ -12,6 +13,11 @@ import java.io.IOException;
 public interface VfsPreparedTransaction extends AutoCloseable {
     /** Applies staged mutations without notifying listeners; remains reversible until release. */
     void apply() throws IOException;
+
+    /** Changes applied under the reservation, for validation before release. */
+    default List<VfsChangeEvent.EntryChange> previewChanges() {
+        throw new UnsupportedOperationException("This backend does not preview applied changes");
+    }
 
     /** Restores pre-transaction state and releases the reservation. Must tolerate repeated calls. */
     void rollback() throws IOException;

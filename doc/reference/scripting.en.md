@@ -4,14 +4,19 @@
 
 > For `ScriptBlockRegistry`, `ScriptSubmissionRing`, `ManagedScriptEntryPoint`, and the asynchronous `ScriptTicket` contract in the unified resource platform, see [Unified Resource Platform and Script Tickets](resource-platform.md#script-blocks-and-tickets).
 
+The global `Game` API exposes gameplay objects, events, network requests and forms, world saves, and commands. Installed content packs declare blocks, entities, and items in `entry.register` and bind their behavior in the server entry. [Game Scripting API (Chinese)](game-scripting.md)
+
 ## Modules and Coordinates
 
 | Module | Gradle Project | Mod ID / Packaging | Responsibility |
 | --- | --- | --- | --- |
 | Core scripting runtime | `:modules:scripting` | Merged into `kasuga_lib` (`useModProject`) | Engine abstraction, package scanning, threading model, module registries, timer, `@Api` security feature, FSM API |
 | Javet V8 backend | `:external:slp:javet` | `kasuga_lib_javet` (requires `kasuga_lib`, `AFTER`) | `JavetScriptEngine`, `FastJavetClassConverter`, `JsModuleResolver`, `JavetDownloader` |
+| GraalPy backend | `:external:slp:graalpy` | `kasuga_lib_graalpy` (requires `kasuga_lib`, `AFTER`) | `GraalPyScriptEngine`, `GraalPyHome`, `GraalPyHost`, `PyClassAccessor`, `PyModuleResolver` |
 
-`modules/library/build.gradle` bundles `:modules:scripting` into the primary distribution via `useModProject(project(':modules:scripting'))`; `:external:slp:javet` ships as an optional companion mod (see [Library Packaging and Multiversion Structure](library-packaging.md)).
+`modules/library/build.gradle` bundles `:modules:scripting` into the primary distribution via `useModProject(project(':modules:scripting'))`; `:external:slp:javet` and `:external:slp:graalpy` ship as optional companion mods (see [Library Packaging and Multiversion Structure](library-packaging.md)).
+
+Both backends depend only on the `:modules:scripting` abstraction, and the core layer has zero coupling to any concrete engine: nothing under `modules/scripting/src/main/java` imports `caoccao` or `slp.javet`, and nothing hard-codes `.js` or `"js"`. The language-neutral `RequireResolver`, `MapScriptModuleHandle` and `PackageAwareRequireResolver` live in the core layer's `lib.kasuga.scripting.module` and are shared by both backends.
 
 ## Engine Abstraction and Registry
 
@@ -244,12 +249,34 @@ Each `JavetScriptEngine` owns an isolated `V8Runtime`:
 `JavetScriptEngine` resolves `require(moduleName)` in three stages:
 
 1. Per-engine `ScriptModule` instances (`scriptModules`, e.g., `require("kasuga:timer").default`).
-2. Global built-in suppliers in `BuiltinModuleRegistry.resolve(moduleName)` wrapped with `"default"` export in `JavetModuleHandle`.
+2. Global built-in suppliers in `BuiltinModuleRegistry.resolve(moduleName)` wrapped with `"default"` export in `MapScriptModuleHandle`.
 3. `PackageAwareRequireResolver`:
    - **By package name**: `PackageRegistry.lookup(moduleName)` (scoped registry when configured, otherwise global bean) -> package `main`.
-   - **Relative (`./...`, `../...`)**: normalizes segments from `fromSourcePath`, rejecting any `..` climbing past package root (`null`). Searches `engine.getOwningPackage(fromSourcePath)` first, then falls back to scanning `packageRegistry.all()` (iteration order is unspecified because `PackageRegistry` is backed by a `HashMap` and returns `Map.copyOf(packages)`).
+   - **Relative (`./...`, `../...`)**: normalizes segments from `fromSourcePath`, rejecting any `..` climbing past package root (`null`). Uses the calling module’s package. When a legacy caller provides only a source path and ownership is unknown, resolution requires exactly one match among named packages for the same engine.
 
 `JsModuleResolver.locateScript(...)` independently splits and normalizes segments (rejecting path traversal) and probes `<basePath>.js` followed by `<basePath>/index.js`.
+
+## GraalPy engine backend (`:external:slp:graalpy`)
+
+The optional `kasuga_lib_graalpy` mod registers the `python` engine, which runs Python 3.11 on Truffle. `graal_version` pins the GraalVM dependencies in both this mod and the optional Shader DSL frontend.
+
+### Installation
+
+Build the companion mod with `./gradlew :external:slp:graalpy:shadowJar`. The `-all.jar` contains the Polyglot API, the Python language implementation and the Truffle runtime. Install it alongside the main KasugaLib mod.
+
+Provide Maven artifact `org.graalvm.python:python-isolate-<os>-<arch>:24.1.2` for the game JVM’s platform. Put the archive at `<game directory>/native-libraries/graalpy/python-isolate-<os>-<arch>-24.1.2.jar` or pass its path as `-Dkasuga.graalpy.isolate=/path/to/jar`. Development runs can read the archive from the classpath. `-Dkasuga.graalpy.home=/path/to/cache` overrides the default extraction directory.
+
+At startup, `GraalPyHome` extracts the Python home subtree under `META-INF/resources/engine/<isolate>/libvm/`. It publishes a fingerprinted cache directory under a file lock and reuses completed extractions. Startup probes `json` before making the engine available.
+
+### Imports and host interop
+
+Each script pack has its own Python module namespace. `import`, `from ... import` and `require` share module instances and support circular imports. Unqualified imports try the ordinary Python import machinery first, then the resource pack. `require("./utils")` resolves against the calling file, and `require("@scope/package")` can load a named package’s main module in the same engine. Python also supports `require("utils")` as a local lookup after builtins and named packages. Script paths resolve to `.py` files and directories with `__init__.py`.
+
+Python exposes public module names as exports. Java calls use the shared `@Api` export policy. Supported values include `None`, numbers including `BigInteger`, strings, arrays, lists, dictionaries and callbacks. `ScriptValues.isTrue` uses Python’s `bool()` for Python values and JavaScript truthiness for Javet values.
+
+### Execution policy
+
+Use the engine for trusted packs. It restricts Java access to the registered proxy APIs, allows host filesystem access for the standard library, and configures a guest statement limit. The engine reports host isolation and leaves file isolation, network isolation, bounded execution, bounded memory and cancellation disabled in its capability declaration. The statement limit covers guest statements, with separate work possible inside language builtins and host APIs.
 
 ## Verification Commands
 
@@ -263,4 +290,8 @@ Each `JavetScriptEngine` owns an isolated `V8Runtime`:
 # Javet V8 engine tests (security, converter, FSM assembly, Script Ticket integration)
 ./gradlew :external:slp:javet:test
 ./gradlew :external:slp:javet:test --tests '*ResourceScriptTicketIntegrationTest'
+
+# GraalPy engine tests (module loading, require/import/circular, truthiness, @Api interop)
+./gradlew :external:slp:graalpy:test
+./gradlew :external:slp:graalpy:test --tests '*PyTruthinessTest'
 ```

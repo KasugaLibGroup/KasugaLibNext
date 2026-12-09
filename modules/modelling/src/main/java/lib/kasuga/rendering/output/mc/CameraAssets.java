@@ -14,6 +14,7 @@ import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.client.resources.model.ModelManager;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.packs.*;
+import net.minecraft.server.packs.repository.Pack;
 import net.minecraft.server.packs.repository.PackSource;
 import net.minecraft.server.packs.resources.ReloadableResourceManager;
 import java.nio.file.*;
@@ -76,10 +77,12 @@ public final class CameraAssets implements AutoCloseable {
         entities = new EntityRenderDispatcher(mc, textures, items, blocks, mc.font, mc.options, entityModels);
         List<PackResources> packs = new ArrayList<>();
         try {
-            // Keep the client's required vanilla/mod resources, excluding its chosen file/server packs.
-            for (var pack : mc.getResourcePackRepository().getSelectedPacks()) {
-                if (pack.getId().equals("vanilla") || pack.getId().equals("mod_resources") || pack.getId().startsWith("mod/"))
+            // Keep local base assets, including required packs installed by mods.
+            for (Pack pack : mc.getResourcePackRepository().getSelectedPacks()) {
+                if (pack.getId().equals("vanilla") || pack.getId().equals("mod_resources") || pack.getId().startsWith("mod/")
+                        || (pack.isRequired() && pack.getPackSource() == PackSource.BUILT_IN)) {
                     packs.add(pack.open());
+                }
             }
             if (packs.isEmpty()) throw new IllegalStateException("Camera has no vanilla/mod base resource packs");
             for (Path path : key.packs) {

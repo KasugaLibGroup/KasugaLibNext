@@ -85,6 +85,7 @@ public final class ScriptBlockRegistry implements ScriptBlockResolver, AutoClose
         private final CompletableFuture<Void> ready = new CompletableFuture<>();
         private final AtomicBoolean stopped = new AtomicBoolean(), cleaned = new AtomicBoolean();
         private final lib.kasuga.core.resource.view.ResourceAccess access;
+        private ScriptVfsFacade resources;
         private PackageSession(ScriptPackage owner, ScriptThread thread, ScriptEngine engine, ResourceUri identity, int capacity) {
             this.owner = Objects.requireNonNull(owner); this.thread = thread; this.engine = engine; this.identity = identity;
             this.access = resourceAccess.apply(identity);
@@ -93,7 +94,10 @@ public final class ScriptBlockRegistry implements ScriptBlockResolver, AutoClose
         }
         public void install() {
             requireOwner(); engine.registerGlobal("ScriptBlocks", new RegistrationApi(this));
-            if (access != null) engine.registerGlobal("Resources", new ScriptVfsFacade(access));
+            if (access != null) {
+                resources = new ScriptVfsFacade(access, thread, engine);
+                engine.registerGlobal("Resources", resources);
+            }
         }
         public void markReady() { requireOwner(); if (closed || stopped.get()) ready.cancel(false); else ready.complete(null); }
         public void failPreparation(Throwable failure) { requireOwner(); ready.completeExceptionally(failure); close(); }
@@ -116,7 +120,7 @@ public final class ScriptBlockRegistry implements ScriptBlockResolver, AutoClose
                 for (int i = 0; i < args.length; i++) args[i] = engine.createValue(data.get(i));
                 if (block.contract().result() == ScriptContract.Type.VOID) { block.function().executeVoid(args); return null; }
                 result = block.function().execute(args);
-                return fromEngine(result, 0, new int[]{16_384});
+                return ScriptValues.toData(result);
             } finally {
                 if (result != null) result.close();
                 for (ScriptValue arg : args) if (arg != null) arg.close();
@@ -132,6 +136,7 @@ public final class ScriptBlockRegistry implements ScriptBlockResolver, AutoClose
         }
         private void cleanup() {
             requireOwner(); if (!cleaned.compareAndSet(false, true)) return;
+            if (resources != null) resources.close();
             RuntimeException failure = null;
             for (Registered block : blocks.values()) {
                 try { ScriptReference.removePinFor(block.function()); block.function().close(); }
@@ -147,28 +152,5 @@ public final class ScriptBlockRegistry implements ScriptBlockResolver, AutoClose
         @Api public void register(String name, String contractJson, ScriptFunction callback) throws ScriptException {
             session.register(name, ScriptReferenceCodec.contract(StrictResourceJson.parse(contractJson)), callback);
         }
-    }
-    private static Object fromEngine(ScriptValue value, int depth, int[] remaining) throws ScriptException {
-        if (depth > 32 || --remaining[0] < 0) throw new IllegalArgumentException("LIMIT_EXCEEDED: script result");
-        if (value == null) return null;
-        if (value instanceof ScriptPrimitive primitive) return primitive.getValue();
-        if (value instanceof ScriptArray array) {
-            ScriptValue[] values = array.asArray(); List<Object> result = new ArrayList<>();
-            try { for (ScriptValue item : values) result.add(fromEngine(item, depth + 1, remaining)); }
-            finally { for (ScriptValue item : values) if (item != null) item.close(); }
-            return result;
-        }
-        if (value instanceof ScriptObject object && !(value instanceof ScriptFunction)) {
-            ScriptValue[] keys = object.getObjectKeys(); Map<String, Object> result = new LinkedHashMap<>();
-            try {
-                for (ScriptValue key : keys) {
-                    if (!(key instanceof ScriptPrimitive p) || !(p.getValue() instanceof String name)) throw new IllegalArgumentException("Non-string result key");
-                    ScriptValue child = object.getMember(key);
-                    try { result.put(name, fromEngine(child, depth + 1, remaining)); } finally { if (child != null) child.close(); }
-                }
-            } finally { for (ScriptValue key : keys) if (key != null) key.close(); }
-            return result;
-        }
-        throw new IllegalArgumentException("Engine functions/host objects cannot escape script tickets");
     }
 }

@@ -1,0 +1,21 @@
+{
+  "required": true,
+  "package": "lib.kasuga.scripting.mixins",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "DimensionBorderDelegateAccess",
+    "DimensionWorldBorderAccess",
+    "ScriptCommandQueueMixin",
+    "ScriptCommandsMixin",
+    "ScriptCrafterBlockMixin",
+    "ScriptCraftingMenuMixin",
+    "ScriptFunctionCommandMixin",
+    "ServerMenuClickMixin"
+  ],
+  "client": [
+    "ScriptFrameReadbackMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

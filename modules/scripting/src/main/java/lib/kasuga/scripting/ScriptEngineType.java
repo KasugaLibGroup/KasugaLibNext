@@ -62,9 +62,24 @@ public class ScriptEngineType<T extends ScriptEngine> {
     }
 
     public T create(ScriptConsole console, lib.kasuga.scripting.module.PackageRegistry packages) throws ScriptException {
+        return create(console, packages, false);
+    }
+
+    public T createForGame(ScriptConsole console, lib.kasuga.scripting.module.PackageRegistry packages) throws ScriptException {
+        return create(console, packages, true);
+    }
+
+    private T create(ScriptConsole console, lib.kasuga.scripting.module.PackageRegistry packages,
+                     boolean allowLegacyRegistry) throws ScriptException {
         T engine = engineSupplier.get();
         try {
-            if (packages != null) engine.usePackageRegistry(packages);
+            if (packages != null) {
+                try {
+                    engine.usePackageRegistry(packages);
+                } catch (UnsupportedOperationException unsupported) {
+                    if (!allowLegacyRegistry) throw unsupported;
+                }
+            }
             Map<EngineFeatureType<?>, EngineFeature> features = new HashMap<>();
             for (EngineFeatureType<?> featureType : featureTypes) {
                 features.put(featureType, featureType.build());

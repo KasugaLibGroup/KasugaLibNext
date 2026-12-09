@@ -34,6 +34,11 @@ public interface ScriptEngine {
     @Nullable
     ScriptModuleHandle getLoadedModule(String sourcePath);
 
+    @Nullable
+    default ScriptModuleHandle getLoadedModule(ResolvedScript script) {
+        return getLoadedModule(script.filePath());
+    }
+
     void executeEntry(String entryName, InputStream source) throws ScriptException;
 
     /**
@@ -51,4 +56,16 @@ public interface ScriptEngine {
     void close();
 
     default void registerGlobal(String name, Object api) {}
+
+    /**
+     * The package that owns {@code sourcePath} — a loaded module's file path or an entry name — or
+     * {@code null} when unknown.
+     *
+     * <p>Engines that track module ownership (so a relative {@code require} from a file can resolve
+     * against that file's own package) override this. {@link lib.kasuga.scripting.module.PackageAwareRequireResolver}
+     * uses it to scope relative resolution; an ownerless lookup requires a unique match among named packages of the same engine.
+     */
+    default @Nullable lib.kasuga.scripting.module.ResolvedPackage getOwningPackage(String sourcePath) {
+        return null;
+    }
 }

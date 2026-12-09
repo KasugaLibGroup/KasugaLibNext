@@ -10,17 +10,22 @@ import net.minecraft.server.packs.CompositePackResources;
 import net.minecraft.server.packs.FilePackResources;
 import net.minecraft.server.packs.PackResources;
 import net.minecraft.server.packs.PathPackResources;
+import net.minecraft.server.packs.repository.PackSource;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Set;
 
 public class ScopedResourceManager implements ResourceManagerReloadListener {
     private volatile ResourceManager resourceManager;
     private List<ScopedPackResources> packResources = new ArrayList<>();
+    private final Set<ScopedPackResources> serverPacks = Collections.newSetFromMap(new IdentityHashMap<>());
     private List<ScopedResourcePackListener> listeners = new ArrayList<>();
 
     public ScopedResourceManager(ResourceManager resourceManager) {
@@ -30,9 +35,10 @@ public class ScopedResourceManager implements ResourceManagerReloadListener {
     public void reload(ResourceManager rm) {
         this.resourceManager = rm;
         packResources.clear();
+        serverPacks.clear();
         Iterator<PackResources> vanillaPacks  = rm.listPacks().iterator();
         while(vanillaPacks.hasNext()) {
-            adapt(vanillaPacks.next());
+            adapt(vanillaPacks.next(), false);
         }
         for (ScopedResourcePackListener listener : listeners) {
             listener.onReloaded(this);
@@ -53,19 +59,30 @@ public class ScopedResourceManager implements ResourceManagerReloadListener {
         this.reload(rm);
     }
 
-    private void adapt(PackResources next) {
+    private void adapt(PackResources next, boolean inheritedServerSource) {
+        boolean serverSource = inheritedServerSource || next.location().source() == PackSource.SERVER;
         if(next instanceof CompositePackResources composite) {
-            adapt(((CompositePackResourcesAccess) composite).getPrimaryPackResources());
+            adapt(((CompositePackResourcesAccess) composite).getPrimaryPackResources(), serverSource);
             for (PackResources resources : ((CompositePackResourcesAccess) composite).getPackResourcesStack()) {
-                adapt(resources);
+                adapt(resources, serverSource);
             }
         } else if(next instanceof VfsBackedPackResources vfsBacked) {
-            packResources.add(vfsBacked.asScopedPackResources());
+            add(vfsBacked.asScopedPackResources(), serverSource);
         } else if(next instanceof PathPackResources path) {
-            packResources.add(new ScopedVanillaPathResourcePack(((PathPackResourcesMixin) path).getRoot(), path));
+            add(new ScopedVanillaPathResourcePack(((PathPackResourcesMixin) path).getRoot(), path), serverSource);
         } else if(next instanceof FilePackResources file) {
-            packResources.add(new ScopedVanillaFileResourcePack(((SharedZipFileAccessAccess)((FilePackResourcesMixin)file).getZipFileAccess()).invokeGetOrCreateZipFile()));
+            add(new ScopedVanillaFileResourcePack(((SharedZipFileAccessAccess)((FilePackResourcesMixin)file).getZipFileAccess()).invokeGetOrCreateZipFile()), serverSource);
         }
+    }
+
+    private void add(ScopedPackResources resources, boolean serverSource) {
+        packResources.add(resources);
+        if (serverSource) serverPacks.add(resources);
+    }
+
+    /** Packs supplied by the connected multiplayer server for this reload. */
+    public Set<ScopedPackResources> getServerSuppliedPacks() {
+        return Set.copyOf(serverPacks);
     }
 
     public List<ScopedPackResources> getPackResources() {

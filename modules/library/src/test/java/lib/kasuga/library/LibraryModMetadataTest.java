@@ -15,6 +15,7 @@ class LibraryModMetadataTest {
         String metadata = resource("META-INF/neoforge.mods.toml");
 
         assertTrue(metadata.contains("config=\"kasuga_lib.mixins.json\""));
+        assertTrue(metadata.contains("config=\"kasuga_lib_scripting.mixins.json\""));
         assertTrue(metadata.contains("config=\"kasuga_lib_create.mixins.json\""));
     }
 

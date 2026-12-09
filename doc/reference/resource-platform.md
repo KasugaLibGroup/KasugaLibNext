@@ -116,6 +116,8 @@ ticket 状态为 `QUEUED/RUNNING/SUCCEEDED/FAILED/CANCELLED/REJECTED`；满环�
 
 可选 `AccessFactory` 给包分配 `ResourceAccess`，脚本获得 data-only `Resources` facade。grant 限定 owner/source/root/prefix 和 read/query/write/create/delete；读取有单次及总量预算。写入仅进入宿主创建的有界内存 Workspace，不改源 pack、任意磁盘路径或世界存档。scope 退役撤销访问，宿主负责 Workspace 的最终关闭。
 
+`Resources.workspaces()` 返回已配置的工作区 ID，`Resources.workspace(id)` 复用该 ID 的脚本句柄。查询节点、列表和订阅需要 `QUERY`，读取需要 `READ`。事务在一次提交中检查每项写入、创建和删除授权，移动同时校验源与目标，并检查覆盖目标时被删除的内容。监听消息只包含前缀内授权可见的路径，跨前缀移动按订阅范围报告创建或删除。用法见 [包资源 API](game-scripting.md#包资源宿主信息与任务)。
+
 ## 验证
 
 ```sh

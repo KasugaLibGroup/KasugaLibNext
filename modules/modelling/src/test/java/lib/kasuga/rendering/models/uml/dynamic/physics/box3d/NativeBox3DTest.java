@@ -53,6 +53,31 @@ class NativeBox3DTest {
     }
 
     @Test
+    void characterSweepsToGroundAndSlidesAlongAWall() {
+        NativeBox3D.requireAvailable();
+        int world = NativeBox3D.createWorld(0f, 0f, 0f, true, true);
+        try {
+            body(world, NativeBox3D.STATIC_BODY, 12f, .5f, 12f, 0f, 0f, -.5f, 0f);
+            body(world, NativeBox3D.STATIC_BODY, .25f, 2f, 5f, 0f, 2f, 2f, 0f);
+            float[] result = new float[4];
+            assertTrue(NativeBox3D.moveCharacter(world, 0f, 2f, 0f, .35f, 1.8f, .65f, 0f, -4f, 0f, result));
+            assertEquals(0f, result[1], .04f);
+            assertEquals(1f, result[3], 0f);
+            assertTrue(NativeBox3D.moveCharacter(world, result[0], result[1], result[2], .35f, 1.8f, .65f,
+                    4f, -.3f, 3f, result));
+            assertEquals(1.4f, result[0], .04f);
+            assertEquals(0f, result[1], .04f);
+            assertEquals(3f, result[2], .04f);
+            assertEquals(1f, result[3], 0f);
+            assertTrue(NativeBox3D.moveCharacter(world, result[0], result[1], result[2], .35f, 1.8f, .65f,
+                    0f, 1f, 0f, result));
+            assertEquals(0f, result[3], 0f);
+        } finally {
+            NativeBox3D.destroyWorld(world);
+        }
+    }
+
+    @Test
     void smallFastCapsuleStaysOnConvexGround() {
         slideSmallCapsule(false);
     }

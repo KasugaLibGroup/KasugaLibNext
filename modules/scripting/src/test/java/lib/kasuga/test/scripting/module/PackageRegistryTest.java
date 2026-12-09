@@ -88,6 +88,14 @@ public class PackageRegistryTest {
     }
 
     @Test
+    void acceptsMultipleAnonymousPackages(MinecraftServer server) {
+        registry.register(createPackage(null, "mock", "1.0.0", "index", "scripts"));
+        registry.register(createPackage(null, "mock", "1.0.0", "index", "scripts/other"));
+        assertNull(registry.lookup(null));
+        assertTrue(registry.all().isEmpty());
+    }
+
+    @Test
     public void shouldClearAllPackages(MinecraftServer server) {
         registry.register(createPackage("@test/a", "mock", "1.0.0", "index", "scripts/a"));
         registry.register(createPackage("@test/b", "mock", "2.0.0", "main", "scripts/b"));

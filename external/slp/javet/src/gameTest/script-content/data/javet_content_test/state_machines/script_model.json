@@ -1,0 +1,19 @@
+{
+  "state_machines": [
+    {
+      "id": "javet_content_test:script_model",
+      "state_vars": [
+        {"name": "start", "type": "bool", "default": false, "sync": true, "ephemeral": true},
+        {"name": "stance", "reference": "javet_content_test:stance"}
+      ],
+      "layers": [
+        {
+          "id": "base",
+          "initial_state": "idle",
+          "states": [{"id": "idle"}, {"id": "working"}],
+          "transitions": [{"id": "started", "from": "idle", "to": "working", "trigger_on": "start"}]
+        }
+      ]
+    }
+  ]
+}

@@ -11,7 +11,6 @@ import lib.kasuga.create.client.model.CreateSceneHosts;
 import lib.kasuga.create.client.weather.ContraptionExterior.FogFace;
 import lib.kasuga.create.client.weather.ContraptionWeatherEffects.Fog;
 import lib.kasuga.create.client.weather.ContraptionWeatherEffects.Material;
-import lib.kasuga.create.content.contraption.event.ModifyContraptionWeatherEffectEvent.Mode;
 import lib.kasuga.rendering.effect.EffectRenderPipeline;
 import lib.kasuga.rendering.effect.EffectRenderer;
 import lib.kasuga.rendering.effect.RegisterRenderPipelinesEvent;
@@ -39,15 +38,11 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fStack;
 
 import java.util.List;
 
-@EventBusSubscriber(modid = KasugaLib.MODID, value = Dist.CLIENT)
 public final class ContraptionSurfaceMistRenderer {
     private static final ResourceLocation ID = ResourceLocation.fromNamespaceAndPath(KasugaLib.MODID, "weather/contraption_mist");
     private static final int MAX_QUADS = 24_000;
@@ -62,7 +57,6 @@ public final class ContraptionSurfaceMistRenderer {
 
     private ContraptionSurfaceMistRenderer() {}
 
-    @SubscribeEvent
     public static void register(RegisterRenderPipelinesEvent event) {
         RenderPipelineRegistrar registrar = event.registrar(ID);
         RenderShaderHandle shader = registrar.shader(
@@ -262,17 +256,19 @@ public final class ContraptionSurfaceMistRenderer {
             Matrix4f matrix = new Matrix4f(context.poseStack().last().pose())
                     .translate((float) center.x, (float) center.y, (float) center.z).rotate(context.camera().rotation());
             float x = puff.halfWidth(partialTick);
-            float y = x * 0.60f;
+            float y = puff.halfHeight(partialTick);
             float noise = puff.noiseOffset();
-            puffVertex(matrix, -x, -y, noise, noise, -1, -1, alpha);
-            puffVertex(matrix, x, -y, noise + 3, noise, 2, -1, alpha);
-            puffVertex(matrix, x, y, noise + 3, noise + 2, 2, 2, alpha);
-            puffVertex(matrix, -x, y, noise, noise + 2, -1, 2, alpha);
+            Material material = puff.material();
+            puffVertex(matrix, -x, -y, noise, noise, -1, -1, alpha, material);
+            puffVertex(matrix, x, -y, noise + 3, noise, 2, -1, alpha, material);
+            puffVertex(matrix, x, y, noise + 3, noise + 2, 2, 2, alpha, material);
+            puffVertex(matrix, -x, y, noise, noise + 2, -1, 2, alpha, material);
         }
 
-        private void puffVertex(Matrix4f matrix, float x, float y, float u, float v, int edgeX, int edgeY, float alpha) {
+        private void puffVertex(Matrix4f matrix, float x, float y, float u, float v, int edgeX, int edgeY,
+                                float alpha, Material material) {
             vertices.addVertex(matrix, x, y, 0)
-                    .setColor(Material.WATER.red, Material.WATER.green, Material.WATER.blue, alpha)
+                    .setColor(material.red, material.green, material.blue, alpha)
                     .setUv(u, v).setUv2(edgeUv(3, edgeX), edgeUv(3, edgeY));
         }
 

@@ -1,8 +1,12 @@
 package lib.kasuga.test.scripting.discovery;
 
+import lib.kasuga.core.resource.lifecycle.LogicalSide;
 import lib.kasuga.scripting.ScriptEngineType;
+import lib.kasuga.scripting.ScriptException;
 import lib.kasuga.scripting.discovery.PackageInfo;
 import lib.kasuga.scripting.discovery.ScriptPackage;
+import lib.kasuga.scripting.discovery.ScriptThreadGroup;
+import lib.kasuga.scripting.module.PackageRegistry;
 import lib.kasuga.scripting.module.ResolvedPackage;
 import lib.kasuga.test.scripting.MockModuleResolver;
 import lib.kasuga.test.scripting.MockScriptEngine;
@@ -11,8 +15,13 @@ import net.neoforged.testframework.junit.EphemeralTestServerProvider;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
+import java.io.InputStream;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -105,5 +114,40 @@ public class ScriptPackageTest {
         assertEquals(4, pkg.info().entry().server().size()
             + pkg.info().entry().client().size()
             + pkg.info().entry().common().size());
+    }
+
+    @Test
+    void failedGameEntryIsNeverActivated() throws Exception {
+        AtomicInteger entries = new AtomicInteger();
+        MockScriptEngine engine = new MockScriptEngine() {
+            @Override
+            public void executeEntry(String name, InputStream source) throws ScriptException {
+                entries.incrementAndGet();
+                throw new ScriptException("Intentional script startup failure");
+            }
+        };
+        ScriptEngineType<MockScriptEngine> type = ScriptEngineType.builder(() -> engine)
+                .scriptType("mock").resolver(new MockModuleResolver()).build();
+        engine.setType(type);
+        PackageInfo info = new PackageInfo("@test/broken-game", "mock", null, null, null, List.of(),
+                new PackageInfo.EntryConfig(List.of(), List.of(), List.of("index", "index")));
+        Path fixture = Path.of(getClass().getResource("/packs/mock_pack").toURI());
+        ResolvedPackage resolved = new ResolvedPackage(info, new TestScopedPackResources(fixture, "test"), "scripts", type);
+
+        AtomicBoolean activated = new AtomicBoolean();
+        CompletableFuture<Void> terminated = new CompletableFuture<>();
+        PackageRegistry packages = new PackageRegistry();
+        ScriptThreadGroup group = new ScriptThreadGroup("failedGameEntry", null);
+        try {
+            new ScriptPackage(resolved).startInGame(group, LogicalSide.SERVER, owner -> packages, (owner, thread, script) -> {
+                thread.onTermination(() -> terminated.complete(null));
+                return () -> activated.set(true);
+            });
+            terminated.get(5, TimeUnit.SECONDS);
+            assertEquals(1, entries.get());
+            assertFalse(activated.get());
+        } finally {
+            group.shutdown().get(5, TimeUnit.SECONDS);
+        }
     }
 }

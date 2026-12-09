@@ -16,6 +16,11 @@ public record PackageInfo(
     public record EntryConfig(
             List<String> server,
             List<String> client,
-            List<String> common
-    ) {}
+            List<String> common,
+            List<String> register
+    ) {
+        public EntryConfig(List<String> server, List<String> client, List<String> common) {
+            this(server, client, common, List.of());
+        }
+    }
 }

@@ -3,9 +3,6 @@ package lib.kasuga.create.client.rendering;
 import com.mojang.logging.LogUtils;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.level.Level;
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import org.slf4j.Logger;
 
@@ -26,7 +23,6 @@ import java.util.concurrent.ConcurrentLinkedQueue;
  * <p>Registration is by visual instance; visuals delete themselves when they are disposed, so the
  * set stays bounded by the loaded carriages.
  */
-@EventBusSubscriber(value = Dist.CLIENT)
 public final class ContraptionBogeyTickers {
 
     private static final Logger LOGGER = LogUtils.getLogger();
@@ -53,7 +49,6 @@ public final class ContraptionBogeyTickers {
         return LIVE.size();
     }
 
-    @SubscribeEvent
     public static void onClientTick(ClientTickEvent.Post event) {
         drainCleanups();
         if (LIVE.isEmpty()) {

@@ -4,7 +4,6 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.simibubi.create.content.contraptions.AbstractContraptionEntity;
 import com.simibubi.create.content.contraptions.Contraption;
-import lib.kasuga.KasugaLib;
 import lib.kasuga.create.CreateConfig;
 import lib.kasuga.create.client.model.CreateSceneHosts;
 import lib.kasuga.create.client.model.SableSceneHosts;
@@ -35,9 +34,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate.StructureBlockInfo;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.common.Tags;
@@ -55,7 +51,6 @@ import java.util.OptionalDouble;
  * Registers weather occlusion support for Create {@link AbstractContraptionEntity} instances
  * (including trains) and, when present, optional Sable / Aeronautics physics sublevels.
  */
-@EventBusSubscriber(modid = KasugaLib.MODID, value = Dist.CLIENT)
 public final class CreateWeatherOccluders {
     private static final double CONTRAPTION_QUERY_MARGIN = 6.0;
     private static final long STALE_CACHE_TICKS = 100L;
@@ -65,7 +60,6 @@ public final class CreateWeatherOccluders {
 
     private CreateWeatherOccluders() {}
 
-    @SubscribeEvent
     public static void onRegisterRenderPipelines(RegisterRenderPipelinesEvent event) {
         ensureRegistered();
     }
@@ -82,7 +76,6 @@ public final class CreateWeatherOccluders {
         }
     }
 
-    @SubscribeEvent
     public static void onClientTick(ClientTickEvent.Post event) {
         Minecraft minecraft = Minecraft.getInstance();
         ClientLevel level = minecraft.level;
@@ -106,14 +99,12 @@ public final class CreateWeatherOccluders {
         }
     }
 
-    @SubscribeEvent
     public static void onLevelUnload(LevelEvent.Unload event) {
         if (event.getLevel() instanceof ClientLevel) {
             clearAllCaches();
         }
     }
 
-    @SubscribeEvent
     public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
         clearAllCaches();
     }

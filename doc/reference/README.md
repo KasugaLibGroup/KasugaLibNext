@@ -77,6 +77,7 @@
 | [统一资源平台与 Script Ticket](resource-platform.md) | 来源/URI、magic number、目录路由、MC 首次发现、scope/generation、脚本注册与异步 Ticket |
 | [虚拟文件系统（VFS）](vfs.md) | `VirtualFileSystem`、`VfsPath`、目录/内存/ZIP 后端、叠加挂载、事务与 MC 资源桥接 |
 | [Scripting 与 Javet 运行时参考](scripting.md) | `ScriptRuntime`、包扫描、`package.toml`、模块解析、`@Api` 安全拦截、FSM 桥接与 Javet 后端 |
+| [游戏脚本 API](game-scripting.md) | 自定义方块、实体和物品注册，生命周期与行为回调，双端通信、存档和指令 |
 | [Formula 模块](formula/README.md) | 表达式、Namespace、函数/变量、运算符和错误 |
 | [构建与验证入口](../guides/verification.md) | Gradle 任务、独立 GL、客户端验收与证据边界 |
 

@@ -9,9 +9,9 @@ import lib.kasuga.scripting.value.ScriptPrimitive;
 import lib.kasuga.scripting.value.ScriptValue;
 import lib.kasuga.slp.javet.JavetScriptEngine;
 import lib.kasuga.slp.javet.KasugaLibJavet;
-import lib.kasuga.slp.javet.module.JavetModuleHandle;
+import lib.kasuga.scripting.module.MapScriptModuleHandle;
 import lib.kasuga.slp.javet.module.JsModuleResolver;
-import lib.kasuga.slp.javet.module.RequireResolver;
+import lib.kasuga.scripting.module.RequireResolver;
 import lib.kasuga.slp.javet.value.JavetValuePrimitive;
 import org.junit.jupiter.api.*;
 
@@ -73,7 +73,7 @@ public class CrossModuleIntegrationTest {
                 } else {
                     exports.put("default", engine.createValue(builtin));
                 }
-                return new JavetModuleHandle(exports, "builtin:" + moduleName, engineType);
+                return new MapScriptModuleHandle(exports, "builtin:" + moduleName, engineType);
             }
 
             // 2. Package registry: require("@test/math")
@@ -302,7 +302,7 @@ public class CrossModuleIntegrationTest {
 
     @Test
     public void shouldCacheModulesAcrossRequireChains() throws Exception {
-        registerPackage("@test/math", "2.1.0", "index", "math_pack", "/packs/math_pack");
+        ResolvedPackage mathPkg = registerPackage("@test/math", "2.1.0", "index", "math_pack", "/packs/math_pack");
         registerPackage("@test/app", "1.0.0", "index", "app_pack", "/packs/app_pack");
 
         // Load @test/app which requires @test/math
@@ -311,9 +311,11 @@ public class CrossModuleIntegrationTest {
         ScriptModuleHandle appHandle = engine.loadModule(appScript);
 
         // @test/math should be cached
-        ScriptModuleHandle mathCached = engine.getLoadedModule("index.js");
+        ScriptModuleHandle mathCached = engine.getLoadedModule(resolver.locateScript(mathPkg, List.of()));
         assertNotNull(mathCached, "@test/math module should be cached");
-        assertSame(appHandle, engine.getLoadedModule("index.js"));
+        assertNotSame(appHandle, mathCached);
+        assertSame(appHandle, engine.getLoadedModule(appScript));
+        assertNull(engine.getLoadedModule("index.js"));
     }
 
     // ========================================================================

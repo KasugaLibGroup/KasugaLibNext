@@ -30,10 +30,14 @@ public final class MinecraftFrameWindows {
 
     /** Closing this window only detaches its subscription; it does not own the source camera. */
     public static WindowOutput open(String viewId, FramePreviewWindow.Options options) {
+        return open(viewId, FrameOutputMode.MIRROR, options);
+    }
+
+    public static WindowOutput open(String viewId, FrameOutputMode mode, FramePreviewWindow.Options options) {
         RenderSystem.assertOnRenderThread();
         var output = new WindowOutput(options);
         try {
-            output.source = MinecraftFrameOutputs.open(viewId, FrameOutputMode.MIRROR, frame -> output.display.present(frame.resource()));
+            output.source = MinecraftFrameOutputs.open(viewId, mode, frame -> output.display.present(frame.resource()));
             WINDOWS.add(output); return output;
         } catch (RuntimeException failure) { output.display.close(); throw failure; }
     }

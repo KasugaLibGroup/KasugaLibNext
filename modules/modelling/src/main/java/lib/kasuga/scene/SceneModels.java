@@ -315,6 +315,10 @@ public final class SceneModels implements AutoCloseable {
             requireOpen(); placement.transform(value); return this;
         }
         public Entry follow(SceneHost host) { requireOpen(); placement.follow(host); lastSnapshot = null; return this; }
+        /** Samples the current host transform without replacing the frame used by drawing and picking. */
+        public @org.jetbrains.annotations.Nullable ScenePose samplePose(float partialTick) {
+            return closed ? null : placement.sample(partialTick);
+        }
         public ScenePose lastPose() { return placement.lastFrame(); }
         Frame frame(float partialTick, boolean mainView) {
             if (closed) return null;
