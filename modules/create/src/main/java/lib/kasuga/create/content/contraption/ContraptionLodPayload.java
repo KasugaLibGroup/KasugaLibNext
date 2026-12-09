@@ -18,9 +18,9 @@ import java.util.UUID;
 public record ContraptionLodPayload(ResourceLocation dimension, UUID entity,
                                    @Nullable Pose pose, @Nullable ContraptionLodMesh mesh) implements CustomPacketPayload {
     public static final Type<ContraptionLodPayload> TYPE = new Type<>(
-            ResourceLocation.fromNamespaceAndPath(KasugaLib.MODID, "create/contraption_lod"));
+            ResourceLocation.fromNamespaceAndPath(KasugaLib.MODID, "create/contraption_lod_full"));
     static final StreamCodec<FriendlyByteBuf, ContraptionLodPayload> CODEC =
-            StreamCodec.ofMember(ContraptionLodPayload::write, ContraptionLodPayload::read);
+            StreamCodec.ofMember((payload, buffer) -> payload.write(buffer, true), buffer -> read(buffer, true, 1));
 
     public record Pose(int entityId, Vec3 origin, float x, float y, float z, float w, int light) {
         public Quaternionf rotation() {
@@ -32,7 +32,33 @@ public record ContraptionLodPayload(ResourceLocation dimension, UUID entity,
         return TYPE;
     }
 
-    private void write(FriendlyByteBuf buffer) {
+    /** Previous channel, whose clients require a coarse body even when they support bogeys. */
+    record Coarse(ContraptionLodPayload payload) implements CustomPacketPayload {
+        static final Type<Coarse> TYPE = new Type<>(
+                ResourceLocation.fromNamespaceAndPath(KasugaLib.MODID, "create/contraption_lod_bogeys"));
+        static final StreamCodec<FriendlyByteBuf, Coarse> CODEC = StreamCodec.ofMember(
+                (coarse, buffer) -> coarse.payload.write(buffer, true),
+                buffer -> new Coarse(read(buffer, true, 2)));
+
+        @Override public Type<Coarse> type() {
+            return TYPE;
+        }
+    }
+
+    /** Original body-only channel for clients and servers that have not updated together. */
+    record Legacy(ContraptionLodPayload payload) implements CustomPacketPayload {
+        static final Type<Legacy> TYPE = new Type<>(
+                ResourceLocation.fromNamespaceAndPath(KasugaLib.MODID, "create/contraption_lod"));
+        static final StreamCodec<FriendlyByteBuf, Legacy> CODEC = StreamCodec.ofMember(
+                (legacy, buffer) -> legacy.payload.write(buffer, false),
+                buffer -> new Legacy(read(buffer, false, 2)));
+
+        @Override public Type<Legacy> type() {
+            return TYPE;
+        }
+    }
+
+    private void write(FriendlyByteBuf buffer, boolean includeBogeys) {
         buffer.writeResourceLocation(dimension);
         buffer.writeUUID(entity);
         buffer.writeBoolean(pose != null);
@@ -49,9 +75,16 @@ public record ContraptionLodPayload(ResourceLocation dimension, UUID entity,
             buffer.writeBlockPos(cell.position());
             buffer.writeVarInt(cell.state());
         }
+        if (!includeBogeys) return;
+        buffer.writeVarInt(mesh.bogeys().size());
+        for (ContraptionLodMesh.Bogey bogey : mesh.bogeys()) {
+            buffer.writeBlockPos(bogey.position());
+            buffer.writeVarInt(bogey.state());
+            buffer.writeResourceLocation(bogey.style());
+        }
     }
 
-    private static ContraptionLodPayload read(FriendlyByteBuf buffer) {
+    private static ContraptionLodPayload read(FriendlyByteBuf buffer, boolean includeBogeys, int minScale) {
         ResourceLocation dimension = buffer.readResourceLocation();
         UUID entity = buffer.readUUID();
         if (!buffer.readBoolean()) return new ContraptionLodPayload(dimension, entity, null, null);
@@ -65,18 +98,36 @@ public record ContraptionLodPayload(ResourceLocation dimension, UUID entity,
         if (!buffer.readBoolean()) return new ContraptionLodPayload(dimension, entity, pose, null);
         int scale = buffer.readUnsignedByte();
         int count = buffer.readVarInt();
-        if (scale < 2 || scale > ContraptionLodMesh.MAX_SCALE || Integer.bitCount(scale) != 1
-                || count < 1 || count > ContraptionLodMesh.MAX_CELLS) {
+        if (scale < minScale || scale > ContraptionLodMesh.MAX_SCALE || Integer.bitCount(scale) != 1
+                || count < (includeBogeys ? 0 : 1) || count > ContraptionLodMesh.MAX_CELLS) {
             throw new DecoderException("Invalid contraption lod mesh size");
         }
         List<ContraptionLodMesh.Cell> cells = new ArrayList<>(count);
         for (int index = 0; index < count; index++) {
             BlockPos position = buffer.readBlockPos();
             int state = buffer.readVarInt();
-            if (state < 0 || Math.abs(position.getX()) > 2048 || Math.abs(position.getY()) > 2048
-                    || Math.abs(position.getZ()) > 2048) throw new DecoderException("Invalid contraption lod cell");
+            validateBlock(position, state);
             cells.add(new ContraptionLodMesh.Cell(position, state));
         }
-        return new ContraptionLodPayload(dimension, entity, pose, new ContraptionLodMesh(scale, cells));
+        if (!includeBogeys) return new ContraptionLodPayload(dimension, entity, pose, new ContraptionLodMesh(scale, cells));
+        int bogeyCount = buffer.readVarInt();
+        if (bogeyCount < 0 || bogeyCount > ContraptionLodMesh.MAX_BOGEYS || count + bogeyCount == 0) {
+            throw new DecoderException("Invalid contraption lod bogey count");
+        }
+        List<ContraptionLodMesh.Bogey> bogeys = new ArrayList<>(bogeyCount);
+        for (int index = 0; index < bogeyCount; index++) {
+            BlockPos position = buffer.readBlockPos();
+            int state = buffer.readVarInt();
+            validateBlock(position, state);
+            bogeys.add(new ContraptionLodMesh.Bogey(position, state, buffer.readResourceLocation()));
+        }
+        return new ContraptionLodPayload(dimension, entity, pose, new ContraptionLodMesh(scale, cells, bogeys));
+    }
+
+    private static void validateBlock(BlockPos position, int state) {
+        if (state < 0 || Math.abs(position.getX()) > 2048 || Math.abs(position.getY()) > 2048
+                || Math.abs(position.getZ()) > 2048) {
+            throw new DecoderException("Invalid contraption lod block");
+        }
     }
 }

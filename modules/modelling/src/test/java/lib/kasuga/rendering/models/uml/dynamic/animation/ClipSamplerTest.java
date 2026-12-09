@@ -1,5 +1,7 @@
 package lib.kasuga.rendering.models.uml.dynamic.animation;
 
+import com.google.gson.JsonParser;
+import com.mojang.serialization.JsonOps;
 import lib.kasuga.rendering.models.uml.dynamic.fsm.ApplyMode;
 import lib.kasuga.rendering.models.uml.dynamic.fsm.Id;
 import lib.kasuga.rendering.models.uml.dynamic.fsm.Pose;
@@ -13,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** ClipSampler keyframe interpolation tests (formerly AnimationSamplerTest; loop assertions moved to AnimationPlayerTest). */
@@ -82,6 +85,19 @@ class ClipSamplerTest {
         Pose pose = ClipSampler.INSTANCE.sample(clip, 0.5f);
         assertEquals(0.5f, pose.morphs().get("blink").value(), EPS);
         assertEquals(1f, pose.morphs().get("blink").factor(), EPS);
+    }
+
+    @Test
+    void boneVisibilityReadsBooleanKeyframesAndHoldsEachValue() {
+        AnimationClip clip = AnimationClip.CODEC.parse(JsonOps.INSTANCE, JsonParser.parseString("""
+                {"id":"kasuga_lib:visibility","duration_seconds":2,"bone_visibility":[
+                  {"bone":"panel","keyframes":[{"time":0,"visible":false},{"time":1,"visible":true}]}
+                ]}
+                """)).result().orElseThrow();
+
+        assertFalse(ClipSampler.INSTANCE.sample(clip, 0.99f).boneVisibility().get("panel"));
+        assertTrue(ClipSampler.INSTANCE.sample(clip, 1f).boneVisibility().get("panel"));
+        assertTrue(ClipSampler.INSTANCE.sample(clip, 2f).boneVisibility().get("panel"));
     }
 
     @Test

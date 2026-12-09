@@ -13,8 +13,6 @@ import lib.kasuga.rendering.models.uml.dynamic.fsm.state.ParameterSpec;
 import lib.kasuga.rendering.models.uml.dynamic.fsm.state.StateVar;
 import lib.kasuga.rendering.models.uml.dynamic.fsm.state.StateVarRegistry;
 import lib.kasuga.rendering.models.uml.dynamic.fsm.state.StateVarType;
-import lib.kasuga.rendering.models.uml.math.Transform;
-import org.joml.Vector3f;
 import org.slf4j.Logger;
 
 import java.util.ArrayList;
@@ -183,7 +181,7 @@ public final class DefinitionStateMachineFactory<O> {
 
     private void configureState(State<O> state, StateDefinition def, Id machineId) {
         def.durationTicks().ifPresent(state::durationTicks);
-        applyPose(state, def.pose());
+        state.pose(def.pose().toPose());
         def.clip().ifPresent(clipDef -> {
             FsmAnimationClips.Entry entry = clips.get(clipDef.id());
             if (entry != null) {
@@ -245,32 +243,6 @@ public final class DefinitionStateMachineFactory<O> {
             LOGGER.warn("State machine '{}' trigger var '{}' is not ephemeral; using tick-scoped semantics (a persistent bool trigger fires every tick until cleared)", machineId, id);
         }
         return (StateVar<Boolean>) var;
-    }
-
-    private void applyPose(State<O> state, PoseDefinition def) {
-        def.ikEnabled().forEach(state::ikEnabled);
-        for (Map.Entry<String, Float> morph : def.morphs().entrySet()) {
-            state.morph(morph.getKey(), morph.getValue());
-        }
-
-        for (PoseDefinition.BoneDefinition boneDef : def.bones()) {
-            state.bone(boneDef.name(), buildTransform(boneDef.transform()), ApplyMode.byName(boneDef.mode()));
-        }
-
-        for (PoseDefinition.FrameDefinition frameDef : def.frames()) {
-            state.frame(frameDef.material(), frameDef.frame());
-        }
-    }
-
-    private Transform buildTransform(TransformDefinition def) {
-        Transform transform = new Transform();
-        Vector3f t = def.translate();
-        transform.translate(t.x, t.y, t.z);
-        Vector3f r = def.rotate();
-        transform.rotate(r.x, r.y, r.z, true);
-        Vector3f s = def.scale();
-        transform.scale(s.x, s.y, s.z);
-        return transform;
     }
 
     @SuppressWarnings("unchecked")

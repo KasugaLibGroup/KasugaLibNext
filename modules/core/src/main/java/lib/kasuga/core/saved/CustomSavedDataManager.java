@@ -1,7 +1,6 @@
 package lib.kasuga.core.saved;
 
 import com.mojang.datafixers.DataFixer;
-import io.micronaut.context.annotation.Bean;
 import jakarta.inject.Named;
 import jakarta.inject.Singleton;
 import lib.kasuga.mixins.MinecraftServerAccess;
@@ -9,10 +8,9 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.server.MinecraftServer;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
-import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
 import net.neoforged.neoforge.event.server.ServerStartingEvent;
-import net.neoforged.neoforge.event.server.ServerStoppingEvent;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 
 import java.nio.file.Path;
 import java.util.HashMap;
@@ -24,7 +22,7 @@ public class CustomSavedDataManager {
     public CustomSavedDataManager(@Named("forgeEventBus") IEventBus eventBus) {
         eventBus.addListener(EventPriority.HIGHEST, this::onServerStarting);
         eventBus.addListener(EventPriority.LOWEST,this::onLevelSaving);
-        eventBus.addListener(EventPriority.LOWEST,this::onServerStopping);
+        eventBus.addListener(EventPriority.LOWEST, this::onServerStopped);
     }
 
     private HashMap<Class<?>, CustomSavedData> savedData = new HashMap<>();
@@ -35,14 +33,15 @@ public class CustomSavedDataManager {
 
     public void onLevelSaving(LevelEvent.Save event) {
         MinecraftServer server = event.getLevel().getServer();
-        assert server != null;
+        if (server == null || server != this.server) return;
         Path levelPath = getLevelPath(server);
         for (CustomSavedData savedDatum : this.savedData.values()) {
             savedDatum.save(levelPath, server.registryAccess());
         }
     }
 
-    public void onServerStopping(ServerStoppingEvent event) {
+    public void onServerStopped(ServerStoppedEvent event) {
+        if (server != event.getServer()) return;
         savedData.clear();
         this.server = null;
     }

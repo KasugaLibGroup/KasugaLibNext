@@ -27,6 +27,8 @@ final class GpuBufferLifecycleRegression {
             GL15.glBindBuffer(GL31.GL_COPY_WRITE_BUFFER, write);
             GL13.glActiveTexture(GL13.GL_TEXTURE4);
             GL11.glBindTexture(GL31.GL_TEXTURE_BUFFER, texture);
+            GL13.glActiveTexture(GL13.GL_TEXTURE12);
+            GL11.glBindTexture(GL31.GL_TEXTURE_BUFFER, texture);
             GL13.glActiveTexture(GL13.GL_TEXTURE1);
             try (var vbo = new VBOBuffer(16, GL15.GL_DYNAMIC_DRAW);
                  var ubo = new UBOBuffer(16, GL15.GL_DYNAMIC_DRAW);
@@ -41,6 +43,14 @@ final class GpuBufferLifecycleRegression {
                 GL13.glActiveTexture(GL13.GL_TEXTURE1);
                 tbo.bind(0); tbo.unbind();
                 expect(GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE), GL13.GL_TEXTURE1, 0, "TBO bind/unbind active unit");
+                tbo.bindAtTextureUnit(12);
+                expect(GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE), GL13.GL_TEXTURE12, 0, "TBO draw unit selected");
+                expect(GL11.glGetInteger(GL31.GL_TEXTURE_BINDING_BUFFER), tbo.getTextureId(), 0, "TBO draw texture");
+                tbo.unbind();
+                expect(GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE), GL13.GL_TEXTURE1, 0, "TBO draw restores active unit");
+                GL13.glActiveTexture(GL13.GL_TEXTURE12);
+                expect(GL11.glGetInteger(GL31.GL_TEXTURE_BINDING_BUFFER), texture, 0, "TBO draw restores previous texture");
+                GL13.glActiveTexture(GL13.GL_TEXTURE1);
                 GL30.glBindBufferBase(GL31.GL_UNIFORM_BUFFER, 2, sentinel);
                 ubo.bind(2); ubo.unbind();
                 expect(GL30.glGetIntegeri(GL31.GL_UNIFORM_BUFFER_BINDING, 2), sentinel, 0, "UBO indexed binding restored");
@@ -53,6 +63,8 @@ final class GpuBufferLifecycleRegression {
             framebuffers(true);
         } finally {
             GL13.glActiveTexture(GL13.GL_TEXTURE4);
+            GL11.glBindTexture(GL31.GL_TEXTURE_BUFFER, 0);
+            GL13.glActiveTexture(GL13.GL_TEXTURE12);
             GL11.glBindTexture(GL31.GL_TEXTURE_BUFFER, 0);
             GL13.glActiveTexture(active);
             GL11.glDeleteTextures(texture);

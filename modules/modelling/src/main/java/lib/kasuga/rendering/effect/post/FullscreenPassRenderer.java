@@ -7,21 +7,39 @@ import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.BufferUploader;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import lib.kasuga.mixins.modelling.ShaderSamplerAccessor;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.ShaderInstance;
 import lib.kasuga.rendering.effect.shader.ShaderParameterBlock;
 import lib.kasuga.rendering.models.uml.backend.gpu.buf.tbo.TBOBuffer;
 import net.neoforged.neoforge.client.GlStateBackup;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL20;
 
+import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.Objects;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 
 /** Draws the standard 0..1 fullscreen quad using a BLIT_SCREEN ShaderInstance. */
 public final class FullscreenPassRenderer {
+    // ShaderInstance assigns its 2D sampler slots by index in Minecraft's texture state table.
+    public static final int MINECRAFT_TEXTURE_UNITS = 12;
+
     private FullscreenPassRenderer() {}
+
+    /** Validate the indices used by Minecraft after inactive shader samplers have been removed. */
+    public static void validateTextureSamplers(ShaderInstance shader, Collection<String> names) {
+        List<String> shaderSamplers = ((ShaderSamplerAccessor) shader).kasuga$getSamplerNames();
+        for (String name : names) {
+            if (shaderSamplers.indexOf(name) >= MINECRAFT_TEXTURE_UNITS) {
+                throw new IllegalArgumentException("Shader " + shader.getName()
+                        + " assigns 2D sampler " + name + " outside Minecraft's texture units");
+            }
+        }
+    }
 
     public static void draw(RenderTarget output, ShaderInstance shader,
                             boolean clearOutput, Consumer<ShaderInstance> configureShader) {
@@ -42,7 +60,7 @@ public final class FullscreenPassRenderer {
 
         GlStateBackup backup = new GlStateBackup();
         RenderSystem.backupGlState(backup);
-        List<TBOBuffer> boundBuffers = new ArrayList<>();
+        LinkedHashMap<TBOBuffer, Integer> boundBuffers = new LinkedHashMap<>();
         try {
             if (clearOutput) output.clear(Minecraft.ON_OSX);
             output.bindWrite(true);
@@ -62,13 +80,20 @@ public final class FullscreenPassRenderer {
             if (parameters != null) parameters.apply(shader);
             shader.apply();
             if (samplers != null) {
+                int textureUnitLimit = 0;
                 for (Map.Entry<String, Object> sampler : samplers.entrySet()) {
                     if (sampler.getValue() instanceof TBOBuffer buffer) {
                         int location = Uniform.glGetUniformLocation(shader.getId(), sampler.getKey());
                         if (location < 0) continue;
-                        buffer.bind(buffer.getTextureUnitId());
-                        boundBuffers.add(buffer);
-                        Uniform.uploadInteger(location, buffer.getTextureUnitId());
+                        Integer unit = boundBuffers.get(buffer);
+                        if (unit == null) {
+                            if (textureUnitLimit == 0) textureUnitLimit = GL11.glGetInteger(GL20.GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS);
+                            unit = MINECRAFT_TEXTURE_UNITS + boundBuffers.size();
+                            if (unit >= textureUnitLimit) throw new IllegalArgumentException("Not enough texture units for " + shader.getName());
+                            buffer.bindAtTextureUnit(unit);
+                            boundBuffers.put(buffer, unit);
+                        }
+                        Uniform.uploadInteger(location, unit);
                     }
                 }
             }
@@ -82,11 +107,12 @@ public final class FullscreenPassRenderer {
             builder.addVertex(0.0f, 1.0f, 0.0f);
             BufferUploader.draw(builder.buildOrThrow());
         } finally {
-            for (int index = boundBuffers.size() - 1; index >= 0; index--) {
-                boundBuffers.get(index).unbind();
+            try {
+                for (TBOBuffer buffer : boundBuffers.sequencedKeySet().reversed()) buffer.unbind();
+                shader.clear();
+            } finally {
+                RenderSystem.restoreGlState(backup);
             }
-            shader.clear();
-            RenderSystem.restoreGlState(backup);
         }
     }
 }

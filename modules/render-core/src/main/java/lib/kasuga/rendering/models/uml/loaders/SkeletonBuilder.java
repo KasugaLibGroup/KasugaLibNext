@@ -18,7 +18,18 @@ import java.util.function.BiFunction;
 
 public class SkeletonBuilder {
 
-    public record BoneRecord(@NonNull String name, @NonNull Transform transform, @Nullable String parentName, @Nullable BoneData boneData) {}
+    public record BoneRecord(@NonNull String name, @NonNull Transform transform, @Nullable String parentName,
+                             @Nullable BoneData boneData, boolean visible) {
+        public BoneRecord(String name, Transform transform, @Nullable String parentName, @Nullable BoneData boneData) {
+            this(name, transform, parentName, boneData, true);
+        }
+
+        private Bone createBone() {
+            Bone bone = new Bone(name, transform, boneData);
+            bone.setVisible(visible);
+            return bone;
+        }
+    }
 
     public record AnchorRecord(@NonNull String name, @NonNull Transform transform, @NonNull Collection<String> parentBoneNames, @Nullable AnchorData anchorData) {}
 
@@ -44,7 +55,12 @@ public class SkeletonBuilder {
     }
 
     public void addBone(@NonNull String name, @NonNull Transform transform, @Nullable String parentName, @Nullable BoneData boneData) {
-        boneRecords.put(name, new BoneRecord(name, transform, parentName, boneData));
+        addBone(name, transform, parentName, boneData, true);
+    }
+
+    public void addBone(@NonNull String name, @NonNull Transform transform, @Nullable String parentName,
+                        @Nullable BoneData boneData, boolean visible) {
+        boneRecords.put(name, new BoneRecord(name, transform, parentName, boneData, visible));
     }
 
     public void addAnchor(@NonNull String name, @NonNull Transform transform, @NonNull Collection<String> parentBoneNames, @Nullable AnchorData anchorData) {
@@ -75,7 +91,7 @@ public class SkeletonBuilder {
         if (rootRecord == null) {
             throw new IllegalStateException("No root bone found");
         }
-        Bone rootBone = new Bone(rootRecord.name, rootRecord.transform, rootRecord.boneData);
+        Bone rootBone = rootRecord.createBone();
         Queue<Bone> queue = new LinkedList<>();
         queue.add(rootBone);
         HashMap<String, Bone> boneMap = new HashMap<>();
@@ -85,7 +101,7 @@ public class SkeletonBuilder {
             Bone bone = queue.poll();
             for (BoneRecord record : boneRecords.values()) {
                 if (bone.getName().equals(record.parentName)) {
-                    Bone childBone = new Bone(record.name, record.transform, record.boneData);
+                    Bone childBone = record.createBone();
                     childrenMap.computeIfAbsent(bone.getName(), k -> new ArrayList<>()).add(childBone);
                     boneMap.put(childBone.getName(), childBone);
                     childBone.setParent(bone);

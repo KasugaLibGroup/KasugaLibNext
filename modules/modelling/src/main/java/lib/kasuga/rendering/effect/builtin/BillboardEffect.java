@@ -88,6 +88,11 @@ public final class BillboardEffect implements RenderEffect {
         return texture;
     }
 
+    public void moveTo(Vec3 position) {
+        this.position = Objects.requireNonNull(position, "position");
+        previousPosition = position;
+    }
+
     public float size(float partialTick) {
         return Mth.lerp(progress(partialTick), startSize, endSize);
     }

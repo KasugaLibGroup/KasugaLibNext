@@ -38,6 +38,9 @@ public class FluidTypeReg<T extends FluidType> extends MinecraftDeferRegistryReg
     private ResourceLocation stillTexture;
     private ResourceLocation flowingTexture;
     private ResourceLocation overlayTexture;
+    private boolean relativeStill = true;
+    private boolean relativeFlowing = true;
+    private boolean relativeOverlay = true;
     private int tintColor = 0xFFFFFFFF;
     private float[] fogColor;
     private float fogStart = 1.0F;
@@ -98,9 +101,9 @@ public class FluidTypeReg<T extends FluidType> extends MinecraftDeferRegistryReg
     @Override
     protected T createObject(ResourceLocation id) {
         this.properties.descriptionId("fluid_type." + id.getNamespace() + "." + id.getPath());
-        this.stillTexture = prefix(id, this.stillTexture);
-        this.flowingTexture = prefix(id, this.flowingTexture);
-        this.overlayTexture = prefix(id, this.overlayTexture);
+        if (relativeStill) this.stillTexture = prefix(id, this.stillTexture);
+        if (relativeFlowing) this.flowingTexture = prefix(id, this.flowingTexture);
+        if (relativeOverlay) this.overlayTexture = prefix(id, this.overlayTexture);
         this.createdType = supplier.apply(this).apply(this.properties);
         return this.createdType;
     }
@@ -112,16 +115,37 @@ public class FluidTypeReg<T extends FluidType> extends MinecraftDeferRegistryReg
      */
     public FluidTypeReg<T> still(String texturePath) {
         this.stillTexture = ResourceLocation.parse(texturePath);
+        this.relativeStill = true;
+        return this;
+    }
+
+    public FluidTypeReg<T> still(ResourceLocation texture) {
+        this.stillTexture = texture;
+        this.relativeStill = false;
         return this;
     }
 
     public FluidTypeReg<T> flowing(String texturePath) {
         this.flowingTexture = ResourceLocation.parse(texturePath);
+        this.relativeFlowing = true;
+        return this;
+    }
+
+    public FluidTypeReg<T> flowing(ResourceLocation texture) {
+        this.flowingTexture = texture;
+        this.relativeFlowing = false;
         return this;
     }
 
     public FluidTypeReg<T> overlay(String texturePath) {
         this.overlayTexture = ResourceLocation.parse(texturePath);
+        this.relativeOverlay = true;
+        return this;
+    }
+
+    public FluidTypeReg<T> overlay(ResourceLocation texture) {
+        this.overlayTexture = texture;
+        this.relativeOverlay = false;
         return this;
     }
 

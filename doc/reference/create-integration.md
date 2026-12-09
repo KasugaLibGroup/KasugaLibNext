@@ -16,7 +16,7 @@
 
 缺 Create 时，`requiredMods=["create"]` 阻止准备 Create Mixin 配置；`CreateMixinPlugin` 也用字节码资源存在性判断跳过适配，存在但曲线 API 损坏/不支持时仍明确失败。运行期 Bean 继续由 `@CreateModBeans` 控制。
 
-`CreateClientEventRegistration` 通过 `@Context`、`@CreateModBeans` 和 `@BeanOnlyIn.Client` 延迟注册 `ContraptionBogeyTickers`、`ContraptionLodClient` 与 `CreateWeatherOccluders`。这些类不再声明 `@EventBusSubscriber`：FML 会在调用方法前反射所有方法签名，方法体里的 mod 判断无法阻止缺失类型错误。天气渲染注册事件进入 Mod 总线，其生命周期事件进入游戏总线；已有不直接依赖 Create 类型的安全订阅入口保留。
+`CreateClientEvents` 通过 `@Context`、`@CreateModBeans` 和 `@BeanOnlyIn.Client` 延迟注册 Create 相关的客户端监听器（如 `ContraptionBogeyTickers`、`ContraptionLodClient`、`BogeyModelRenderer`、`ContraptionWeatherEffects`、`ContraptionSurfaceMistRenderer`、`TrainDeviceClientEvents` 与 `CreateWeatherOccluders`）。这些类不再声明 `@EventBusSubscriber`：FML 会在调用方法前反射所有方法签名，方法体里的 mod 判断无法阻止缺失类型错误。渲染注册事件进入 Mod 总线，tick、卸载与退出事件进入游戏总线；已有不直接依赖 Create 类型的安全订阅入口保留。
 
 快速回归：`./gradlew :modules:create:createCompatTest`。它验证缺失情况、两种曲线 API、未知 API，以及自动订阅类的方法类型/继承链不依赖缺失的 Create 类，使用独立 JVM，不启动 FML 测试环境；已接入 `renderingReleaseCheck`。
 
@@ -255,7 +255,22 @@ flowchart LR
 | `ContraptionInteractionShapes` | `interaction` | 静态辅助：`shape(...)` 对实现 `ContraptionShapeProvider` 的方块传入 `ContraptionBlockView`，普通方块保留原调用；`pick(...)` 遍历结构内非传送门隐藏的 `ContraptionShapeProvider` 方块并对扩展 `VoxelShape` 执行局部射线裁剪，同时保留距离最近的原生命中结果。 |
 | `ContraptionInteractionShapeMixin` | `mixins.client` | 混入 `ContraptionHandlerClient#rayTraceContraption`：包装选区形状查询并注入返回阶段，使锚点位于射线格之外的扩展形状也能被正确命中。 |
 
-## 5. 通用配置与默认开关
+## 5. 车体表面雾效
+
+水雾和雪雾沿 Create 车体的车顶和侧壁向外渐淡。撞上车体的雨滴表现为悬浮的水雾。扬沙集中在车身下缘。雾层随车体一起移动和转动。原版雪花和沙尘粒子从外侧碰撞面发射，继承发射点的运动后散开。默认在露天生效，全局下雨时根据实体所在生物群系选择雾效。车速在 0.12 格/刻及以下时默认不出雾或颗粒，约 0.65 格/刻时达到该天气下的最大量。
+
+![实机截图：雨中行驶的 Create 车厢，车顶及侧壁外覆水雾](images/contraption-water-mist.jpg)
+
+行驶中的 Create 列车会从转向架两侧的积雪扬起贴近轨面的雪雾。雪雾从雪面升起，在世界空间向外散开并逐渐落到列车后方。晴天也会触发，出雾量随车速增加。
+
+客户端在 `NeoForge.EVENT_BUS` 上监听 `lib.kasuga.create.content.contraption.event.ModifyContraptionWeatherEffectEvent`。附近可渲染的车体每刻都会收到事件，晴天和静止时也会触发。监听器可以用 `getEntity()` 和 `getSpeed()` 获取车体及其平移速度。
+
+- `setMode(...)` 选择 `OFF`、`WATER_MIST`、`SNOW_MIST` 或 `BLOWING_SAND`。
+- `setFogAmount(...)` 控制雾量。`setParticleAmount(...)` 单独控制原版雪花或沙尘粒子量。两者范围都是 `0` 到 `1`。
+- `setSnowWakeAmount(...)` 独立控制扬雪量，范围为 `0` 到 `1`。设为 `0` 可关闭扬雪，轨旁有积雪时即使 `Mode.OFF` 也可扬雪。
+- `setRequiresSkyExposure(false)` 允许在遮挡下发射。晴天强制开启车身表面雾时，选择对应模式并为所需的通道设置正数。
+
+## 6. 通用配置与默认开关
 
 `CreateConfig`（`config/kasuga_lib-common.toml`）与 `KasugaLibCreateApi`（在模组构造期、配置加载前覆写生成默认值）共同控制模块开关：
 

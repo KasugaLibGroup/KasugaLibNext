@@ -4,6 +4,8 @@ import com.mojang.logging.LogUtils;
 import lib.kasuga.rendering.models.uml.dynamic.fsm.Id;
 import org.slf4j.Logger;
 
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -23,6 +25,7 @@ public final class StateVarRegistry {
     private static final Logger LOGGER = LogUtils.getLogger();
 
     private final Map<Id, StateVar<?>> vars = new ConcurrentHashMap<>();
+    private final Set<Id> shared = new HashSet<>();
     /** machineId → the inline var ids that machine's definition registered via {@link #registerOwned}. */
     private final Map<Id, Set<Id>> ownedByMachine = new ConcurrentHashMap<>();
 
@@ -32,11 +35,19 @@ public final class StateVarRegistry {
      * Register {@code var} under its id (idempotent overwrite), without an owner. Logs a warning if an
      * existing entry under the same id had a different type or default.
      */
-    public <T> StateVar<T> register(StateVar<T> var) {
+    public synchronized <T> StateVar<T> register(StateVar<T> var) {
+        if (shared.contains(var.id())) throw new IllegalArgumentException("State var is registered as shared: " + var.id());
         StateVar<?> previous = vars.put(var.id(), var);
         if (previous != null && !compatible(previous, var)) {
             LOGGER.warn("State var '{}' re-registered with a different type/default; new registration wins", var.id());
         }
+        return var;
+    }
+
+    /** Register a shared reference that survives definition invalidation and cannot be shadowed. */
+    public synchronized <T> StateVar<T> registerShared(StateVar<T> var) {
+        if (vars.putIfAbsent(var.id(), var) != null) throw new IllegalArgumentException("Duplicate state var: " + var.id());
+        shared.add(var.id());
         return var;
     }
 
@@ -45,7 +56,7 @@ public final class StateVarRegistry {
      * {@link #clearForMachine} drops exactly this var. Used by the data-driven factory for vars
      * declared inline in a machine definition.
      */
-    public <T> StateVar<T> registerOwned(StateVar<T> var, Id machineId) {
+    public synchronized <T> StateVar<T> registerOwned(StateVar<T> var, Id machineId) {
         StateVar<T> registered = register(var);
         if (machineId != null) {
             ownedByMachine.computeIfAbsent(machineId, k -> ConcurrentHashMap.newKeySet()).add(var.id());
@@ -68,9 +79,7 @@ public final class StateVarRegistry {
         return vars.containsKey(id);
     }
 
-    public Set<Id> ids() {
-        return vars.keySet();
-    }
+    public Set<Id> ids() { return Collections.unmodifiableSet(vars.keySet()); }
 
     /** Resolve a {@code "namespace:path"} string; {@code null} if unparseable or unregistered. */
     public StateVar<?> resolve(String id) {
@@ -78,9 +87,10 @@ public final class StateVarRegistry {
         return loc == null ? null : vars.get(loc);
     }
 
-    public void clear() {
+    public synchronized void clear() {
         vars.clear();
         ownedByMachine.clear();
+        shared.clear();
     }
 
     /**
@@ -92,7 +102,7 @@ public final class StateVarRegistry {
      * ownership table; for those this falls back to the historical prefix match
      * ({@code <machineId.path>/}), which can over-match sibling paths.
      */
-    public void clearForMachine(Id machineId) {
+    public synchronized void clearForMachine(Id machineId) {
         if (machineId == null) {
             return;
         }
@@ -106,6 +116,6 @@ public final class StateVarRegistry {
         // fallback for vars registered without an owner: prefix match (may over-match siblings)
         String namespace = machineId.getNamespace();
         String pathPrefix = machineId.getPath() + "/";
-        vars.keySet().removeIf(id -> id.getNamespace().equals(namespace) && id.getPath().startsWith(pathPrefix));
+        vars.keySet().removeIf(id -> !shared.contains(id) && id.getNamespace().equals(namespace) && id.getPath().startsWith(pathPrefix));
     }
 }

@@ -24,6 +24,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -48,6 +49,14 @@ import java.util.Optional;
  */
 @Mixin(value = Carriage.class, remap = false)
 public class CarriageMixin implements CarriageAccess {
+
+    @Shadow
+    CompoundTag serialisedEntity;
+
+    @Override
+    public CompoundTag kasuga$getSavedEntity() {
+        return serialisedEntity;
+    }
 
     /*
      * These fields deliberately have no initialisers: Mixin merges field initialisers into the

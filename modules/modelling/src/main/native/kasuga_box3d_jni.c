@@ -3,6 +3,7 @@
 #include <jni.h>
 #include <box3d/box3d.h>
 
+#include <float.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -151,6 +152,94 @@ JNIEXPORT jlong JNICALL JNI_METHOD(raycast)(JNIEnv* env, jclass type, jint packe
     return (jlong)b3StoreBodyId(b3Shape_GetBody(result.shapeId));
 }
 
+enum { KASUGA_CHARACTER_PLANES = 48, KASUGA_CHARACTER_SWEEPS = 6 };
+static const float character_contact_margin = 0.02f;
+
+typedef struct CharacterContacts
+{
+    b3CollisionPlane planes[KASUGA_CHARACTER_PLANES];
+    int count;
+} CharacterContacts;
+
+static bool character_solid_shape(b3ShapeId shapeId, void* context)
+{
+    (void)context;
+    return !b3Shape_IsSensor(shapeId);
+}
+
+static bool character_collect_planes(b3ShapeId shapeId, const b3PlaneResult* hits, int count, void* context)
+{
+    if (b3Shape_IsSensor(shapeId)) return true;
+    CharacterContacts* contacts = context;
+    for (int index = 0; index < count && contacts->count < KASUGA_CHARACTER_PLANES; ++index)
+    {
+        b3Plane plane = hits[index].plane;
+        plane.offset -= character_contact_margin;
+        contacts->planes[contacts->count++] = (b3CollisionPlane){
+            .plane = plane, .pushLimit = FLT_MAX, .clipVelocity = true
+        };
+    }
+    return contacts->count < KASUGA_CHARACTER_PLANES;
+}
+
+JNIEXPORT jboolean JNICALL JNI_METHOD(moveCharacter)(JNIEnv* env, jclass type, jint packed,
+                                                     jfloat x, jfloat y, jfloat z,
+                                                     jfloat radius, jfloat height, jfloat floorNormalY,
+                                                     jfloat dx, jfloat dy, jfloat dz, jfloatArray output)
+{
+    (void)type;
+    b3WorldId world = world_id(packed);
+    b3Pos feet = position(x, y, z);
+    b3Vec3 remaining = vec3(dx, dy, dz);
+    if (!b3World_IsValid(world) || !b3IsValidPosition(feet) || !b3IsValidVec3(remaining)
+        || !isfinite(radius) || radius <= 0.0f || !isfinite(height) || height < 2.0f * radius
+        || !isfinite(floorNormalY) || floorNormalY < 0.0f || floorNormalY > 1.0f
+        || output == NULL || (*env)->GetArrayLength(env, output) < 4)
+    {
+        return JNI_FALSE;
+    }
+
+    b3Capsule capsule = { .center1 = {0.0f, radius, 0.0f}, .center2 = {0.0f, height - radius, 0.0f}, .radius = radius };
+    b3Capsule probe = capsule;
+    probe.radius += character_contact_margin;
+    b3QueryFilter filter = b3DefaultQueryFilter();
+    CharacterContacts contacts;
+
+    for (int iteration = 0; iteration < KASUGA_CHARACTER_SWEEPS; ++iteration)
+    {
+        contacts.count = 0;
+        b3World_CollideMover(world, feet, &probe, filter, character_collect_planes, &contacts);
+        if (contacts.count > 0)
+        {
+            b3PlaneSolverResult separation = b3SolvePlanes(b3Vec3_zero, contacts.planes, contacts.count);
+            feet = b3OffsetPos(feet, separation.delta);
+            // Near contacts also constrain the next sweep even when no depenetration was needed.
+            for (int index = 0; index < contacts.count; ++index) contacts.planes[index].push = 1.0f;
+            remaining = b3ClipVector(remaining, contacts.planes, contacts.count);
+        }
+        if (b3LengthSquared(remaining) < 1.0e-10f) break;
+        float fraction = b3World_CastMover(world, feet, &capsule, remaining, filter, character_solid_shape, NULL);
+        feet = b3OffsetPos(feet, b3MulSV(fraction, remaining));
+        if (fraction >= 1.0f) break;
+        remaining = b3MulSV(1.0f - fraction, remaining);
+    }
+
+    contacts.count = 0;
+    b3World_CollideMover(world, feet, &probe, filter, character_collect_planes, &contacts);
+    bool grounded = false;
+    for (int index = 0; index < contacts.count; ++index)
+    {
+        if (contacts.planes[index].plane.normal.y >= floorNormalY)
+        {
+            grounded = true;
+            break;
+        }
+    }
+    jfloat result[4] = {(jfloat)feet.x, (jfloat)feet.y, (jfloat)feet.z, grounded ? 1.0f : 0.0f};
+    (*env)->SetFloatArrayRegion(env, output, 0, 4, result);
+    return JNI_TRUE;
+}
+
 JNIEXPORT jlong JNICALL JNI_METHOD(createBody)(JNIEnv* env, jclass type, jint packedWorld, jint bodyType,
                                                 jfloat px, jfloat py, jfloat pz,
                                                 jfloat qx, jfloat qy, jfloat qz, jfloat qw,
@@ -272,9 +361,12 @@ JNIEXPORT jlongArray JNICALL JNI_METHOD(createStaticMesh)(JNIEnv* env, jclass ty
         (*env)->ThrowNew(env, exception, "unable to allocate terrain mesh input");
         return NULL;
     }
+    // Keep weld-grid coordinates mesh-local, including terrain far from the Minecraft origin.
+    b3Pos meshOrigin = position(sourceVertices[0], sourceVertices[1], sourceVertices[2]);
     for (int index = 0; index < vertexCount; ++index)
     {
-        vertices[index] = vec3(sourceVertices[3 * index], sourceVertices[3 * index + 1], sourceVertices[3 * index + 2]);
+        b3Pos point = position(sourceVertices[3 * index], sourceVertices[3 * index + 1], sourceVertices[3 * index + 2]);
+        vertices[index] = b3SubPos(point, meshOrigin);
     }
     for (int index = 0; index < indexCount; ++index) indices[index] = (int32_t)sourceIndices[index];
     (*env)->ReleaseFloatArrayElements(env, packedVertices, sourceVertices, JNI_ABORT);
@@ -296,6 +388,7 @@ JNIEXPORT jlongArray JNICALL JNI_METHOD(createStaticMesh)(JNIEnv* env, jclass ty
 
     b3BodyDef bodyDef = b3DefaultBodyDef();
     bodyDef.type = b3_staticBody;
+    bodyDef.position = meshOrigin;
     b3BodyId body = b3CreateBody(world_id(packedWorld), &bodyDef);
     b3ShapeDef shapeDef = shape_def(0.0f, friction, restitution, 0.0f, INT64_MIN, -1, 0);
     b3ShapeId shape = b3CreateMeshShape(body, &shapeDef, mesh, b3Vec3_one);

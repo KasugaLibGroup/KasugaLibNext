@@ -13,6 +13,7 @@
 | [模型碰撞、区块生命周期与远景](world-model-collision-and-lod.md) | 带动画的实体碰撞、区块卸载重连、Create Contraption LOD 与验收入口 |
 | [离屏输出与多机位渲染](offline-rendering.md) | 接口、启动与操作参考，独立窗口与 FBO 消费 |
 | [Nebula 曲速飞行 demo](nebula-demo.md) | 受管 MRT、OBJ/PBR、体积烟尘、共享镜头时钟与 4K60 录制 |
+| [官网影片录制](film-capture.md) | 尘光、重力反转、潮汐与归途的舞台、逐帧时钟、光影包与 FFmpeg 输出 |
 | [数据驱动上手：从空目录到方块动起来](data-driven/intro.md) | 从空目录到方块动起来：两个时机、最小路径与常见错误 |
 | [路径 1：用数据驱动文件来添加内容（组织方式与最佳实践）](data-driven/guide-content.md) | 不写 Java，只用 JSON 加方块、物品、分组、状态机与动画剪辑 |
 | [扩展指南：写 Java 才能做到的事（How-to）](data-driven/guide-extension.md) | 自定义 TypeHandler 与给数据驱动加能力 |

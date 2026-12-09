@@ -3,6 +3,10 @@ package lib.kasuga.rendering.models.mc.component;
 import com.google.gson.*;
 import lib.kasuga.rendering.models.mc.java_and_bedrock.loader.be.*;
 import lib.kasuga.rendering.models.mc.java_and_bedrock.loader.je.JEModelLoader;
+import lib.kasuga.rendering.models.uml.dynamic.ModelInstance;
+import lib.kasuga.rendering.models.uml.dynamic.SkeletonInstance;
+import lib.kasuga.rendering.models.uml.dynamic.fsm.ModelInstancePoseSink;
+import lib.kasuga.rendering.models.uml.dynamic.fsm.Pose;
 import lib.kasuga.rendering.models.uml.loaders.structural.*;
 import lib.kasuga.rendering.models.uml.structure.Model;
 import lib.kasuga.rendering.models.uml.structure.material.*;
@@ -46,11 +50,66 @@ class ModelComponentLoaderTest {
         JsonObject plain=snapshot.deepCopy();plain.remove("kasuga_lib");var old=new JEModelLoader("plain");old.registerProcessor("texture_layer",textureStub());
         assertEquals(1,old.load(id,plain).get(id).getSkeleton().getBones().length);
     }
+
+    @Test void hiddenJavaBoneHidesDescendantGeometryAndKeepsTheBinding() {
+        JsonObject json = JsonParser.parseString("""
+            {"elements":[
+              {"from":[0,0,0],"to":[4,8,4],"faces":{"north":{"texture":"#root","uv":[0,0,4,8]}}},
+              {"from":[8,0,0],"to":[12,8,4],"faces":{"north":{"texture":"#root","uv":[0,0,4,8]}}}
+            ],"kasuga_lib":{"version":1,"bones":[
+              {"id":"base","name":"base","visible":false},
+              {"id":"tip","name":"tip","parent":"base","visible":true},
+              {"id":"other","name":"other"}
+            ],"bindings":[{"element":0,"bone":"tip"},{"element":1,"bone":"other"}],"emitters":[]}}
+            """).getAsJsonObject();
+        JEModelLoader loader = new JEModelLoader("test");
+        loader.registerProcessor("texture_layer", textureStub());
+        ResourceLocation id = ResourceLocation.parse("test:visibility");
+        Model model = loader.load(id, json).get(id);
+        var skeleton = model.getSkeleton();
+        var tip = skeleton.getBoneMap().get("tip");
+        var other = skeleton.getBoneMap().get("other");
+        assertTrue(tip.isVisible());
+        assertFalse(tip.isVisibleInHierarchy());
+        assertTrue(other.isVisibleInHierarchy());
+        assertFalse(model.getVertexByBone(tip).isEmpty());
+        assertTrue(model.getRenderMeshes().length > 0);
+        assertTrue(model.getRenderMeshes().length < model.getMeshes().length);
+        for (var mesh : model.getRenderMeshes()) {
+            for (var vertex : mesh.getVertices()) {
+                assertSame(other, vertex.getBinding().getWeights()[0].getFirst());
+            }
+        }
+
+        try (ModelInstance first = new ModelInstance(model, null, null, null, null, null);
+             ModelInstance second = new ModelInstance(model, null, null, null, null, null)) {
+            SkeletonInstance runtime = first.getSkeletonInstance();
+            assertTrue(runtime.setBoneVisible("tip", true));
+            assertFalse(runtime.isBoneVisible("tip"));
+            assertTrue(runtime.setBoneVisible("base", true));
+            assertTrue(runtime.isBoneVisible("tip"));
+            assertEquals(model.getMeshes().length, runtime.getRenderMeshes().length);
+            assertSame(model.getRenderMeshes(), second.getSkeletonInstance().getRenderMeshes());
+
+            ModelInstancePoseSink sink = new ModelInstancePoseSink(first);
+            sink.applyPose(Pose.boneVisible("base", false));
+            assertFalse(runtime.isBoneVisible("tip"));
+            assertEquals(model.getRenderMeshes().length, runtime.getRenderMeshes().length);
+            runtime.copyPoseInputsTo(second.getSkeletonInstance());
+            assertTrue(second.getSkeletonInstance().isBoneVisible("tip"));
+
+            sink.applyPose(Pose.empty());
+            assertTrue(runtime.isBoneVisible("tip"));
+            assertTrue(runtime.clearBoneVisibility("base"));
+            assertFalse(runtime.isBoneVisible("tip"));
+        }
+    }
+
     @Test void bedrockKeepsNativeBonesAndAddsAnExtensionOnlyControllerAndLocator() {
         JsonObject geometry=JsonParser.parseString("""
             {"description":{"identifier":"geometry.demo","texture_width":16,"texture_height":16,"visible_bounds_offset":[0,0,0]},"bones":[
              {"name":"base","pivot":[-2,0,0]},
-             {"name":"tip","parent":"base","pivot":[-2,8,0],"locators":{"emitter":[-3,12,5]},"cubes":[{"origin":[-4,8,0],"size":[4,8,4],"uv":[0,0]}]}]}
+             {"name":"tip","parent":"base","visible":false,"pivot":[-2,8,0],"locators":{"emitter":[-3,12,5]},"cubes":[{"origin":[-4,8,0],"size":[4,8,4],"uv":[0,0]}]}]}
             """).getAsJsonObject();
         geometry.add("kasuga_lib",JsonParser.parseString(EXT));
         JsonObject root=new JsonObject();root.addProperty("format_version","1.12.0");root.add("textures",new JsonObject());JsonArray geometries=new JsonArray();geometries.add(geometry);root.add("minecraft:geometry",geometries);
@@ -63,6 +122,8 @@ class ModelComponentLoaderTest {
         var body=model.getSkeleton().getDynamics().physics().bodies().getFirst();assertEquals(5.0/16,body.position().x,1e-6);
         assertEquals(3.0/16,model.getSkeleton().getAnchor("emitter").getTransform().getPosition().x,1e-6);
         assertFalse(model.getSkeleton().getDynamics().ikChains().isEmpty());
+        assertTrue(model.getMeshes().length > 0);
+        assertEquals(0, model.getRenderMeshes().length);
         for(var vertex:model.getVertices())assertEquals(1,vertex.getBinding().getWeights()[0].getSecond(),1e-7);
     }
 }

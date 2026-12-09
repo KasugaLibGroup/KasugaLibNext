@@ -45,7 +45,7 @@ See [Build and Verification Entries](../guides/verification.md) for the scope of
 
 Create is optional Auto Compat. Without it, NeoForge skips the Create Mixin config through `requiredMods=["create"]`, and the plugin checks availability before inspecting curve APIs. The JSON's `required: true` and injection checks remain strict for installed Create compatibility, without requiring players to install Create.
 
-FML no longer automatically reflects Create-dependent client subscribers. `CreateClientEventRegistration` loads them only after Create/client bean conditions pass. Rendering registration uses the mod bus; tick, unload and logout handlers use the game bus.
+FML no longer automatically reflects Create-dependent client subscribers. `CreateClientEvents` loads them only after Create/client bean conditions pass. Rendering registration uses the mod bus; tick, unload and logout handlers use the game bus.
 
 For the adapter, install matching Create `1.21.1 / 6.0.10-280` and its Ponder/Flywheel/Registrate dependencies. macOS ARM64 startup was checked with the main JAR alone and with full Create (including nested dependencies), both without Iris, through texture loading and continued execution. This does not establish dedicated-server, other-platform or complete in-world acceptance.
 

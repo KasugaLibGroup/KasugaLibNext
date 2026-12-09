@@ -4,6 +4,8 @@ import lib.kasuga.core.resource.identity.*;
 import lib.kasuga.core.resource.source.ResourceSnapshot;
 import lib.kasuga.core.vfs.*;
 import lib.kasuga.core.vfs.backend.InMemoryVfs;
+import lib.kasuga.core.vfs.backend.ReadOnlyVfs;
+import org.jetbrains.annotations.Nullable;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
@@ -11,6 +13,9 @@ import java.util.concurrent.atomic.*;
 
 /** Revocable capability view. No global VFS, physical path, mount, manager or engine is exposed. */
 public final class ResourceAccess implements AutoCloseable {
+    private static final int MAX_WORKSPACE_ENTRIES = 50_000;
+    private static final int MAX_WORKSPACE_EDITS = 256;
+
     public enum Operation { READ, QUERY, WRITE, CREATE, DELETE }
     public record Grant(String owner, String source, String root, String prefix, Set<Operation> operations) {
         public Grant {
@@ -31,22 +36,41 @@ public final class ResourceAccess implements AutoCloseable {
         private final String owner, source, root;
         private final long maxBytes;
         private final InMemoryVfs files;
-        private final Map<String, Long> sizes = new TreeMap<>();
+        private final VirtualFileSystem readOnly;
+        private Map<VfsPath, Long> sizes = Map.of();
         private long usedBytes;
         private boolean closed;
         public Workspace(String owner, String source, String root, long maxBytes) {
             this.owner = ResourcePaths.id(owner); this.source = ResourcePaths.id(source); this.root = ResourcePaths.id(root);
             if (maxBytes < 1) throw new IllegalArgumentException("Invalid workspace budget");
-            this.maxBytes = maxBytes; files = new InMemoryVfs("workspace-" + source);
+            this.maxBytes = maxBytes;
+            files = new InMemoryVfs("workspace-" + source);
+            readOnly = new ReadOnlyVfs(files);
+        }
+        /** Host access to this workspace's live data without write access or ownership. */
+        public synchronized VirtualFileSystem readOnlyView() {
+            if (closed) throw new IllegalStateException("Workspace closed");
+            return readOnly;
         }
         @Override public synchronized void close() throws IOException { if (!closed) { closed = true; files.close(); } }
     }
+
+    public sealed interface WorkspaceEdit {
+        String path();
+
+        record Write(String path, byte[] bytes) implements WorkspaceEdit {}
+        record Mkdirs(String path) implements WorkspaceEdit {}
+        record Delete(String path) implements WorkspaceEdit {}
+        record Move(String path, String target) implements WorkspaceEdit {}
+    }
+
     private final ResourceCatalog catalog;
     private final List<Grant> grants;
     private final Map<String, Workspace> workspaces;
     private final long maxReadBytes, maxTotalReadBytes;
     private final AtomicLong bytesRead = new AtomicLong();
     private final AtomicBoolean closed = new AtomicBoolean();
+    private final Set<WorkspaceWatch> watches = new HashSet<>();
     public ResourceAccess(ResourceCatalog catalog, List<Grant> grants, Map<String, Workspace> workspaces,
                           long maxReadBytes, long maxTotalReadBytes) {
         this.catalog = catalog; this.grants = List.copyOf(grants); this.workspaces = Map.copyOf(workspaces);
@@ -62,17 +86,28 @@ public final class ResourceAccess implements AutoCloseable {
     }
     public byte[] read(ResourceUri uri, int requestedLimit) throws IOException {
         live();
-        if (requestedLimit < 1 || requestedLimit > maxReadBytes) throw new IllegalArgumentException("LIMIT_EXCEEDED: resource read");
+        checkReadLimit(requestedLimit);
         var file = catalog.concrete(uri).filter(f -> permitted(f.descriptor(), Operation.READ))
                 .orElseThrow(() -> new SecurityException("PERMISSION_DENIED: resource unavailable"));
-        if (file.descriptor().size() > requestedLimit) throw new IOException("LIMIT_EXCEEDED: resource read");
-        long count = file.descriptor().size();
+        reserveRead(file.descriptor().size(), requestedLimit);
+        return read(file.open(), requestedLimit);
+    }
+
+    private void checkReadLimit(int requestedLimit) {
+        if (requestedLimit < 1 || requestedLimit > maxReadBytes) throw new IllegalArgumentException("LIMIT_EXCEEDED: resource read");
+    }
+
+    private void reserveRead(long count, int requestedLimit) throws IOException {
+        if (count > requestedLimit) throw new IOException("LIMIT_EXCEEDED: resource read");
         while (true) {
             long previous = bytesRead.get();
             if (count > maxTotalReadBytes - previous) throw new IOException("LIMIT_EXCEEDED: total resource reads");
             if (bytesRead.compareAndSet(previous, previous + count)) break;
         }
-        try (InputStream input = file.open()) {
+    }
+
+    private byte[] read(InputStream input, int requestedLimit) throws IOException {
+        try (input) {
             live(); byte[] bytes = input.readNBytes(requestedLimit + 1); live();
             if (bytes.length > requestedLimit) throw new IOException("LIMIT_EXCEEDED: resource read");
             return bytes;
@@ -80,38 +115,223 @@ public final class ResourceAccess implements AutoCloseable {
     }
     public String readText(ResourceUri uri, int limit) throws IOException { return new String(read(uri, limit), StandardCharsets.UTF_8); }
     public void writeText(String workspaceId, String path, String text) throws IOException {
-        live(); ResourcePaths.path(path, false); Workspace workspace = workspace(workspaceId);
+        live();
+        Workspace workspace = workspace(workspaceId);
         if (text.length() > workspace.maxBytes) throw new IOException("LIMIT_EXCEEDED: workspace bytes");
-        byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
-        synchronized (workspace) {
-            live(); if (workspace.closed) throw new IllegalStateException("Workspace closed");
-            boolean exists = workspace.files.exists(VfsPath.of(path));
-            check(workspace, path, exists ? Operation.WRITE : Operation.CREATE);
-            long size = workspace.usedBytes - workspace.sizes.getOrDefault(path, 0L);
-            if (bytes.length > workspace.maxBytes - size || !exists && workspace.sizes.size() >= 50_000) throw new IOException("LIMIT_EXCEEDED: workspace bytes/files");
-            try (VfsWriteTransaction tx = workspace.files.beginTransaction()) { tx.putBytes(VfsPath.of(path), bytes); tx.commit(); }
-            workspace.sizes.put(path, (long) bytes.length); workspace.usedBytes = size + bytes.length;
-        }
+        editWorkspace(workspaceId, List.of(new WorkspaceEdit.Write(path, text.getBytes(StandardCharsets.UTF_8))));
     }
+
     public boolean delete(String workspaceId, String path) throws IOException {
-        live(); ResourcePaths.path(path, false); Workspace workspace = workspace(workspaceId);
+        return !editWorkspace(workspaceId, List.of(new WorkspaceEdit.Delete(path))).changes().isEmpty();
+    }
+
+    public VfsNodeStat workspaceStat(String workspaceId, String path) throws IOException {
+        Workspace workspace = workspace(workspaceId);
+        VfsPath name = workspacePath(path, true);
         synchronized (workspace) {
-            live(); check(workspace, path, Operation.DELETE);
-            // Check every descendant too; a directory permission cannot erase a separately denied subtree.
-            for (VfsPath child : workspace.files.walk(VfsPath.of(path))) check(workspace, child.asString(), Operation.DELETE);
-            boolean deleted = workspace.files.delete(VfsPath.of(path));
-            if (deleted) workspace.sizes.entrySet().removeIf(entry -> {
-                if (!ResourcePaths.contains(path, entry.getKey())) return false;
-                workspace.usedBytes -= entry.getValue(); return true;
-            });
-            return deleted;
+            ready(workspace);
+            check(workspace, path, Operation.QUERY);
+            return workspace.files.stat(name);
         }
     }
+
+    public List<String> listWorkspace(String workspaceId, String path) throws IOException {
+        Workspace workspace = workspace(workspaceId);
+        VfsPath name = workspacePath(path, true);
+        synchronized (workspace) {
+            ready(workspace);
+            check(workspace, path, Operation.QUERY);
+            return workspace.files.list(name);
+        }
+    }
+
+    public byte[] readWorkspace(String workspaceId, String path, int limit) throws IOException {
+        Workspace workspace = workspace(workspaceId);
+        checkReadLimit(limit);
+        VfsPath name = workspacePath(path, false);
+        synchronized (workspace) {
+            ready(workspace);
+            check(workspace, path, Operation.READ);
+            reserveRead(workspace.files.stat(name).size(), limit);
+            return read(workspace.files.openRead(name), limit);
+        }
+    }
+
+    public VfsChangeEvent editWorkspace(String workspaceId, List<? extends WorkspaceEdit> edits) throws IOException {
+        if (edits.size() > MAX_WORKSPACE_EDITS) throw new IllegalArgumentException("LIMIT_EXCEEDED: workspace edits");
+        Workspace workspace = workspace(workspaceId);
+        VfsPreparedTransaction applied;
+        synchronized (workspace) {
+            ready(workspace);
+            try (VfsWriteTransaction tx = workspace.files.beginTransaction()) {
+                long stagedBytes = 0;
+                for (WorkspaceEdit edit : edits) {
+                    VfsPath path = workspacePath(edit.path(), false);
+                    switch (edit) {
+                        case WorkspaceEdit.Write write -> {
+                            if (!allowed(workspace, edit.path(), Operation.CREATE)) check(workspace, edit.path(), Operation.WRITE);
+                            stagedBytes += write.bytes().length;
+                            if (stagedBytes > workspace.maxBytes) throw new IOException("LIMIT_EXCEEDED: staged workspace bytes");
+                            tx.putBytes(path, write.bytes());
+                        }
+                        case WorkspaceEdit.Mkdirs mkdirs -> {
+                            check(workspace, mkdirs.path(), Operation.CREATE);
+                            tx.mkdirs(path);
+                        }
+                        case WorkspaceEdit.Delete delete -> {
+                            check(workspace, delete.path(), Operation.DELETE);
+                            tx.delete(path);
+                        }
+                        case WorkspaceEdit.Move move -> {
+                            VfsPath target = workspacePath(move.target(), false);
+                            check(workspace, move.path(), Operation.DELETE);
+                            check(workspace, move.target(), Operation.CREATE);
+                            tx.move(path, target);
+                        }
+                    }
+                }
+                try (VfsPreparedTransaction prepared = tx.prepare()) {
+                    prepared.apply();
+                    validateWorkspaceChanges(workspace, prepared.previewChanges());
+                    prepared.release();
+                    applied = prepared;
+                }
+            }
+        }
+        return applied.publish();
+    }
+
+    private void validateWorkspaceChanges(Workspace workspace, List<VfsChangeEvent.EntryChange> changes) throws IOException {
+        Map<VfsPath, Long> sizes = new HashMap<>(workspace.sizes);
+        long usedBytes = workspace.usedBytes;
+        for (VfsChangeEvent.EntryChange change : changes) {
+            String path = change.path().asString();
+            if (change.kind() == VfsChangeEvent.ChangeKind.MOVED) {
+                VfsPath from = Objects.requireNonNull(change.previousPath());
+                check(workspace, from.asString(), Operation.DELETE);
+                usedBytes -= sizes.remove(from);
+            }
+            usedBytes -= sizes.getOrDefault(change.path(), 0L);
+            if (change.kind() == VfsChangeEvent.ChangeKind.DELETED) {
+                check(workspace, path, Operation.DELETE);
+                sizes.remove(change.path());
+                continue;
+            }
+            VfsNodeStat stat = Objects.requireNonNull(change.stat());
+            if (change.kind() == VfsChangeEvent.ChangeKind.MODIFIED) {
+                check(workspace, path, Operation.WRITE);
+            } else if (!stat.isDirectory() || change.kind() != VfsChangeEvent.ChangeKind.CREATED || !createAncestor(workspace, path)) {
+                check(workspace, path, Operation.CREATE);
+            }
+            sizes.put(change.path(), stat.size());
+            usedBytes += stat.size();
+        }
+        if (usedBytes > workspace.maxBytes || sizes.size() > MAX_WORKSPACE_ENTRIES) {
+            throw new IOException("LIMIT_EXCEEDED: workspace bytes/entries");
+        }
+        live();
+        workspace.sizes = sizes;
+        workspace.usedBytes = usedBytes;
+    }
+
+    private boolean createAncestor(Workspace workspace, String path) {
+        for (Grant grant : grants) {
+            if (ResourcePaths.contains(path, grant.prefix()) && grant.workspace(workspace, grant.prefix(), Operation.CREATE)) return true;
+        }
+        return false;
+    }
+
+    public VfsSubscription watchWorkspace(String workspaceId, String path, VfsWatchListener listener) {
+        Workspace workspace = workspace(workspaceId);
+        VfsPath prefix = workspacePath(path, true);
+        Objects.requireNonNull(listener);
+        synchronized (workspace) {
+            ready(workspace);
+            check(workspace, path, Operation.QUERY);
+            synchronized (watches) {
+                live();
+                VfsSubscription subscription = workspace.files.watch(prefix, event -> {
+                    if (closed.get()) return;
+                    List<VfsChangeEvent.EntryChange> visible = new ArrayList<>();
+                    for (VfsChangeEvent.EntryChange change : event.changes()) {
+                        VfsChangeEvent.EntryChange entry = visibleChange(workspace, prefix, change);
+                        if (entry != null) visible.add(entry);
+                    }
+                    if (!visible.isEmpty() && !closed.get()) {
+                        listener.onChange(new VfsChangeEvent(event.sourceId(), event.origin(), event.generation(), event.timestampMillis(), visible));
+                    }
+                });
+                WorkspaceWatch watch = new WorkspaceWatch(subscription);
+                watches.add(watch);
+                return watch;
+            }
+        }
+    }
+
+    private @Nullable VfsChangeEvent.EntryChange visibleChange(Workspace workspace, VfsPath prefix,
+                                                               VfsChangeEvent.EntryChange change) {
+        VfsPath path = change.path();
+        VfsPath previous = change.previousPath();
+        boolean currentVisible = path.startsWith(prefix) && allowed(workspace, path.asString(), Operation.QUERY);
+        if (previous == null) return currentVisible ? change : null;
+        boolean previousVisible = previous.startsWith(prefix) && allowed(workspace, previous.asString(), Operation.QUERY);
+        if (currentVisible && previousVisible) return change;
+        if (currentVisible) return new VfsChangeEvent.EntryChange(VfsChangeEvent.ChangeKind.CREATED, path, null, change.stat());
+        if (previousVisible) {
+            return new VfsChangeEvent.EntryChange(VfsChangeEvent.ChangeKind.DELETED, previous, null, VfsNodeStat.missing(previous));
+        }
+        return null;
+    }
+
+    private static VfsPath workspacePath(String path, boolean allowRoot) {
+        return VfsPath.of(ResourcePaths.path(path, allowRoot));
+    }
+
+    private void ready(Workspace workspace) {
+        live();
+        if (workspace.closed) throw new IllegalStateException("Workspace closed");
+    }
+
     private Workspace workspace(String id) {
-        Workspace workspace = workspaces.get(id); if (workspace == null) throw new SecurityException("PERMISSION_DENIED: workspace unavailable"); return workspace;
+        live();
+        Workspace workspace = workspaces.get(id);
+        if (workspace == null) throw new SecurityException("PERMISSION_DENIED: workspace unavailable");
+        return workspace;
     }
+
+    public Set<String> workspaceIds() {
+        live();
+        return workspaces.keySet();
+    }
+
+    private boolean allowed(Workspace workspace, String path, Operation operation) {
+        for (Grant grant : grants) {
+            if (grant.workspace(workspace, path, operation)) return true;
+        }
+        return false;
+    }
+
     private void check(Workspace workspace, String path, Operation operation) {
-        if (grants.stream().noneMatch(grant -> grant.workspace(workspace, path, operation))) throw new SecurityException("PERMISSION_DENIED: workspace operation");
+        if (!allowed(workspace, path, operation)) throw new SecurityException("PERMISSION_DENIED: workspace operation");
     }
-    @Override public void close() { closed.set(true); }
+
+    @Override public void close() {
+        if (!closed.compareAndSet(false, true)) return;
+        synchronized (watches) {
+            for (WorkspaceWatch watch : watches) watch.subscription.close();
+            watches.clear();
+        }
+    }
+
+    private final class WorkspaceWatch implements VfsSubscription {
+        private final VfsSubscription subscription;
+
+        private WorkspaceWatch(VfsSubscription subscription) { this.subscription = subscription; }
+        @Override public VfsPath watchedPrefix() { return subscription.watchedPrefix(); }
+        @Override public boolean isClosed() { return subscription.isClosed(); }
+        @Override public void close() {
+            subscription.close();
+            synchronized (watches) { watches.remove(this); }
+        }
+    }
 }

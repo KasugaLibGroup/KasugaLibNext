@@ -179,6 +179,7 @@ public final class FsmPoseEvaluator {
         });
 
         blender.frames().forEach((id, value) -> result.frame(id, value.frame()));
+        blender.boneVisibility().forEach((name, value) -> result.boneVisible(name, value.enabled()));
         blender.ikEnabled().forEach((name, value) -> result.ikEnabled(name, value.enabled()));
         return result.build();
     }

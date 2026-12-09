@@ -90,27 +90,33 @@ public class PackageSystem {
                 new PackageInfo.EntryConfig(
                         formatEngineObj(config.get("entry.server")),
                         formatEngineObj(config.get("entry.client")),
-                        formatEngineObj(config.get("entry.common"))
+                        formatEngineObj(config.get("entry.common")),
+                        formatEngineObj(config.get("entry.register"))
                 )
         );
     }
 
     public List<ResolvedPackage> scan(ScopedPackResources packResource) {
+        return scan(packResource, packageRegistry);
+    }
+
+    public List<ResolvedPackage> scan(ScopedPackResources packResource, PackageRegistry packages) {
         List<ResolvedPackage> result = new ArrayList<>();
 
-        ResolvedPackage rootPkg = tryResolve(packResource, "scripts");
+        ResolvedPackage rootPkg = tryResolve(packResource, "scripts", packages);
         if (rootPkg == null) return result;
         result.add(rootPkg);
 
         for (String workspaceGlob : rootPkg.info().workspaces()) {
-            List<ResolvedPackage> subPackages = scanWorkspace(packResource, "scripts", workspaceGlob);
+            List<ResolvedPackage> subPackages = scanWorkspace(packResource, "scripts", workspaceGlob, packages);
             result.addAll(subPackages);
         }
 
         return result;
     }
 
-    private List<ResolvedPackage> scanWorkspace(ScopedPackResources packResource, String prefix, String workspaceGlob) {
+    private List<ResolvedPackage> scanWorkspace(ScopedPackResources packResource, String prefix, String workspaceGlob,
+                                               PackageRegistry packages) {
         List<ResolvedPackage> result = new ArrayList<>();
 
         if (!(packResource instanceof HierarchicalScopedPackResources hierarchical)) {
@@ -134,7 +140,7 @@ public class PackageSystem {
                 String subPath = globPattern.isEmpty() ? entry : globPattern + "/" + entry;
                 if (!hierarchical.isDirectory(prefix, subPath)) continue;
 
-                ResolvedPackage subPkg = tryResolve(packResource, prefix + "/" + subPath);
+                ResolvedPackage subPkg = tryResolve(packResource, prefix + "/" + subPath, packages);
                 if (subPkg != null) {
                     result.add(subPkg);
                 }
@@ -147,7 +153,7 @@ public class PackageSystem {
     }
 
     @Nullable
-    private ResolvedPackage tryResolve(ScopedPackResources packResource, String packRelativeRoot) {
+    private ResolvedPackage tryResolve(ScopedPackResources packResource, String packRelativeRoot, PackageRegistry packages) {
         PackageInfo info = readPackageInfo(packResource, packRelativeRoot);
         if (info == null) return null;
 
@@ -155,13 +161,17 @@ public class PackageSystem {
 
         ScriptEngineType<?> engine = resolveEngine(info.engine());
         if (engine == null) {
+            if (info.engine() == null && !info.entry().register().isEmpty()) {
+                addLoadingError(new PackageLoadingError(new IllegalArgumentException(
+                        "Missing engine for content package at " + packResource.getName() + "/" + packRelativeRoot)));
+            }
             LOGGER.warn("[PackageSystem] Engine '{}' not available for package at '{}'", info.engine(), packRelativeRoot);
             return null;
         }
 
         ResolvedPackage pkg = new ResolvedPackage(info, packResource, packRelativeRoot, engine);
         try {
-            packageRegistry.register(pkg);
+            packages.register(pkg);
         } catch (DuplicatePackageException e) {
             addLoadingError(new PackageLoadingError(e));
             return null;

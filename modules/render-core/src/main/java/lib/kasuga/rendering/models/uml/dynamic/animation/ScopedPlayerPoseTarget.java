@@ -94,6 +94,7 @@ final class ScopedPlayerPoseTarget implements AnimationTarget<ScopedPlayerPoseTa
         if (model == fresh) {
             return;
         }
+        sink.clearBoneVisibility();
         model = fresh;
         sink = new ModelInstancePoseSink(fresh);
     }
@@ -114,6 +115,7 @@ final class ScopedPlayerPoseTarget implements AnimationTarget<ScopedPlayerPoseTa
             return;
         }
         closed = true;
+        if (sink != null) sink.clearBoneVisibility();
         history.clear();
         sink = null;
         model = null;

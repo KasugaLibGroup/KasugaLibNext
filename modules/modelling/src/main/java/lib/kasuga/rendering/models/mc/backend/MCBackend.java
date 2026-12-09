@@ -111,13 +111,16 @@ public class MCBackend extends Backend<MCBridge, BackendInstance, MCBackendConte
                         MCBackendContext context, ModelRenderPass pass, RenderType renderType,
                         int oitMode, @Nullable List<PreparedModelDraw> prepared) {
         checkOpen();
-        // Scheduling gate, mirroring vanilla's "renderer not called" semantics:
-        // schedule mode → view distance → frustum. Culled instances neither
-        // sample animation nor touch GPU buffers this frame.
         ModelInstance model = renderable.getModelInstance();
-        if (model.isClosed()) return;
+        if (model.isClosed() || !getScheduler().shouldRender(model)) return;
+
+        // A host can publish a new root while its model is offscreen. Refresh
+        // the evaluated bounds before testing them, even on the first frame back.
+        if (model.getRootTransformDriver() != null && sampleOnce(model, context)) {
+            model.prepareRenderFrame(renderFrameToken);
+        }
         BackendTransform transform = renderable.beforeRender(context);
-        if (!passesSchedule(model, transform, context)) return;
+        if (!isInView(model, transform, context)) return;
 
         PoseStack poseStack = context.getPoseStack();
         poseStack.pushPose();
@@ -125,17 +128,9 @@ public class MCBackend extends Backend<MCBridge, BackendInstance, MCBackendConte
             // Animation is sampled once per rendered frame. Configured ragdoll
             // physics is advanced by MinecraftRagdollRuntime independently of
             // render visibility; tying it to this method froze culled instances.
-            if (sampledThisFrame.firstSample(model)) {
-                model.sample(new RenderSampleContext(
-                        new RenderFrameToken(renderFrameToken),
-                        context.getPartialTickFraction(),
-                        FrameInputSnapshot.empty()));
+            if (sampleOnce(model, context)) {
+                transform = renderable.beforeRender(context);
             }
-
-            // The scheduling transform describes the previous render sample. Re-read
-            // the root after animation so camera rebasing and lighting use this frame's
-            // world position rather than a one-frame-old value.
-            transform = renderable.beforeRender(context);
             Vec3 cameraPosition = context.getCamera() == null ? Vec3.ZERO : context.getCamera().getPosition();
             var worldOrigin = model.getSkeletonInstance().getWorldOrigin();
             // Compose camera-relative translation in double before it enters the
@@ -238,20 +233,21 @@ public class MCBackend extends Backend<MCBridge, BackendInstance, MCBackendConte
                 : new LightData(0, 0, itemLighting.packedLight(), 1f);
     }
 
+    private boolean sampleOnce(ModelInstance model, MCBackendContext context) {
+        if (!sampledThisFrame.firstSample(model)) return false;
+        model.sample(new RenderSampleContext(new RenderFrameToken(renderFrameToken),
+                context.getPartialTickFraction(), FrameInputSnapshot.empty()));
+        return true;
+    }
+
     /**
-     * Per-frame visibility decision for one instance: scheduler mode first
-     * (ALWAYS / MANUAL / VANILLA_RENDERER marks), then view distance, then
-     * frustum. The bounds are taken from the LIVE evaluated skeleton — bone
+     * The bounds are taken from the live evaluated skeleton. Bone
      * origin-local absolutes include root, IK and physics writeback — because a ragdoll's
      * rendered geometry wanders far from its root transform; testing against
      * static bind-pose bounds culled on-screen ragdolls (they flickered
      * invisible whenever physics dragged the pose outside the authored box).
      */
-    private boolean passesSchedule(ModelInstance model,
-                                   @Nullable BackendTransform transform,
-                                   MCBackendContext context) {
-        if (!getScheduler().shouldRender(model)) return false;
-
+    private boolean isInView(ModelInstance model, @Nullable BackendTransform transform, MCBackendContext context) {
         Vector3f position = transform == null ? null : transform.getPosition();
         if (position == null && !hasEvaluatedBones(model)) return true;
 

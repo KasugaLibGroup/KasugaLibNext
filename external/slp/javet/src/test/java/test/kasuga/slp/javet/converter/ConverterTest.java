@@ -11,6 +11,7 @@ import lib.kasuga.scripting.value.ScriptValue;
 import lib.kasuga.slp.javet.JavetScriptEngine;
 import org.junit.jupiter.api.*;
 
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -255,17 +256,12 @@ public class ConverterTest {
         int periodMaxEngineReferenceCount = initialEngineReferenceCount;
 
 
-        // 循环创建对象并丢弃
+        AtomicInteger calls = new AtomicInteger();
         for (int i = 0; i < 500; i++) {
-            // 1. 在 JS 中创建大对象
-            // 2. 将 Java 对象注入进去
-            // 3. 执行闭包
             v8Runtime.getGlobalObject().set("tempObj", new Object() {
-                @Api public void callMe() {}
+                @Api public void callMe() { calls.incrementAndGet(); }
             });
-            try{
-                engine.execute("tempObj.callMe(); tempObj = null; tempObj.test();");
-            }catch (ScriptException e) {}
+            engine.execute("tempObj.callMe(); tempObj = null;");
 
             // 局部 GC 触发点（模拟 Runtime 自动管理或手动触发）
             if (i % 100 == 0) {
@@ -298,7 +294,8 @@ public class ConverterTest {
         System.out.printf("GC Test - Callback Initial: %d, Period Max: %d, Final: %d%n", initialCallbackContextCount, periodMaxCallbackContextCount, finalCallbackContextCount);
         System.out.printf("GC Test - Object Cache Initial: %d, Period Max: %d, Final: %d%n", initialEngineReferenceCount, periodMaxEngineReferenceCount, finalEngineReferenceCount);
 
-        assertTrue((periodMaxRefCount - initialRefCount) > 10, "V8 Runtime reference count should increase during the test");
+        assertEquals(500, calls.get(), "The V8 wrappers must remain callable until the script drops them");
+        assertTrue((periodMaxRefCount - initialRefCount) < 10, "Temporary V8 references should not accumulate between calls");
         assertTrue((periodMaxCallbackContextCount - initialCallbackContextCount) > 10, "V8 Callback context count should increase during the test");
         assertTrue((periodMaxEngineReferenceCount - initialEngineReferenceCount) > 10, "Engine object cache count should increase during the test");
 

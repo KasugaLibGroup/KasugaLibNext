@@ -1,0 +1,89 @@
+package lib.kasuga.scripting.game;
+
+import lib.kasuga.rendering.output.WorldCameraView;
+import lib.kasuga.rendering.output.camera.CameraProjection;
+import lib.kasuga.rendering.output.camera.CameraRenderSettings;
+import lib.kasuga.scripting.ScriptException;
+import lib.kasuga.scripting.game.client.ScriptCameraClient;
+import lib.kasuga.scripting.security.Api;
+import lib.kasuga.scripting.value.ReusableScriptHandle;
+import lib.kasuga.scripting.value.ScriptFunction;
+import lib.kasuga.scripting.value.ScriptValue;
+
+import java.util.HashSet;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Supplier;
+
+public final class ScriptCameras implements ReusableScriptHandle {
+    private final ScriptGame game;
+    private final Set<ScriptCamera> active = new HashSet<>();
+    private ScriptCamera player;
+
+    ScriptCameras(ScriptGame game) { this.game = game; }
+
+    @Api public void player(ScriptFunction callback) throws ScriptException {
+        game.call(callback, () -> {
+            game.runtime.requireClient();
+            if (player == null || player.isClosed()) player = create(ScriptCameraClient::player);
+            return player;
+        });
+    }
+
+    @Api public void free(ScriptValue definition, ScriptFunction callback) throws ScriptException {
+        ScriptContentDefinitions.Options options = new ScriptContentDefinitions.Options(GameData.object(definition));
+        double x = options.numberInRange("x", 0, -30_000_000, 30_000_000);
+        double y = options.numberInRange("y", 0, -30_000_000, 30_000_000);
+        double z = options.numberInRange("z", 0, -30_000_000, 30_000_000);
+        float yaw = options.number("yaw", 0, -360, 360);
+        float pitch = options.number("pitch", 0, -90, 90);
+        float roll = options.number("roll", 0, -360, 360);
+        CameraProjection projection = projection(options);
+        CameraRenderSettings settings = settings(options);
+        options.finish();
+        WorldCameraView view = new WorldCameraView(x, y, z, yaw, pitch, roll, projection.verticalFov(),
+                projection.width(), projection.height());
+        create(callback, () -> ScriptCameraClient.free(view, settings));
+    }
+
+    @Api public void follow(String entity, ScriptValue definition, ScriptFunction callback) throws ScriptException {
+        UUID id = UUID.fromString(entity);
+        ScriptContentDefinitions.Options options = new ScriptContentDefinitions.Options(GameData.object(definition));
+        CameraProjection projection = projection(options);
+        CameraRenderSettings settings = settings(options);
+        options.finish();
+        create(callback, () -> ScriptCameraClient.follow(id, projection, settings));
+    }
+
+    private void create(ScriptFunction callback, Supplier<ScriptCamera.View> factory) throws ScriptException {
+        game.call(callback, () -> {
+            game.runtime.requireClient();
+            return create(factory);
+        });
+    }
+
+    private ScriptCamera create(Supplier<ScriptCamera.View> factory) {
+        active.removeIf(ScriptCamera::isClosed);
+        if (active.size() >= 4) throw new IllegalStateException("The script package already owns four cameras");
+        ScriptCamera camera = new ScriptCamera(game, factory.get());
+        game.hostResources.add(camera);
+        active.add(camera);
+        return camera;
+    }
+
+    static CameraProjection projection(ScriptContentDefinitions.Options options) {
+        return new CameraProjection(options.number("fov", 60, 1, 179),
+                options.integer("width", 320, 16, 1024), options.integer("height", 180, 16, 1024));
+    }
+
+    static CameraRenderSettings settings(ScriptContentDefinitions.Options options) {
+        CameraRenderSettings.Quality quality = switch (options.string("quality", "fast")) {
+            case "fast" -> CameraRenderSettings.Quality.FAST;
+            case "fancy" -> CameraRenderSettings.Quality.FANCY;
+            default -> throw new IllegalArgumentException("Unknown camera quality");
+        };
+        return new CameraRenderSettings(options.integer("distance", 4, 2, 16), quality,
+                CameraRenderSettings.Shader.disabled(), java.util.List.of(), options.integer("mipmaps", 0, 0, 4),
+                options.flag("ambientOcclusion", true));
+    }
+}

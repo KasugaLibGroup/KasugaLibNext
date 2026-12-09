@@ -20,7 +20,7 @@ Related guides and scene-host references:
 
 Without Create, `requiredMods=["create"]` prevents preparation of its Mixin config. `CreateMixinPlugin` also checks bytecode resource availability; damaged/unsupported curve APIs still fail explicitly when Create is present. Runtime beans remain gated by `@CreateModBeans`.
 
-`CreateClientEventRegistration` uses `@Context`, `@CreateModBeans` and `@BeanOnlyIn.Client` to defer registration of `ContraptionBogeyTickers`, `ContraptionLodClient` and `CreateWeatherOccluders`. They no longer declare `@EventBusSubscriber`: FML reflects method signatures before handlers can run, so in-method mod checks cannot prevent missing-type errors. Weather rendering registration uses the mod bus, while lifetime events use the game bus. Existing safe automatic subscribers remain.
+`CreateClientEvents` uses `@Context`, `@CreateModBeans` and `@BeanOnlyIn.Client` to defer registration of Create-dependent client listeners (`ContraptionBogeyTickers`, `ContraptionLodClient`, `BogeyModelRenderer`, `ContraptionWeatherEffects`, `ContraptionSurfaceMistRenderer`, `TrainDeviceClientEvents` and `CreateWeatherOccluders`). They no longer declare `@EventBusSubscriber`: FML reflects method signatures before handlers can run, so in-method mod checks cannot prevent missing-type errors. Rendering registration uses the mod bus; tick, unload and logout handlers use the game bus. Existing safe automatic subscribers remain.
 
 Fast regression: `./gradlew :modules:create:createCompatTest`. A standalone JVM checks absence, both curve APIs, unsupported APIs and automatic subscriber method-type inheritance without Create, avoiding FML test bootstrap. It is included in `renderingReleaseCheck`.
 
@@ -267,7 +267,22 @@ blocks whose selection shape extends outside their anchor cell:
 | `ContraptionInteractionShapes` | `interaction` | `shape(...)` passes `ContraptionBlockView` to `ContraptionShapeProvider` blocks while leaving ordinary blocks on the original query; `pick(...)` scans non-portal-hidden `ContraptionShapeProvider` blocks across `contraption.getBlocks()` to pick extended shapes while preserving the closest ordinary native hit. |
 | `ContraptionInteractionShapeMixin` | `mixins.client` | Mixin on `ContraptionHandlerClient#rayTraceContraption` wrapping `BlockState.getShape` and injecting at `RETURN` for extended selection picking. |
 
-## 5. Common Configuration and Default Overrides
+## 5. Contraption Surface Fog
+
+Water and snow mist hug the roof and walls of Create contraptions and fade outward. Rain striking the body is rendered as suspended water mist. Blowing sand gathers along the lower body. The mist layer moves and rotates with the contraption. Vanilla snowflakes and dust spawn from the outer collision faces and inherit the motion of the emission point before drifting away. During world rain, the entity's biome selects the effect for exposed surfaces. Default amounts rise above 0.12 blocks per tick and reach the weather-dependent maximum at 0.65 blocks per tick.
+
+Moving Create trains lift settled snow from the track shoulders beside their bogeys. The low puffs spread outward in world space and trail behind the train. The wake also forms in clear weather, with denser mist at higher speeds.
+
+![Minecraft client screenshot of water mist on the roof and sides of a Create carriage in rain](images/contraption-water-mist.jpg)
+
+Subscribe to `lib.kasuga.create.content.contraption.event.ModifyContraptionWeatherEffectEvent` on the client-side `NeoForge.EVENT_BUS`. It fires each tick for nearby, render-ready contraptions, including in clear weather and at rest. Listeners can read the contraption and its translational speed through `getEntity()` and `getSpeed()`.
+
+- `setMode(...)` selects `OFF`, `WATER_MIST`, `SNOW_MIST`, or `BLOWING_SAND`.
+- `setFogAmount(...)` controls the mist density. `setParticleAmount(...)` independently controls the vanilla snowflakes or dust. Both amounts range from `0` to `1`.
+- `setSnowWakeAmount(...)` controls the wake density independently, from `0` to `1`. Set it to `0` to disable the wake. Settled snow can produce a wake even in `Mode.OFF`.
+- `setRequiresSkyExposure(false)` allows emission under cover. To force surface mist in clear weather, select a mode and set a positive fog amount.
+
+## 6. Common Configuration and Default Overrides
 
 `CreateConfig` (`config/kasuga_lib-common.toml`) and `KasugaLibCreateApi` (call during mod
 construction before configs load to override generated defaults):

@@ -1,0 +1,11 @@
+{
+  "vertex": "kasuga_lib:weather/contraption_mist",
+  "fragment": "kasuga_lib:weather/contraption_mist",
+  "attributes": ["Position", "Color", "UV0", "UV2"],
+  "samplers": [],
+  "uniforms": [
+    { "name": "ModelViewMat", "type": "matrix4x4", "count": 16, "values": [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1] },
+    { "name": "ProjMat", "type": "matrix4x4", "count": 16, "values": [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1] },
+    { "name": "FlowTime", "type": "float", "count": 1, "values": [0] }
+  ]
+}

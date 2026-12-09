@@ -15,9 +15,16 @@ public class JavetValueArray extends JavetValueObject<V8ValueArray> implements S
 
     @Override
     public ScriptValue[] asArray() throws ScriptException {
+        return asArray(Integer.MAX_VALUE);
+    }
+
+    @Override
+    public ScriptValue[] asArray(int maximumLength) throws ScriptException {
         V8Value[] unwrappedValues = null;
         try{
-            ScriptValue[] values = new ScriptValue[delegate.getLength()];
+            int length = delegate.getLength();
+            if (length > maximumLength) throw new IllegalArgumentException("Script array exceeds " + maximumLength + " elements");
+            ScriptValue[] values = new ScriptValue[length];
             unwrappedValues = new V8Value[values.length];
             for (int i = 0; i < values.length; i++) {
                 V8Value value = delegate.get(i);
@@ -28,6 +35,9 @@ public class JavetValueArray extends JavetValueObject<V8ValueArray> implements S
         } catch (JavetException t) {
             JavetResourceUtils.safeClose((Object) unwrappedValues);
             throw new ScriptException(t);
+        } catch (RuntimeException failure) {
+            JavetResourceUtils.safeClose((Object) unwrappedValues);
+            throw failure;
         }
     }
 

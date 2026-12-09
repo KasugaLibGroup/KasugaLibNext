@@ -171,6 +171,8 @@ dependencies {
     implementation("cc.tweaked:cc-tweaked-$minecraft_version-forge:$cct_version")
 
 
+    additionalRuntimeClasspath 'org.jgrapht:jgrapht-core:1.5.2'
+    shadowLibrary 'org.jgrapht:jgrapht-core:1.5.2'
     additionalRuntimeClasspath 'com.google.zxing:core:3.5.3'
     shadowLibrary 'com.google.zxing:core:3.5.3'
 

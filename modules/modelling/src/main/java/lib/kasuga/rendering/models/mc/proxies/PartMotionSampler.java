@@ -66,18 +66,24 @@ final class PartMotionSampler {
         if (motion == null || motion.timeDomain() == ModelPart.TimeDomain.TICK) {
             return;
         }
+        snapshot = captureFrame(motion);
+    }
+
+    static PartMotionSnapshot captureFrame(@Nullable ModelPart.Motion motion) {
         if (motion instanceof ModelPart.TransformMotion.Frame frame) {
             Transform transform = finiteCopy(frame.source().current());
-            snapshot = transform == null
+            return transform == null
                     ? PartMotionSnapshot.staticSnapshot()
                     : new PartMotionSnapshot.FrameTransform(transform);
-        } else if (motion instanceof ModelPart.Spin.FrameSource frame) {
+        }
+        if (motion instanceof ModelPart.Spin.FrameSource frame) {
             float rawDegrees = frame.angle().degrees();
             float scaledDegrees = rawDegrees * frame.scale();
-            snapshot = Float.isFinite(rawDegrees) && Float.isFinite(scaledDegrees)
+            return Float.isFinite(rawDegrees) && Float.isFinite(scaledDegrees)
                     ? new PartMotionSnapshot.FrameSpin(scaledDegrees)
                     : PartMotionSnapshot.staticSnapshot();
         }
+        return PartMotionSnapshot.staticSnapshot();
     }
 
     /** Current immutable sampler value captured into the next model group frame. */

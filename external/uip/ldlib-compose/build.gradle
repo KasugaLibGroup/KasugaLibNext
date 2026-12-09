@@ -80,6 +80,7 @@ dependencies {
     compileOnly project(':modules:render-core')
     compileOnly project(':modules:render-opengl')
     compileOnly project(':modules:core')
+    compileOnly project(':modules:scripting')
     runtimeOnly(project(':modules:library')) {
         transitive = false
         attributes { attribute(Bundling.BUNDLING_ATTRIBUTE, objects.named(Bundling, Bundling.SHADOWED)) }

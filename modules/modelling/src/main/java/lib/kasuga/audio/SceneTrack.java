@@ -33,7 +33,10 @@ public record SceneTrack(String title, String artist, String album, float durati
                 && Minecraft.getInstance().getResourceManager().getResource(audioFile).isPresent();
     }
     public SpatialAudio.Voice playAt(Vec3 position, float gain) {
+        return playAt(position, gain, 1, false);
+    }
+    public SpatialAudio.Voice playAt(Vec3 position, float gain, float pitch, boolean loop) {
         if (!available()) throw new IllegalStateException("Scene music is missing: " + audioFile);
-        return SpatialAudio.play(BuiltInRegistries.SOUND_EVENT.get(sound), SoundSource.RECORDS, position, gain);
+        return SpatialAudio.play(BuiltInRegistries.SOUND_EVENT.get(sound), SoundSource.RECORDS, position, gain, pitch, loop);
     }
 }

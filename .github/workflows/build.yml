@@ -20,7 +20,8 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # A manual rerun can target an older commit in the same pull request.
+  cancel-in-progress: ${{ github.run_attempt == '1' }}
 
 jobs:
   distribution:

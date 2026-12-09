@@ -11,7 +11,8 @@ import java.util.Set;
  * paths produce identical cross-fades.
  *
  * <p>Morphs/bones are linearly interpolated; frames and IK switches snap to the nearer end (there is no meaningful
- * interpolation between material-frame indices).
+ * interpolation between material-frame indices). Bone visibility also snaps at the midpoint,
+ * releasing an override when the selected pose omits it.
  */
 public final class PoseBlend {
 
@@ -91,6 +92,8 @@ public final class PoseBlend {
             builder.ikEnabled(key, alpha < 0.5f ? (first != null ? first : second)
                     : (second != null ? second : first));
         }
+        Pose visibility = alpha < 0.5f ? from : to;
+        visibility.boneVisibility().forEach(builder::boneVisible);
         return builder.build();
     }
 

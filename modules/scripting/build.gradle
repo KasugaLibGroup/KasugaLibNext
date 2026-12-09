@@ -134,6 +134,8 @@ dependencies {
 
     implementation project(":modules:inject")
     implementation project(":modules:utils")
+    compileOnly "org.jgrapht:jgrapht-core:1.5.2"
+    compileOnly(project(":modules:data-driven")) { transitive = false }
     testImplementation project(":modules:core")
     testImplementation(project(":modules:modelling")) {
         exclude group: 'libs', module: 'iris'

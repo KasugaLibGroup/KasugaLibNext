@@ -45,7 +45,7 @@ Maven 发布地址已配置为 `maven.kycraft.cn`；发布入口见 [库打包�
 
 Create 为可选 Auto Compat：未安装时，NeoForge 通过 `requiredMods=["create"]` 跳过 Create Mixin 配置，插件也会在检查曲线 API 前判断 Create 是否存在。配置内的 `required: true` 和注入检查保持严格，用于存在 Create 时发现不兼容，而不是要求玩家安装 Create。
 
-依赖 Create 类型的客户端事件类不再由 FML 自动反射注册；`CreateClientEventRegistration` 在 `@CreateModBeans` 与客户端条件满足后才加载它们，分别把渲染注册事件接入 Mod 总线、tick/卸载/退出事件接入游戏总线。
+依赖 Create 类型的客户端事件类不再由 FML 自动反射注册；`CreateClientEvents` 在 `@CreateModBeans` 与客户端条件满足后才加载它们，分别把渲染注册事件接入 Mod 总线、tick/卸载/退出事件接入游戏总线。
 
 需要 Create 适配时，安装匹配的 Create `1.21.1 / 6.0.10-280` 及其 Ponder/Flywheel/Registrate 依赖。macOS ARM64 已用仅主包，以及主包 + Create（其依赖由完整 Create JAR 内嵌提供）验证启动到纹理加载后保持运行；两个实例均无 Iris。未据此宣称服务器、其他平台或世界内功能完整验收。
 

@@ -3,7 +3,6 @@ package lib.kasuga.create.client.rendering;
 import com.mojang.logging.LogUtils;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.level.Level;
-import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import org.slf4j.Logger;
 
@@ -50,7 +49,6 @@ public final class ContraptionBogeyTickers {
         return LIVE.size();
     }
 
-    @SubscribeEvent
     public static void onClientTick(ClientTickEvent.Post event) {
         drainCleanups();
         if (LIVE.isEmpty()) {

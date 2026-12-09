@@ -16,7 +16,7 @@ repositories {
     mavenCentral()
 }
 
-def graalVersion = '24.1.2'
+def graalVersion = graal_version
 
 dependencies {
     api project(':modules:shader')

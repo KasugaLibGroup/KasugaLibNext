@@ -13,7 +13,7 @@ import java.util.function.BiFunction;
 public class DeviceAttributeReg<T extends DeviceAttribute, U extends DeviceAttributeType<T>> extends MinecraftDeferRegistryReg<DeviceAttributeReg<T, U>, DeviceAttributeType<?>, U> implements DeviceAttributeConfigurations<DeviceAttributeReg<T, U>> {
     private BiFunction<CompoundTag, HolderLookup.Provider, T> factory;
 
-    protected DeviceAttributeReg(String name, BiFunction<CompoundTag, HolderLookup.Provider, T> deviceTypeFactory) {
+    public DeviceAttributeReg(String name, BiFunction<CompoundTag, HolderLookup.Provider, T> deviceTypeFactory) {
         super(name, DeviceRegistries.DEVICE_ATTRIBUTE_KEY);
         this.factory = deviceTypeFactory;
     }

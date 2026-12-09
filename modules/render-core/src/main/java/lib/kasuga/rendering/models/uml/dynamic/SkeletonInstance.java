@@ -6,6 +6,7 @@ import lib.kasuga.rendering.models.uml.math.binding.BoneBindingFunc;
 import lib.kasuga.rendering.models.uml.math.BoneContext;
 import lib.kasuga.rendering.models.uml.math.Transform;
 import lib.kasuga.rendering.models.uml.structure.Model;
+import lib.kasuga.rendering.models.uml.structure.basic.Mesh;
 import lib.kasuga.rendering.models.uml.structure.basic.Vertex;
 import lib.kasuga.rendering.models.uml.structure.skeleton.Anchor;
 import lib.kasuga.rendering.models.uml.structure.skeleton.Bone;
@@ -68,6 +69,12 @@ public class SkeletonInstance {
     private final Map<Bone, Boolean> localEvaluationState = new IdentityHashMap<>();
     private final HashMap<Bone, Transform> ikTransforms;
     private final HashMap<Bone, Transform> physicsTransforms;
+    @Getter(lombok.AccessLevel.NONE)
+    private final Map<Bone, Boolean> boneVisibility = new IdentityHashMap<>();
+    @Getter(lombok.AccessLevel.NONE)
+    private final Map<Bone, Boolean> poseBoneVisibility = new IdentityHashMap<>();
+    @Getter(lombok.AccessLevel.NONE)
+    private Mesh[] renderMeshes;
     private final HashMap<String, Boolean> ikEnabled;
     private final HashMap<String, IkTarget> ikTargets;
     private final HashMap<String, IkTarget> frameIkTargets;
@@ -584,6 +591,68 @@ public class SkeletonInstance {
         return transforms.isEmpty() && transform.isIdentity();
     }
 
+    /** Sets the instance's visibility for a named bone. A pose can temporarily override it. */
+    public boolean setBoneVisible(String name, boolean visible) {
+        Bone bone = skeleton.getBoneMap().get(name);
+        if (bone == null) return false;
+        updateBoneVisibility(boneVisibility, bone, visible);
+        return true;
+    }
+
+    /** Restores the authored visibility when the bone is outside the current pose. */
+    public boolean clearBoneVisibility(String name) {
+        Bone bone = skeleton.getBoneMap().get(name);
+        if (bone == null || !boneVisibility.containsKey(bone)) return false;
+        updateBoneVisibility(boneVisibility, bone, null);
+        return true;
+    }
+
+    /** Applies or releases the visibility channel owned by the current pose. */
+    public void setPoseBoneVisibility(String name, @Nullable Boolean visible) {
+        Bone bone = skeleton.getBoneMap().get(name);
+        if (bone != null) updateBoneVisibility(poseBoneVisibility, bone, visible);
+    }
+
+    private void updateBoneVisibility(Map<Bone, Boolean> values, Bone bone, @Nullable Boolean visible) {
+        boolean previous = localBoneVisible(bone);
+        if (visible == null) values.remove(bone);
+        else values.put(bone, visible);
+        if (previous != localBoneVisible(bone)) renderMeshes = null;
+    }
+
+    private boolean localBoneVisible(Bone bone) {
+        Boolean posed = poseBoneVisibility.get(bone);
+        return posed != null ? posed : boneVisibility.getOrDefault(bone, bone.isVisible());
+    }
+
+    /** Returns effective visibility, including the bone's ancestors. */
+    public boolean isBoneVisible(String name) {
+        Bone bone = skeleton.getBoneMap().get(name);
+        return bone != null && isBoneVisible(bone);
+    }
+
+    private boolean isBoneVisible(Bone bone) {
+        for (Bone current = bone; current != null; current = current.getParent()) {
+            if (!localBoneVisible(current)) return false;
+        }
+        return true;
+    }
+
+    /** The visible faces for this instance, returned as a shared read-only array. */
+    public Mesh[] getRenderMeshes() {
+        if (boneVisibility.isEmpty() && poseBoneVisibility.isEmpty()) {
+            return modelInstance.getModel().getRenderMeshes();
+        }
+        if (renderMeshes == null) {
+            List<Mesh> visible = new ArrayList<>();
+            for (Mesh mesh : modelInstance.getModel().getMeshes()) {
+                if (mesh.isVisibleForRendering(this::isBoneVisible)) visible.add(mesh);
+            }
+            renderMeshes = visible.toArray(Mesh[]::new);
+        }
+        return renderMeshes;
+    }
+
     public boolean setIkEnabled(String boneName, boolean enabled) {
         if (ikController(boneName) == null) return false;
         ikEnabled.put(boneName, enabled);
@@ -608,8 +677,26 @@ public class SkeletonInstance {
     public void copyPoseInputsTo(SkeletonInstance target) {
         Objects.requireNonNull(target);
         transforms.forEach((bone, local) -> target.transform(bone.getName(), local.copy()));
+        copyBoneVisibilityTo(target, true);
         ikEnabled.forEach(target::setIkEnabled);
         ikTargets.forEach((name, value) -> target.setIkTarget(name, new Vector3f(value.position()), value.weight()));
+    }
+
+    /**
+     * Carries code-owned visibility across a rebind by bone name. Explicit destination overrides
+     * take precedence, and pose-owned visibility is refreshed by the next sample.
+     */
+    public void copyMissingBoneVisibilityTo(SkeletonInstance target) {
+        copyBoneVisibilityTo(Objects.requireNonNull(target, "target"), false);
+    }
+
+    private void copyBoneVisibilityTo(SkeletonInstance target, boolean overwrite) {
+        for (Map.Entry<Bone, Boolean> entry : boneVisibility.entrySet()) {
+            Bone targetBone = target.skeleton.getBoneMap().get(entry.getKey().getName());
+            if (targetBone != null && (overwrite || !target.boneVisibility.containsKey(targetBone))) {
+                target.updateBoneVisibility(target.boneVisibility, targetBone, entry.getValue());
+            }
+        }
     }
 
     public boolean isIkEnabled(String boneName) {

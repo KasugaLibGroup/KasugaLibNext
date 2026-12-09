@@ -11,6 +11,8 @@ import lib.kasuga.slp.javet.KasugaLibJavet;
 import lib.kasuga.slp.javet.module.JsModuleResolver;
 import org.junit.jupiter.api.*;
 
+import java.util.Map;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 public class ApiSecurityTest {
@@ -55,6 +57,17 @@ public class ApiSecurityTest {
         ApiTestObject obj = new ApiTestObject();
         ScriptValue result = engine.createValue(obj);
         assertNotNull(result);
+    }
+
+    @Test
+    void retainsSnapshotUntilTheCallerClosesIt() throws Exception {
+        try (V8ValueObject snapshot = engine.getConverter().toV8Value(engine.getRuntime(), Map.of("value", Map.of("id", 42)))) {
+            assertFalse(snapshot.isWeak());
+            engine.getRuntime().lowMemoryNotification();
+            try (V8ValueObject child = snapshot.get("value")) {
+                assertEquals(42, child.getInteger("id"));
+            }
+        }
     }
 
     @Test

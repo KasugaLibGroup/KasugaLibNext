@@ -36,7 +36,6 @@ import java.util.Map;
 public final class FsmPoseDriver implements lib.kasuga.rendering.models.uml.dynamic.RebindablePoseDriver {
 
     private final StateMachine<?> machine;
-    private ModelInstance model;
     private volatile ModelInstancePoseSink sink;
     private final Blender blender = new Blender();
     private volatile PoseTarget target;
@@ -58,7 +57,6 @@ public final class FsmPoseDriver implements lib.kasuga.rendering.models.uml.dyna
 
     public FsmPoseDriver(StateMachine<?> machine, ModelInstance model, @Nullable VarProvider varProvider) {
         this.machine = machine;
-        this.model = model;
         this.sink = new ModelInstancePoseSink(model);
         this.varProvider = varProvider != null ? varProvider : NoopVarProvider.INSTANCE;
         warmUpNamespace();
@@ -89,7 +87,7 @@ public final class FsmPoseDriver implements lib.kasuga.rendering.models.uml.dyna
     }
 
     public ModelInstance model() {
-        return model;
+        return sink.model();
     }
 
     /** The latest published {@link PoseTarget} (volatile read; {@code null} until the first {@link #tick}). */
@@ -142,7 +140,9 @@ public final class FsmPoseDriver implements lib.kasuga.rendering.models.uml.dyna
             ns.assign("query." + entry.getKey(), value);
         }
         compose(blender, snapshot, partialTick, ns);
-        sink.apply(blender);
+        synchronized (this) {
+            sink.apply(blender);
+        }
     }
 
     /**
@@ -168,10 +168,14 @@ public final class FsmPoseDriver implements lib.kasuga.rendering.models.uml.dyna
     /**
      * Re-target a fresh {@link ModelInstance} (resource reload / model rebind): install a new
      * {@link ModelInstancePoseSink} for {@code fresh}. The machine, its layers, in-flight cross-fades and the
-     * published {@link PoseTarget} are unchanged — only the destination of the pose flush changes.
+     * published {@link PoseTarget} are unchanged. Code-owned bone visibility is inherited by name.
      */
-    public void rebind(ModelInstance fresh) {
-        this.model = fresh;
-        this.sink = new ModelInstancePoseSink(fresh);
+    public synchronized void rebind(ModelInstance fresh) {
+        ModelInstance previous = sink.model();
+        if (previous == fresh) return;
+        ModelInstancePoseSink nextSink = new ModelInstancePoseSink(fresh);
+        previous.getSkeletonInstance().copyMissingBoneVisibilityTo(fresh.getSkeletonInstance());
+        sink.clearBoneVisibility();
+        sink = nextSink;
     }
 }

@@ -91,7 +91,7 @@ public final class ModelPoseTarget implements AnimationTarget<PoseOutput> {
 
     /**
      * Moves subsequent render writes to another model. The publication, including its revision and
-     * previous/current outputs, remains unchanged.
+     * previous/current outputs, remains unchanged. Code-owned bone visibility is inherited by name.
      */
     public synchronized void rebind(ModelInstance model) {
         Objects.requireNonNull(model, "model");
@@ -101,8 +101,15 @@ public final class ModelPoseTarget implements AnimationTarget<PoseOutput> {
         if (this.model == model) {
             return;
         }
+        if (this.model != null) {
+            this.model.getSkeletonInstance().copyMissingBoneVisibilityTo(model.getSkeletonInstance());
+        }
+        if (sink != null) {
+            sink.clearBoneVisibility();
+        }
         this.model = model;
         this.sink = new ModelInstancePoseSink(model);
+        this.lastSampleToken = null;
     }
 
     public synchronized @Nullable ModelInstance model() {
