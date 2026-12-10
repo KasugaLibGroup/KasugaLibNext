@@ -8,6 +8,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.RenderBuffers;
 import java.io.IOException;
+import java.util.Objects;
 import lib.kasuga.rendering.output.WorldCameraView;
 import lib.kasuga.rendering.output.mc.stream.CameraChunkClient;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -21,6 +22,8 @@ final class WorldViewRenderSession implements AutoCloseable {
     private final CameraAssets assets;
     private CameraChunkClient.Session world;
     private final CameraRenderSettings settings;
+    private CameraRenderFilter.BlockRule compiledBlocks = CameraRenderFilter.BlockRule.ALL;
+    private boolean compiledWithTreesHidden;
     private boolean closed;
 
     WorldViewRenderSession(CameraRenderSettings settings) throws IOException {
@@ -46,10 +49,10 @@ final class WorldViewRenderSession implements AutoCloseable {
         }
         return true;
     }
-    Scope enter(WorldCameraView view) {
+    Scope enter(WorldCameraView view, CameraRenderFilter filter) {
         RenderSystem.assertOnRenderThread();
         if (closed) throw new IllegalStateException("Camera render session closed");
-        return new Scope(view);
+        return new Scope(view, filter);
     }
     final class Scope implements AutoCloseable {
         private final Minecraft mc = Minecraft.getInstance();
@@ -62,7 +65,7 @@ final class WorldViewRenderSession implements AutoCloseable {
         private final CameraRenderContext context;
         private final CameraSceneRenderers.Scope sceneScope;
         private boolean restored;
-        private Scope(WorldCameraView view) {
+        private Scope(WorldCameraView view, CameraRenderFilter filter) {
             access.kasuga$setLevelRenderer(renderer);
             access.kasuga$setRenderBuffers(buffers);
             context = new CameraRenderContext(settings);
@@ -78,11 +81,20 @@ final class WorldViewRenderSession implements AutoCloseable {
             }
             irisScope = entered;
             try {
-                if (world == null && view != null) {
-                    world = new CameraChunkClient.Session(previousLevel, renderer, settings.renderDistance());
-                    renderer.setLevel(world.level);
+                if (view != null) {
+                    if (world == null) {
+                        world = new CameraChunkClient.Session(previousLevel, renderer, settings.renderDistance());
+                        renderer.setLevel(world.level);
+                    } else if (!Objects.equals(compiledBlocks, filter.blocks()) || compiledWithTreesHidden != filter.hideTrees()) {
+                        renderer.allChanged();
+                    }
+                    world.update(view, previousLevel);
+                    compiledBlocks = filter.blocks();
+                    compiledWithTreesHidden = filter.hideTrees();
+                    CameraRenderFilter.BlockRule trees = world.treeFilter(filter.hideTrees());
+                    context.useFilter(filter.hideTrees() ? filter.withBlocks((x, y, z, state) ->
+                            trees.test(x, y, z, state) && filter.blocks().test(x, y, z, state)) : filter);
                 }
-                if (view != null) world.update(view, previousLevel);
                 if (world != null) mc.level = world.level;
                 if (irisScope != null) irisScope.beginFrame();
             } catch (RuntimeException failure) { close(); throw failure; }
@@ -109,7 +121,7 @@ final class WorldViewRenderSession implements AutoCloseable {
         IOException failure = null;
         Scope scope = null;
         try {
-            try { scope = enter(null); } catch (Exception cause) { failure = cleanupFailure(failure, cause); }
+            try { scope = enter(null, CameraRenderFilter.ALL); } catch (Exception cause) { failure = cleanupFailure(failure, cause); }
             // Stop terrain workers first; borrowed vanilla builder packs are freed on return.
             if (renderer != null) {
                 try { renderer.setLevel(null); } catch (Exception cause) { failure = cleanupFailure(failure, cause); }

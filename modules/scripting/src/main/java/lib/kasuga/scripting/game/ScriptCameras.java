@@ -3,6 +3,7 @@ package lib.kasuga.scripting.game;
 import lib.kasuga.rendering.output.WorldCameraView;
 import lib.kasuga.rendering.output.camera.CameraProjection;
 import lib.kasuga.rendering.output.camera.CameraRenderSettings;
+import lib.kasuga.rendering.output.mc.CameraRenderFilter;
 import lib.kasuga.scripting.ScriptException;
 import lib.kasuga.scripting.game.client.ScriptCameraClient;
 import lib.kasuga.scripting.security.Api;
@@ -40,10 +41,11 @@ public final class ScriptCameras implements ReusableScriptHandle {
         float roll = options.number("roll", 0, -360, 360);
         CameraProjection projection = projection(options);
         CameraRenderSettings settings = settings(options);
+        CameraRenderFilter filter = ScriptCameraFilter.parse(options.values().remove("filter"));
         options.finish();
         WorldCameraView view = new WorldCameraView(x, y, z, yaw, pitch, roll, projection.verticalFov(),
                 projection.width(), projection.height());
-        create(callback, () -> ScriptCameraClient.free(view, settings));
+        create(callback, () -> ScriptCameraClient.free(view, settings), filter);
     }
 
     @Api public void follow(String entity, ScriptValue definition, ScriptFunction callback) throws ScriptException {
@@ -51,14 +53,25 @@ public final class ScriptCameras implements ReusableScriptHandle {
         ScriptContentDefinitions.Options options = new ScriptContentDefinitions.Options(GameData.object(definition));
         CameraProjection projection = projection(options);
         CameraRenderSettings settings = settings(options);
+        CameraRenderFilter filter = ScriptCameraFilter.parse(options.values().remove("filter"));
         options.finish();
-        create(callback, () -> ScriptCameraClient.follow(id, projection, settings));
+        create(callback, () -> ScriptCameraClient.follow(id, projection, settings), filter);
     }
 
-    private void create(ScriptFunction callback, Supplier<ScriptCamera.View> factory) throws ScriptException {
+    private void create(ScriptFunction callback, Supplier<ScriptCamera.View> factory, CameraRenderFilter filter) throws ScriptException {
         game.call(callback, () -> {
             game.runtime.requireClient();
-            return create(factory);
+            return create(() -> {
+                ScriptCamera.View view = factory.get();
+                try {
+                    if (filter != CameraRenderFilter.ALL) view.filter(filter);
+                    return view;
+                } catch (RuntimeException failure) {
+                    try { view.close(); }
+                    catch (RuntimeException cleanup) { failure.addSuppressed(cleanup); }
+                    throw failure;
+                }
+            });
         });
     }
 

@@ -29,6 +29,7 @@ import lib.kasuga.rendering.models.mc.compat.iris.IrisCompat;
 import lib.kasuga.rendering.output.gl.FramebufferScope;
 import lib.kasuga.rendering.output.mc.MinecraftFrameOutputs;
 import lib.kasuga.rendering.output.mc.MinecraftWorldViews;
+import lib.kasuga.rendering.output.mc.CameraRenderContext;
 import lib.kasuga.scene.ScenePose;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -248,7 +249,9 @@ public final class ContraptionSurfaceMistRenderer {
 
         @Override
         public void render(ContraptionMistPuff puff, WorldRenderPipelineContext context) {
-            Vec3 center = puff.position(partialTick).subtract(camera);
+            Vec3 position = puff.position(partialTick);
+            if (!CameraRenderContext.currentFilter().particles().test(position.x, position.y, position.z)) return;
+            Vec3 center = position.subtract(camera);
             float fade = (float) Mth.clamp((ContraptionWeatherEffects.DISTANCE - center.length()) / 16, 0, 1);
             float alpha = puff.opacity(partialTick) * fade;
             if (alpha <= 0f) return;

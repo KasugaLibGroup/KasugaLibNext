@@ -7,6 +7,7 @@ import lib.kasuga.rendering.output.camera.CameraAnimationPlayer;
 import lib.kasuga.rendering.output.camera.CameraFollowSettings;
 import lib.kasuga.rendering.output.camera.CameraProjection;
 import lib.kasuga.rendering.output.camera.CameraRenderSettings;
+import lib.kasuga.rendering.output.mc.CameraRenderFilter;
 import lib.kasuga.scripting.ScriptException;
 import lib.kasuga.scripting.game.client.ScriptCameraViewport;
 import lib.kasuga.scripting.security.Api;
@@ -33,6 +34,7 @@ public final class ScriptCamera implements ReusableScriptHandle, ScriptHostResou
         void projection(CameraProjection projection);
         void offsets(CameraFollowSettings offsets);
         void renderSettings(CameraRenderSettings settings);
+        void filter(CameraRenderFilter filter);
         CameraAnimationPlayer animation();
         ScriptCameraWindow.Window window(String title, int width, int height, FrameOutputMode mode);
         void paused(boolean paused);
@@ -94,6 +96,11 @@ public final class ScriptCamera implements ReusableScriptHandle, ScriptHostResou
         CameraRenderSettings settings = ScriptCameras.settings(options);
         options.finish();
         change(callback, () -> view.renderSettings(settings));
+    }
+
+    @Api public void filter(ScriptValue definition, ScriptFunction callback) throws ScriptException {
+        CameraRenderFilter filter = ScriptCameraFilter.parse(GameData.object(definition));
+        change(callback, () -> view.filter(filter));
     }
 
     @Api public void playAnimation(ScriptValue definition, boolean loop, ScriptFunction callback) throws ScriptException {

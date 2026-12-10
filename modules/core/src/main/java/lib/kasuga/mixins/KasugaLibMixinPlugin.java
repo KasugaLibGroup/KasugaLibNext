@@ -28,6 +28,8 @@ public class KasugaLibMixinPlugin extends ServiceMixinPlugin {
                     "modelling.WorldViewFogAccessor",
                     "modelling.WorldViewGameRendererMixin", "modelling.PlayerCameraAccessor",
                     "modelling.WorldViewLevelRendererMixin",
+                    "modelling.WorldViewChunkRegionMixin", "modelling.WorldViewEntityRendererMixin",
+                    "modelling.WorldViewParticleEngineMixin", "modelling.WorldViewSodiumSliceMixin",
                     "modelling.WorldViewSodiumMixin",
                     "modelling.WorldViewSodiumAssetJobMixin",
                     "modelling.WorldViewShaderMixin", "modelling.WorldViewGaussianSamplerMixin", "modelling.WorldViewSkyColorMixin",

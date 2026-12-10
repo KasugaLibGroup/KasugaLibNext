@@ -32,6 +32,7 @@ abstract class WorldViewLevelRendererMixin {
     @Shadow protected abstract void applyFrustum(Frustum frustum);
     @Unique private int kasuga$originX = Integer.MIN_VALUE;
     @Unique private int kasuga$originZ = Integer.MIN_VALUE;
+    @Unique private ViewArea kasuga$lastViewArea;
     @Unique private static Boolean kasuga$sodium;
     @Unique private final ViewFrustumCache kasuga$frustumCache = new ViewFrustumCache();
     @Unique private boolean kasuga$frustumDirty = true;
@@ -54,9 +55,10 @@ abstract class WorldViewLevelRendererMixin {
         var position = camera.getPosition();
         int x = net.minecraft.core.SectionPos.blockToSectionCoord(position.x);
         int z = net.minecraft.core.SectionPos.blockToSectionCoord(position.z);
-        if (x != kasuga$originX || z != kasuga$originZ) {
+        if (x != kasuga$originX || z != kasuga$originZ || viewArea != kasuga$lastViewArea) {
             viewArea.repositionCamera(position.x, position.z);
             kasuga$originX = x; kasuga$originZ = z;
+            kasuga$lastViewArea = viewArea;
             kasuga$frustumDirty = true;
         }
         // Direct frustum checks avoid waiting for a graph rooted at a different pose.

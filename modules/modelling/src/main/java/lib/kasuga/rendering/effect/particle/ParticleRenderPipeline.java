@@ -7,6 +7,7 @@ import lib.kasuga.rendering.effect.WorldRenderPipelineRegistry;
 import lib.kasuga.rendering.effect.pipeline.CompiledRenderPipeline;
 import lib.kasuga.rendering.effect.pipeline.RenderPipelineDescriptor;
 import lib.kasuga.rendering.models.uml.math.Transform;
+import lib.kasuga.rendering.output.mc.CameraRenderContext;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.resources.ResourceLocation;
 
@@ -149,7 +150,7 @@ public final class ParticleRenderPipeline implements PipelineRegistration {
     private void render(WorldRenderPipelineContext context) {
         if (closed.get()) return;
         instances.beginWrite();
-        group.writeVisible(instances);
+        group.writeVisible(instances, CameraRenderContext.currentFilter().particles());
         lastVisibleCount = instances.size();
         if (instances.isEmpty()) {
             lastRenderNanos = 0;

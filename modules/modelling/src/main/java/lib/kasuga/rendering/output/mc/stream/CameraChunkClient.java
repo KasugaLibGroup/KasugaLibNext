@@ -5,6 +5,7 @@ import io.netty.buffer.Unpooled;
 import lib.kasuga.mixins.modelling.WorldViewBiomeAccessor;
 import lib.kasuga.mixins.modelling.WorldViewLevelDataAccessor;
 import lib.kasuga.rendering.output.WorldCameraView;
+import lib.kasuga.rendering.output.mc.CameraRenderFilter;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.LevelRenderer;
@@ -15,6 +16,7 @@ import net.minecraft.network.protocol.game.ClientboundLightUpdatePacketData;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.chunk.DataLayer;
+import net.minecraft.world.level.chunk.LevelChunk;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.level.LevelEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -51,6 +53,7 @@ public final class CameraChunkClient {
         private final net.minecraft.network.ProtocolInfo<net.minecraft.network.protocol.game.ClientGamePacketListener> entityProtocol;
         private final Set<Long> loaded = new HashSet<>();
         private final Map<Long, Assembly> assembling = new HashMap<>();
+        private CameraTreeFilter trees;
         private long epoch, lastRequest;
         private long lastEntityVisualTick = Long.MIN_VALUE;
         private int x = Integer.MIN_VALUE, z = Integer.MIN_VALUE;
@@ -92,6 +95,22 @@ public final class CameraChunkClient {
                 PacketDistributor.sendToServer(request(true)); subscribed = true; lastRequest = now;
             }
             level.pollLightUpdates(); level.getLightEngine().runLightUpdates();
+        }
+
+        public CameraRenderFilter.BlockRule treeFilter(boolean enabled) {
+            if (!enabled) {
+                trees = null;
+                return CameraRenderFilter.BlockRule.ALL;
+            }
+            if (trees == null) {
+                trees = new CameraTreeFilter();
+                for (long key : loaded) {
+                    ChunkPos pos = new ChunkPos(key);
+                    LevelChunk chunk = level.getChunkSource().getChunk(pos.x, pos.z, false);
+                    if (chunk != null) trees.put(chunk);
+                }
+            }
+            return trees.rule(level);
         }
         private boolean inRange(int cx, int cz) { return Math.abs((long) cx - x) <= radius + 1 && Math.abs((long) cz - z) <= radius + 1; }
         private CameraChunkRequest request(boolean open) { return new CameraChunkRequest(id, epoch, level.dimension().location(), x, z, radius, open); }
@@ -156,6 +175,7 @@ public final class CameraChunkClient {
                     data.getHeightmaps(), data.getBlockEntitiesTagsConsumer(packet.getX(), packet.getZ()));
             if (chunk == null) return;
             loaded.add(chunk.getPos().toLong());
+            if (trees != null) trees.put(chunk);
             var engine = level.getLightEngine();
             var lights = packet.getLightData();
             applyLayer(packet.getX(), packet.getZ(), LightLayer.SKY, lights.getSkyYMask(), lights.getEmptySkyYMask(), lights.getSkyUpdates());
@@ -179,6 +199,7 @@ public final class CameraChunkClient {
         }
         private void drop(long key) {
             ChunkPos pos = new ChunkPos(key); level.getChunkSource().drop(pos); loaded.remove(key);
+            if (trees != null) trees.remove(key);
             if (net.neoforged.fml.ModList.get().isLoaded("sodium")) CameraSodiumChunks.unloaded(level, pos.x, pos.z);
             var engine = level.getLightEngine(); engine.setLightEnabled(pos, false);
             for (int y = engine.getMinLightSection(); y < engine.getMaxLightSection(); y++) {

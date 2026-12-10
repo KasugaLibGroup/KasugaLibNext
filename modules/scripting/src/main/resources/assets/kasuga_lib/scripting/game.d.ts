@@ -1183,7 +1183,38 @@ export interface CameraRenderSettingsDefinition {
     readonly ambientOcclusion?: boolean;
 }
 
-export interface CameraDefinition extends CameraPoseDefinition, CameraProjectionDefinition, CameraRenderSettingsDefinition {}
+export interface CameraBounds {
+    readonly min: readonly [number, number, number];
+    readonly max: readonly [number, number, number];
+}
+
+export type CameraBlockProperty = string | number | boolean;
+
+export interface CameraBlockMatch {
+    readonly id?: ResourceId;
+    readonly tag?: ResourceId;
+    readonly state?: Readonly<Record<string, CameraBlockProperty | {
+        readonly min?: CameraBlockProperty;
+        readonly max?: CameraBlockProperty;
+    }>>;
+}
+
+export interface CameraFilterDefinition {
+    readonly preset?: "all" | "godview";
+    readonly blocks?: boolean | {
+        readonly bounds?: CameraBounds;
+        readonly include?: readonly CameraBlockMatch[];
+        readonly exclude?: readonly CameraBlockMatch[];
+    };
+    readonly entities?: boolean | CameraBounds;
+    readonly particles?: boolean | CameraBounds;
+}
+
+export interface DetachedCameraDefinition extends CameraProjectionDefinition, CameraRenderSettingsDefinition {
+    readonly filter?: CameraFilterDefinition;
+}
+
+export interface CameraDefinition extends CameraPoseDefinition, DetachedCameraDefinition {}
 
 export type CameraEasing = "linear" | "ease_in_quad" | "ease_out_quad" | "ease_in_out_quad"
     | "ease_in_cubic" | "ease_out_cubic" | "ease_in_out_cubic" | "ease_in_sine" | "ease_out_sine" | "ease_in_out_sine"
@@ -1259,6 +1290,8 @@ export interface ScriptCamera {
     projection(definition: CameraProjectionDefinition, done: Done<boolean>): void;
     offsets(definition: CameraPoseDefinition & { readonly followRotation?: boolean }, done: Done<boolean>): void;
     renderSettings(definition: CameraRenderSettingsDefinition, done: Done<boolean>): void;
+    /** Replaces the filter on a free or following camera. An empty definition restores full visibility. */
+    filter(definition: CameraFilterDefinition, done: Done<boolean>): void;
     /** Free camera only. Play tracks through the native camera animation clock. */
     playAnimation(definition: CameraAnimationDefinition, loop: boolean, done: Done<boolean>): void;
     animation(done: Done<{ readonly clip: ResourceId | null; readonly time: number; readonly playing: boolean }>): void;
@@ -1289,7 +1322,7 @@ export interface ScriptCameras {
     /** Reuse the package's player camera while it is open. */
     player(done: Done<ScriptCamera>): void;
     free(definition: CameraDefinition, done: Done<ScriptCamera>): void;
-    follow(entity: Uuid, definition: CameraProjectionDefinition & CameraRenderSettingsDefinition, done: Done<ScriptCamera>): void;
+    follow(entity: Uuid, definition: DetachedCameraDefinition, done: Done<ScriptCamera>): void;
 }
 
 export interface BlackHoleDefinition {

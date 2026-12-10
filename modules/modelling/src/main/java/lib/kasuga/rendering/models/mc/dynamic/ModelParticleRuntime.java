@@ -1,5 +1,7 @@
 package lib.kasuga.rendering.models.mc.dynamic;
 
+import lib.kasuga.rendering.output.mc.CameraRenderContext;
+import lib.kasuga.rendering.output.mc.CameraRenderFilter.PositionRule;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
@@ -205,6 +207,10 @@ public final class ModelParticleRuntime {
     private static void render(WorldRenderPipelineContext context) {
         List<ParticleView> particles = new ArrayList<>();
         for (EmitterModule module : modules()) if (module.enabled()) particles.addAll(module.particles());
+        PositionRule filter = CameraRenderContext.currentFilter().particles();
+        if (filter != PositionRule.ALL) {
+            particles.removeIf(particle -> !filter.test(particle.position.x, particle.position.y, particle.position.z));
+        }
         var camera = context.camera().getPosition();
         particles.sort(Comparator.comparingDouble((ParticleView p) -> p.position.distanceSquared(camera.x,camera.y,camera.z)).reversed());
         Set<RenderType> used = new HashSet<>();

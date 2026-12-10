@@ -5,6 +5,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import lib.kasuga.rendering.effect.EffectRenderer;
 import lib.kasuga.rendering.effect.WorldRenderPipelineContext;
+import lib.kasuga.rendering.output.mc.CameraRenderContext;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.world.phys.Vec3;
@@ -27,10 +28,11 @@ final class BillboardEffectRenderer implements EffectRenderer<BillboardEffect> {
 
     @Override
     public void render(BillboardEffect effect, WorldRenderPipelineContext context) {
+        Vec3 position = effect.position(partialTick);
+        if (!CameraRenderContext.currentFilter().particles().test(position.x, position.y, position.z)) return;
         RenderType renderType = context.pipeline().renderType(effect.texture(), false, false);
         usedRenderTypes.add(renderType);
         VertexConsumer consumer = context.bufferSource().getBuffer(renderType);
-        Vec3 position = effect.position(partialTick);
         float halfSize = effect.size(partialTick) * 0.5f;
         BillboardEffect.Color color = effect.color(partialTick);
 
