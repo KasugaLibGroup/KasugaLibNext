@@ -45,9 +45,10 @@ final class ScriptCameraFilter {
             List<BlockMatch> include = matches(blockOptions.values().remove("include"));
             List<BlockMatch> exclude = matches(blockOptions.values().remove("exclude"));
             blockOptions.finish();
-            if (bounds != null || include != null || exclude != null) {
-                preset = preset.withBlocks(new Blocks(bounds, include, exclude));
+            if (include != null || exclude != null) {
+                preset = preset.withBlocks(new Blocks(include, exclude));
             }
+            if (bounds != null) preset = preset.withBlockBounds(bounds);
         }
 
         JsonElement entities = options.values().remove("entities");
@@ -169,12 +170,11 @@ final class ScriptCameraFilter {
         }
     }
 
-    private record Blocks(AABB bounds, List<BlockMatch> include, List<BlockMatch> exclude)
+    private record Blocks(List<BlockMatch> include, List<BlockMatch> exclude)
             implements CameraRenderFilter.BlockRule {
         @Override
         public boolean test(int x, int y, int z, BlockState state) {
-            return (bounds == null || bounds.contains(x, y, z))
-                    && (include == null || anyMatches(include, state))
+            return (include == null || anyMatches(include, state))
                     && (exclude == null || !anyMatches(exclude, state));
         }
 

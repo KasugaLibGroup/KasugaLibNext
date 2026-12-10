@@ -2,6 +2,7 @@ package lib.kasuga.rendering.output.mc;
 
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 
 import java.util.Objects;
 
@@ -26,6 +27,31 @@ public record CameraRenderFilter(BlockRule blocks, EntityRule entities, Position
     public CameraRenderFilter withBlocks(BlockRule rule) { return new CameraRenderFilter(rule, entities, particles, hideTrees); }
     public CameraRenderFilter withEntities(EntityRule rule) { return new CameraRenderFilter(blocks, rule, particles, hideTrees); }
     public CameraRenderFilter withParticles(PositionRule rule) { return new CameraRenderFilter(blocks, entities, rule, hideTrees); }
+
+    /** Sets or replaces the block bounds, with an inclusive minimum and exclusive maximum in world coordinates. */
+    public CameraRenderFilter withBlockBounds(AABB bounds) {
+        return withBlocks(new BoundedBlocks(bounds, unboundedRule(blocks)));
+    }
+
+    static BlockRule unboundedRule(BlockRule rule) {
+        return rule instanceof BoundedBlocks bounded ? bounded.rule() : rule;
+    }
+
+    static AABB blockBounds(BlockRule rule) {
+        return rule instanceof BoundedBlocks bounded ? bounded.bounds() : null;
+    }
+
+    private record BoundedBlocks(AABB bounds, BlockRule rule) implements BlockRule {
+        BoundedBlocks {
+            Objects.requireNonNull(bounds, "bounds");
+            if (bounds.hasNaN()) throw new IllegalArgumentException("Camera block bounds contain NaN");
+        }
+
+        @Override
+        public boolean test(int x, int y, int z, BlockState state) {
+            return bounds.contains(x, y, z) && rule.test(x, y, z, state);
+        }
+    }
 
     @FunctionalInterface
     public interface BlockRule {

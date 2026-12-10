@@ -1045,7 +1045,7 @@ if (create.available()) {
 
 `camera.window({ title, width, height, mode }, done)` 将 GPU 纹理输出到独立原生窗口。默认 `mode` 为 `mirror`，主画面仍显示 Minecraft；`offscreen_only` 在窗口成功接收帧时隐藏主画面。窗口句柄可查询物理像素、已呈现帧数和关闭状态，也可缩放或释放。关闭窗口会释放对应输出订阅。离屏摄像机的 `renderSettings` 可设置渲染距离、质量、mipmap 和环境遮蔽。自由相机的 `playAnimation` 接收按秒计时的位置、角度与光学缩放轨道，支持独立暂停、继续、定位及停止。
 
-`camera.filter(definition, done)` 替换当前自由或跟随相机的过滤规则。创建相机时也可通过 `filter` 选项设置初始规则。用 `camera.filter({}, done)` 恢复完整画面。三个类别都接受布尔值，`false` 隐藏整个类别。空间范围是世界坐标盒，包含 `min` 边界，排除 `max` 边界。
+`camera.filter(definition, done)` 替换当前自由或跟随相机的过滤规则。创建相机时也可通过 `filter` 选项设置初始规则。用 `camera.filter({}, done)` 恢复完整画面。三个类别都接受布尔值，`false` 隐藏整个类别。空间范围是世界坐标盒，包含 `min` 边界，排除 `max` 边界。每帧应用渲染前最后一次设置。仅移动 `blocks.bounds` 时，地形网格按进出范围的方块局部重建。
 
 ```js
 const bounds = { min: [-64, 60, -64], max: [64, 128, 64] };

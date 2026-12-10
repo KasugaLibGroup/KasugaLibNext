@@ -8,9 +8,11 @@ import lib.kasuga.rendering.output.camera.CameraState;
 import lib.kasuga.rendering.output.gl.RgbaReadback;
 import lib.kasuga.rendering.output.mc.CameraRenderFilter;
 import lib.kasuga.rendering.output.mc.MinecraftCameras;
+import net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.particle.Particle;
+import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.registries.Registries;
@@ -27,14 +29,17 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.levelgen.WorldOptions;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
+import java.lang.reflect.Field;
 import java.util.concurrent.CompletableFuture;
 
 /** Run against a disposable integrated-server world. Compares two actual camera framebuffers. */
@@ -54,6 +59,8 @@ public final class CameraFilterSmokeTest {
     private static boolean creatingWorld;
     private static boolean finished;
     private static int[] lastDifferences;
+    private static Field terrainField;
+    private static Object terrain;
 
     @SubscribeEvent
     public static void frame(RenderFrameEvent.Pre event) {
@@ -85,6 +92,7 @@ public final class CameraFilterSmokeTest {
             if (!fixture.isDone()) return;
             fixture.join();
             if (baseline == null) open();
+            if (phase >= 2) moveBounds();
             Vec3 position = point(-5.5, 2.5, 0.2);
             Particle particle = mc.particleEngine.createParticle(DUST, position.x, position.y, position.z, 0, 0, 0);
             if (particle != null) {
@@ -96,6 +104,18 @@ public final class CameraFilterSmokeTest {
                     throw new IllegalStateException("Smoke camera failed", camera.failure().orElseThrow());
             }
         } catch (RuntimeException failure) { finish(failure); }
+    }
+
+    private static void moveBounds() {
+        // Intermediate writes in the same frame must coalesce. Sub-block motion must keep the same meshes.
+        double edge = phase == 3 ? anchor.getX() : anchor.getX() + 1;
+        double offset = (warmup % 8) / 8.0;
+        MinecraftCameras.setRenderFilter(filtered, CameraRenderFilter.ALL.withBlocks((x, y, z, state) -> false));
+        boolean particlesVisible = warmup % 2 == 0;
+        MinecraftCameras.setRenderFilter(filtered, CameraRenderFilter.ALL
+                .withBlockBounds(new AABB(edge - offset, anchor.getY() - 8, anchor.getZ() - 32,
+                        edge + 16 - offset, anchor.getY() + 16, anchor.getZ() + 32))
+                .withParticles((x, y, z) -> particlesVisible));
     }
 
     private static void openWorld(Minecraft mc, TitleScreen title) {
@@ -146,6 +166,14 @@ public final class CameraFilterSmokeTest {
 
     private static void compare(OutputFrame<FrameTexture> frame) {
         if (finished || sampleFrame != frame.frameNumber()) return;
+        if (phase >= 2) {
+            Object currentTerrain = terrainStorage();
+            if (terrain == null) terrain = currentTerrain;
+            else if (terrain != currentTerrain) {
+                finish(new IllegalStateException("Moving bounds rebuilt the camera's entire terrain renderer"));
+                return;
+            }
+        }
         byte[] pixels = RgbaReadback.copy(frame.resource());
         int trunk = difference(pixels, point(.5, .5, 0));
         int crown = difference(pixels, point(2.5, 2.5, 0));
@@ -154,17 +182,40 @@ public final class CameraFilterSmokeTest {
         int entity = difference(pixels, point(4.5, 1.6, .1));
         int particle = difference(pixels, point(-5.5, 2.5, .2));
         lastDifferences = new int[]{trunk, crown, isolatedLog, placedLeaf, entity, particle};
-        boolean matches = phase == 0
-                ? trunk > 35 && crown > 35 && isolatedLog < 8 && placedLeaf < 8 && entity > 20 && particle > 20
-                : trunk < 8 && crown < 8 && isolatedLog < 8 && placedLeaf < 8 && entity < 8 && particle < 8;
+        boolean matches = switch (phase) {
+            case 0 -> trunk > 35 && crown > 35 && isolatedLog < 8 && placedLeaf < 8 && entity > 20 && particle > 20;
+            case 1 -> trunk < 8 && crown < 8 && isolatedLog < 8 && placedLeaf < 8 && entity < 8 && particle < 8;
+            case 3 -> trunk < 8 && crown < 8 && isolatedLog > 35 && placedLeaf > 35;
+            default -> trunk > 35 && crown < 8 && isolatedLog > 35 && placedLeaf > 35;
+        };
         consecutiveFrames = matches ? consecutiveFrames + 1 : 0;
-        if (consecutiveFrames < 3) return;
+        if (consecutiveFrames < (phase >= 2 ? 12 : 3)) return;
+        LogUtils.getLogger().info("Camera filter phase {} RGB differences {}", phase, java.util.Arrays.toString(lastDifferences));
         if (phase == 0) {
-            LogUtils.getLogger().info("Camera filter RGB differences {}", java.util.Arrays.toString(lastDifferences));
             MinecraftCameras.setRenderFilter(filtered, CameraRenderFilter.ALL);
-            phase++;
-            consecutiveFrames = 0;
-        } else finish(null);
+        }
+        if (phase == 4) {
+            finish(null);
+            return;
+        }
+        phase++;
+        consecutiveFrames = 0;
+    }
+
+    private static Object terrainStorage() {
+        try {
+            // This development smoke test uses the mapped storage fields that allChanged replaces.
+            boolean sodium = ModList.get().isLoaded("sodium");
+            Object owner = sodium ? SodiumWorldRenderer.instance() : Minecraft.getInstance().levelRenderer;
+            if (terrainField == null) {
+                terrainField = sodium ? SodiumWorldRenderer.class.getDeclaredField("renderSectionManager")
+                        : LevelRenderer.class.getDeclaredField("viewArea");
+                terrainField.setAccessible(true);
+            }
+            return java.util.Objects.requireNonNull(terrainField.get(owner), "Missing terrain storage");
+        } catch (ReflectiveOperationException failure) {
+            throw new IllegalStateException("Cannot inspect camera terrain storage", failure);
+        }
     }
 
     private static Vec3 point(double x, double y, double z) {

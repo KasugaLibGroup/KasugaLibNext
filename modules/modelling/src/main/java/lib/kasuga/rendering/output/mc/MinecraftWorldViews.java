@@ -218,7 +218,7 @@ public final class MinecraftWorldViews {
         }
         public CameraRenderSettings renderSettings() { RenderSystem.assertOnRenderThread(); return settings; }
 
-        /** Applies to the next render. A different block rule invalidates this camera's terrain meshes. */
+        /** Stores the latest filter for the next render, when terrain changes are applied once. */
         public void setRenderFilter(CameraRenderFilter filter) {
             RenderSystem.assertOnRenderThread();
             if (closed) throw new IllegalStateException("Camera closed");

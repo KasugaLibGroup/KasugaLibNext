@@ -7,6 +7,7 @@ import lib.kasuga.rendering.models.mc.compat.iris.IrisCompat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.RenderBuffers;
+import net.minecraft.core.SectionPos;
 import java.io.IOException;
 import java.util.Objects;
 import lib.kasuga.rendering.output.WorldCameraView;
@@ -85,8 +86,8 @@ final class WorldViewRenderSession implements AutoCloseable {
                     if (world == null) {
                         world = new CameraChunkClient.Session(previousLevel, renderer, settings.renderDistance());
                         renderer.setLevel(world.level);
-                    } else if (!Objects.equals(compiledBlocks, filter.blocks()) || compiledWithTreesHidden != filter.hideTrees()) {
-                        renderer.allChanged();
+                    } else {
+                        invalidateTerrain(view, filter);
                     }
                     world.update(view, previousLevel);
                     compiledBlocks = filter.blocks();
@@ -114,6 +115,21 @@ final class WorldViewRenderSession implements AutoCloseable {
             }
         }
     }
+    private void invalidateTerrain(WorldCameraView view, CameraRenderFilter filter) {
+        CameraRenderFilter.BlockRule next = filter.blocks();
+        if (compiledWithTreesHidden != filter.hideTrees() || !Objects.equals(
+                CameraRenderFilter.unboundedRule(compiledBlocks), CameraRenderFilter.unboundedRule(next))) {
+            renderer.allChanged();
+        } else if (!Objects.equals(compiledBlocks, next)) {
+            for (long section : CameraBlockBounds.changedSections(
+                    CameraRenderFilter.blockBounds(compiledBlocks), CameraRenderFilter.blockBounds(next),
+                    SectionPos.blockToSectionCoord(view.x()), SectionPos.blockToSectionCoord(view.z()),
+                    settings.renderDistance() + 1, world.level.getMinSection(), world.level.getMaxSection())) {
+                ((CameraTerrainSections) renderer).kasuga$invalidateTerrainSection(section);
+            }
+        }
+    }
+
     void pause() { if (world != null) world.pause(); }
     @Override public void close() throws IOException {
         RenderSystem.assertOnRenderThread();
