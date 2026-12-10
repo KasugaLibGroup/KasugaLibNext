@@ -8,16 +8,19 @@ import com.simibubi.create.content.trains.entity.TravellingPoint;
 import com.simibubi.create.content.trains.graph.DimensionPalette;
 import com.simibubi.create.content.trains.graph.TrackGraph;
 import com.simibubi.create.content.trains.signal.TrackEdgePoint;
+
 import lib.kasuga.create.content.train.device.TrainDeviceManager;
 import lib.kasuga.create.content.train.device.TrainDeviceProvider;
 import lib.kasuga.create.content.train.device.sync.TrainDeviceSyncManager;
 import lib.kasuga.create.content.train.drive.CreateDriveAdapter;
 import lib.kasuga.structure.Pair;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.Level;
+
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -34,26 +37,31 @@ import java.util.UUID;
 @Mixin(value = Train.class, remap = false)
 public abstract class TrainMixin implements TrainDeviceProvider {
 
-    @Unique
-    private TrainDeviceManager kasuga$manager;
+    @Unique private TrainDeviceManager kasuga$manager;
 
     @Shadow public double speed;
 
-    @Shadow protected abstract void updateNavigationTarget(Level level, double distance);
+    @Shadow
+    protected abstract void updateNavigationTarget(Level level, double distance);
 
     @Unique private double kasuga$initialSpeed;
 
     @Inject(method = "tick", at = @At("HEAD"))
     private void kasuga$captureInitialSpeed(Level level, CallbackInfo ci) {
         kasuga$initialSpeed = speed;
+        if (kasuga$manager != null && !level.isClientSide)
+            kasuga$manager.prepareControl(level, level.getGameTime());
     }
 
     @WrapOperation(
             method = "tick",
-            at = @At(value = "INVOKE", target = "Lcom/simibubi/create/content/trains/entity/Train;tickPassiveSlowdown()V")
-    )
-    public void doTickPassiveSlowdown(Train train, Operation<Void> original,
-                                     @Local(argsOnly = true) Level level) {
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target =
+                                    "Lcom/simibubi/create/content/trains/entity/Train;tickPassiveSlowdown()V"))
+    public void doTickPassiveSlowdown(
+            Train train, Operation<Void> original, @Local(argsOnly = true) Level level) {
         // GhostCreateStep also ticks its Create shadow to move the rail cursors.
         // Its speed already includes the Loconautics drive command.
         if (kasuga$manager == null || CreateDriveAdapter.isLoconauticsShadow(train)) {
@@ -61,21 +69,42 @@ public abstract class TrainMixin implements TrainDeviceProvider {
             return;
         }
         if (!level.isClientSide) {
-            var next = CreateDriveAdapter.step(
-                    kasuga$manager, level.getGameTime(), kasuga$initialSpeed);
+            var next =
+                    CreateDriveAdapter.step(
+                            kasuga$manager, level.getGameTime(), kasuga$initialSpeed);
             if (next.isPresent()) {
                 double demand = next.getAsDouble();
                 // Navigation has just computed this tick's permitted direction and movement.
                 if (train.navigation.destination != null) {
-                    demand = speed >= 0 ? Math.clamp(demand, 0, speed) : Math.clamp(demand, speed, 0);
-                } else if (train.getCurrentStation() != null && train.runtime.schedule != null
-                        && !train.runtime.paused && !train.runtime.completed) {
+                    demand =
+                            speed >= 0
+                                    ? Math.clamp(demand, 0, speed)
+                                    : Math.clamp(demand, speed, 0);
+                } else if (train.getCurrentStation() != null
+                        && train.runtime.schedule != null
+                        && !train.runtime.paused
+                        && !train.runtime.completed) {
                     demand = 0;
                 }
                 original.call(train); // also resets Create's manualTick bookkeeping
                 speed = demand;
                 return;
             }
+        }
+        if (!level.isClientSide && kasuga$manager.circuit().resolution().controlled()) {
+            original.call(train);
+            var resolved = kasuga$manager.circuit().resolution();
+            // An unavailable Kasuga integrator must not silently hand traction back to Create.
+            double candidate =
+                    resolved.mode()
+                                    == lib.kasuga.create.content.train.circuit.TrainCircuitSystem
+                                            .TractionMode.KASUGA
+                            ? kasuga$initialSpeed
+                            : speed;
+            speed =
+                    CreateDriveAdapter.constrainNative(
+                            candidate, kasuga$initialSpeed, train.acceleration(), resolved);
+            return;
         }
         if (!kasuga$manager.cancelSlowdown()) {
             original.call(train);
@@ -86,63 +115,62 @@ public abstract class TrainMixin implements TrainDeviceProvider {
         speed.ifPresent(aDouble -> this.speed = aDouble);
     }
 
-
-    //@TODO: using mixinexrtas to avoid ....
+    // @TODO: using mixinexrtas to avoid ....
     @Redirect(
             method = "tick",
-            at = @At(
-                    value = "INVOKE",
-                    target = "Lcom/simibubi/create/content/trains/entity/Train;updateNavigationTarget(Lnet/minecraft/world/level/Level;D)V"
-            )
-    )
-    public void doUpdateNavigationTarget(Train train, Level level, double distance){
-        if(train.graph == null)return;
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target =
+                                    "Lcom/simibubi/create/content/trains/entity/Train;updateNavigationTarget(Lnet/minecraft/world/level/Level;D)V"))
+    public void doUpdateNavigationTarget(Train train, Level level, double distance) {
+        if (train.graph == null) return;
         this.updateNavigationTarget(level, distance);
-//        KasugaLib.STACKS.RAILWAY.getIntegrator(train).addDistance(distance);
-        if(kasuga$manager != null) {
+        //        KasugaLib.STACKS.RAILWAY.getIntegrator(train).addDistance(distance);
+        if (kasuga$manager != null) {
             kasuga$manager.tick(level);
             kasuga$manager.notifySpeed(speed);
             kasuga$manager.notifyDistance(distance);
         }
     }
 
-
-
-    @Inject(
-            method = "frontSignalListener",
-            at = @At("RETURN"),
-            cancellable = true
-    )
-    public void doFrontSignalListener(CallbackInfoReturnable<TravellingPoint.IEdgePointListener> ci){
+    @Inject(method = "frontSignalListener", at = @At("RETURN"), cancellable = true)
+    public void doFrontSignalListener(
+            CallbackInfoReturnable<TravellingPoint.IEdgePointListener> ci) {
         TravellingPoint.IEdgePointListener oldListener = ci.getReturnValue();
-        ci.setReturnValue((distance, pair)->{
-            TrackEdgePoint edgePoint = pair.getFirst();
-//            if(edgePoint instanceof BogeyObserverEdgePoint observerEdgePoint){
-//                observerEdgePoint.notifyBogey((Train)(Object)this);
-//                return false;
-//            }
-            if(kasuga$manager != null && kasuga$manager.notifySignalFront(distance, Pair.of(pair.getFirst(), pair.getSecond()))) return true;
-            return oldListener.test(distance, pair);
-        });
+        ci.setReturnValue(
+                (distance, pair) -> {
+                    TrackEdgePoint edgePoint = pair.getFirst();
+                    //            if(edgePoint instanceof BogeyObserverEdgePoint observerEdgePoint){
+                    //                observerEdgePoint.notifyBogey((Train)(Object)this);
+                    //                return false;
+                    //            }
+                    if (kasuga$manager != null
+                            && kasuga$manager.notifySignalFront(
+                                    distance, Pair.of(pair.getFirst(), pair.getSecond())))
+                        return true;
+                    return oldListener.test(distance, pair);
+                });
     }
 
-    @Inject(
-            method = "backSignalListener",
-            at = @At("RETURN"),
-            cancellable = true
-    )
-    public void doBackSignalListener(CallbackInfoReturnable<TravellingPoint.IEdgePointListener> ci){
+    @Inject(method = "backSignalListener", at = @At("RETURN"), cancellable = true)
+    public void doBackSignalListener(
+            CallbackInfoReturnable<TravellingPoint.IEdgePointListener> ci) {
         TravellingPoint.IEdgePointListener oldListener = ci.getReturnValue();
 
-        ci.setReturnValue((distance, pair)->{
-            TrackEdgePoint edgePoint = pair.getFirst();
-//            if(edgePoint instanceof BogeyObserverEdgePoint observerEdgePoint){
-//                observerEdgePoint.notifyBogey((Train)(Object)this);
-//                return false;
-//            }
-            if(kasuga$manager != null && kasuga$manager.notifySignalBack(distance, Pair.of(pair.getFirst(), pair.getSecond()))) return false;
-            return oldListener.test(distance, pair);
-        });
+        ci.setReturnValue(
+                (distance, pair) -> {
+                    TrackEdgePoint edgePoint = pair.getFirst();
+                    //            if(edgePoint instanceof BogeyObserverEdgePoint observerEdgePoint){
+                    //                observerEdgePoint.notifyBogey((Train)(Object)this);
+                    //                return false;
+                    //            }
+                    if (kasuga$manager != null
+                            && kasuga$manager.notifySignalBack(
+                                    distance, Pair.of(pair.getFirst(), pair.getSecond())))
+                        return false;
+                    return oldListener.test(distance, pair);
+                });
     }
 
     @Inject(method = "<init>*", at = @At("RETURN"))
@@ -151,12 +179,20 @@ public abstract class TrainMixin implements TrainDeviceProvider {
     }
 
     @Inject(method = "read", at = @At("RETURN"))
-    private static void onRead(CompoundTag tag, HolderLookup.Provider registries, Map<UUID, TrackGraph> trackNetworks, DimensionPalette dimensions, CallbackInfoReturnable<Train> cir) {
-        ((TrainDeviceProvider)cir.getReturnValue()).kasugaLib$getDeviceManager().read(tag);
+    private static void onRead(
+            CompoundTag tag,
+            HolderLookup.Provider registries,
+            Map<UUID, TrackGraph> trackNetworks,
+            DimensionPalette dimensions,
+            CallbackInfoReturnable<Train> cir) {
+        ((TrainDeviceProvider) cir.getReturnValue()).kasugaLib$getDeviceManager().read(tag);
     }
 
     @Inject(method = "write", at = @At("RETURN"))
-    private void onWrite(DimensionPalette dimensions, HolderLookup.Provider registries, CallbackInfoReturnable<CompoundTag> cir) {
+    private void onWrite(
+            DimensionPalette dimensions,
+            HolderLookup.Provider registries,
+            CallbackInfoReturnable<CompoundTag> cir) {
         CompoundTag tag = cir.getReturnValue();
         this.kasuga$manager.write(tag);
     }
@@ -167,25 +203,25 @@ public abstract class TrainMixin implements TrainDeviceProvider {
     }
 
     @Inject(method = "disassemble", at = @At("RETURN"))
-    public void onDisassemble(Direction assemblyDirection, BlockPos pos, CallbackInfoReturnable<Boolean> cir){
-        if(!cir.getReturnValue())
-            return;
-        if(this.kasuga$manager != null) {
+    public void onDisassemble(
+            Direction assemblyDirection, BlockPos pos, CallbackInfoReturnable<Boolean> cir) {
+        if (!cir.getReturnValue()) return;
+        if (this.kasuga$manager != null) {
             this.kasuga$manager.notifyDisassemble(assemblyDirection, pos);
         }
         TrainDeviceSyncManager.get().clearTrain(((Train) (Object) this).id);
     }
 
-    @Inject(method= "collectInitiallyOccupiedSignalBlocks", at=@At("RETURN"))
-    public void onCollectInitiallyOccupiedSignalBlocks(CallbackInfo ci){
-        if(this.kasuga$manager != null) {
+    @Inject(method = "collectInitiallyOccupiedSignalBlocks", at = @At("RETURN"))
+    public void onCollectInitiallyOccupiedSignalBlocks(CallbackInfo ci) {
+        if (this.kasuga$manager != null) {
             this.kasuga$manager.notifySignalCollection();
         }
     }
 
-    @Inject(method = "earlyTick", at=@At("RETURN"))
-    public void onEarlyTick(Level level, CallbackInfo ci){
-        if(this.kasuga$manager != null) {
+    @Inject(method = "earlyTick", at = @At("RETURN"))
+    public void onEarlyTick(Level level, CallbackInfo ci) {
+        if (this.kasuga$manager != null) {
             this.kasuga$manager.earlyTick(level);
         }
     }

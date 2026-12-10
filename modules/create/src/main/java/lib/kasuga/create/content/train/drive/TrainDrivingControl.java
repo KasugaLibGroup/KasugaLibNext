@@ -1,41 +1,92 @@
 package lib.kasuga.create.content.train.drive;
 
-import java.util.HashMap;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Optional;
-import java.util.UUID;
+import lib.kasuga.create.content.train.circuit.TrainCircuitSystem;
 
-/** One instance per consist. First observation freezes the selected input for this game tick. */
+import java.util.*;
+
+/**
+ * Legacy handle submission facade over the same constrained circuit; no independent execution
+ * route.
+ */
 public final class TrainDrivingControl {
-    private final Map<UUID, CabCommand> inputs = new HashMap<>();
-    private UUID selected;
+    private final TrainCircuitSystem circuit;
+    private final lib.kasuga.create.content.train.device.TrainDeviceLocation location;
+    private final Map<UUID, TrainDrivingControl> scoped = new HashMap<>();
+    private final Map<UUID, TrainCircuitSystem.CabConnection> cabs = new HashMap<>();
     private long sampledTick = Long.MIN_VALUE;
     private Optional<CabCommand> sampled = Optional.empty();
 
+    public TrainDrivingControl() {
+        this(new TrainCircuitSystem(null));
+    }
+
+    public TrainDrivingControl(TrainCircuitSystem circuit) {
+        this(circuit, null);
+    }
+
+    private TrainDrivingControl(
+            TrainCircuitSystem circuit,
+            lib.kasuga.create.content.train.device.TrainDeviceLocation location) {
+        this.circuit = Objects.requireNonNull(circuit);
+        this.location = location;
+    }
+
+    public synchronized TrainDrivingControl at(
+            lib.kasuga.create.content.train.device.TrainDeviceLocation location) {
+        var existing = scoped.get(location.carriageId());
+        if (existing == null || !existing.location.sameRouting(location)) {
+            existing = new TrainDrivingControl(circuit, location);
+            scoped.put(location.carriageId(), existing);
+        }
+        return existing;
+    }
+
+    public TrainCircuitSystem circuit() {
+        return circuit;
+    }
+
     public synchronized void submit(UUID cab, CabCommand command) {
-        inputs.put(Objects.requireNonNull(cab), Objects.requireNonNull(command));
+        cabs.computeIfAbsent(
+                        cab,
+                        id ->
+                                location == null
+                                        ? circuit.registerCab(id, "Cab " + id)
+                                        : circuit.registerCab(location, id, "Cab " + id))
+                .submit(
+                        new TrainCircuitSystem.CabInput(
+                                command.reverser(),
+                                command.traction(),
+                                command.brakeI(),
+                                command.brakeD(),
+                                false));
     }
 
     public synchronized void select(UUID cab) {
-        if (!inputs.containsKey(cab)) throw new IllegalArgumentException("Cab has no input");
-        selected = cab;
+        if (location == null) circuit.selectCab(cab);
+        else circuit.selectCab(location, cab);
     }
 
-    /** Return control to the host mod, retaining the cabs' latest handle positions. */
     public synchronized void release() {
-        selected = null;
+        if (location == null) circuit.releaseCab();
+        else circuit.releaseCab(location);
     }
 
     public synchronized void remove(UUID cab) {
-        inputs.remove(cab);
-        if (Objects.equals(cab, selected)) selected = null;
+        var connection = cabs.remove(cab);
+        if (connection != null) connection.close();
     }
 
-    public synchronized Optional<CabCommand> command(long gameTick) {
-        if (sampledTick != gameTick) {
-            sampledTick = gameTick;
-            sampled = Optional.ofNullable(inputs.get(selected));
+    public synchronized Optional<CabCommand> command(long tick) {
+        if (sampledTick != tick) {
+            sampledTick = tick;
+            var resolved = circuit.resolve();
+            sampled =
+                    resolved.controlled()
+                                    && (resolved.mode() == TrainCircuitSystem.TractionMode.KASUGA
+                                            || resolved.tractionBlocked()
+                                            || resolved.command().brake() > 0)
+                            ? Optional.of(resolved.command())
+                            : Optional.empty();
         }
         return sampled;
     }

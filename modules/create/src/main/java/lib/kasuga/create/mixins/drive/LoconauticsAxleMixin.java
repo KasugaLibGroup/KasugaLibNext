@@ -9,33 +9,95 @@ import com.lycoris.loconautics.trainphysics.drive.TrainRailAdvance;
 import com.lycoris.loconautics.trainphysics.rail.RailCarriage;
 import com.lycoris.loconautics.trainphysics.state.CreateTrainShadow;
 import com.lycoris.loconautics.trainphysics.state.SableTrainRegistry;
+
 import lib.kasuga.create.content.train.device.AxleTravel;
 import lib.kasuga.create.content.train.device.TrainDeviceManager;
+
 import net.minecraft.world.phys.Vec3;
+
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
-@Mixin(value = {TrainRailAdvance.class, SableTrainDriver.class}, remap = false)
+@Mixin(
+        value = {TrainRailAdvance.class, SableTrainDriver.class},
+        remap = false)
 public abstract class LoconauticsAxleMixin {
-    // Both paths advance the on-track bogey cursors, including the pivot of a partially derailed car.
-    @WrapOperation(method = {"advanceRail(Lcom/lycoris/loconautics/trainphysics/SableTrain$Car;DLnet/minecraft/world/phys/Vec3;)V",
-            "driveConstraintPivot"},
-            at = @At(value = "INVOKE", target = "Lcom/lycoris/loconautics/trainphysics/rail/RailCarriage;tick()Lnet/minecraft/world/phys/Vec3;"))
-    private static Vec3 kasuga$moveBogey(RailCarriage rail, Operation<Vec3> move, @Local(argsOnly = true) SableTrain.Car car) {
+    // Both paths advance the on-track bogey cursors, including the pivot of a partially derailed
+    // car.
+    @WrapOperation(
+            method = {
+                "advanceRail(Lcom/lycoris/loconautics/trainphysics/SableTrain$Car;DLnet/minecraft/world/phys/Vec3;)V",
+                "driveConstraintPivot"
+            },
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target =
+                                    "Lcom/lycoris/loconautics/trainphysics/rail/RailCarriage;tick()Lnet/minecraft/world/phys/Vec3;"))
+    private static Vec3 kasuga$moveBogey(
+            RailCarriage rail, Operation<Vec3> move, @Local(argsOnly = true) SableTrain.Car car) {
         var cart = SableTrainRegistry.bySubLevel(car.subLevelId());
         if (cart == null || cart.isGhost() || cart.isDerailed()) return move.call(rail);
         var shadow = CreateTrainShadow.of(cart.id());
         if (shadow == null) return move.call(rail);
-        if (!car.bogeys().isEmpty() && car.bogeys().stream().noneMatch(b -> b.rail() == rail && !cart.isBogeyOffTrack(b.localPos())))
+        if (!car.bogeys().isEmpty()
+                && car.bogeys().stream()
+                        .noneMatch(b -> b.rail() == rail && !cart.isBogeyOffTrack(b.localPos())))
             return move.call(rail);
         var owner = TrainDeviceManager.getManager(shadow);
         var front = (AxleTravel) rail.leading();
         var back = (AxleTravel) rail.trailing();
         var previousFront = front.kasuga$setAxleOwner(owner);
         var previousBack = back.kasuga$setAxleOwner(owner);
+        var members = CreateTrainShadow.membersOf(shadow);
+        int index = -1;
+        for (int i = 0; i < members.size(); i++)
+            if (members.get(i).cart().equals(cart.id())) {
+                index = i;
+                break;
+            }
+        java.util.UUID carriageId =
+                index >= 0 && index < shadow.carriages.size()
+                        ? ((lib.kasuga.create.compat.createconsist.CarriageIdentity)
+                                        shadow.carriages.get(index))
+                                .kasuga$carriageId()
+                        : null;
+        boolean reversed =
+                index >= 0 && CreateTrainShadow.senseOf(cart, members.get(index).reversed()) < 0;
+        boolean first =
+                car.bogeys().isEmpty()
+                        ? rail == car.carriage()
+                        : rail == car.bogeys().getFirst().rail();
+        boolean last =
+                car.bogeys().isEmpty()
+                        ? rail == car.carriage()
+                        : rail == car.bogeys().getLast().rail();
+        int direction = cart.speed() * (reversed ? -1 : 1) < 0 ? -1 : 1;
+        var oldFront =
+                front.kasuga$setReference(
+                        carriageId == null
+                                ? null
+                                : new lib.kasuga.create.content.train.device.AxleReference(
+                                        carriageId,
+                                        !reversed && first && index == 0,
+                                        reversed && first && index == shadow.carriages.size()-1,
+                                        direction,
+                                        cart.level().getGameTime()));
+        var oldBack =
+                back.kasuga$setReference(
+                        carriageId == null
+                                ? null
+                                : new lib.kasuga.create.content.train.device.AxleReference(
+                                        carriageId,
+                                        reversed && last && index == 0,
+                                        !reversed && last && index == shadow.carriages.size()-1,
+                                        direction,
+                                        cart.level().getGameTime()));
         try {
             return move.call(rail);
         } finally {
+            back.kasuga$setReference(oldBack);
+            front.kasuga$setReference(oldFront);
             back.kasuga$setAxleOwner(previousBack);
             front.kasuga$setAxleOwner(previousFront);
         }

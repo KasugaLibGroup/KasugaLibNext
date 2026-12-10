@@ -11,9 +11,12 @@ import com.lycoris.loconautics.trainphysics.SableTrain;
 import com.lycoris.loconautics.trainphysics.signal.TrainSignals;
 import com.lycoris.loconautics.trainphysics.state.GhostCreateStep;
 import com.simibubi.create.content.trains.entity.Train;
+
 import lib.kasuga.create.compat.drive.LoconauticsDriveAdapter;
 import lib.kasuga.create.content.train.device.TrainDeviceManager;
+
 import net.minecraft.world.level.Level;
+
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -25,20 +28,41 @@ import java.util.List;
 
 @Mixin(value = GhostCreateStep.class, remap = false)
 public abstract class LoconauticsGhostMixin {
-    @WrapOperation(method = "move", at = @At(value = "INVOKE", target =
-            "Lcom/simibubi/create/content/trains/entity/Train;tick(Lnet/minecraft/world/level/Level;)V"))
-    private static void kasuga$collectAxles(Train shadow, Level level, Operation<Void> tick,
-                                            @Share("passes") LocalRef<List<Runnable>> passes) {
-        passes.set(TrainDeviceManager.getManager(shadow).collectAxlePassages(() -> tick.call(shadow, level)));
+    @WrapOperation(
+            method = "move",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target =
+                                    "Lcom/simibubi/create/content/trains/entity/Train;tick(Lnet/minecraft/world/level/Level;)V"))
+    private static void kasuga$collectAxles(
+            Train shadow,
+            Level level,
+            Operation<Void> tick,
+            @Share("passes") LocalRef<List<Runnable>> passes) {
+        passes.set(
+                TrainDeviceManager.getManager(shadow)
+                        .collectAxlePassages(() -> tick.call(shadow, level)));
     }
 
     // The earlier copyBack seats the bogeys before motion. Only the later one commits the step.
-    @Inject(method = "move", slice = @Slice(from = @At(value = "INVOKE", target =
-            "Lcom/simibubi/create/content/trains/entity/Train;tick(Lnet/minecraft/world/level/Level;)V")),
-            at = @At(value = "INVOKE", shift = At.Shift.AFTER, target =
-            "Lcom/lycoris/loconautics/trainphysics/state/CreateTrainShadow;copyBack(Lcom/simibubi/create/content/trains/entity/Train;Ljava/util/List;)V"))
-    private static void kasuga$commitAxles(CallbackInfoReturnable<Boolean> ci,
-                                           @Share("passes") LocalRef<List<Runnable>> passes) {
+    @Inject(
+            method = "move",
+            slice =
+                    @Slice(
+                            from =
+                                    @At(
+                                            value = "INVOKE",
+                                            target =
+                                                    "Lcom/simibubi/create/content/trains/entity/Train;tick(Lnet/minecraft/world/level/Level;)V")),
+            at =
+                    @At(
+                            value = "INVOKE",
+                            shift = At.Shift.AFTER,
+                            target =
+                                    "Lcom/lycoris/loconautics/trainphysics/state/CreateTrainShadow;copyBack(Lcom/simibubi/create/content/trains/entity/Train;Ljava/util/List;)V"))
+    private static void kasuga$commitAxles(
+            CallbackInfoReturnable<Boolean> ci, @Share("passes") LocalRef<List<Runnable>> passes) {
         passes.get().forEach(Runnable::run);
     }
 
@@ -50,10 +74,15 @@ public abstract class LoconauticsGhostMixin {
     }
 
     // Loconautics integrates the leader once, then copies its motion into the other rail cursors.
-    @WrapOperation(method = "step", at = @At(value = "INVOKE",
-            target = "Lcom/lycoris/loconautics/trainphysics/SableTrain;tickMotion()V"))
-    private static void kasuga$driveGhost(SableTrain leader, Operation<Void> motion,
-                                          @Local(ordinal = 0) List<SableTrain> cars) {
+    @WrapOperation(
+            method = "step",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target =
+                                    "Lcom/lycoris/loconautics/trainphysics/SableTrain;tickMotion()V"))
+    private static void kasuga$driveGhost(
+            SableTrain leader, Operation<Void> motion, @Local(ordinal = 0) List<SableTrain> cars) {
         var selected = LoconauticsDriveAdapter.selected(leader);
         if (selected.isEmpty()) {
             motion.call(leader);
@@ -72,10 +101,28 @@ public abstract class LoconauticsGhostMixin {
             if (boiler == null) boiler = car.boilerSummary();
         }
         // BoilerGhost uses the first boiler of a working scheduled consist.
-        held |= boiler != null && boiler.problem() != null && BoilerStopAlert.hasWorkingSchedule(cars);
-        double demand = cruise == 0 && cab.command().traction() > 0 ? leader.speed()
-                : LoconauticsDriveAdapter.target(cab.command(), leader.speed(), cruise, cab.reversed());
+        held |=
+                boiler != null
+                        && boiler.problem() != null
+                        && BoilerStopAlert.hasWorkingSchedule(cars);
+        double demand =
+                cruise == 0 && cab.command().traction() > 0
+                        ? leader.speed()
+                        : LoconauticsDriveAdapter.target(
+                                cab.command(), leader.speed(), cruise, cab.reversed());
         double effort = Math.max(cab.command().traction(), cab.command().brake());
+        if (cab.mode()
+                == lib.kasuga.create.content.train.circuit.TrainCircuitSystem.TractionMode.NATIVE) {
+            demand =
+                    cab.command().brake() > 0
+                            ? 0
+                            : cab.command().traction() == 0
+                                    ? (leader.speed() >= 0
+                                            ? Math.clamp(nativeTarget, 0, leader.speed())
+                                            : Math.clamp(nativeTarget, leader.speed(), 0))
+                                    : nativeTarget;
+            effort = cab.command().brake() > 0 ? cab.command().brake() : 1;
+        }
         if (held) {
             demand = 0;
             effort = 1;

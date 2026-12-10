@@ -2,26 +2,55 @@ package lib.kasuga.create.content.train.drive;
 
 import java.util.Objects;
 
-/** Signed notch: positive = power, zero = coast, negative = service brake. */
-public record CabCommand(Reverser reverser, int notch, int powerNotches, int brakeNotches) {
-    public enum Reverser { FORWARD, NEUTRAL, REVERSE }
+/**
+ * Independent normalized execution channels. The legacy notch constructor is input conversion only.
+ */
+public record CabCommand(Reverser reverser, double traction, double brakeI, double brakeD) {
+    public enum Reverser {
+        FORWARD,
+        NEUTRAL,
+        REVERSE
+    }
 
     public CabCommand {
         Objects.requireNonNull(reverser);
-        if (powerNotches < 1 || brakeNotches < 1 || notch > powerNotches || notch < -brakeNotches) {
-            throw new IllegalArgumentException("Notch outside the cab's configured range");
-        }
+        if (!Double.isFinite(traction)
+                || !Double.isFinite(brakeI)
+                || !Double.isFinite(brakeD)
+                || traction < 0
+                || traction > 1
+                || brakeI < 0
+                || brakeI > 1
+                || brakeD < 0
+                || brakeD > 1) throw new IllegalArgumentException("Execution demand outside 0..1");
+        if (reverser == Reverser.NEUTRAL) traction = 0;
     }
 
-    public double traction() {
-        return reverser == Reverser.NEUTRAL ? 0 : Math.max(notch, 0) / (double) powerNotches;
+    public CabCommand(Reverser reverser, int notch, int powerNotches, int brakeNotches) {
+        this(
+                reverser,
+                power(notch, powerNotches, brakeNotches),
+                0,
+                braking(notch, powerNotches, brakeNotches));
     }
 
+    private static double power(int notch, int power, int brake) {
+        if (power < 1 || brake < 1 || notch > power || notch < -brake)
+            throw new IllegalArgumentException("Notch range");
+        return Math.max(0, notch) / (double) power;
+    }
+
+    private static double braking(int notch, int power, int brake) {
+        power(notch, power, brake);
+        return -Math.min(0, notch) / (double) brake;
+    }
+
+    /** Final mapping for backends exposing one brake channel. */
     public double brake() {
-        return -Math.min(notch, 0) / (double) brakeNotches;
+        return Math.max(brakeI, brakeD);
     }
 
     public double signedTraction() {
-        return reverser == Reverser.REVERSE ? -traction() : traction();
+        return reverser == Reverser.REVERSE ? -traction : traction;
     }
 }

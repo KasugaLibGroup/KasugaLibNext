@@ -3,9 +3,11 @@ package lib.kasuga.create.mixins;
 import com.simibubi.create.content.trains.entity.TravellingPoint;
 import com.simibubi.create.content.trains.graph.TrackEdge;
 import com.simibubi.create.content.trains.graph.TrackGraph;
+
 import lib.kasuga.create.content.train.device.AxlePassageSensor;
 import lib.kasuga.create.content.train.device.AxleTravel;
 import lib.kasuga.create.content.train.device.TrainDeviceManager;
+
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -18,6 +20,15 @@ public abstract class AxleTravelMixin implements AxleTravel {
     @Shadow public TrackEdge edge;
     @Shadow public double position;
     @Unique private TrainDeviceManager kasuga$owner;
+    @Unique private lib.kasuga.create.content.train.device.AxleReference kasuga$reference;
+
+    @Override
+    public lib.kasuga.create.content.train.device.AxleReference kasuga$setReference(
+            lib.kasuga.create.content.train.device.AxleReference reference) {
+        var old = kasuga$reference;
+        kasuga$reference = reference;
+        return old;
+    }
 
     @Override
     public TrainDeviceManager kasuga$setAxleOwner(TrainDeviceManager owner) {
@@ -27,9 +38,14 @@ public abstract class AxleTravelMixin implements AxleTravel {
     }
 
     @Inject(method = "edgeTraversedFrom", at = @At("RETURN"))
-    private void kasuga$crossings(TrackGraph graph, boolean forward, TravellingPoint.IEdgePointListener points,
-                                  TravellingPoint.ITurnListener turns, double start, double travelled,
-                                  CallbackInfoReturnable<Double> result) {
+    private void kasuga$crossings(
+            TrackGraph graph,
+            boolean forward,
+            TravellingPoint.IEdgePointListener points,
+            TravellingPoint.ITurnListener turns,
+            double start,
+            double travelled,
+            CallbackInfoReturnable<Double> result) {
         if (kasuga$owner == null) return;
         double end = result.getReturnValue() == null ? position : result.getReturnValue();
         double length = edge.getLength();
@@ -44,7 +60,12 @@ public abstract class AxleTravelMixin implements AxleTravel {
             boolean includeCutOnRight = cut == length || (cut != 0 && primaryAtEnd);
             boolean before = includeCutOnRight ? start >= cut : start > cut;
             boolean after = includeCutOnRight ? end >= cut : end > cut;
-            if (before != after) kasuga$owner.notifyAxlePassage(sensor, after == primaryAtEnd);
+            if (before != after) {
+                var reference = kasuga$reference;
+                kasuga$owner.notifyAxlePassage(
+                        (owner, towards) -> sensor.onAxlePassage(owner, towards, reference),
+                        after == primaryAtEnd);
+            }
         }
     }
 }

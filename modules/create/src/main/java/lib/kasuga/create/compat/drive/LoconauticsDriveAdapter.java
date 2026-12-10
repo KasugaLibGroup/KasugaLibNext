@@ -3,6 +3,8 @@ package lib.kasuga.create.compat.drive;
 import com.lycoris.loconautics.trainphysics.SableTrain;
 import com.lycoris.loconautics.trainphysics.state.CreateTrainShadow;
 import com.simibubi.create.content.trains.entity.Train;
+
+import lib.kasuga.create.content.train.circuit.TrainCircuitSystem;
 import lib.kasuga.create.content.train.device.TrainDeviceManager;
 import lib.kasuga.create.content.train.drive.CabCommand;
 import lib.kasuga.create.content.train.drive.TrainDrivingControl;
@@ -14,18 +16,23 @@ import java.util.WeakHashMap;
 /** The Create mirror identifies the consist; its speed is never driven by this adapter. */
 public final class LoconauticsDriveAdapter {
     private record NativeInput(double target, boolean braked, double brakeScale) {}
+
     private static final Map<SableTrain, NativeInput> nativeInputs = new WeakHashMap<>();
 
     private LoconauticsDriveAdapter() {}
 
     public static void applyLiveInput(SableTrain cart) {
         var cab = selected(cart);
-        if (cab.isEmpty() || nativeBrakeActive(cart)) {
+        if (cab.isEmpty()) {
             nativeInputs.remove(cart);
             return;
         }
-        nativeInputs.put(cart, new NativeInput(cart.targetSpeed(), cart.isBraked(), cart.brakeScale()));
-        apply(cart, cab.get().command(), cab.get().reversed());
+        nativeInputs.put(
+                cart, new NativeInput(cart.targetSpeed(), cart.isBraked(), cart.brakeScale()));
+        if (nativeBrakeActive(cart)) applyNativeConstraints(cart, cab.get().command());
+        else if (cab.get().mode() == TrainCircuitSystem.TractionMode.NATIVE)
+            applyNativeConstraints(cart, cab.get().command());
+        else apply(cart, cab.get().command(), cab.get().reversed());
     }
 
     /** Restore the input Loconautics would have carried into the ghost before the TDS override. */
@@ -44,15 +51,73 @@ public final class LoconauticsDriveAdapter {
 
     public static Optional<TrainDrivingControl> controls(SableTrain cart) {
         Train shadow = CreateTrainShadow.of(cart.id());
-        if (shadow == null || cart.isDerailed() || (cart.isGhost() && cart.isPhysics()) || cart.car() == null) return Optional.empty();
-        return Optional.of(TrainDeviceManager.getManager(shadow).drivingControl());
+        if (shadow == null
+                || cart.isDerailed()
+                || (cart.isGhost() && cart.isPhysics())
+                || cart.car() == null) return Optional.empty();
+        var members = CreateTrainShadow.membersOf(shadow);
+        for (int i = 0; i < members.size() && i < shadow.carriages.size(); i++)
+            if (members.get(i).cart().equals(cart.id())) {
+                var identity =
+                        ((lib.kasuga.create.compat.createconsist.CarriageIdentity)
+                                        shadow.carriages.get(i))
+                                .kasuga$carriageId();
+                if (identity == null) return Optional.empty();
+                return Optional.of(
+                        TrainDeviceManager.getManager(shadow)
+                                .drivingControl()
+                                .at(
+                                        new lib.kasuga.create.content.train.device
+                                                .TrainDeviceLocation(
+                                                shadow.id,
+                                                i,
+                                                identity,
+                                                net.minecraft.core.BlockPos.ZERO)));
+            }
+        return Optional.empty();
     }
 
-    public record SelectedCab(CabCommand command, boolean reversed) {}
+    public record SelectedCab(
+            CabCommand command, boolean reversed, TrainCircuitSystem.TractionMode mode) {}
 
     public static Optional<SelectedCab> selected(SableTrain cart) {
-        return controls(cart).flatMap(control -> control.command(cart.level().getGameTime()))
-                .flatMap(command -> reversed(cart).map(reversed -> new SelectedCab(command, reversed)));
+        Train shadow = CreateTrainShadow.of(cart.id());
+        if (shadow == null || controls(cart).isEmpty()) return Optional.empty();
+        var manager = TrainDeviceManager.getManager(shadow);
+        manager.prepareControl(cart.level(), cart.level().getGameTime());
+        var resolved = manager.circuit().resolution();
+        if (!resolved.controlled()) return Optional.empty();
+        CabCommand command = resolved.command();
+        // A native-mode surrogate scales effort only; native target/direction stays untouched.
+        if (resolved.mode() == TrainCircuitSystem.TractionMode.NATIVE)
+            command =
+                    new CabCommand(
+                            CabCommand.Reverser.FORWARD,
+                            resolved.tractionBlocked() ? 0d : 1d,
+                            command.brakeI(),
+                            command.brakeD());
+        CabCommand selected = command;
+        return reversed(cart).map(reversed -> new SelectedCab(selected, reversed, resolved.mode()));
+    }
+
+    public static boolean overridesDriver(SableTrain cart) {
+        return selected(cart)
+                .filter(c -> c.mode() == TrainCircuitSystem.TractionMode.KASUGA)
+                .isPresent();
+    }
+
+    public static void applyNativeConstraints(SableTrain cart, CabCommand command) {
+        if (command.brake() > 0) {
+            cart.setTargetSpeed(0);
+            cart.setBrakeScale(Math.max(cart.brakeScale(), command.brake()));
+            cart.setBraked(true);
+        } else if (command.traction() == 0) {
+            double speed = cart.speed();
+            cart.setTargetSpeed(
+                    speed >= 0
+                            ? Math.clamp(cart.targetSpeed(), 0, speed)
+                            : Math.clamp(cart.targetSpeed(), speed, 0));
+        }
     }
 
     public static Optional<CabCommand> command(SableTrain cart) {
@@ -63,8 +128,11 @@ public final class LoconauticsDriveAdapter {
         return available * command.traction();
     }
 
-    /** Use the powered drivetrain's available speed envelope; the notch scales effort separately. */
-    public static double target(CabCommand command, double speed, double nativeLimit, boolean reversed) {
+    /**
+     * Use the powered drivetrain's available speed envelope; the notch scales effort separately.
+     */
+    public static double target(
+            CabCommand command, double speed, double nativeLimit, boolean reversed) {
         if (command.brake() > 0) return 0;
         if (command.traction() == 0) return speed;
         double demand = reversed ? -command.signedTraction() : command.signedTraction();
@@ -77,7 +145,9 @@ public final class LoconauticsDriveAdapter {
 
     public static boolean scheduleRequiresBraking(SableTrain cart, double speed) {
         var input = nativeInputs.get(cart);
-        return cart.isScheduleDriven() && input != null && speed != 0
+        return cart.isScheduleDriven()
+                && input != null
+                && speed != 0
                 && input.target() * Math.signum(speed) < Math.abs(speed);
     }
 
@@ -87,7 +157,11 @@ public final class LoconauticsDriveAdapter {
 
     /** Apply the demand immediately before Loconautics calculates logical or rigid-body effort. */
     public static void apply(SableTrain cart, CabCommand command, boolean reversed) {
-        if (nativeBrakeActive(cart) || cart.isDerailed()) return;
+        if (cart.isDerailed()) return;
+        if (nativeBrakeActive(cart)) {
+            applyNativeConstraints(cart, command);
+            return;
+        }
         double target = target(command, cart.speed(), cart.targetSpeed(), reversed);
         if (cart.isScheduleDriven()) {
             target = withinScheduleTarget(target, cart.targetSpeed());
@@ -106,7 +180,8 @@ public final class LoconauticsDriveAdapter {
         var shadow = CreateTrainShadow.of(cart.id());
         if (shadow == null || cart.car() == null) return Optional.empty();
         var bogeys = cart.car().bogeys();
-        if (bogeys.size() < 2 && cart.car().carriage() == null
+        if (bogeys.size() < 2
+                && cart.car().carriage() == null
                 && (bogeys.isEmpty() || bogeys.getFirst().rail() == null)) return Optional.empty();
         for (var member : CreateTrainShadow.membersOf(shadow)) {
             if (member.cart().equals(cart.id())) {
