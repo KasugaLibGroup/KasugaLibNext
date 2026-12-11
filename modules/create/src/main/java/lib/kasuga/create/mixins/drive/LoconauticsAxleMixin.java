@@ -72,10 +72,15 @@ public abstract class LoconauticsAxleMixin {
                 car.bogeys().isEmpty()
                         ? rail == car.carriage()
                         : rail == car.bogeys().getLast().rail();
-        int direction = cart.speed() * (reversed ? -1 : 1) < 0 ? -1 : 1;
+        var measured = carriageId == null ? java.util.OptionalDouble.empty()
+                : lib.kasuga.create.compat.drive.ActualTrainSpeed.sample(shadow,
+                        new lib.kasuga.create.content.train.device.TrainDeviceLocation(
+                                shadow.id, index, carriageId, net.minecraft.core.BlockPos.ZERO), "LOCONAUTICS");
+        // The pulse and speed use the same actual-motion coordinate, including rigid-body mode.
+        int direction = measured.isPresent() && measured.getAsDouble() < 0 ? -1 : 1;
         var oldFront =
                 front.kasuga$setReference(
-                        carriageId == null
+                        carriageId == null || measured.isEmpty() || measured.getAsDouble() == 0
                                 ? null
                                 : new lib.kasuga.create.content.train.device.AxleReference(
                                         carriageId,
@@ -85,7 +90,7 @@ public abstract class LoconauticsAxleMixin {
                                         cart.level().getGameTime()));
         var oldBack =
                 back.kasuga$setReference(
-                        carriageId == null
+                        carriageId == null || measured.isEmpty() || measured.getAsDouble() == 0
                                 ? null
                                 : new lib.kasuga.create.content.train.device.AxleReference(
                                         carriageId,

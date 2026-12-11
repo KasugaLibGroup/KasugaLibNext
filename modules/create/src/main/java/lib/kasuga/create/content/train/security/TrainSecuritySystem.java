@@ -162,6 +162,7 @@ public final class TrainSecuritySystem extends TrainDeviceSystem
             if (!active()) throw new IllegalStateException("Stale device connection");
             boolean acquisition =
                     type.equals(TrainInputEvents.SPEED)
+                            || type.equals(TrainInputEvents.MODEL)
                             || type.equals(TrainInputEvents.JOINT)
                             || type.equals(TrainInputEvents.JOINT_LEVEL);
             if (acquisition

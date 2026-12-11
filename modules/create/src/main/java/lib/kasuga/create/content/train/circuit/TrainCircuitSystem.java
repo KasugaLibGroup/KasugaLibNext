@@ -75,6 +75,28 @@ public final class TrainCircuitSystem extends TrainDeviceSystem
 
     public record CarriageOutput(UUID carriageId, Resolution resolution) {}
 
+    public record CabPlacement(UUID id, TrainDeviceLocation location, net.minecraft.core.Direction facing) {}
+
+    /** Only the selected, connected cab in this carriage; placement is independent of handles. */
+    public Optional<CabPlacement> selectedCab(TrainDeviceLocation location) {
+        Context context = context(location);
+        var device = context.devices.get(context.selected);
+        if (device == null || !device.connected || context.bypassed.contains(device.id))
+            return Optional.empty();
+        return Optional.ofNullable(placements.get(device.id));
+    }
+
+    public List<CabPlacement> cabPlacements(TrainDeviceLocation location) {
+        Context context = context(location);
+        return context.devices.values().stream()
+                .filter(d -> d.connected && d.role == Role.CAB)
+                .map(d -> placements.get(d.id)).filter(Objects::nonNull)
+                .filter(p -> p.location().carriageId().equals(location.carriageId())).toList();
+    }
+
+    private final Map<UUID, CabPlacement> placements = new HashMap<>();
+    private final Map<UUID, CabConnection> cabOwners = new HashMap<>();
+
     private final Map<UUID, Context> contexts = new LinkedHashMap<>();
     private final Map<UUID, CompoundTag> pendingRestore = new LinkedHashMap<>();
     private final Map<UUID, TrainDeviceLocation> locations = new HashMap<>();
@@ -243,6 +265,7 @@ public final class TrainCircuitSystem extends TrainDeviceSystem
             epoch = c.epoch;
             delegate = d;
             publisher = publisher(l, id);
+            cabOwners.put(id, this);
         }
 
         public TrainDeviceLocation location() {
@@ -253,8 +276,13 @@ public final class TrainCircuitSystem extends TrainDeviceSystem
             return id;
         }
 
+        public void placement(net.minecraft.core.Direction facing) {
+            if (!closed && cabOwners.get(id) == this && epoch == context.epoch && location != null)
+                placements.put(id, new CabPlacement(id, location, Objects.requireNonNull(facing)));
+        }
+
         public void submit(CabInput input) {
-            if (closed || epoch != context.epoch) return;
+            if (closed || cabOwners.get(id) != this || epoch != context.epoch) return;
             pending = Objects.requireNonNull(input);
             if (publisher == null) delegate.submit(input);
             else if (publisher.active())
@@ -263,6 +291,12 @@ public final class TrainCircuitSystem extends TrainDeviceSystem
         }
 
         public void close() {
+            if (cabOwners.remove(id, this)) {
+                placements.remove(id);
+            } else {
+                closed = true;
+                return;
+            }
             if (!closed && epoch == context.epoch && (publisher == null || publisher.active())) {
                 // Removal must retain an emergency submitted in this phase even though closing
                 // the physical port discards its pending messages.

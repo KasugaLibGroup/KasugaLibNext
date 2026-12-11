@@ -24,6 +24,22 @@ class TrainCircuitSystemTest {
             B = new UUID(0, 4);
 
     @Test
+    void staleCabConnectionCannotRemoveReplacementPlacement() {
+        var circuit = new TrainCircuitSystem(null);
+        var location = new TrainDeviceLocation(UUID.randomUUID(), 0, UUID.randomUUID(), net.minecraft.core.BlockPos.ZERO);
+        var first = circuit.registerCab(location, CAB, "console");
+        first.placement(net.minecraft.core.Direction.NORTH);
+        circuit.selectCab(location, CAB);
+        var replacement = circuit.registerCab(location, CAB, "console");
+        replacement.placement(net.minecraft.core.Direction.SOUTH);
+        first.close();
+        first.placement(net.minecraft.core.Direction.EAST);
+        assertEquals(net.minecraft.core.Direction.SOUTH, circuit.selectedCab(location).orElseThrow().facing());
+        replacement.close();
+        assertTrue(circuit.selectedCab(location).isEmpty());
+    }
+
+    @Test
     void stoppedEmergencyResetAlsoRequiresTheSelectedTractionHandleAtZero() {
         var circuit = new TrainCircuitSystem(null);
         var cab = circuit.registerCab(CAB, "front");

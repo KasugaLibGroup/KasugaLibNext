@@ -15,11 +15,17 @@ import org.spongepowered.asm.mixin.injection.*;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(value = PhysicsBogeyAxle.class, remap = false)
-public abstract class SimurailAxleMixin {
+public abstract class SimurailAxleMixin implements lib.kasuga.create.compat.drive.NativeAxleIdentity {
     @Shadow @Final protected PhysicsBogeyBlockEntity bogey;
     @Shadow protected TrackGraph trackGraph;
     @Shadow protected TravellingPoint trackPoint;
     @Unique private final CommittedAxleCrossing kasuga$committed = new CommittedAxleCrossing();
+
+    @Override
+    public java.util.UUID kasuga$carriageId() {
+        var ownership = ExternalTrainCarriers.ownership(bogey);
+        return ownership == null ? null : ownership.getSecond().carriageId();
+    }
 
     @Inject(method = "updateGraph", at = @At("RETURN"))
     private void kasuga$committedPassage(boolean project, CallbackInfo ci) {
@@ -54,11 +60,16 @@ public abstract class SimurailAxleMixin {
             kasuga$committed.reset();
             return;
         }
+        int sense = ExternalTrainCarriers.referenceSense(location, group);
+        if (sense == 0) {
+            kasuga$committed.reset();
+            return;
+        }
         var reference =
                 new AxleReference(
                         location.carriageId(),
-                        group.getLeadingAxle() == (Object) this,
-                        group.getTrailingAxle() == (Object) this,
+                        (sense == 1 ? group.getLeadingAxle() : group.getTrailingAxle()) == (Object) this,
+                        (sense == 1 ? group.getTrailingAxle() : group.getLeadingAxle()) == (Object) this,
                         measured.getAsDouble() > 0 ? 1 : -1,
                         tick);
         kasuga$committed.accept(

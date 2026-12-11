@@ -180,6 +180,65 @@ public final class ExternalTrainCarriers {
         return OptionalDouble.empty();
     }
 
+    private static Carrier carrier(TrainDeviceLocation location) {
+        return SERVERS.values().stream().flatMap(s -> s.values().stream())
+                .filter(c -> !c.body.isRemoved() && c.train.id.equals(location.trainId())
+                        && ((CarriageIdentity) c.carriage).kasuga$carriageId().equals(location.carriageId()))
+                .findFirst().orElse(null);
+    }
+
+    private static com.crystaelix.simurail.content.bogey.PhysicsBogeyBlockEntity axisBogey(Carrier carrier) {
+        return carrier.blockEntities().stream()
+                .filter(b -> b instanceof com.crystaelix.simurail.content.bogey.PhysicsBogeyBlockEntity)
+                .map(b -> (com.crystaelix.simurail.content.bogey.PhysicsBogeyBlockEntity) b)
+                .min(Comparator.comparing(b -> b.getBlockPos().asLong())).orElse(null);
+    }
+
+    public static String axisKey(TrainDeviceLocation location) {
+        var carrier = carrier(location);
+        var bogey = carrier == null ? null : axisBogey(carrier);
+        return bogey == null ? null : location.carriageId() + "/" + bogey.getBlockPos() + "/" + bogey.getFacing();
+    }
+
+    public static Optional<net.minecraft.world.phys.Vec3> localLongitudinal(TrainDeviceLocation location) {
+        var carrier = carrier(location);
+        var bogey = carrier == null ? null : axisBogey(carrier);
+        if (bogey == null) return Optional.empty();
+        return Optional.of(net.minecraft.world.phys.Vec3.atLowerCornerOf(bogey.getFacing().getNormal()));
+    }
+
+    public static Optional<List<UUID>> referenceCarriages(TrainDeviceLocation location) {
+        var carrier = carrier(location);
+        var bogey = carrier == null ? null : axisBogey(carrier);
+        var group = bogey == null ? null : bogey.getGroup();
+        if (group == null || !referenceGroupUnique(location, group)) return Optional.empty();
+        int sense = referenceSense(location, group);
+        if (sense == 0) return Optional.empty();
+        var forward = (NativeAxleIdentity) (sense == 1 ? group.getLeadingAxle() : group.getTrailingAxle());
+        var reverse = (NativeAxleIdentity) (sense == 1 ? group.getTrailingAxle() : group.getLeadingAxle());
+        if (forward == null || reverse == null || forward.kasuga$carriageId() == null || reverse.kasuga$carriageId() == null)
+            return Optional.empty();
+        return Optional.of(List.of(forward.kasuga$carriageId(), reverse.kasuga$carriageId()));
+    }
+
+    /** Relates the native group's axle ordering to the same body axis used for measured speed. */
+    public static int referenceSense(TrainDeviceLocation location,
+            com.crystaelix.simurail.content.bogey.PhysicsBogeyGroup group) {
+        var carrier = carrier(location);
+        var bogey = carrier == null ? null : axisBogey(carrier);
+        return referenceSense(bogey, group);
+    }
+
+    static int referenceSense(com.crystaelix.simurail.content.bogey.PhysicsBogeyBlockEntity bogey,
+            com.crystaelix.simurail.content.bogey.PhysicsBogeyGroup group) {
+        if (bogey == null || bogey.getGroup() != group) return 0;
+        int index = group.bogeys.indexOf(bogey);
+        if (index < 0) return 0;
+        // Group membership already records each bogey's fixed local orientation. Comparing
+        // world tangents here would make a correctly installed cab change reference on curves.
+        return group.reverseStates.getBoolean(index) ? -1 : 1;
+    }
+
     @SubscribeEvent
     public static void tick(ServerTickEvent.Pre event) {
         if (!ModList.get().isLoaded("sable")) return;

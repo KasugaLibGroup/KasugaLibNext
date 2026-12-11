@@ -13,6 +13,41 @@ import java.util.*;
 
 class CarriageEventBusTest {
     @Test
+    void collectorModelFollowsSelectedSourceAndCarriageAndReplaysOnlyCurrentState() {
+        var security = new TrainSecuritySystem(null);
+        var location = new TrainDeviceLocation(UUID.randomUUID(), 0, UUID.randomUUID(), BlockPos.ZERO);
+        var other = new TrainDeviceLocation(location.trainId(), 1, UUID.randomUUID(), BlockPos.ZERO);
+        UUID first = UUID.randomUUID(), second = UUID.randomUUID();
+        var a = security.register(location, first, new TrainSecuritySystem.Capability("a", TrainSignalProvider.Input::unavailable));
+        var b = security.register(location, second, new TrainSecuritySystem.Capability("b", TrainSignalProvider.Input::unavailable));
+        var foreign = security.register(other, UUID.randomUUID(), TrainSecuritySystem.Capability.endpoint("foreign"));
+        var listener = security.register(location, UUID.randomUUID(), TrainSecuritySystem.Capability.endpoint("host"));
+        List<TrainInputEvents.Model> seen = new ArrayList<>(), cross = new ArrayList<>();
+        listener.subscribe(TrainInputEvents.MODEL, m -> seen.add(m.payload()));
+        foreign.subscribe(TrainInputEvents.MODEL, m -> cross.add(m.payload()));
+        var create = new TrainInputEvents.Model(lib.kasuga.create.content.train.drive.TrainGradeModel.create());
+        var kasuga = new TrainInputEvents.Model(lib.kasuga.create.content.train.drive.TrainGradeModel.kasuga());
+        security.selectProvider(location, first);
+        a.emit(TrainInputEvents.MODEL, create, 1);
+        b.emit(TrainInputEvents.MODEL, kasuga, 1);
+        security.dispatch(location, 1);
+        security.dispatch(other, 1);
+        assertEquals(List.of(create), seen);
+        assertTrue(cross.isEmpty());
+        security.selectProvider(location, second);
+        b.emit(TrainInputEvents.MODEL, kasuga, 2);
+        security.dispatch(location, 2);
+        var late = security.register(location, UUID.randomUUID(), TrainSecuritySystem.Capability.endpoint("late"));
+        List<TrainInputEvents.Model> replay = new ArrayList<>();
+        late.subscribe(TrainInputEvents.MODEL, m -> replay.add(m.payload()));
+        security.dispatch(location, 3);
+        assertEquals(List.of(kasuga), replay, "Old source model must not remain retained");
+        listener.emit(TrainInputEvents.MODEL, create, 4);
+        security.dispatch(location, 4);
+        assertEquals(List.of(create, kasuga), seen, "Only selected collectors may supply a model");
+    }
+
+    @Test
     void locationIdentityIgnoresRoutingButCopiesMutablePosition() {
         UUID c = UUID.randomUUID();
         var mutable = new BlockPos.MutableBlockPos(1, 2, 3);

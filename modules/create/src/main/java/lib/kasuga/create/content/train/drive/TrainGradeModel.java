@@ -2,7 +2,7 @@ package lib.kasuga.create.content.train.drive;
 
 import java.util.Objects;
 
-/** Explicitly selected display policy, never an automatic backend detector or physics replacement.
+/** Acquisition-provided route prediction policy, never a physics replacement.
  * Input grades are rise/horizontal-run permille in the declared forward direction. Output is
  * m/s², positive helping deceleration. Native physics remains fixed; external gravity must be supplied explicitly.
  */
