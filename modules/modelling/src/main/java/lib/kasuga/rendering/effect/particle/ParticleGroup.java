@@ -1,5 +1,6 @@
 package lib.kasuga.rendering.effect.particle;
 
+import lib.kasuga.rendering.output.mc.CameraRenderFilter.PositionRule;
 import net.minecraft.client.multiplayer.ClientLevel;
 
 import java.util.ArrayList;
@@ -73,11 +74,11 @@ public final class ParticleGroup {
         }
     }
 
-    void writeVisible(ParticleInstanceBuffer destination) {
+    void writeVisible(ParticleInstanceBuffer destination, PositionRule rule) {
         Objects.requireNonNull(destination, "destination");
         synchronized (lock) {
             entries.forEach((id, entry) -> {
-                if (entry.active.get()) entry.instance.write(id, destination, true);
+                if (entry.active.get()) entry.instance.writeVisible(id, destination, rule);
             });
         }
     }

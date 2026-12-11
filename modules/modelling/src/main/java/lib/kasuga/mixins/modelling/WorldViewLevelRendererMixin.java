@@ -1,5 +1,6 @@
 package lib.kasuga.mixins.modelling;
 
+import lib.kasuga.rendering.output.mc.CameraTerrainSections;
 import lib.kasuga.rendering.output.mc.MinecraftWorldViews;
 import lib.kasuga.rendering.output.mc.ViewFrustumCache;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
@@ -9,6 +10,8 @@ import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import net.minecraft.client.Camera;
 import net.minecraft.client.renderer.ViewArea;
 import net.minecraft.client.renderer.chunk.SectionRenderDispatcher;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.SectionPos;
 import net.neoforged.fml.ModList;
 import org.spongepowered.asm.mixin.Final;
 import net.minecraft.client.renderer.LevelRenderer;
@@ -24,14 +27,16 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(LevelRenderer.class)
-abstract class WorldViewLevelRendererMixin {
+abstract class WorldViewLevelRendererMixin implements CameraTerrainSections {
     @Shadow private Frustum cullingFrustum;
     @Shadow private ViewArea viewArea;
     @Shadow private SectionRenderDispatcher sectionRenderDispatcher;
     @Shadow @Final private ObjectArrayList<SectionRenderDispatcher.RenderSection> visibleSections;
     @Shadow protected abstract void applyFrustum(Frustum frustum);
+    @Shadow public abstract void setSectionDirty(int x, int y, int z);
     @Unique private int kasuga$originX = Integer.MIN_VALUE;
     @Unique private int kasuga$originZ = Integer.MIN_VALUE;
+    @Unique private ViewArea kasuga$lastViewArea;
     @Unique private static Boolean kasuga$sodium;
     @Unique private final ViewFrustumCache kasuga$frustumCache = new ViewFrustumCache();
     @Unique private boolean kasuga$frustumDirty = true;
@@ -39,6 +44,18 @@ abstract class WorldViewLevelRendererMixin {
     @Unique private static boolean kasuga$hasSodium() {
         if (kasuga$sodium == null) kasuga$sodium = ModList.get().isLoaded("sodium");
         return kasuga$sodium;
+    }
+
+    @Override
+    public void kasuga$invalidateTerrainSection(long packed) {
+        if (kasuga$hasSodium()) {
+            setSectionDirty(SectionPos.x(packed), SectionPos.y(packed), SectionPos.z(packed));
+        } else if (viewArea != null) {
+            BlockPos origin = SectionPos.of(packed).origin();
+            SectionRenderDispatcher.RenderSection section = ((WorldViewAreaAccessor) viewArea).kasuga$getRenderSectionAt(origin);
+            // Vanilla indexes its grid modulo the view size, so an absent section can alias a visible one.
+            if (section != null && origin.equals(section.getOrigin())) section.setDirty(false);
+        }
     }
 
     @WrapOperation(method = "renderLevel", at = @At(value = "INVOKE",
@@ -54,9 +71,10 @@ abstract class WorldViewLevelRendererMixin {
         var position = camera.getPosition();
         int x = net.minecraft.core.SectionPos.blockToSectionCoord(position.x);
         int z = net.minecraft.core.SectionPos.blockToSectionCoord(position.z);
-        if (x != kasuga$originX || z != kasuga$originZ) {
+        if (x != kasuga$originX || z != kasuga$originZ || viewArea != kasuga$lastViewArea) {
             viewArea.repositionCamera(position.x, position.z);
             kasuga$originX = x; kasuga$originZ = z;
+            kasuga$lastViewArea = viewArea;
             kasuga$frustumDirty = true;
         }
         // Direct frustum checks avoid waiting for a graph rooted at a different pose.

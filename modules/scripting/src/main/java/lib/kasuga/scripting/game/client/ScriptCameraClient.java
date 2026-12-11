@@ -14,6 +14,7 @@ import lib.kasuga.rendering.output.camera.CameraState;
 import lib.kasuga.rendering.output.gl.RgbaReadback;
 import lib.kasuga.rendering.output.gl.FramePreviewWindow;
 import lib.kasuga.rendering.output.mc.MinecraftCameras;
+import lib.kasuga.rendering.output.mc.CameraRenderFilter;
 import lib.kasuga.rendering.output.mc.MinecraftFrameWindows;
 import lib.kasuga.scripting.game.ScriptCamera;
 import lib.kasuga.scripting.game.ScriptCameraWindow;
@@ -158,6 +159,7 @@ public final class ScriptCameraClient {
         @Override public void projection(CameraProjection projection) { handle.setProjection(projection); }
         @Override public void offsets(CameraFollowSettings settings) { handle.updateFollowSettings(settings); }
         @Override public void renderSettings(CameraRenderSettings settings) { handle.updateRenderSettings(settings); }
+        @Override public void filter(CameraRenderFilter filter) { MinecraftCameras.setRenderFilter(handle, filter); }
         @Override public CameraAnimationPlayer animation() { return handle.animation(); }
 
         @Override public ScriptCameraWindow.Window window(String title, int width, int height, FrameOutputMode mode) {

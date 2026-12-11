@@ -110,6 +110,7 @@ public final class MinecraftFrameWindows {
         public CameraAnimationPlayer animation() { return camera.animation(); }
         public Optional<CameraRenderSettings> renderSettings() { return camera.renderSettings(); }
         public void updateRenderSettings(CameraRenderSettings settings) { camera.updateRenderSettings(settings); }
+        public void setRenderFilter(CameraRenderFilter filter) { MinecraftCameras.setRenderFilter(camera, filter); }
         public void setProjection(CameraProjection projection) {
             java.util.Objects.requireNonNull(projection, "projection");
             updatePose(projection.apply(pose()));

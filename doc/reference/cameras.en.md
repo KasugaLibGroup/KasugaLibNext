@@ -111,6 +111,33 @@ finite `0 < near < far`. For local scenes, construct the view in the same local 
 converting coordinates to float. The [Nebula demo](../guides/nebula-demo.md) shares these matrices
 between OBJ rasterization and volume rays.
 
+## Render filtering
+
+Free and fixed cameras each have their own `CameraRenderFilter`. Block rules receive integer world coordinates
+and a `BlockState`. Entity rules receive interpolated world coordinates and the entity. Particle rules receive
+the particle's world position. Return `true` to keep the object. Particle rules cover Minecraft particles,
+KasugaLib model emitters, instanced particles, and billboard effects.
+
+```java
+CameraRenderFilter filter = CameraRenderFilter.GOD_VIEW
+        .withBlocks((x, y, z, state) -> y >= 60 && y < 100)
+        .withEntities((x, y, z, entity) -> entity.getType() == EntityType.VILLAGER)
+        .withParticles((x, y, z) -> y >= 60 && y < 100);
+MinecraftCameras.setRenderFilter(free, filter);
+MinecraftCameras.setRenderFilter(free, CameraRenderFilter.ALL);
+```
+
+`GOD_VIEW` hides leaves tagged as `minecraft:leaves` with `persistent=false` and `distance<7`.
+It starts with logs that share a face with a natural leaf at `distance=1`, then uses breadth-first
+search across adjacent and diagonally adjacent logs of the same block type. This includes trunks and
+branches across chunk edges. Player-placed leaves and separate logs stay visible. Same-type building logs
+that touch a trunk can join the same tree because log states carry no provenance.
+
+The next frame uses the new rules. A different block rule rebuilds the camera's terrain mesh. Face culling
+treats filtered blocks and fluids as air. Block rules also run on chunk workers and should use immutable,
+thread-safe conditions. The `PLAYER` handle subscribes to the shared native frame. See the
+[game scripting API](game-scripting.md) for the script entry point.
+
 ## Host extension and lifecycle
 
 A pure Java host uses `CameraSource.Player(ViewProvider)`, `CameraSource.Free(Supplier<WorldCameraView>)`,

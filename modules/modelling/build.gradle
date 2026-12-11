@@ -284,6 +284,8 @@ neoForge {
             if (cameraAnimation.isPresent()) systemProperty 'kasuga.testCameraAnimation', cameraAnimation.get()
             def cameraTypes = providers.gradleProperty('kasugaTestCameraTypes')
             if (cameraTypes.isPresent()) systemProperty 'kasuga.testCameraTypes', cameraTypes.get()
+            def cameraFilter = providers.gradleProperty('kasugaTestCameraFilter')
+            if (cameraFilter.isPresent()) systemProperty 'kasuga.testCameraFilter', cameraFilter.get()
             def anchorEquipment = providers.gradleProperty('kasugaTestAnchorEquipment')
             if (anchorEquipment.isPresent()) systemProperty 'kasuga.testAnchorEquipment', anchorEquipment.get()
             def wardrobeDemo = providers.gradleProperty('kasugaWardrobeDemo')

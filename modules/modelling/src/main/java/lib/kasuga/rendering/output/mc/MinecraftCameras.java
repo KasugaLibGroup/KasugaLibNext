@@ -14,6 +14,7 @@ import lib.kasuga.rendering.output.camera.CameraSource;
 import lib.kasuga.rendering.output.camera.CameraTarget;
 import lib.kasuga.rendering.output.camera.CameraProjection;
 import lib.kasuga.rendering.output.camera.CameraFollowSettings;
+import lib.kasuga.rendering.output.camera.CameraType;
 import lib.kasuga.mixins.modelling.PlayerCameraAccessor;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.client.Minecraft;
@@ -52,6 +53,20 @@ public final class MinecraftCameras {
         owner[0] = camera;
         PLAYER_OUTPUTS.add(camera);
         return camera;
+    }
+
+    /** Sets the rules on a free or fixed camera. Use {@link CameraRenderFilter#ALL} to clear them. */
+    public static void setRenderFilter(CameraHandle camera, CameraRenderFilter filter) {
+        RenderSystem.assertOnRenderThread();
+        if (camera instanceof MinecraftFrameWindows.WindowCamera window) {
+            window.setRenderFilter(filter);
+            return;
+        }
+        if (camera.type() == CameraType.PLAYER)
+            throw new UnsupportedOperationException("Player camera renders the shared host view");
+        if (CAMERAS.get(camera.viewId()) != camera)
+            throw new IllegalStateException("Expected an open Minecraft camera");
+        MinecraftWorldViews.setRenderFilter(camera.viewId(), filter);
     }
 
     public static CameraHandle createFree(String viewId, WorldCameraView pose, CameraRenderSettings settings,

@@ -110,6 +110,33 @@ OpenGL 透视矩阵，写入并返回传入对象。方向沿 Minecraft yaw/pitc
 自定义局部场景应先在同一局部参照系构造 view，避免直接把远世界坐标转为 float。
 [Nebula demo](../guides/nebula-demo.md) 用同一组矩阵驱动 OBJ 光栅化与体积射线。
 
+## 渲染过滤
+
+自由相机和跟随相机各自拥有一份 `CameraRenderFilter`。方块规则接收整数世界坐标和
+`BlockState`，实体规则接收插值后的世界坐标和实体，粒子规则接收粒子在世界中的位置。
+规则返回 `true` 时保留该对象。粒子规则涵盖 Minecraft 粒子、KasugaLib 模型发射器、
+实例化粒子和公告板效果。
+
+```java
+CameraRenderFilter filter = CameraRenderFilter.GOD_VIEW
+        .withBlocks((x, y, z, state) -> y >= 60 && y < 100)
+        .withEntities((x, y, z, entity) -> entity.getType() == EntityType.VILLAGER)
+        .withParticles((x, y, z) -> y >= 60 && y < 100);
+MinecraftCameras.setRenderFilter(free, filter);
+MinecraftCameras.setRenderFilter(free, CameraRenderFilter.ALL);
+```
+
+`GOD_VIEW` 隐藏 `#minecraft:leaves` 中 `persistent=false` 且 `distance<7` 的树叶。
+预设从紧邻 `distance=1` 自然树叶的原木出发，沿同种原木的相邻和斜邻方块做广度优先搜索，
+因此能识别跨区块的树干与分枝。它保留手工放置的树叶和未连接树冠的原木。与树干直接相接的同种
+建筑原木也可能被归入同一棵树，因为原木方块状态没有来源信息。
+
+每帧使用渲染前最后设置的规则。用 `withBlockBounds(AABB)` 移动方块范围时，
+只重建进出范围的方块所影响的区段及相关邻区。改变方块匹配条件或切换 `GOD_VIEW` 会重建相机地形网格。
+改变实体或粒子规则无需重建地形。筛掉的方块和流体在邻面计算时按空气处理。
+区块工作线程也会调用方块规则，应使用线程安全的不可变条件。`PLAYER` 句柄订阅共享的原生画面。
+脚本入口见 [游戏脚本 API](game-scripting.md)。
+
 ## 宿主扩展与生命周期
 
 纯 Java 宿主使用 `CameraSource.Player(ViewProvider)`、`CameraSource.Free(Supplier<WorldCameraView>)`

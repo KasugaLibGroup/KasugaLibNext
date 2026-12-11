@@ -120,7 +120,7 @@ public final class MinecraftWorldViews {
                         registration.target.bindWrite(true);
                         if (registration.session == null) registration.session = new WorldViewRenderSession(registration.settings);
                         if (!registration.session.ready()) continue;
-                        try (var session = registration.session.enter(view)) {
+                        try (var session = registration.session.enter(view, registration.filter)) {
                             ModelRenderScheduling.scheduler().clearFrameMarks();
                             var performance = lib.kasuga.rendering.output.profile.CameraRenderPassEvent.begin(registration.id, view.width(), view.height());
                             try { renderer.renderLevel(delta); session.finish(); }
@@ -164,6 +164,12 @@ public final class MinecraftWorldViews {
         return matrix;
     }
 
+    static void setRenderFilter(String viewId, CameraRenderFilter filter) {
+        Registration registration = VIEWS.get(viewId);
+        if (registration == null) throw new IllegalStateException("Camera closed");
+        registration.setRenderFilter(filter);
+    }
+
     /** Drop world references and camera attachments on disconnect/dimension change; retain subscriptions. */
     public static void worldChanged() {
         RenderSystem.assertOnRenderThread();
@@ -185,6 +191,7 @@ public final class MinecraftWorldViews {
         private final String id;
         private final Supplier<WorldCameraView> provider;
         private CameraRenderSettings settings;
+        private CameraRenderFilter filter = CameraRenderFilter.ALL;
         private BiConsumer<WorldCameraView, Matrix4f> projectionModifier = (view, matrix) -> {};
         private final boolean optionalPose;
         private boolean settingsChanged;
@@ -210,6 +217,14 @@ public final class MinecraftWorldViews {
             projectionModifier = Objects.requireNonNull(modifier);
         }
         public CameraRenderSettings renderSettings() { RenderSystem.assertOnRenderThread(); return settings; }
+
+        /** Stores the latest filter for the next render, when terrain changes are applied once. */
+        public void setRenderFilter(CameraRenderFilter filter) {
+            RenderSystem.assertOnRenderThread();
+            if (closed) throw new IllegalStateException("Camera closed");
+            this.filter = Objects.requireNonNull(filter, "filter");
+        }
+
         /** Rebuild the owned renderer/assets/shader on the next available frame, after current callbacks finish. */
         public void updateRenderSettings(CameraRenderSettings settings) {
             RenderSystem.assertOnRenderThread();

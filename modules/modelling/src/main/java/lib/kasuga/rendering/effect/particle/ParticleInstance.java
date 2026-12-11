@@ -1,6 +1,8 @@
 package lib.kasuga.rendering.effect.particle;
 
 import lib.kasuga.rendering.models.uml.math.Transform;
+import lib.kasuga.rendering.output.mc.CameraRenderFilter.PositionRule;
+import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
 
@@ -102,6 +104,14 @@ public final class ParticleInstance {
     synchronized void write(long id, ParticleInstanceBuffer destination, boolean visibleOnly) {
         if (visibleOnly && !visible) return;
         destination.put(id, transform, velocity, color, attributes, visible);
+    }
+
+    synchronized void writeVisible(long id, ParticleInstanceBuffer destination, PositionRule rule) {
+        if (!visible) return;
+        Matrix4f matrix = transform.transform();
+        if (rule == PositionRule.ALL || rule.test(matrix.m30(), matrix.m31(), matrix.m32())) {
+            destination.put(id, transform, velocity, color, attributes, true);
+        }
     }
 
     synchronized void apply(

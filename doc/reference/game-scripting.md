@@ -1045,6 +1045,20 @@ if (create.available()) {
 
 `camera.window({ title, width, height, mode }, done)` 将 GPU 纹理输出到独立原生窗口。默认 `mode` 为 `mirror`，主画面仍显示 Minecraft；`offscreen_only` 在窗口成功接收帧时隐藏主画面。窗口句柄可查询物理像素、已呈现帧数和关闭状态，也可缩放或释放。关闭窗口会释放对应输出订阅。离屏摄像机的 `renderSettings` 可设置渲染距离、质量、mipmap 和环境遮蔽。自由相机的 `playAnimation` 接收按秒计时的位置、角度与光学缩放轨道，支持独立暂停、继续、定位及停止。
 
+`camera.filter(definition, done)` 替换当前自由或跟随相机的过滤规则。创建相机时也可通过 `filter` 选项设置初始规则。用 `camera.filter({}, done)` 恢复完整画面。三个类别都接受布尔值，`false` 隐藏整个类别。空间范围是世界坐标盒，包含 `min` 边界，排除 `max` 边界。每帧应用渲染前最后一次设置。仅移动 `blocks.bounds` 时，地形网格按进出范围的方块局部重建。
+
+```js
+const bounds = { min: [-64, 60, -64], max: [64, 128, 64] };
+camera.filter({
+  preset: "godview",
+  blocks: { bounds, exclude: [{ id: "minecraft:water" }] },
+  entities: bounds,
+  particles: false
+}, done);
+```
+
+`blocks.include` 和 `blocks.exclude` 接受方块 ID、标签和状态属性的组合，同一条规则内所有字段同时匹配。状态属性可以指定值或包含端点的 `{ min, max }` 范围，例如 `{ tag: "minecraft:leaves", state: { persistent: false, distance: { min: 1, max: 6 } } }`。`godview` 会一并隐藏自然树叶和与其相连的原木。具体树木判定见 [相机渲染过滤](cameras.md#渲染过滤)。
+
 `Game.rendering().postProcess(name, { view, priority, passes }, done)` 把全屏处理链加入指定视图。每个 pass 使用 `assets/<命名空间>/shaders/core/` 下的资源声明，可绑定资源包纹理、由脚本显式开放的 uniform，以及 `Game.rendering().buffer()` 创建的 RGBA32F 缓冲采样器。uniform 的类型和取值范围在 shader 加载前校验。`pipeline.setUniform(output, name, value, done)` 可在运行时更新暴露的 uniform。GLSL 保存在资源文件中。`get` 可查询 shader 状态和已渲染帧数，`enabled` 切换管线，`remove` 释放效果。
 
 `Game.rendering().postProcessGraph(name, { view, priority, targets, passes }, done)` 声明非线性的处理链。`targets` 配置中间纹理的分辨率比例和深度附件。pass 可以用 `copy` 复制纹理，也可通过 `shader` 和 `inputs` 把多个目标绑定为命名采样器。`textures` 和 `buffers` 分别绑定 Minecraft 资源纹理与脚本 RGBA32F 采样缓冲，`uniforms` 声明可热更新的标量、向量和矩阵参数。每个目标只能有一个写入者，宿主按依赖顺序执行，最终写回 `main`。`view` 可使用 `camera.id()` 指定某台相机。同一客户端所有脚本包合计最多同时分配八个脚本 GPU 缓冲，每个缓冲最多 16,384 个 vec4，资源随包或客户端世界卸载释放。
