@@ -2,11 +2,13 @@ package lib.kasuga.rendering.output;
 
 import com.mojang.logging.LogUtils;
 import lib.kasuga.KasugaLib;
+import lib.kasuga.mixins.modelling.PlayerCameraAccessor;
 import lib.kasuga.rendering.output.camera.CameraHandle;
 import lib.kasuga.rendering.output.camera.CameraRenderSettings;
 import lib.kasuga.rendering.output.camera.CameraState;
 import lib.kasuga.rendering.output.gl.RgbaReadback;
 import lib.kasuga.rendering.output.mc.CameraRenderFilter;
+import lib.kasuga.rendering.output.mc.GodViewClickEvent;
 import lib.kasuga.rendering.output.mc.MinecraftCameras;
 import net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer;
 import net.minecraft.client.Minecraft;
@@ -30,6 +32,7 @@ import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.levelgen.WorldOptions;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -190,6 +193,8 @@ public final class CameraFilterSmokeTest {
         };
         consecutiveFrames = matches ? consecutiveFrames + 1 : 0;
         if (consecutiveFrames < (phase >= 2 ? 12 : 3)) return;
+        try { verifyPicking(); }
+        catch (RuntimeException failure) { finish(failure); return; }
         LogUtils.getLogger().info("Camera filter phase {} RGB differences {}", phase, java.util.Arrays.toString(lastDifferences));
         if (phase == 0) {
             MinecraftCameras.setRenderFilter(filtered, CameraRenderFilter.ALL);
@@ -200,6 +205,49 @@ public final class CameraFilterSmokeTest {
         }
         phase++;
         consecutiveFrames = 0;
+    }
+
+    private static GodViewClickEvent lastClick;
+    private static int clicks;
+
+    @SubscribeEvent public static void click(GodViewClickEvent event) {
+        if (!ENABLED || event.camera() != filtered) return;
+        lastClick = event;
+        clicks++;
+    }
+
+    private static void verifyPicking() {
+        // Shoot at the lowest trunk block. The white wall is two blocks behind it.
+        var ndc = pose.projection(.05f, 256, new Matrix4f())
+                .mul(pose.inverseView(new Matrix4f()).invert()).transformProject(point(.5, .5, 0).toVector3f());
+        double x = (ndc.x + 1) * WIDTH / 2, y = (1 - ndc.y) * HEIGHT / 2;
+        var playerHit = Minecraft.getInstance().hitResult;
+        var raw = MinecraftCameras.pickBlock(baseline, x, y, WIDTH, HEIGHT);
+        var event = MinecraftCameras.click(filtered, x / 2, y / 2, WIDTH / 2, HEIGHT / 2, 0).orElseThrow();
+        var hit = event.result();
+        var playerCamera = ((PlayerCameraAccessor) Minecraft.getInstance().gameRenderer).kasuga$playerCamera();
+        if (lastClick != event || event.button() != 0 || clicks != phase + 1
+                || !hit.playerCameraOffset().equals(hit.location().subtract(playerCamera.getPosition()))
+                || hit.rayStart().distanceTo(hit.rayEnd()) < 12 || hit.isHit() != hit.holder().isPresent()
+                || MinecraftCameras.click(filtered, -1, y, WIDTH, HEIGHT, 0).isPresent())
+            throw new IllegalStateException("Camera click payload or dispatch mismatch in phase " + phase);
+        boolean expected = switch (phase) {
+            case 0 -> hit.blockHolder().orElseThrow().value() == Blocks.WHITE_CONCRETE
+                    && hit.blockPos().equals(anchor.offset(0, 0, 2));
+            case 1, 3 -> hit.blockHolder().orElseThrow().value() == Blocks.OAK_LOG && hit.blockPos().equals(anchor);
+            default -> !hit.isHit() && hit.hitResult().getType() == HitResult.Type.MISS;
+        };
+        if (!expected || raw.getType() != HitResult.Type.BLOCK || !raw.getBlockPos().equals(anchor)
+                || Minecraft.getInstance().hitResult != playerHit)
+            throw new IllegalStateException("Camera pick mismatch in phase " + phase
+                    + ": baseline=" + raw + ", filtered=" + hit.hitResult());
+        var pig = pose.projection(.05f, 256, new Matrix4f()).mul(pose.inverseView(new Matrix4f()).invert())
+                .transformProject(point(4.5, 1.6, .4).toVector3f());
+        var target = MinecraftCameras.pick(filtered, (pig.x + 1) * WIDTH / 2, (1 - pig.y) * HEIGHT / 2,
+                WIDTH, HEIGHT).orElseThrow();
+        if (target.entityHolder().isPresent() != (phase != 0) || clicks != phase + 1
+                || phase != 0 && target.entityTypeHolder().orElseThrow().value() != EntityType.PIG)
+            throw new IllegalStateException("Camera entity filter or silent pick mismatch in phase " + phase);
     }
 
     private static Object terrainStorage() {

@@ -18,14 +18,18 @@ import lib.kasuga.rendering.output.camera.CameraType;
 import lib.kasuga.mixins.modelling.PlayerCameraAccessor;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.client.Minecraft;
+import net.minecraft.world.phys.BlockHitResult;
 import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -53,6 +57,52 @@ public final class MinecraftCameras {
         owner[0] = camera;
         PLAYER_OUTPUTS.add(camera);
         return camera;
+    }
+
+    /**
+     * Select a block in a detached camera's latest rendered view, on the render thread.
+     * Use top-left coordinates relative to the displayed image (exclude letterboxing);
+     * x/y and width/height must use the same units. A paused, unavailable or off-image
+     * view returns MISS. This never replaces the player's hitResult or sends an interaction.
+     */
+    public static BlockHitResult pickBlock(CameraHandle camera, double x, double y, double width, double height) {
+        var picker = picker(camera);
+        return picker == null ? CameraPicking.miss() : picker.pickBlock(x, y, width, height);
+    }
+
+    /** Query blocks and entities without posting an event. Empty means there is no usable ray, not a MISS. */
+    public static Optional<GodViewPickResult> pick(CameraHandle camera, double x, double y, double width, double height) {
+        var picker = picker(camera);
+        if (picker == null) return Optional.empty();
+        // getMainCamera() is redirected to the detached camera during world rendering and output callbacks.
+        var access = (PlayerCameraAccessor) Minecraft.getInstance().gameRenderer;
+        return picker.pick(x, y, width, height, access.kasuga$playerCamera().getPosition());
+    }
+
+    /** Forward a mouse press from an embedded image. Never invokes vanilla mining or use actions. */
+    public static Optional<GodViewClickEvent> click(CameraHandle camera, double x, double y,
+                                                    double width, double height, int button) {
+        return pick(camera, x, y, width, height).map(hit -> new GodViewClickEvent(camera, button, hit).post());
+    }
+
+    /** Changes only future picks for this camera, never entity physics or terrain meshes. */
+    public static void setEntityPickRule(CameraHandle camera, CameraEntityPickRule rule) {
+        var picker = picker(camera);
+        if (picker == null) throw new IllegalStateException("Expected an open Minecraft camera");
+        picker.rule = Objects.requireNonNull(rule);
+    }
+
+    private static CameraPicking picker(CameraHandle camera) {
+        RenderSystem.assertOnRenderThread();
+        if (camera instanceof MinecraftFrameWindows.WindowCamera window) camera = window.delegate();
+        if (camera.type() == CameraType.PLAYER)
+            throw new UnsupportedOperationException("Use Minecraft.hitResult for the player camera");
+        return CAMERAS.get(camera.viewId()) == camera ? MinecraftWorldViews.picking(camera.viewId()) : null;
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void capturePicking(RenderLevelStageEvent event) {
+        MinecraftWorldViews.capturePicking(event);
     }
 
     /** Sets the rules on a free or fixed camera. Use {@link CameraRenderFilter#ALL} to clear them. */

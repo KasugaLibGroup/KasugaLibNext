@@ -137,6 +137,55 @@ MinecraftCameras.setRenderFilter(free, CameraRenderFilter.ALL);
 区块工作线程也会调用方块规则，应使用线程安全的不可变条件。`PLAYER` 句柄订阅共享的原生画面。
 脚本入口见 [游戏脚本 API](game-scripting.md)。
 
+## God View 点击与拾取
+
+对 Free / Fixed 相机，在渲染线程上从输出回调或鼠标事件调用。坐标以实际显示图像左上角为原点，
+Y 轴向下；指针和宽高使用相同单位，扣除黑边。事件在客户端的 `NeoForge.EVENT_BUS` 上发布：
+
+```java
+MinecraftCameras.setEntityPickRule(camera, (entity, distance) ->
+        entity instanceof Player ? Math.min(.45, distance * .01) : 0);
+
+// Forward once per mouse press in an embedded image:
+MinecraftCameras.click(camera, mouseX - imageLeft, mouseY - imageTop,
+        imageWidth, imageHeight, button);
+
+// In a client game-bus subscriber:
+@SubscribeEvent
+public static void onGodViewClick(GodViewClickEvent event) {
+    var pick = event.result();
+    if (!pick.isHit()) return;
+    HitResult nativeHit = pick.hitResult();
+    Vec3 point = pick.location();
+    BlockPos cell = pick.blockPos();
+    Vec3 from = pick.rayStart(), to = pick.rayEnd();
+    Vec3 offset = pick.playerCameraOffset();
+    pick.blockHolder().ifPresent(h -> System.out.println(h.value()));
+    pick.entityHolder().ifPresent(h -> System.out.println(h.value().getId()));
+}
+```
+
+- `click(camera, x, y, width, height, button)` 返回 `Optional<GodViewClickEvent>`。有效射线只发一次事件，
+  包括没有命中的射线；画外、未出帧、已暂停或关闭时返回空，不发事件。`event.camera()` 给出来源，
+  `event.button()` 是 GLFW 按键编号。不会覆盖 `Minecraft.hitResult` 或发送挖掘、交互请求。
+- 只查询不发事件用 `MinecraftCameras.pick(camera, x, y, width, height)`，返回
+  `Optional<GodViewPickResult>`；只查方块用 `pickBlock`，返回原版 `BlockHitResult`（含 MISS）。
+- 独立窗口由 `MinecraftFrameWindows.createCamera(...)` 创建。对它调用 `window.enableGodViewPicking()`
+  即可接收各按键的按下事件，无需再转发。按下时判定，下次帧开始时派发；方块点击轮廓缓存并短暂显示。
+  空闲帧不做射线、实体查询或判定盒计算。调用 `disableGodViewPicking()` 或关闭窗口会释放回调。
+  已有 GLFW 鼠标回调的窗口请直接转发，或调用 `window.pickUnderCursor()` 静默查询。
+- `location()` 与射线两端为世界坐标，`playerCameraOffset()` = 命中点 − **玩家主相机**位置。
+  `blockPos()` 在方块命中时是被击中的格子，而非相邻格；实体和 MISS 取所在格，MISS 的位置是射线末端。
+  `holder()` 为可选命中对象；方块有注册表 `Holder<Block>`，实体有对应相机中该实例的
+  `Holder<Entity>` 和 `entityTypeHolder()` 注册表类型，MISS 为空。
+
+拾取使用本次渲染的矩阵、相机私有世界和已合并的树木、方块及实体过滤。射线从近裁剪面到远裁剪面，
+最多 2048 格；方块走原版 OUTLINE，不选流体。默认 `CameraEntityPickRule.EXACT` 不扩大实体；
+可传 `CameraEntityPickRule.fixed(.25)` 或按实体、从射线起点到插值位置的距离返回每面扩大量（格）。
+动态值非法时不扩大，最大 4 格。只对空间索引候选做计算，不修改物理碰撞盒。直接命中优先于容错，
+同类取最近，前方可见方块阻挡实体。索引按当前位置查找，预留 2 格插值余量；高速移动或传送可能漏选。
+这是几何拾取，不是 GPU 像素查询；缺失区块、异步网格重建和着色器形变可能与画面有差异。
+
 ## 宿主扩展与生命周期
 
 纯 Java 宿主使用 `CameraSource.Player(ViewProvider)`、`CameraSource.Free(Supplier<WorldCameraView>)`

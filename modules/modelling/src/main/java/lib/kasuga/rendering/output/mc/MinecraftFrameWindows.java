@@ -17,6 +17,8 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
+import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import org.lwjgl.glfw.GLFW;
 
 import java.util.LinkedHashSet;
 import java.util.Optional;
@@ -58,7 +60,20 @@ public final class MinecraftFrameWindows {
         for (var output : WINDOWS.toArray(WindowOutput[]::new)) {
             try {
                 if (output.display.closeRequested() || output.sourceClosed()) output.close();
-            } catch (Exception failure) { LogUtils.getLogger().error("Cannot close camera preview window", failure); }
+                else if (output instanceof WindowCamera window && window.picking != null)
+                    window.picking.dispatch();
+            } catch (Exception failure) { LogUtils.getLogger().error("Camera preview event failed", failure); }
+        }
+    }
+    @SubscribeEvent public static void highlight(RenderLevelStageEvent event) {
+        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES
+                || event.getCamera() != MinecraftWorldViews.currentCamera()) return;
+        for (var output : WINDOWS) {
+            if (output instanceof WindowCamera window && window.picking != null
+                    && window.viewId().equals(MinecraftWorldViews.currentViewId())) {
+                window.picking.highlight(event);
+                return;
+            }
         }
     }
     public static void shutdown() {
@@ -95,7 +110,41 @@ public final class MinecraftFrameWindows {
     }
     public static final class WindowCamera extends WindowOutput implements CameraHandle {
         private CameraHandle camera;
+        private WindowGodViewInput picking;
         private WindowCamera(FramePreviewWindow.Options options) { super(options); }
+        CameraHandle delegate() { return camera; }
+
+        /** Opt in to GodViewClickEvent on this window only, with a brief outline on block clicks. */
+        public void enableGodViewPicking() {
+            RenderSystem.assertOnRenderThread();
+            if (isClosed()) throw new IllegalStateException("Preview closed");
+            if (picking == null) picking = new WindowGodViewInput(this);
+        }
+
+        public void disableGodViewPicking() {
+            RenderSystem.assertOnRenderThread();
+            if (picking != null) { picking.close(); picking = null; }
+        }
+
+        @Override public void close() throws Exception {
+            disableGodViewPicking();
+            super.close();
+        }
+
+        /** Query the preview cursor in logical GLFW units, not framebuffer pixels. Does not post an event. */
+        public Optional<GodViewPickResult> pickUnderCursor() {
+            RenderSystem.assertOnRenderThread();
+            if (isClosed()) return Optional.empty();
+            long handle = windowHandle();
+            if (GLFW.glfwGetWindowAttrib(handle, GLFW.GLFW_HOVERED) == GLFW.GLFW_FALSE)
+                return Optional.empty();
+            double[] x = new double[1], y = new double[1];
+            int[] width = new int[1], height = new int[1];
+            GLFW.glfwGetCursorPos(handle, x, y);
+            GLFW.glfwGetWindowSize(handle, width, height);
+            return MinecraftCameras.pick(this, x[0], y[0], width[0], height[0]);
+        }
+
         private WorldCameraView windowPose(WorldCameraView pose) {
             var size = framebufferSize();
             return new WorldCameraView(pose.x(), pose.y(), pose.z(), pose.yaw(), pose.pitch(), pose.roll(), pose.verticalFov(),
