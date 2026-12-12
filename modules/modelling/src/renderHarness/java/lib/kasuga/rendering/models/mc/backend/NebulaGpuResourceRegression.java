@@ -2,6 +2,8 @@ package lib.kasuga.rendering.models.mc.backend;
 
 import lib.kasuga.rendering.models.uml.backend.gpu.buf.fbo.FrameBuffer;
 import lib.kasuga.rendering.models.uml.backend.gpu.texture.GpuTexture2D;
+import org.lwjgl.opengl.EXTTextureFilterAnisotropic;
+import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
 import org.lwjgl.opengl.GL30;
@@ -93,9 +95,51 @@ final class NebulaGpuResourceRegression {
                 expect(GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 1, GL11.GL_TEXTURE_WIDTH), 2, 0, "PNG mipmap generated");
                 GL11.glBindTexture(GL11.GL_TEXTURE_2D, sentinel);
             }
+            try (GpuTexture2D png = GpuTexture2D.png(new ByteArrayInputStream(bytes.toByteArray()), true, 4)) {
+                expect(GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D), sentinel, 0, "Filtered PNG restores texture");
+                GL11.glBindTexture(GL11.GL_TEXTURE_2D, png.id());
+                expect(GL11.glGetTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER),
+                        GL11.GL_LINEAR_MIPMAP_LINEAR, 0, "Trilinear fallback");
+                if (GL.getCapabilities().GL_EXT_texture_filter_anisotropic) {
+                    float max = GL11.glGetFloat(EXTTextureFilterAnisotropic.GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT);
+                    expect(GL11.glGetTexParameterf(GL11.GL_TEXTURE_2D, EXTTextureFilterAnisotropic.GL_TEXTURE_MAX_ANISOTROPY_EXT),
+                            Math.min(4f, max), .01f, "Anisotropy clamped to device support");
+                }
+                GL11.glBindTexture(GL11.GL_TEXTURE_2D, sentinel);
+            }
+            uploadWithAtlasUnpackState(sentinel, stack);
         } finally {
             GL11.glBindTexture(GL11.GL_TEXTURE_2D, previous);
             GL11.glDeleteTextures(sentinel);
+        }
+    }
+
+    private static void uploadWithAtlasUnpackState(int sentinel, MemoryStack stack) {
+        int rowLength = GL11.glGetInteger(GL11.GL_UNPACK_ROW_LENGTH);
+        int skipRows = GL11.glGetInteger(GL11.GL_UNPACK_SKIP_ROWS);
+        int alignment = GL11.glGetInteger(GL11.GL_UNPACK_ALIGNMENT);
+        GL11.glPixelStorei(GL11.GL_UNPACK_ROW_LENGTH, 4);
+        GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_ROWS, 1);
+        GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 8);
+        // Backing padding makes even the surrounding 4-pixel stride valid.
+        var pixels = stack.calloc(192).putFloat(0, .375f);
+        try (var texture = GpuTexture2D.rgba32f(1, 2, pixels)) {
+            expect(GL11.glGetInteger(GL11.GL_UNPACK_ROW_LENGTH), 4, 0, "Atlas row stride restored");
+            expect(GL11.glGetInteger(GL11.GL_UNPACK_SKIP_ROWS), 1, 0, "Atlas row skip restored");
+            expect(GL11.glGetInteger(GL11.GL_UNPACK_ALIGNMENT), 8, 0, "Atlas alignment restored");
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, texture.id());
+            var actual = stack.mallocFloat(8);
+            GL11.glGetTexImage(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA, GL11.GL_FLOAT, actual);
+            expect(actual.get(0), .375f, .00001f, "Tight RGBA input ignored atlas stride");
+            pixels.putFloat(0, .625f);
+            GpuTexture2D.updateRgba32f(texture.id(), 1, 2, pixels);
+            GL11.glGetTexImage(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA, GL11.GL_FLOAT, actual);
+            expect(actual.get(0), .625f, .00001f, "Tight RGBA update ignored atlas stride");
+        } finally {
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, sentinel);
+            GL11.glPixelStorei(GL11.GL_UNPACK_ROW_LENGTH, rowLength);
+            GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_ROWS, skipRows);
+            GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, alignment);
         }
     }
 

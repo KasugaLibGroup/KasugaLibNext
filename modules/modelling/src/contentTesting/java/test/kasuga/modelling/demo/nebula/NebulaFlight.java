@@ -135,12 +135,17 @@ public final class NebulaFlight {
     }
 
     public static WarpState sampleWarp(float seconds) {
+        return sampleWarp(seconds, false);
+    }
+
+    static WarpState sampleWarp(float seconds, boolean cinematic) {
         if (!Float.isFinite(seconds)) throw new IllegalArgumentException("Warp time must be finite");
         if (seconds < 0) {
             return new WarpState(0f, 0f, 1.0f, 0f, 0f, 0f, 0f, 0f, 66.0f, 1.0f, 0f, 0f, 0f,
                     CameraMotion.IDLE);
         }
-        double cycleT = seconds % WARP_CYCLE_SECONDS;
+        // The film ends in cruise. Only the interactive sequence cycles through exit and recharge.
+        double cycleT = cinematic ? Math.min(seconds, 10.0) : seconds % WARP_CYCLE_SECONDS;
 
         // Phase 2: Warp charge (5.2 .. 8.2s rises, 12.2 .. 13.8s falls)
         float charge = 0.0f;
@@ -196,7 +201,8 @@ public final class NebulaFlight {
             cycleIntegral = 64.0;
         }
         double fullCycles = Math.floor(seconds / WARP_CYCLE_SECONDS);
-        float warpDistance = (float) (fullCycles * 64.0 + cycleIntegral);
+        double cruiseDistance = cinematic ? 16.0 * (seconds - cycleT) : fullCycles * 64.0;
+        float warpDistance = (float) (cruiseDistance + cycleIntegral);
 
         // Phase 3: Rubber-band stretch
         float entryStretch = 0.0f;
@@ -211,6 +217,11 @@ public final class NebulaFlight {
             exitStretch = (float) (0.50 * Math.exp(-diff * diff));
         }
         float stretch = 1.0f + entryStretch + cruiseStretch + exitStretch;
+        if (cinematic) {
+            // A slightly delayed, broader peak survives the white ignition flash.
+            double phase = (cycleT - 8.62) / .36;
+            stretch = 1f + (float) (1.18 * Math.exp(-phase * phase)) + .06f * warpActive;
+        }
         if (cycleT < 0.05 || cycleT > 14.95) {
             stretch = 1.0f;
         }
@@ -233,8 +244,9 @@ public final class NebulaFlight {
 
         // Subspace shockwave
         float shockProgress = 0.0f, shockIntensity = 0.0f;
-        if (cycleT >= 8.55 && cycleT <= 9.75) {
-            float p = (float) ((cycleT - 8.55) / 1.20);
+        double shockTime = cinematic ? seconds : cycleT;
+        if (shockTime >= 8.55 && shockTime <= 9.75) {
+            float p = (float) ((shockTime - 8.55) / 1.20);
             shockProgress = p;
             shockIntensity = (float) Math.sin(Math.PI * p);
         } else if (cycleT >= 12.35 && cycleT <= 13.75) {
@@ -307,6 +319,7 @@ public final class NebulaFlight {
         // Open the rig with the physical stretch, smoothly preserving clearance and the full silhouette.
         float radius = 2.25f * (1 + (warp.cameraRadiusScale() - 1) * (1 - reveal))
                 * (1 + .55f * (warp.stretch() - 1) * (1 - reveal))
+                * (1 - .125f * warp.warpActive())
                 * (1 - .09f * (float) Math.sin(seconds * .19)) * (1 + 2.2f * reveal);
         var offset = new Vector3f(pose.right()).mul((float) (Math.sin(angle) * Math.cos(pitch)) * radius)
                 .fma((float) Math.sin(pitch) * radius, pose.up())
@@ -346,11 +359,24 @@ public final class NebulaFlight {
 
     /** Writes 24 stern samples and 4 exact world-space AABBs (total + 3 segment groups) without heap allocation. */
     public static void fillWakeAndBounds(float seconds, float[] wakeOut, float[] boundsOut) {
-        fillWake(seconds, wakeOut);
-        double phase = Math.max(-1, seconds * .075 + .72);
-        float cx = (float) (2.2 * Math.sin(phase));
-        float cy = (float) (.8 * Math.sin(phase * .73));
-        float cz = (float) (9 * Math.sin(phase * .65 - .9));
+        fillWakeAndBounds(seconds, wakeOut, boundsOut, false);
+    }
+
+    static void fillWakeAndBounds(float seconds, float[] wakeOut, float[] boundsOut, boolean cinematic) {
+        Pose craft = cinematic ? NebulaCinematic.pose(seconds) : sample(seconds);
+        Vector3f center = craft.position();
+        if (cinematic) {
+            for (int i = 0; i < WAKE_POINTS; ++i) {
+                float age = i * WAKE_STEP;
+                float distance = NebulaCinematic.berthDistance(seconds - age) - NebulaCinematic.berthDistance(seconds);
+                float offset = (distance - HULL_HALF_LENGTH) * SHIP_SCALE;
+                wakeOut[i*4] = center.x + craft.forward.x * offset;
+                wakeOut[i*4+1] = center.y + craft.forward.y * offset;
+                wakeOut[i*4+2] = center.z + craft.forward.z * offset;
+                wakeOut[i*4+3] = age;
+            }
+        } else fillWake(seconds, wakeOut);
+        float cx = center.x, cy = center.y, cz = center.z;
         boundsOut[0] = cx - BOW_REACH; boundsOut[1] = cy - BOW_REACH; boundsOut[2] = cz - BOW_REACH;
         boundsOut[3] = cx + BOW_REACH; boundsOut[4] = cy + BOW_REACH; boundsOut[5] = cz + BOW_REACH;
 
