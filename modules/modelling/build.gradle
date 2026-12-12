@@ -246,22 +246,19 @@ neoForge {
             if (providers.gradleProperty('kasugaPhysicsAuto').getOrElse('false').toBoolean()) {
                 systemProperty 'kasuga.physics.auto', 'true'
             }
-            if (providers.gradleProperty('kasugaTestNebula').getOrElse('false').toBoolean()) {
-                systemProperty 'kasuga.testNebula', 'true'
+            if (providers.gradleProperty('kasugaNebulaRecordFrames').isPresent()) {
                 systemProperty 'kasuga.nebula.auto', 'true'
                 if (providers.gradleProperty('kasugaQuickPlayWorld').getOrElse('') == 'nebula-sim') {
                     systemProperty 'kasuga.nebula.copiedWorld', 'true'
                 }
                 systemProperty 'kasuga.nebula.output', rootProject.file(
                         providers.gradleProperty('kasugaNebulaOutput').getOrElse('build/nebula-sim')).absolutePath
-                systemProperty 'kasuga.nebula.pictureOnly', providers.gradleProperty('kasugaNebulaPictureOnly').getOrElse('false')
-                systemProperty 'kasuga.nebula.recordFrames', providers.gradleProperty('kasugaNebulaRecordFrames').getOrElse('0')
+                systemProperty 'kasuga.nebula.recordFrames', providers.gradleProperty('kasugaNebulaRecordFrames').get()
                 systemProperty 'kasuga.nebula.captureWidth', providers.gradleProperty('kasugaNebulaCaptureWidth').getOrElse('0')
                 systemProperty 'kasuga.nebula.captureHeight', providers.gradleProperty('kasugaNebulaCaptureHeight').getOrElse('0')
                 systemProperty 'kasuga.nebula.firstFrame', providers.gradleProperty('kasugaNebulaFirstFrame').getOrElse('0')
                 systemProperty 'kasuga.nebula.captureFps', providers.gradleProperty('kasugaNebulaCaptureFps').getOrElse('30')
                 systemProperty 'kasuga.nebula.filmSamples', providers.gradleProperty('kasugaNebulaFilmSamples').getOrElse('1')
-                systemProperty 'kasuga.nebula.enforceGpuBudget', providers.gradleProperty('kasugaNebulaEnforceGpuBudget').getOrElse('true')
                 systemProperty 'kasuga.nebula.timeoutSeconds', providers.gradleProperty('kasugaNebulaTimeoutSeconds').getOrElse('600')
             }
 

@@ -316,7 +316,6 @@ vec3 craftSurface(vec2 sampleUV, vec3 p, vec4 surface, vec4 normalData, vec4 pbr
             indirect += (diffuse + .3 * f0 * pow(1.0 - nv, 3.0)) * (driveSpill + warpSpill) * ao * IndirectStrength;
         }
     }
-    if (CraftDebug == 3) return indirect;
     color += indirect + paint * max(pbr.w, 0.0);
     for (int i = 0; i < LightCount && i < 2; i++) {
         vec4 strike = texelFetch(DataSampler, 24+i);

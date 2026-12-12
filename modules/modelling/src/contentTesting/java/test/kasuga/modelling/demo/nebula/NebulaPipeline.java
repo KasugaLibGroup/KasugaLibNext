@@ -4,7 +4,7 @@ import lib.kasuga.rendering.effect.post.PostProcessTargetDescriptor;
 import lib.kasuga.rendering.effect.post.graph.*;
 import net.minecraft.resources.ResourceLocation;
 
-/** Declarative graph, shared by the running demo and its topology contract tests. */
+/** Render graph for free flight and cinematic playback. */
 final class NebulaPipeline {
     static final PostProcessGraphTarget GBUFFER = PostProcessGraphTarget.managed(id("starship_gbuffer"));
     static final PostProcessGraphTarget REFLECTORS = PostProcessGraphTarget.managed(id("nebula_reflectors"));
@@ -18,12 +18,6 @@ final class NebulaPipeline {
         return PostProcessTargetDescriptor.builder(target.id()).screenScale(scale)
                 .colorAttachments(PostProcessTargetDescriptor.ColorFormat.RGBA16F)
                 .filter(PostProcessTargetDescriptor.TextureFilter.LINEAR).build();
-    }
-
-    static PostProcessGraph create(PostProcessGraphPrepare prepare, PostProcessGraphPass geometry,
-                                    PostProcessGraphPass volume, PostProcessGraphPass glow,
-                                    PostProcessGraphPass halo, PostProcessGraphPass present) {
-        return create(1, prepare, geometry, volume, glow, halo, present);
     }
 
     static int surfaceGrid(int samples) {

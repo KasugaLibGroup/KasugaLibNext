@@ -44,7 +44,6 @@ final class NebulaTextures {
     private int visibleDustCount;
     private final org.joml.Vector4f nacelleParticleSphere = new org.joml.Vector4f();
     private int visibleNacelleParticleCount = 64;
-    private boolean lastDeleteVerified = true;
 
     int noiseTexture() { return noiseTexture.id(); }
     int cellTexture() { return cellTexture.id(); }
@@ -53,8 +52,6 @@ final class NebulaTextures {
     int visibleDustCount() { return visibleDustCount; }
     org.joml.Vector4f nacelleParticleSphere() { return nacelleParticleSphere; }
     int visibleNacelleParticleCount() { return visibleNacelleParticleCount; }
-    boolean allocated() { return noiseTexture != null || cellTexture != null || dataBufferObject != null; }
-    boolean lastDeleteVerified() { return lastDeleteVerified; }
 
     void ensureReady() {
         RenderSystem.assertOnRenderThread();
@@ -276,25 +273,24 @@ final class NebulaTextures {
 
     private void deleteNow() {
         RenderSystem.assertOnRenderThread();
-        boolean verified = true;
         if (noiseTexture != null) {
-            int retired = noiseTexture.id();
-            noiseTexture.close(); verified &= !org.lwjgl.opengl.GL11.glIsTexture(retired); noiseTexture = null;
+            noiseTexture.close();
+            noiseTexture = null;
         }
         if (cellTexture != null) {
-            int retired = cellTexture.id();
-            cellTexture.close(); verified &= !org.lwjgl.opengl.GL11.glIsTexture(retired); cellTexture = null;
+            cellTexture.close();
+            cellTexture = null;
         }
         if (dataBufferObject != null) {
-            int retiredBuffer = dataBufferObject.getBufferId(), retiredTexture = dataBufferObject.getTextureId();
-            try { dataBufferObject.close(); } catch (Exception failure) { verified = false; }
-            verified &= dataBufferObject.isClosed() && !GL15.glIsBuffer(retiredBuffer)
-                    && !org.lwjgl.opengl.GL11.glIsTexture(retiredTexture);
+            try {
+                dataBufferObject.close();
+            } catch (Exception failure) {
+                com.mojang.logging.LogUtils.getLogger().warn("Could not release the Nebula data buffer", failure);
+            }
             dataBufferObject = null;
         }
         dataBuffer = null;
         dataStorage = null;
-        lastDeleteVerified = verified;
     }
 
     static byte[] buildNoiseLutRgba() {

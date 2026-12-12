@@ -20,20 +20,20 @@ Nebula 是 `contentTesting` 中的完整渲染示例：OBJ 星舰穿过体积星
 在仓库根目录运行。使用 JDK 21、Python 3.9 或更新版本，并将支持 `libx264` 的 `ffmpeg` 和 `ffprobe` 加入 `PATH`。首次运行需要联网下载开发环境，后续可用 `--offline`。录制使用独立的 Minecraft 客户端和临时世界。以下命令录制 6,000 帧 4K60 画面。
 
 ```sh
-python3 scripts/nebula-sim.py --cinematic --fresh-world --test --record-seconds 100 \
-  --width 3840 --height 2160 --fps 60 --film-samples 4 --allow-slow-render --timeout-seconds 43200 \
+python3 scripts/nebula-sim.py --cinematic --fresh-world --record-seconds 100 \
+  --width 3840 --height 2160 --fps 60 --film-samples 4 --timeout-seconds 43200 \
   --captions-zh examples/nebula-sim/homecoming/nebula-homecoming.zh.srt \
   --captions-en examples/nebula-sim/homecoming/nebula-homecoming.en.srt \
   --output build/nebula-homecoming
 ```
 
-`--fresh-world` 在输出目录建立独立平坦测试世界。`nebula-sim.mp4` 是客户端录制的无声画面。`Nebula-Homecoming.mp4` 包含相同的视频流、英语立体声 AAC 和两条默认关闭的可选字幕。完整录制另存 24 张编码前的原始 PNG，包含 31.5 秒的双推进舱、35 秒的碟面掠过、50.8 秒的偏导盘和 67.5 秒的机库内景。
+`--fresh-world` 在输出目录建立独立平坦世界。`nebula-sim.mp4` 是客户端录制的无声画面。`Nebula-Homecoming.mp4` 包含相同的视频流、英语立体声 AAC 和两条默认关闭的可选字幕。完整录制另存 24 张编码前的原始 PNG，包含 31.5 秒的双推进舱、35 秒的碟面掠过、50.8 秒的偏导盘和 67.5 秒的机库内景。
 
 控制台和 `progress.json` 显示录制帧数、速度和预计剩余录制时间。加 `--progress-window` 可打开独立进度窗。等到 `Complete` 再取片，此时脚本已完成音轨合成和文件校验。失败时查看输出目录的 `render.log` 和 `ffmpeg.log`。
 
-补录最后十秒时使用 `--picture-only --first-frame 5400 --record-seconds 10 --fps 60`，去掉音轨与字幕参数。录制器只推进前 5,400 帧的仿真。固定步长决定播放帧率，`--allow-slow-render` 允许录制慢于实时。
+补录最后十秒时使用 `--picture-only --first-frame 5400 --record-seconds 10 --fps 60`，去掉音轨与字幕参数。录制器只推进前 5,400 帧的仿真。固定步长决定播放帧率，实际渲染速度可以低于播放速度。
 
-电影中每米对应一个 Minecraft 方块。`NebulaCinematic` 在末地以 `(0, 513.62, 576)` 为泊位锚点，使用双精度世界坐标计算舰船、站体和相机的位置，在提交 GPU 前换算成相对坐标。资产通过世界渲染回调绘制，不占用方块或实体。`report.json` 中 `worldScale` 的 32 用于普通飞行。`cinematicScale` 记录停稳时回读的着陆位置、世界锚点和舰长。
+电影中每米对应一个 Minecraft 方块。`NebulaCinematic` 在末地以 `(0, 513.62, 576)` 为泊位锚点，使用双精度世界坐标计算舰船、站体和相机的位置，在提交 GPU 前换算成相对坐标。资产通过世界渲染回调绘制，不占用方块或实体。普通飞行的 `NebulaDemo.WORLD_SCALE` 为 32。
 
 ### 港区通讯与混音
 
@@ -43,12 +43,12 @@ python3 scripts/nebula-sim.py --cinematic --fresh-world --test --record-seconds 
 
 ### 普通飞行模式
 
-需要 JDK 21 和 Python 3。录制需要 PATH 中的 `ffmpeg` 和 `ffprobe`。仅复制存档时需要安装 `nbtlib==2.0.4`。录制 1,800 帧的高清晰度版本可使用 `--width 3840 --height 2160 --fps 60 --timeout-seconds 1800`。
+需要 JDK 21 和 Python 3。录制需要 PATH 中的 `ffmpeg` 和 `ffprobe`。仅复制存档时需要安装 `nbtlib==2.0.4`。
 
 ```sh
 python3 -m venv build/nebula-venv
 build/nebula-venv/bin/pip install nbtlib==2.0.4
-build/nebula-venv/bin/python scripts/nebula-sim.py --world /absolute/path/to/test-world
+build/nebula-venv/bin/python scripts/nebula-sim.py --world /absolute/path/to/world
 ```
 
 省略 `--fresh-world` 时，脚本将源存档复制到隔离客户端目录，默认是 `build/nebula-sim/client/saves/nebula-sim`。默认源存档为 `modules/modelling/run/client/saves/New World`。演示仅在未开放 LAN 的单人集成服务器启动。玩家临时进入末地高空，正常停止或退出世界时恢复原位置、维度、视角、游戏模式、飞行和 HUD 状态。
@@ -63,29 +63,29 @@ build/nebula-venv/bin/python scripts/nebula-sim.py --world /absolute/path/to/tes
 
 画面不绘制左上角面板，放电频率默认保持 `0.25 Hz`。镜头在 10.5–15 秒间拉远；远景使用场景时间，不随 15 秒曲速周期回绕。
 
-完整客户端验证与 15 秒离线 4K60 导出：
+以下命令以 4K60 录制 15 秒普通飞行。
 
 ```sh
-build/nebula-venv/bin/python scripts/nebula-sim.py --test --record-seconds 15 \
-  --width 3840 --height 2160 --fps 60 --allow-slow-render \
-  --timeout-seconds 1800 --output build/nebula-kasuga-migration-4k60
+build/nebula-venv/bin/python scripts/nebula-sim.py --record-seconds 15 \
+  --width 3840 --height 2160 --fps 60 \
+  --timeout-seconds 1800 --output build/nebula-4k60
 ```
 
-命令行显示 `NEBULA_RENDER_PROGRESS 0%..100%`，输出 `nebula-sim.mp4`、PNG 和 `report.json`。900 帧使用同一个仿真时钟，每帧推进 `1/60` 秒；60 FPS 是视频时间基准。`--allow-slow-render` 只解除开发机 GPU 耗时门禁，仍执行画面、时序和生命周期检查。
+客户端将 900 帧画面写入 `nebula-sim.mp4`。每帧推进 `1/60` 秒仿真时间。`report.json` 记录显卡、画面尺寸、帧率、起始帧和实际录制帧数。
 
 ## 代码与资源入口
 
-Java 示例位于 `modules/modelling/src/contentTesting/java/test/kasuga/modelling/demo/nebula/`，对应测试位于 `modules/modelling/src/test/java/test/kasuga/modelling/demo/nebula/`。
+Java 示例位于 `modules/modelling/src/contentTesting/java/test/kasuga/modelling/demo/nebula/`。
 
 | 类 | 职责 |
 | --- | --- |
 | `NebulaDemo` | 注册 shader/graph，管理玩家会话、逐帧输入和资源 generation |
-| `NebulaPipeline` | 声明实际使用的目标、pass 和读写依赖；拓扑测试直接调用同一构造方法 |
+| `NebulaPipeline` | 声明实际使用的目标、pass 和读写依赖 |
 | `NebulaStarshipRenderer` | 使用库内 OBJ loader 与 GPU 对象，向传入的 graph target 提交几何 |
 | `NebulaTextures` | 生成噪声图集，将动态场景数据上传到 `TBOBuffer` |
 | `NebulaSimulation` / `NebulaWarpSequence` | 统一时间轴、闪电、手动触发和曲速 FSM |
 | `NebulaFlight` | 星舰轨迹、尾流、局部坐标和镜头业务曲线 |
-| `NebulaClientSmokeTest` | 真实 GPU 像素、重载、清理与固定帧录制验收 |
+| `NebulaRecorder` | 将固定步长采集的画面送入 FFmpeg，保存电影关键帧并报告进度 |
 
 资源在 `modules/modelling/src/contentTesting/resources/assets/kasuga_demo/`：`models/constitution_starship.obj`、配套 MTL/PNG，`shaders/core/nebula_starship.{vert,frag}`、`nebula_volume.{json,vsh,fsh}` 和 `shaders/include/`。OBJ、MTL、贴图和几何 shader 均从 Minecraft `ResourceManager` 读取，支持资源包覆盖。
 
@@ -116,13 +116,13 @@ flowchart LR
 | color 0 | 线性底色 RGB 与自发光强度 |
 | color 1 | 世界法线 XYZ 与物体编号，依次为星舰 0、穿梭艇 1、空间站 2 |
 | color 2 | metallic / roughness / AO / emission |
-| depth | 可采样深度。体积 pass 在首次命中处截止。`cinematicTargets` 记录每张目标实测的深度位数和尺寸 |
+| depth | 可采样深度。体积 pass 在首次命中处截止。 |
 
 `NebulaPipeline` 声明六个受管目标。相机视角和光源视角使用同一份动画顶点。`nebula_march` 读取两组颜色、深度和移动探针。电影模式保留线性 HDR 辐射亮度，分两次降采样到半浮点目标，提取并扩散高光。`nebula_optics.fsh` 合并两个尺度的光晕，压缩高光，做一次色调映射和抖动后输出 SDR。普通巡航和调试视图跳过两层滤镜，用 `copyColor` 呈现已完成色调映射的画面。
 
-`--film-samples 4` 仅用于电影录制。相机 G-buffer 的宽高各加倍，反射阴影图从 1024² 升至 2048²。四个子像素分别取深度、材质、光照和体积，在色调映射前对线性 HDR 求平均。充能前若四次深度都未命中，该像素只积分一条天空射线。充能和曲速期间整帧用四条射线。预览默认 `--film-samples 1`。四采样 UHD 的相机附件为 7680 × 4320，需约 886 MiB，实际 GPU 开销见 `recordGpu`，计时不含最终光学合成、回读与编码。
+`--film-samples 4` 仅用于电影录制。相机 G-buffer 的宽高各加倍，反射阴影图从 1024² 升至 2048²。四个子像素分别取深度、材质、光照和体积，在色调映射前对线性 HDR 求平均。充能前若四次深度都未命中，该像素只积分一条天空射线。充能和曲速期间整帧用四条射线。预览默认 `--film-samples 1`。四采样 UHD 的相机附件为 7680 × 4320，需约 886 MiB。
 
-底层资源由 `GlslProgram`、`VertexArrayObject`、`VBOBuffer`、`TBOBuffer`、`GpuTexture2D` 和目标池分工管理。业务层保留绘制状态、计时和诊断所需 GL 调用；通用分配、绑定恢复及释放在库内实现。资源重载后，shader handle 的 generation 触发 OBJ/PBR/噪声重建；停止时通过 graph 的物理 target ID 释放本次目标，重新启动按需分配。删除校验在释放后立即执行，避免 GL 名字复用造成误判。
+库通过 `GlslProgram`、`VertexArrayObject`、`VBOBuffer`、`TBOBuffer`、`GpuTexture2D` 和目标池管理底层资源。资源重载后，着色器句柄的 `generation` 变化会触发网格、PBR 贴图和噪声纹理重建。场景停止时通过渲染图的物理目标 ID 释放资源，再次启动时按需分配。
 
 ## 模型与材质
 
@@ -153,25 +153,21 @@ flowchart LR
 
 独立材质名跟随实际网格分区。着色器从 mipmap 过滤后的明暗梯度估算浅浮雕、粗糙度与局部遮蔽。原始四个 MTL 槽仍提供公共底色和数据图。
 
-### 电影后期和测量
+### 电影后期
 
 仅电影模式使用这套后期。`nebula_optics` 参数块可以在运行时单独调整以下三项。
 
 | 参数 | 默认值 | 范围 | 用途 |
 | --- | --- | --- | --- |
 | `EdgeStrength` | 1 | 0 到 1 | 单帧边缘抗锯齿。根据压缩后的亮度估计轮廓方向和覆盖率，在线性 HDR 中混合。 |
-| `BloomStrength` | 1 | 0 到 2 | 控制近场暖色光晕、宽幅散射和强光源的横向光芒。归零后仍执行两次降采样，以保持测试路径一致。 |
+| `BloomStrength` | 1 | 0 到 2 | 控制近场暖色光晕、宽幅散射和强光源的横向光芒。归零后仍执行两次降采样。 |
 | `GrainStrength` | 0.009 | 0 到 0.035 | 单色胶片颗粒。中间调最明显，暗部和高光减弱。 |
 
 胶片时钟按模拟时间每秒取 24 个样本，暂停和同一时间点重拍时颗粒保持一致。合成还包括轻微暗角、亮部去饱和、冷色阴影和暖色高光，显示端 RGB 在颗粒与量化抖动之前乘 0.90。光晕目标按宽高的 1/4 和 1/16 分配。抗锯齿与胶片在最终合成中完成，无历史缓冲。单帧算法无法还原采样时完全丢失的亚像素线段，细桁架在远景移动时仍可能闪烁。
 
-`cinematic-materials-off.png` 只关闭分区细节层，保留公共 MTL 材质。与 `cinematic-optics-on.png` 的逐像素差值写入 `cinematicMaterialDifference`。客户端在 44.75 秒保存 `cinematic-optics-on.png`、`cinematic-aa-off.png` 和 `cinematic-grain-off.png`，在 92 秒保存 `cinematic-bloom-on.png` 与 `cinematic-bloom-off.png`。`cinematicPauseDifference` 比较暂停时的重复绘制。`opticsWallBridge`、`opticsWallBridgeNoAA` 和 `opticsWallCharge` 在冻结机位预热两帧后，各测 11 帧，分别报告两层泛光、最终合成和总耗时的中位数。这个诊断使用 GPU 同步，含驱动提交与等待开销。实际播放与录制不执行这些同步操作。
-
 ### 光照与限制
 
 六个世界方向沿用 Kasuga `DiffuseIrradiance` 的顺序和方向余弦平方权重。`nebula_irradiance.fsh` 每帧采样 96 个球面方向，每个半球内的射线步进 16 次。相机和探针共用云密度场与远处尘埃。`nebula_hull_lighting.glsl` 计算 GGX 与 Schlick 反射、16 点过滤阴影、反射阴影图的一次漫反射回弹以及近场深度遮蔽。电影模式的体积积分上限为 144 步，漫反射回弹取 48 个样本，接触遮蔽取 32 个样本。普通飞行对应 72 步、24 个和 16 个样本。阴影过滤会根据接收平面修正每个采样点的深度。近场采样还从可见舷窗和引导灯估算邻近表面的彩色溢光，离屏灯具无法参加这部分估算。机库另有四组顶灯、随小艇移动的软影和甲板灯光的屏幕空间反射。该 GI 近似会丢失被遮住的反射面和多次反弹。体积积分在最近表面处截止。
-
-电影模式的客户端验证会在 44.75 秒冻结舰桥机位，输出 `cinematic-gi-on.png` 与 `cinematic-gi-off.png`。报告中的 `cinematicGiDifference` 只统计同机位船体遮罩内的差异。启动阶段的 GPU 计时覆盖普通巡航的几何与体积计算，电影录制另列 `recordGpu`，包含几何、反射阴影图、辐照探针和体积积分。两者均不含电影光学合成、回读和编码。
 
 ## 动态数据与参数
 
@@ -198,18 +194,6 @@ flowchart LR
 
 镜头保留程序化跟随与曲速业务位移，最终产出 `WorldCameraView`。几何和体积共同使用其 `forward`、`inverseView`、`projection`，保持 yaw/pitch/roll、FOV 与局部坐标一致，不需要额外渲染一份 Minecraft 世界。
 
-## 验证与边界
+## 运行环境
 
-```sh
-./gradlew :modules:modelling:compileContentTestingJava \
-  :modules:modelling:modelUnitTest \
-  --tests 'test.kasuga.modelling.demo.nebula.*' \
-  --tests 'lib.kasuga.rendering.effect.post.*' \
-  --tests 'lib.kasuga.rendering.models.uml.dynamic.math.EasingTest' \
-  --tests 'lib.kasuga.rendering.output.camera.*'
-./gradlew :modules:modelling:renderGlTest
-```
-
-JVM 检查真实 graph 声明、MRT 格式、OBJ/MTL、包络、时序、FSM 与镜头曲线。电影用例在充能前按 24 fps 检查相机与静态网格的最近距离，首个掠过机位距实际碟面约 5.38 米。客户端 smoke 检查实际采样器绑定、像素亮度、船体遮罩、核心/GI/贴图/烟尘 A/B、近远运镜、resize、重载 generation、重复启停、断线和玩家恢复。
-
-[示例 README](../../examples/nebula-sim/README.md) 保留历史验收记录。Homecoming 在 Apple M3 Max、Java 21、Minecraft 1.21.1、NeoForge 21.1.268 上验证。脚本在独立客户端中关闭可选渲染模组。其他 GPU、Iris/Sodium 与外部光影包需要单独验证。
+[示例 README](../../examples/nebula-sim/README.md) 提供 960 × 540 的预览命令。启动脚本关闭可选渲染模组。开发环境为 Apple M3 Max、Java 21、Minecraft 1.21.1 和 NeoForge 21.1.268。其他 GPU 和外部光影包的兼容性与性能可能不同。

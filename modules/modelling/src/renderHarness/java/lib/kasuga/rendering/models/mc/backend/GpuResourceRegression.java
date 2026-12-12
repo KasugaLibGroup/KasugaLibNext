@@ -16,8 +16,8 @@ import java.io.ByteArrayOutputStream;
 
 import static lib.kasuga.rendering.models.mc.backend.GlFixture.expect;
 
-/** Actual GL readbacks for the reusable MRT and texture APIs consumed by Nebula. */
-final class NebulaGpuResourceRegression {
+/** GL readbacks for framebuffer depth attachments and texture bindings. */
+final class GpuResourceRegression {
     static void mrtDepthTexture() throws Exception {
         int previousTexture = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
         int sentinel = GL11.glGenTextures();

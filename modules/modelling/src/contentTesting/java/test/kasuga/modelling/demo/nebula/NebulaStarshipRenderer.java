@@ -56,40 +56,14 @@ final class NebulaStarshipRenderer {
     private int program;
     private VertexArrayObject vao;
     private VBOBuffer vbo;
-    private int vertexCount, triangleCount, shuttleVertexCount, berthVertexCount;
-    private boolean deleteVerified = true;
-    private float textureStrength = 1;
-
-    void textureStrength(float value) { textureStrength = value; }
+    private int vertexCount, shuttleVertexCount, berthVertexCount;
     private float minX, minY, minZ, maxX, maxY, maxZ;
 
-    int triangleCount() { return triangleCount; }
-    boolean allocated() {
-        for (GpuTexture2D detail : details) if (detail != null) return true;
-        return albedoMap != null || normalMap != null || metallicRoughnessMap != null
-                || emissiveMap != null || program != 0 || vao != null || vbo != null;
-    }
-    boolean lastDeleteVerified() { return deleteVerified; }
-    boolean pbrSlotsReady() {
+    private boolean pbrSlotsReady() {
         for (GpuTexture2D detail : details) if (detail == null || !detail.isOpen()) return false;
         return albedoMap != null && albedoMap.isOpen() && normalMap != null && normalMap.isOpen()
                 && metallicRoughnessMap != null && metallicRoughnessMap.isOpen()
                 && emissiveMap != null && emissiveMap.isOpen();
-    }
-
-    // Verify the linked program and the live sampler assignments, including after reload.
-    Map<String, Integer> detailBindings() {
-        Map<String, Integer> result = new java.util.LinkedHashMap<>();
-        for (int i = 0; i < details.length; i++) {
-            String name = DETAIL_MAPS.get(i).sampler();
-            int location = GL20.glGetUniformLocation(program, name);
-            if (location == -1 || GL20.glGetUniformi(program, location) != PBR_SLOTS + i
-                    || !GL11.glIsTexture(details[i].id())) {
-                throw new IllegalStateException("Inactive surface texture " + name);
-            }
-            result.put(name, PBR_SLOTS + i);
-        }
-        return result;
     }
 
     void ensureReady() {
@@ -103,7 +77,6 @@ final class NebulaStarshipRenderer {
         MeshData berth = parseMesh(readResource(BERTH), materials);
         berthVertexCount = berth.vertexCount();
         shuttleVertexCount = shuttle.vertexCount();
-        triangleCount = mesh.triangleCount;
         vertexCount = mesh.vertexCount;
         minX = mesh.minX; minY = mesh.minY; minZ = mesh.minZ;
         maxX = mesh.maxX; maxY = mesh.maxY; maxZ = mesh.maxZ;
@@ -135,7 +108,7 @@ final class NebulaStarshipRenderer {
     }
 
     void render(NebulaFlight.Pose pose, NebulaFlight.WarpState warp, Matrix4f viewProjection, Vector3f viewer,
-                RenderTarget target, boolean visible, float time, NebulaCinematic.Shuttle shuttle) {
+                RenderTarget target, float time, NebulaCinematic.Shuttle shuttle) {
         RenderSystem.assertOnRenderThread();
         ensureReady();
         if (!viewProjection.isFinite()) throw new IllegalStateException("Starship projection is not finite");
@@ -168,11 +141,9 @@ final class NebulaStarshipRenderer {
             GL11.glDepthMask(true);
             GL11.glClearColor(0, 0, 0, 0);
             GL11.glClear(GL11.GL_COLOR_BUFFER_BIT | GL11.GL_DEPTH_BUFFER_BIT);
-            if (!visible) return;
 
             GlslProgram.use(program);
             GlslProgram.bindTexture2D(program, "AlbedoMap", albedoMap.id(), 0);
-            GlslProgram.uniform(program, "HullTextureStrength", textureStrength);
             GlslProgram.bindTexture2D(program, "NormalMap", normalMap.id(), 1);
             GlslProgram.bindTexture2D(program, "MetallicRoughnessMap", metallicRoughnessMap.id(), 2);
             GlslProgram.bindTexture2D(program, "EmissiveMap", emissiveMap.id(), 3);
@@ -239,7 +210,6 @@ final class NebulaStarshipRenderer {
 
     void release() {
         RenderSystem.assertOnRenderThread();
-        deleteVerified = true;
         for (GpuTexture2D texture : new GpuTexture2D[]{albedoMap, normalMap, metallicRoughnessMap, emissiveMap}) {
             releaseTexture(texture);
         }
@@ -249,30 +219,31 @@ final class NebulaStarshipRenderer {
             details[i] = null;
         }
         if (vbo != null) {
-            int retired = vbo.getId();
-            try { vbo.close(); } catch (Exception failure) { deleteVerified = false; }
-            deleteVerified &= !GL15.glIsBuffer(retired);
+            try {
+                vbo.close();
+            } catch (Exception failure) {
+                com.mojang.logging.LogUtils.getLogger().warn("Could not release the Nebula VBO", failure);
+            }
             vbo = null;
         }
         if (vao != null) {
-            int retired = vao.getVaoId();
-            try { vao.close(); } catch (Exception failure) { deleteVerified = false; }
-            deleteVerified &= !org.lwjgl.opengl.GL30.glIsVertexArray(retired);
+            try {
+                vao.close();
+            } catch (Exception failure) {
+                com.mojang.logging.LogUtils.getLogger().warn("Could not release the Nebula VAO", failure);
+            }
             vao = null;
         }
         if (program != 0) {
             GlslProgram.delete(program);
-            deleteVerified &= !GL20.glIsProgram(program);
             program = 0;
         }
-        vertexCount = triangleCount = shuttleVertexCount = berthVertexCount = 0;
+        vertexCount = shuttleVertexCount = berthVertexCount = 0;
     }
 
     private void releaseTexture(GpuTexture2D texture) {
         if (texture == null) return;
-        int retired = texture.id();
         texture.close();
-        deleteVerified &= !GL11.glIsTexture(retired);
     }
 
     private static String modelTexture(String relative) {
@@ -304,7 +275,7 @@ final class NebulaStarshipRenderer {
         }
     }
 
-    static MeshData parseMesh(String objSource, String mtlSource) {
+    private static MeshData parseMesh(String objSource, String mtlSource) {
         return parseMesh(objSource, mtlSource, 1000);
     }
 
@@ -315,7 +286,7 @@ final class NebulaStarshipRenderer {
         if (mesh.triangleCount() < minimumTriangles) {
             throw new IllegalStateException("Nebula OBJ is unexpectedly sparse");
         }
-        return new MeshData(mesh.vertices(), mesh.triangleCount(), mesh.vertexCount(),
+        return new MeshData(mesh.vertices(), mesh.vertexCount(),
                 mesh.minX(), mesh.minY(), mesh.minZ(), mesh.maxX(), mesh.maxY(), mesh.maxZ(), mesh.materials());
     }
 
@@ -353,7 +324,7 @@ final class NebulaStarshipRenderer {
         return 0;
     }
 
-    record MeshData(float[] vertices, int triangleCount, int vertexCount,
+    private record MeshData(float[] vertices, int vertexCount,
                     float minX, float minY, float minZ, float maxX, float maxY, float maxZ,
                     Map<String, ObjTextureData> materials) {}
 

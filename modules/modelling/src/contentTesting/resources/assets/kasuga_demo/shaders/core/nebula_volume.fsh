@@ -29,12 +29,10 @@ uniform vec3 WakeSubMax1;
 uniform vec3 WakeSubMin2;
 uniform vec3 WakeSubMax2;
 uniform float InteractionStrength;
-uniform float CraftVisible;
 uniform float CoreStrength;
 uniform float DetailStrength;
 uniform float GlobalFlash;
 uniform float ShipScale;
-uniform int CraftDebug;
 uniform float CinematicHull;
 uniform int SurfaceGrid;
 uniform float IndirectStrength;
@@ -384,7 +382,6 @@ bool sampleCraft(vec2 uv, vec3 ro, vec3 rd, out float hit, out vec3 p,
     surface = vec4(0.0);
     normalData = vec4(0.0, 1.0, 0.0, 1.0);
     pbr = vec4(0.0, .8, 1.0, 0.0);
-    if (CraftVisible < .5) return false;
     ivec2 pixel = ivec2(uv * vec2(textureSize(CraftDepthSampler, 0)));
     float depth = texelFetch(CraftDepthSampler, pixel, 0).r;
     if (depth >= .999999) return false;
@@ -865,13 +862,6 @@ vec4 traceRay(vec2 uv, float angularStep) {
     float hit = 1e6;
     bool hitCraft = sampleCraft(uv, ro, rd, hit, craftPoint, craftMaterial, craftNormal, craftPbr);
     vec3 craftCol = hitCraft ? craftSurface(uv, craftPoint, craftMaterial, craftNormal, craftPbr) : vec3(0.0);
-    // Opt-in GPU smoke probes: exact mesh silhouette and its isolated, display-mapped material.
-    if (CraftDebug == 1) {
-        return vec4(hitCraft ? vec3(1.0) : vec3(0.0), 1.0);
-    }
-    if (CraftDebug == 2 || CraftDebug == 3) {
-        return vec4(pow(filmic(craftCol * .72), vec3(1.0 / 2.2)), 1.0);
-    }
 
     // 2. Pre-warp undisturbed ray effects: particles and lightning on UNBENT rd!
     vec3 nacelleCol = vec3(0.0);

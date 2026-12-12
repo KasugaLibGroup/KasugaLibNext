@@ -344,7 +344,7 @@ public final class NebulaFlight {
         return camera.inverseView(out);
     }
 
-    /** Expanding turbulent wake envelope in compact cloud units, shared by tests and mirrored in GLSL. */
+    /** Expanding turbulent wake envelope in compact cloud units, mirrored in GLSL. */
     public static float wakeRadius(float age) {
         if (!Float.isFinite(age)) throw new IllegalArgumentException("Wake age must be finite");
         return .15f + .165f * (float) Math.pow(Math.max(0f, age) + .05f, .72);

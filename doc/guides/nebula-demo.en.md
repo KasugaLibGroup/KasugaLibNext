@@ -18,8 +18,8 @@ Nebula is a full rendering demo in `contentTesting`: an OBJ starship flies throu
 Run from the repository root with JDK 21, Python 3.9 or later, `ffmpeg` with `libx264`, and `ffprobe` on `PATH`. The first launch downloads the development dependencies. Once cached, you can add `--offline`. This command records 6,000 frames at 3840 × 2160 and 60 fps.
 
 ```sh
-python3 scripts/nebula-sim.py --cinematic --fresh-world --test --record-seconds 100 \
-  --width 3840 --height 2160 --fps 60 --film-samples 4 --allow-slow-render --timeout-seconds 43200 \
+python3 scripts/nebula-sim.py --cinematic --fresh-world --record-seconds 100 \
+  --width 3840 --height 2160 --fps 60 --film-samples 4 --timeout-seconds 43200 \
   --captions-zh examples/nebula-sim/homecoming/nebula-homecoming.zh.srt \
   --captions-en examples/nebula-sim/homecoming/nebula-homecoming.en.srt \
   --output build/nebula-homecoming
@@ -31,9 +31,9 @@ The console and `progress.json` show the captured frame count, throughput and es
 
 The 725 × 339.20 × 166.97 m ship uses the Kelvin silhouette as a design reference. The engineering hull spans 18 cross sections. Its keel rises 23.9 m from the deepest section to the flight deck end. The 48.6 m deflector sits on a separate spindle. At the stern, the hangar face is about 242 m forward of the warp outlets. The arch spans 47.1 m at its widest point. The approach, landing marks, camera and bay lighting share the new threshold at model Z = −0.182. The landing point is 27.5 m inside.
 
-For a silent pickup of the final ten seconds, use `--picture-only --first-frame 5400 --record-seconds 10 --fps 60` and remove audio and caption arguments. Only simulation advances over the preceding 5,400 frames. Fixed steps set playback speed. The `--allow-slow-render` flag permits rendering below real time.
+For a silent pickup of the final ten seconds, use `--picture-only --first-frame 5400 --record-seconds 10 --fps 60` and remove audio and caption arguments. Only simulation advances over the preceding 5,400 frames. Fixed steps set playback speed. Rendering can take longer than playback.
 
-One metre corresponds to one Minecraft block in the film. `NebulaCinematic` uses double precision for world positions around the berth at `(0, 513.62, 576)` in the End. The GPU receives relative positions. These meshes are drawn through the world render callback and occupy no solid blocks. The `worldScale` value of 32 refers to ordinary flight. `cinematicScale` records the anchor, ship length and landing position reconstructed from live GPU uniforms.
+One metre corresponds to one Minecraft block in the film. `NebulaCinematic` uses double precision for world positions around the berth at `(0, 513.62, 576)` in the End. The GPU receives relative positions. These meshes are drawn through the world render callback and occupy no solid blocks. Ordinary flight uses `NebulaDemo.WORLD_SCALE` of 32.
 
 ### Port communications and mix
 
@@ -46,7 +46,7 @@ Use JDK 21 and Python 3. The recorder also needs `ffmpeg` and `ffprobe` on `PATH
 ```sh
 python3 -m venv build/nebula-venv
 build/nebula-venv/bin/pip install nbtlib==2.0.4
-build/nebula-venv/bin/python scripts/nebula-sim.py --world /absolute/path/to/test-world
+build/nebula-venv/bin/python scripts/nebula-sim.py --world /absolute/path/to/world
 ```
 
 Without `--fresh-world`, the script copies the selected save into the isolated client directory, defaulting to `build/nebula-sim/client/saves/nebula-sim`. The default source is `modules/modelling/run/client/saves/New World`. The private integrated server temporarily moves the player above The End. Normal exit restores their position, dimension, orientation, game mode, flight and HUD.
@@ -61,29 +61,29 @@ Without `--fresh-world`, the script copies the selected save into the isolated c
 
 The demo draws no top-left control panel and keeps the lightning discharge frequency at `0.25 Hz` by default. The camera pulls back between 10.5 and 15 seconds; the wide shot uses scene time and does not wrap with the 15-second warp cycle.
 
-Full client verification and 15-second offline 4K60 export:
+Run this command to record 15 seconds of ordinary flight in 4K at 60 fps.
 
 ```sh
-build/nebula-venv/bin/python scripts/nebula-sim.py --test --record-seconds 15 \
-  --width 3840 --height 2160 --fps 60 --allow-slow-render \
-  --timeout-seconds 1800 --output build/nebula-kasuga-migration-4k60
+build/nebula-venv/bin/python scripts/nebula-sim.py --record-seconds 15 \
+  --width 3840 --height 2160 --fps 60 \
+  --timeout-seconds 1800 --output build/nebula-4k60
 ```
 
-The CLI prints `NEBULA_RENDER_PROGRESS 0%..100%` and outputs `nebula-sim.mp4`, PNG frames, and `report.json`. All 900 frames use the same simulation clock, advancing `1/60` second per frame; 60 FPS is the video timebase. `--allow-slow-render` only disables the dev-machine GPU duration gate; frame, timing, and lifecycle checks still run.
+The client records 900 frames to `nebula-sim.mp4`. The simulation clock advances by `1/60` second per frame. `report.json` records the GPU, image dimensions, frame rate, start frame and number of frames written.
 
 ## Code and Resource Entry Points
 
-The Java demo lives in `modules/modelling/src/contentTesting/java/test/kasuga/modelling/demo/nebula/`, and its unit tests live in `modules/modelling/src/test/java/test/kasuga/modelling/demo/nebula/`.
+The Java demo lives in `modules/modelling/src/contentTesting/java/test/kasuga/modelling/demo/nebula/`.
 
 | Class | Responsibility |
 | --- | --- |
 | `NebulaDemo` | Registers the shader/graph and manages the player session, per-frame input, and resource generation |
-| `NebulaPipeline` | Declares the targets, passes, and read/write dependencies used at runtime; topology tests call the same factory method |
+| `NebulaPipeline` | Declares the targets, passes, and read/write dependencies used at runtime |
 | `NebulaStarshipRenderer` | Uses the library's OBJ loader and GPU objects to submit geometry to the passed-in graph target |
 | `NebulaTextures` | Generates noise atlases and uploads dynamic scene data to `TBOBuffer` |
 | `NebulaSimulation` / `NebulaWarpSequence` | Unified timeline, lightning simulation, manual trigger, and warp FSM |
 | `NebulaFlight` | Starship trajectory, wake, local coordinates, and camera curves |
-| `NebulaClientSmokeTest` | Real-GPU pixel checks, reload, cleanup, and fixed-step capture acceptance |
+| `NebulaRecorder` | Sends fixed-step frames to FFmpeg, saves cinematic stills and reports progress |
 
 Resources are under `modules/modelling/src/contentTesting/resources/assets/kasuga_demo/`: `models/constitution_starship.obj` with matching MTL/PNGs, `shaders/core/nebula_starship.{vert,frag}`, `nebula_volume.{json,vsh,fsh}`, and `shaders/include/`. The OBJ, MTL, textures, and geometry shaders are all loaded via Minecraft's `ResourceManager`, supporting resource pack overrides.
 
@@ -114,27 +114,25 @@ flowchart LR
 | color 0 | Linear base color RGB and emissive strength |
 | color 1 | World normal XYZ and object index, 0 for the ship, 1 for the shuttle, 2 for the station |
 | color 2 | metallic / roughness / AO / emission |
-| depth | Sampleable depth for integration up to the first hit. `cinematicTargets` records the live depth precision and attachment sizes |
+| depth | Sampleable depth for integration up to the first hit. |
 
 `NebulaPipeline` declares six managed targets. The camera and core-light views share the same animated vertices. `nebula_march` reads both views and the moving probe through Kasuga color and depth samplers. For Homecoming it writes linear HDR radiance. Two half-float downsampling passes extract the highlights and spread them across progressively wider areas. `nebula_optics.fsh` combines the filtered light, rolls off highlights, applies the display curve once and dithers before output to SDR. Classic flight and debug passes skip both filters and use `copyColor` to present display-mapped frames.
 
-`--film-samples 4` doubles the G-buffer width and height and raises the reflective shadow map from 1024² to 2048². Four subpixels resolve depth, material, lighting and volume independently. The linear HDR average feeds the optics passes. Before charging, pixels where all four depth tests miss use one sky ray. From charging through warp, every pixel uses four rays. The default is `--film-samples 1`. The four-sample UHD camera attachments alone use about 886 MiB at 7680 × 4320. The `recordGpu` timer excludes the final optics, readback and encoding.
+`--film-samples 4` doubles the G-buffer width and height and raises the reflective shadow map from 1024² to 2048². Four subpixels resolve depth, material, lighting and volume independently. The linear HDR average feeds the optics passes. Before charging, pixels where all four depth tests miss use one sky ray. From charging through warp, every pixel uses four rays. The default is `--film-samples 1`. The four-sample UHD camera attachments alone use about 886 MiB at 7680 × 4320.
 
-Low-level resources are managed by `GlslProgram`, `VertexArrayObject`, `VBOBuffer`, `TBOBuffer`, `GpuTexture2D`, and the target pool. The demo layer retains only the GL calls needed for draw state, timing, and diagnostics; generic allocation, binding restoration, and release are handled in the library. After a resource reload, the shader handle's `generation` triggers OBJ/PBR/noise reconstruction; on stop, the current targets are released via the graph's physical target IDs and reallocated on demand on restart. Deletion checks run immediately after release to avoid false positives from GL name reuse.
+The library manages `GlslProgram`, `VertexArrayObject`, `VBOBuffer`, `TBOBuffer`, `GpuTexture2D` and the target pool. A change in the shader handle’s `generation` triggers a rebuild of the meshes, PBR textures and noise after a resource reload. Stopping the scene releases its targets by their physical graph IDs. Playback allocates them again on demand.
 
-### Cinematic post-processing and measurement
+### Cinematic post-processing
 
 The `nebula_optics` parameter block exposes three independent controls for the cinematic.
 
 | Parameter | Default | Range | Effect |
 | --- | --- | --- | --- |
 | `EdgeStrength` | 1 | 0 to 1 | Single-frame spatial anti-aliasing. Compressed luminance guides contour search and coverage estimation. Blending happens in linear HDR. |
-| `BloomStrength` | 1 | 0 to 2 | Warm local halation, a broad halo and a horizontal streak around intense sources. Zero still runs both downsampling passes to keep the test path consistent. |
+| `BloomStrength` | 1 | 0 to 2 | Warm local halation, a broad halo and a horizontal streak around intense sources. Zero still runs both downsampling passes. |
 | `GrainStrength` | 0.009 | 0 to 0.035 | Monochrome grain concentrated in the midtones. |
 
 Grain advances at 24 samples per second of simulation time. Freezing or revisiting a frame reproduces the same pattern. The final pass applies a slight vignette, highlight desaturation, cool shadows and warm highlights. Display RGB is multiplied by 0.90 before grain and dithering. Bloom targets are one quarter and one sixteenth of each screen dimension. Edge smoothing and grain share the final pass and require no history buffer. Thin distant trusses may still shimmer if they fall between samples.
-
-`cinematic-materials-off.png` disables the separate detail layers while retaining the common MTL inputs. Compare it with `cinematic-optics-on.png` using the channel changes in `cinematicMaterialDifference`. The smoke test saves `cinematic-optics-on.png`, `cinematic-aa-off.png` and `cinematic-grain-off.png` at 44.75 s, then `cinematic-bloom-on.png` and `cinematic-bloom-off.png` at 92 s. `cinematicPauseDifference` compares repeated draws on pause. After two warmup frames per view, `opticsWallBridge`, `opticsWallBridgeNoAA` and `opticsWallCharge` report independent medians over 11 samples for the two bloom passes together, the final resolve and the total. These wall times include driver submission and GPU synchronization. Playback and recording skip those waits.
 
 ## Model and Materials
 
@@ -167,8 +165,6 @@ Named materials follow the physical geometry. Mip-filtered luminance gradients d
 
 The six world-aligned lobes use Kasuga's `DiffuseIrradiance` ordering and squared directional weights. Each frame `nebula_irradiance.fsh` samples 96 directions, marching 16 steps for each ray in the lobe's hemisphere. The camera and the probe share the density field and distant dust. `nebula_hull_lighting.glsl` combines GGX and Schlick reflection, 16-tap filtered shadows, one diffuse bounce from the reflective shadow map and near-field depth occlusion. Cinematic mode uses up to 144 volume steps, 48 bounce samples and 32 occlusion samples. Ordinary flight uses 72, 24 and 16 respectively. Shadow taps use receiver-plane bias. Nearby visible emissive windows and guide lights contribute to the contact samples. Off-screen emitters are missing from this estimate. The bay adds four overhead luminaires, a moving soft shadow and screen-space lamp reflections on the deck. This approximates GI. Hidden reflectors and higher bounces are missing. The atmosphere is integrated up to the first surface hit.
 
-A cinematic smoke run freezes the bridge shot at 44.75 s and records `cinematic-gi-on.png`, `cinematic-gi-off.png` and `cinematicGiDifference` in the report. The difference is measured only inside the matching hull mask. The startup GPU timing covers geometry and the volume march on the reference rig. The separate `recordGpu` query covers geometry, the reflective shadow map, irradiance and volume integration during capture. Both timings exclude cinematic optics, readback and encoding.
-
 ## Dynamic Data and Parameters
 
 Dynamic data uses `samplerBuffer DataSampler`, bound after shader apply via `FullscreenPassBuilder.bufferSampler`. The TBO uses the first slot after Minecraft's reserved 2D sampler units (currently unit 12); shared sampler JSON entries must not be treated as ordinary `getUniform()` uniforms.
@@ -194,18 +190,6 @@ Phase-driven camera motion uses `CameraAnimationClip.Track`, `Keyframe`, and the
 
 The camera retains procedural tracking and warp-specific offsets, producing a `WorldCameraView`. Both the geometry and volume passes share its `forward`, `inverseView`, and `projection` matrices so yaw/pitch/roll, FOV, and local coordinates match without rendering a second copy of the Minecraft world.
 
-## Verification and Boundaries
+## Running on other systems
 
-```sh
-./gradlew :modules:modelling:compileContentTestingJava \
-  :modules:modelling:modelUnitTest \
-  --tests 'test.kasuga.modelling.demo.nebula.*' \
-  --tests 'lib.kasuga.rendering.effect.post.*' \
-  --tests 'lib.kasuga.rendering.models.uml.dynamic.math.EasingTest' \
-  --tests 'lib.kasuga.rendering.output.camera.*'
-./gradlew :modules:modelling:renderGlTest
-```
-
-JVM tests cover the real graph declaration, MRT formats, OBJ/MTL loading, envelope bounds, timing, FSM transitions, and camera curves. For every 24 fps frame before charging, the camera clearance test measures distance to the static ship and station meshes. The first skim position is about 5.38 m above the saucer. The client smoke test verifies sampler bindings, pixel luminance, hull mask coverage, core/GI/texture/smoke A/B checks, near-to-wide camera motion, resize, reload `generation`, repeated start/stop, disconnect, and player state restoration.
-
-The [example README](../../examples/nebula-sim/README.md) preserves earlier acceptance records. Homecoming runs here on an Apple M3 Max using Java 21, Minecraft 1.21.1 and NeoForge 21.1.268. The launcher disables optional renderer mods in its test client. Other GPUs, Iris/Sodium and external shader packs need separate verification.
+The [example README](../../examples/nebula-sim/README.md) includes a 960 × 540 preview command. The launcher disables optional renderer mods. The development environment used an Apple M3 Max, Java 21, Minecraft 1.21.1 and NeoForge 21.1.268. Performance and compatibility with external shader packs may vary.

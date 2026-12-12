@@ -9,7 +9,6 @@ in vec4 vColor;
 flat in vec4 vMaterial;
 
 uniform float Time;
-uniform float HullTextureStrength;
 uniform float WarpCharge;
 uniform float WarpActive;
 uniform vec3 Nozzle;
@@ -134,7 +133,7 @@ vec3 cabin(vec3 n, bool wide, vec2 pixelUV, out float lamp) {
     }
     float visibility = (1.0 - smoothstep(.075,.28,footprint)) * smoothstep(.045,.22,dir.z);
     lamp *= visibility;
-    return mix(vec3(.84), vec3(.135) + 1.35*bulkhead, visibility * HullTextureStrength);
+    return mix(vec3(.84), vec3(.135) + 1.35*bulkhead, visibility);
 }
 
 // Trace from the curved cover into the concentric inner winding. The
@@ -180,9 +179,8 @@ vec3 collectorGlass(bool vane, out float flux) {
 
 void main() {
     vec3 normal = normalize(vNormal);
-    // Isolate the physical detail sheets in film A/Bs. Keep the common
-    // material's original albedo and packed data unchanged between takes.
-    float baseDetail = Cinematic == 0 ? HullTextureStrength : .24;
+    // Film shots layer region-specific sheets over a subdued base texture.
+    float baseDetail = Cinematic == 0 ? 1.0 : .24;
     vec3 base = clamp(texture(AlbedoMap, vUv).rgb * 4.20, vec3(.35), vec3(1.45));
     vec3 albedo = vColor.rgb * mix(vec3(1.0), base, baseDetail);
     vec3 mr = texture(MetallicRoughnessMap, vUv).rgb;
@@ -363,7 +361,7 @@ void main() {
         vec3 p = vLocal * MetresPerUnit;
         vec3 dx = dFdx(p), dy = dFdy(p);
         bool equipment = kind == 8.0 || kind == 9.0 || kind == 12.0 || kind == 13.0;
-        float detail = HullTextureStrength;
+        float detail = 1.0;
         float reliefM = .009;
         vec3 texel = vec3(1.0);
         vec3 plate = vec3(0.0);

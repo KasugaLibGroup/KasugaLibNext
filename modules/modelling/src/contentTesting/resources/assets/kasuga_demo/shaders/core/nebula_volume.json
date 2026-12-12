@@ -175,12 +175,6 @@
       "values": [1]
     },
     {
-      "name": "CraftVisible",
-      "type": "float",
-      "count": 1,
-      "values": [1]
-    },
-    {
       "name": "CoreStrength",
       "type": "float",
       "count": 1,
@@ -200,12 +194,6 @@
     },
     { "name": "IndirectStrength", "type": "float", "count": 1, "values": [1] },
     { "name": "SmokeStrength", "type": "float", "count": 1, "values": [1] },
-    {
-      "name": "CraftDebug",
-      "type": "int",
-      "count": 1,
-      "values": [0]
-    },
     {
       "name": "SurfaceGrid", "type": "int", "count": 1, "values": [1]
     },

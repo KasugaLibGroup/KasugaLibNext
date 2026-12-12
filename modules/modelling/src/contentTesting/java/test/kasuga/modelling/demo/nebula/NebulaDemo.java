@@ -1,7 +1,6 @@
 package test.kasuga.modelling.demo.nebula;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import lib.kasuga.KasugaLib;
 import lib.kasuga.rendering.effect.RegisterRenderPipelinesEvent;
@@ -30,7 +29,6 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
-import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -52,7 +50,6 @@ public final class NebulaDemo {
     private static final ResourceLocation FRAME_STATE = id("frame_state");
     private static final NebulaTextures TEXTURES = new NebulaTextures();
     private static final NebulaStarshipRenderer STARSHIP = new NebulaStarshipRenderer();
-    private static final float CAPTURE_FRAME_RATE = captureFrameRate();
     private static final float[] BOLT_DATA = new float[512], LIGHT_DATA = new float[8];
     private static final float[] WAKE_DATA = new float[NebulaFlight.WAKE_POINTS * 4];
     private static final float[] WAKE_BOUNDS = new float[24];
@@ -73,68 +70,12 @@ public final class NebulaDemo {
     private static volatile Session session;
     private static volatile Session restoring;
     private static boolean autoHandled;
-    private static long drawCount;
-    private static long opticsDrawCount;
-    private static float renderedPeak;
     private static float cameraAzimuth, cameraElevation;
-    private static boolean interactionEnabled = true, craftVisible = true, coreEnabled = true;
-    private static boolean detailEnabled = true, captureMode, firstCaptureFrame;
-    private static float flashProbe = -1;
-    private static float warpTimeProbe = -1;
-    private static float cameraTimeProbe = -1;
-    private static int craftDebug;
-    private static float indirectStrength = 1, smokeStrength = 1;
-    private static int renderWidth, renderHeight;
-    private static final NebulaGpuTimer GPU_TIMER = new NebulaGpuTimer();
-    private static NebulaOpticsProbe opticsProbe;
 
     private NebulaDemo() {}
     public static NebulaSimulation simulation() { return SIMULATION; }
     public static boolean active() { return session != null && session.world != null; }
-    public static boolean idle() { return session == null; }
-    public static long drawCount() { return drawCount; }
-    static long opticsDrawCount() { return opticsDrawCount; }
-    public static RenderShaderHandle shader() { return volumeShader; }
-    static ReturnState originalState() { return session.origin; }
-    static boolean originalHideGui() { return session.hideGui; }
-    static float renderedPeak() { return renderedPeak; }
-    static void interaction(boolean enabled) { interactionEnabled = enabled; }
-    static void craftVisible(boolean visible) { craftVisible = visible; }
-    static void core(boolean enabled) { coreEnabled = enabled; }
-    static void detail(boolean enabled) { detailEnabled = enabled; }
-    static void flash(float value) { flashProbe = value; }
-    static void warpTimeProbe(float value) { warpTimeProbe = value; }
-    static void cameraTimeProbe(float value) { cameraTimeProbe = value; }
-    static void craftDebug(int value) { craftDebug = value; }
-    static void indirect(float value) { indirectStrength = value; }
-    static void smoke(float value) { smokeStrength = value; }
-    static void hullTexture(float value) { STARSHIP.textureStrength(value); }
-    static void capture(boolean enabled) {
-        captureMode = enabled;
-        firstCaptureFrame = enabled;
-    }
-    static void measureGpuTime(boolean enabled) { GPU_TIMER.enabled(enabled); }
-    static ShaderParameterBlock opticsParameters() { return opticsShader.parameters(); }
-    static void opticsProbe(NebulaOpticsProbe probe) { opticsProbe = probe; }
-    static double lastGpuPassMs() { return GPU_TIMER.lastMs(); }
-    static long completedGpuQueries() { return GPU_TIMER.samples(); }
-    static double gpuPassTotalMs() { return GPU_TIMER.totalMs(); }
-    static double gpuPassMaxMs() { return GPU_TIMER.maxMs(); }
-    static boolean lastQueryDeleteVerified() { return GPU_TIMER.lastDeleteVerified(); }
-    static boolean texturesAllocated() { return TEXTURES.allocated() || STARSHIP.allocated() || graphTargetsAllocated(); }
-    static boolean graphTargetsAllocated() {
-        return graph != null && graph.allocatedTargetIds().stream().anyMatch(id -> PostProcessTargetPool.getInstance().get(id).isPresent());
-    }
-    static RenderTarget target(PostProcessGraphTarget target) {
-        return PostProcessTargetPool.getInstance().get(graph.allocatedTargetId(target)).orElseThrow();
-    }
-    static boolean lastTextureDeleteVerified() { return TEXTURES.lastDeleteVerified() && STARSHIP.lastDeleteVerified(); }
-    static int starshipTriangleCount() { return STARSHIP.triangleCount(); }
-    static long starshipAssetGeneration() { return assetGeneration; }
-    static boolean starshipPbrSlotsReady() { return STARSHIP.pbrSlotsReady(); }
-    static java.util.Map<String, Integer> detailBindings() { return STARSHIP.detailBindings(); }
-    static int renderWidth() { return renderWidth; }
-    static int renderHeight() { return renderHeight; }
+
     static void orbit(double dx, double dy) {
         cameraAzimuth += (float) dx * .225f;
         cameraElevation = Math.clamp(cameraElevation + (float) dy * .225f, -27, 48);
@@ -144,15 +85,6 @@ public final class NebulaDemo {
         NebulaCinematicAudio.stop();
         SIMULATION.reset(cinematic);
         cameraAzimuth = cameraElevation = 0;
-        interactionEnabled = craftVisible = coreEnabled = true;
-        detailEnabled = true;
-        captureMode = false;
-        flashProbe = -1;
-        warpTimeProbe = -1;
-        cameraTimeProbe = -1;
-        craftDebug = 0;
-        indirectStrength = smokeStrength = 1;
-        STARSHIP.textureStrength(1);
     }
 
     @SubscribeEvent public static void pipelines(RegisterRenderPipelinesEvent event) {
@@ -264,13 +196,6 @@ public final class NebulaDemo {
         };
         if (RenderSystem.isOnRenderThread()) release.run();
         else RenderSystem.recordRenderCall(release::run);
-        if (RenderSystem.isOnRenderThread()) deleteQueryNow();
-        else RenderSystem.recordRenderCall(NebulaDemo::deleteQueryNow);
-    }
-
-    private static void deleteQueryNow() {
-        GPU_TIMER.close();
-        opticsProbe = null;
     }
 
     /** Restore before PlayerList saves the departing player, including closing the game window. */
@@ -303,8 +228,7 @@ public final class NebulaDemo {
         Minecraft mc = Minecraft.getInstance();
         if (!autoHandled && Boolean.getBoolean("kasuga.nebula.auto") && mc.level != null && mc.player != null
                 && mc.getOverlay() == null && shadersReady(NebulaCinematic.enabled())) {
-            // The smoke runner exercises the reference rig before switching to the requested take.
-            autoHandled = start(NebulaCinematic.enabled() && !Boolean.getBoolean("kasuga.testNebula"));
+            autoHandled = start(NebulaCinematic.enabled());
         }
         var current = session;
         if (current == null) return;
@@ -318,23 +242,10 @@ public final class NebulaDemo {
             mc.setScreen(new NebulaScreen());
         }
         if (mc.level != current.world) { stop(); return; }
-        if (!mc.isPaused() && !captureMode) {
+        if (!mc.isPaused() && !NebulaRecorder.enabled()) {
             SIMULATION.tick();
             NebulaCinematicAudio.tick(SIMULATION.time(1), SIMULATION.cinematic());
         }
-    }
-
-    @SubscribeEvent public static void beforeFrame(RenderFrameEvent.Pre event) {
-        if (!active() || !captureMode) return;
-        // Zero-based sample times match the video timestamps and the audio track.
-        if (!firstCaptureFrame) SIMULATION.captureFrame(CAPTURE_FRAME_RATE);
-        firstCaptureFrame = false;
-    }
-
-    private static float captureFrameRate() {
-        int fps = Integer.getInteger("kasuga.nebula.captureFps", 30);
-        if (fps <= 0) throw new IllegalArgumentException("kasuga.nebula.captureFps must be positive");
-        return fps;
     }
 
     private static PreparedFrame prepareFrame(PostProcessGraphContext context) {
@@ -344,12 +255,11 @@ public final class NebulaDemo {
             TEXTURES.release();
             assetGeneration = volumeShader.generation();
         }
-        float partial = world.partialTick().getGameTimeDeltaPartialTick(false);
-        float time = SIMULATION.time(captureMode ? 1 : partial);
-        float warpTime = warpTimeProbe >= 0 ? warpTimeProbe : SIMULATION.warpTime(captureMode ? 1 : partial);
+        float partial = NebulaRecorder.enabled() ? 1f : world.partialTick().getGameTimeDeltaPartialTick(false);
+        float time = SIMULATION.time(partial);
+        float warpTime = SIMULATION.warpTime(partial);
         NebulaFlight.WarpState warp = NebulaFlight.sampleWarp(warpTime, SIMULATION.cinematic());
         var lightning = NebulaLightningData.pack(SIMULATION.bolts(), time, LIGHT_DATA, BOLT_DATA);
-        renderedPeak = lightning.peak();
         int segmentCount = lightning.segments(), lightCount = lightning.lights();
 
         boolean cinematic = SIMULATION.cinematic();
@@ -357,10 +267,7 @@ public final class NebulaDemo {
         NebulaFlight.fillWakeAndBounds(time, WAKE_DATA, WAKE_BOUNDS, cinematic);
 
         var target = world.mainRenderTarget();
-        renderWidth = target.width; renderHeight = target.height;
-        var camera = cameraTimeProbe >= 0
-                ? NebulaFlight.camera(craft, warp, cameraTimeProbe, target.width, target.height, cameraAzimuth, cameraElevation)
-                : SIMULATION.camera(craft, warp, target.width, target.height, cameraAzimuth, cameraElevation, captureMode ? 1 : partial);
+        var camera = SIMULATION.camera(craft, warp, target.width, target.height, cameraAzimuth, cameraElevation, partial);
         EYE.set((float) camera.x(), (float) camera.y(), (float) camera.z());
         NebulaFlight.cameraForward(camera, CAM_DIR);
         TEXTURES.uploadFrameData(time, EYE, CAM_DIR, WAKE_DATA, LIGHT_DATA, lightCount, BOLT_DATA, segmentCount, craft, warp, cinematic);
@@ -373,84 +280,69 @@ public final class NebulaDemo {
                 .mul(100f * (1.0f + warp.warpSpeed() * 0.45f));
 
         return new PreparedFrame(time, craft, warp, SIMULATION.cinematic() ? NebulaCinematic.shuttle(time) : null,
-                segmentCount, lightCount);
+                segmentCount, lightCount, lightning.peak());
     }
 
     private static void drawStarship(PostProcessGraphContext context) {
         PreparedFrame prepared = prepareFrame(context);
         context.frame().put(FRAME_STATE, prepared);
-        GPU_TIMER.begin();
-        try {
-            NebulaCinematic.Shuttle shuttle = prepared.shuttle();
-            NebulaFlight.Pose pose = prepared.craft();
-            NebulaFlight.WarpState warp = prepared.warp();
-            Vector3f stellar = NebulaCinematic.stellarDirection();
-            Vector3f lightFocus = pose.position();
-            float radius = .61f * warp.stretch();
-            if (shuttle != null) {
-                CORE.set(stellar).mul(100f).add(NebulaCinematic.berthOrigin());
-                float time = prepared.time();
-                if (time < NebulaCinematic.HULL_PASS) {
-                    // One light frustum for the whole uncut terminal-to-ship dolly.
-                    lightFocus = NebulaCinematic.berthPoint(new Vector3f(.36f,.05f,-.66f));
-                    radius = 1.26f;
-                } else if (time >= NebulaCinematic.PORT_REVEAL && time < NebulaCinematic.FOLLOW) {
-                    lightFocus = NebulaCinematic.berthPoint(new Vector3f(1.77f,.14f,-.26f));
-                    radius = 3.65f;
-                } else {
-                    radius = Math.max(radius, .78f);
-                }
-                LIGHT_EYE.set(stellar).mul(2f + 2f*radius).add(lightFocus);
+        NebulaCinematic.Shuttle shuttle = prepared.shuttle();
+        NebulaFlight.Pose pose = prepared.craft();
+        NebulaFlight.WarpState warp = prepared.warp();
+        Vector3f stellar = NebulaCinematic.stellarDirection();
+        Vector3f lightFocus = pose.position();
+        float radius = .61f * warp.stretch();
+        if (shuttle != null) {
+            CORE.set(stellar).mul(100f).add(NebulaCinematic.berthOrigin());
+            float time = prepared.time();
+            if (time < NebulaCinematic.HULL_PASS) {
+                // One light frustum for the whole uncut terminal-to-ship dolly.
+                lightFocus = NebulaCinematic.berthPoint(new Vector3f(.36f,.05f,-.66f));
+                radius = 1.26f;
+            } else if (time >= NebulaCinematic.PORT_REVEAL && time < NebulaCinematic.FOLLOW) {
+                lightFocus = NebulaCinematic.berthPoint(new Vector3f(1.77f,.14f,-.26f));
+                radius = 3.65f;
             } else {
-                CORE.set(2, 3, 8);
-                LIGHT_EYE.set(CORE).sub(lightFocus).normalize(2f).add(lightFocus);
+                radius = Math.max(radius, .78f);
             }
-            LIGHT_VP.setOrtho(-radius, radius, -radius, radius, .01f, shuttle == null ? 4f : 4f + 4f*radius)
-                    .lookAt(LIGHT_EYE, lightFocus, pose.up());
-            LIGHT_VP.invert(LIGHT_INVERSE);
-            STARSHIP.render(pose, warp, LIGHT_VP, LIGHT_EYE, context.write(NebulaPipeline.REFLECTORS),
-                    craftVisible, prepared.time(), shuttle);
-            INVERSE_VIEW.invert(CAMERA_VP);
-            CAMERA_VP.mulLocal(PROJECTION);
-            STARSHIP.render(pose, warp, CAMERA_VP, EYE, context.write(GBUFFER), craftVisible, prepared.time(), shuttle);
-            context.fullscreen(NebulaPipeline.IRRADIANCE, irradianceShader)
-                    .textureSampler("NoiseSampler", TEXTURES.noiseTexture())
-                    .uniforms(shader -> {
-                        RenderSystem.disableBlend();
-                        shader.safeGetUniform("CinematicHull").set(shuttle != null ? 1f : 0f);
-                        shader.safeGetUniform("StellarDirection").set(stellar.x, stellar.y, stellar.z);
-                        shader.safeGetUniform("Time").set(prepared.time());
-                        shader.safeGetUniform("CorePosition").set(CORE.x, CORE.y, CORE.z);
-                        shader.safeGetUniform("CraftPosition").set(pose.position().x, pose.position().y, pose.position().z);
-                        shader.safeGetUniform("CraftForward").set(pose.forward().x, pose.forward().y, pose.forward().z);
-                        shader.safeGetUniform("WarpActive").set(warp.warpActive());
-                        shader.safeGetUniform("WarpStretch").set(warp.stretch());
-                        shader.safeGetUniform("WarpDistance").set(warp.warpDistance() % 6400f);
-                    }).draw(false);
-        } catch (RuntimeException | Error failure) {
-            GPU_TIMER.end();
-            throw failure;
+            LIGHT_EYE.set(stellar).mul(2f + 2f*radius).add(lightFocus);
+        } else {
+            CORE.set(2, 3, 8);
+            LIGHT_EYE.set(CORE).sub(lightFocus).normalize(2f).add(lightFocus);
         }
+        LIGHT_VP.setOrtho(-radius, radius, -radius, radius, .01f, shuttle == null ? 4f : 4f + 4f*radius)
+                .lookAt(LIGHT_EYE, lightFocus, pose.up());
+        LIGHT_VP.invert(LIGHT_INVERSE);
+        STARSHIP.render(pose, warp, LIGHT_VP, LIGHT_EYE, context.write(NebulaPipeline.REFLECTORS),
+                prepared.time(), shuttle);
+        INVERSE_VIEW.invert(CAMERA_VP);
+        CAMERA_VP.mulLocal(PROJECTION);
+        STARSHIP.render(pose, warp, CAMERA_VP, EYE, context.write(GBUFFER), prepared.time(), shuttle);
+        context.fullscreen(NebulaPipeline.IRRADIANCE, irradianceShader)
+                .textureSampler("NoiseSampler", TEXTURES.noiseTexture())
+                .uniforms(shader -> {
+                    RenderSystem.disableBlend();
+                    shader.safeGetUniform("CinematicHull").set(shuttle != null ? 1f : 0f);
+                    shader.safeGetUniform("StellarDirection").set(stellar.x, stellar.y, stellar.z);
+                    shader.safeGetUniform("Time").set(prepared.time());
+                    shader.safeGetUniform("CorePosition").set(CORE.x, CORE.y, CORE.z);
+                    shader.safeGetUniform("CraftPosition").set(pose.position().x, pose.position().y, pose.position().z);
+                    shader.safeGetUniform("CraftForward").set(pose.forward().x, pose.forward().y, pose.forward().z);
+                    shader.safeGetUniform("WarpActive").set(warp.warpActive());
+                    shader.safeGetUniform("WarpStretch").set(warp.stretch());
+                    shader.safeGetUniform("WarpDistance").set(warp.warpDistance() % 6400f);
+                }).draw(false);
     }
 
     private static void drawVolume(PostProcessGraphContext context) {
-        try {
-            integrateVolume(context, context.frame().require(FRAME_STATE, PreparedFrame.class));
-            drawCount++;
-        } finally {
-            GPU_TIMER.end();
-        }
+        integrateVolume(context, context.frame().require(FRAME_STATE, PreparedFrame.class));
     }
 
     private static void integrateVolume(PostProcessGraphContext context, PreparedFrame prepared) {
         ShaderParameterBlock parameters = volumeShader.parameters();
         float interaction = SIMULATION.cinematic() ? prepared.warp().warpActive() : 1f;
-        parameters.setFloat("InteractionStrength", interactionEnabled ? interaction : 0f);
-        parameters.setFloat("IndirectStrength", indirectStrength);
-        parameters.setFloat("SmokeStrength", smokeStrength);
-        parameters.setFloat("CoreStrength", coreEnabled ? 1f : 0f);
-        parameters.setFloat("DetailStrength", detailEnabled ? 1f : 0f);
-        parameters.setFloat("GlobalFlash", flashProbe >= 0 ? flashProbe : renderedPeak);
+        parameters.setFloat("InteractionStrength", interaction);
+        parameters.setFloat("GlobalFlash", prepared.peak());
         parameters.setFloat("ShipScale", NebulaFlight.SHIP_SCALE);
         context.fullscreen(VOLUME, volumeShader)
                 .textureSampler("NoiseSampler", TEXTURES.noiseTexture())
@@ -501,8 +393,6 @@ public final class NebulaDemo {
                     shader.safeGetUniform("WakeSubMax1").set(WAKE_BOUNDS[15], WAKE_BOUNDS[16], WAKE_BOUNDS[17]);
                     shader.safeGetUniform("WakeSubMin2").set(WAKE_BOUNDS[18], WAKE_BOUNDS[19], WAKE_BOUNDS[20]);
                     shader.safeGetUniform("WakeSubMax2").set(WAKE_BOUNDS[21], WAKE_BOUNDS[22], WAKE_BOUNDS[23]);
-                    shader.safeGetUniform("CraftVisible").set(craftVisible ? 1f : 0f);
-                    shader.safeGetUniform("CraftDebug").set(craftDebug);
                     shader.safeGetUniform("SurfaceGrid").set(NebulaPipeline.surfaceGrid(FILM_SAMPLES));
                     shader.safeGetUniform("CinematicHull").set(SIMULATION.cinematic() ? 1f : 0f);
                     shader.safeGetUniform("CraftVelocity").set(VELOCITY.x, VELOCITY.y, VELOCITY.z);
@@ -530,20 +420,19 @@ public final class NebulaDemo {
 
     private static void bloom(PostProcessGraphContext context, PostProcessGraphTarget input,
                               PostProcessGraphTarget output) {
-        if (!SIMULATION.cinematic() || craftDebug != 0) return;
-        if (opticsProbe != null && input == VOLUME) opticsProbe.begin();
+        if (!SIMULATION.cinematic()) return;
         context.fullscreen(output, bloomShader).colorSampler("Scene", context.read(input))
                 .uniforms(shader -> {
                     RenderSystem.disableBlend();
                     shader.safeGetUniform("Extract").set(input == VOLUME ? 1f : 0f);
                 }).draw(false);
-        if (opticsProbe != null && output == NebulaPipeline.HALO) opticsProbe.afterBloom();
     }
 
     private static void present(PostProcessGraphContext context) {
         PostProcessGraphTarget main = PostProcessGraphTarget.main();
-        if (!SIMULATION.cinematic() || craftDebug != 0) {
+        if (!SIMULATION.cinematic()) {
             context.copyColor(VOLUME, main, false);
+            NebulaRecorder.presented();
             return;
         }
         PreparedFrame prepared = context.frame().require(FRAME_STATE, PreparedFrame.class);
@@ -555,13 +444,12 @@ public final class NebulaDemo {
                     RenderSystem.disableBlend();
                     shader.safeGetUniform("FilmFrame").set(filmFrame);
                 }).draw(false);
-        opticsDrawCount++;
-        if (opticsProbe != null) opticsProbe.afterResolve();
+        NebulaRecorder.presented();
     }
 
     private record PreparedFrame(float time, NebulaFlight.Pose craft, NebulaFlight.WarpState warp,
                                  NebulaCinematic.Shuttle shuttle,
-                                 int segmentCount, int lightCount) {}
+                                 int segmentCount, int lightCount, float peak) {}
 
     private static ResourceLocation id(String path) { return ResourceLocation.fromNamespaceAndPath("kasuga_demo", path); }
 
@@ -577,5 +465,5 @@ public final class NebulaDemo {
         Session(MinecraftServer server, UUID player, boolean hideGui) { this.server = server; this.player = player; this.hideGui = hideGui; }
     }
 
-    record ReturnState(ResourceKey<Level> dimension, Vec3 position, float yaw, float pitch, GameType gameMode, boolean flying) {}
+    private record ReturnState(ResourceKey<Level> dimension, Vec3 position, float yaw, float pitch, GameType gameMode, boolean flying) {}
 }

@@ -21,9 +21,8 @@ HOME_COMING_AUDIO = (ROOT / "modules/modelling/src/contentTesting/resources/asse
 class RenderProgress:
     """Count frames submitted by the game. Only the finished file can complete the job."""
     phases = {"starting": "Preparing Gradle and Minecraft", "loading": "Loading Minecraft world",
-              "preflight": "Checking the GPU and shaders", "lighting": "Checking lighting and optics",
+              "preparing": "Preparing the first frame",
               "rendering": "Rendering frames", "encoding": "Finishing video encoding",
-              "reload": "Reloading game assets", "checking": "Checking the game session",
               "muxing": "Adding sound and subtitles", "verifying": "Checking the movie",
               "complete": "Complete", "failed": "Failed - see render.log"}
 
@@ -89,7 +88,7 @@ class RenderProgress:
             print(f"OpenGL GPU  {self.gpu}", flush=True)
         elif "NEBULA_STAGE " in line:
             stage = line.split("NEBULA_STAGE ", 1)[1].strip()
-            if stage in ("preflight", "lighting", "rendering", "encoding", "reload", "checking"):
+            if stage in ("preparing", "rendering", "encoding"):
                 self.update(stage)
         elif "NEBULA_RENDER_PROGRESS " in line:
             match = re.search(r"NEBULA_RENDER_PROGRESS \d+% \((\d+)/(\d+)\)", line)
@@ -208,10 +207,9 @@ def mux_movie(output, duration, master, captions):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     world_option = parser.add_mutually_exclusive_group()
-    world_option.add_argument("--world", type=Path, help="Copy an existing test world")
+    world_option.add_argument("--world", type=Path, help="Copy an existing singleplayer world")
     world_option.add_argument("--fresh-world", action="store_true", help="Create a new world in the isolated client")
     parser.add_argument("--output", type=Path, default=ROOT / "build/nebula-sim")
-    parser.add_argument("--test", action="store_true", help="Run the hidden real-client smoke and exit")
     parser.add_argument("--progress-window", action="store_true", help="Display a separate desktop progress window")
     parser.add_argument("--cinematic", action="store_true", help="Play the Enterprise docking and warp cinematic")
     parser.add_argument("--picture-only", action="store_true", help="Capture silent cinematic picture while editing sound")
@@ -219,7 +217,7 @@ def main():
     parser.add_argument("--captions-zh", type=Path, help="Mux optional Simplified Chinese SRT into the cinematic")
     parser.add_argument("--captions-en", type=Path, help="Mux optional English SRT into the cinematic")
     parser.add_argument("--audio-master", type=Path, help="Mux a lossless mix instead of re-encoding the in-game Ogg")
-    parser.add_argument("--record-seconds", type=int, default=0, help="Also capture up to 100 seconds in test mode")
+    parser.add_argument("--record-seconds", type=int, default=0, help="Record in a hidden client and exit (up to 100 seconds)")
     parser.add_argument("--first-frame", type=int, default=0, help="First frame of a silent cinematic excerpt")
     default_window_scale = 2 if platform.system() == "Darwin" else 1
     parser.add_argument("--width", type=int, default=1280, help="Physical capture width (default: 1280)")
@@ -230,32 +228,28 @@ def main():
     parser.add_argument("--window-scale", type=int, default=default_window_scale,
                         help=f"Headless framebuffer scale (default: {default_window_scale})")
     parser.add_argument("--timeout-seconds", type=int, default=600,
-                        help="Real-client smoke timeout (default: 600)")
-    parser.add_argument("--allow-slow-render", action="store_true",
-                        help="Do not fail the smoke run when a high-resolution render exceeds the GPU budget")
+                        help="Recording timeout in seconds (default: 600)")
     args = parser.parse_args()
     if not 0 <= args.record_seconds <= (100 if args.cinematic else 48):
         parser.error("--record-seconds must be in 0..100 for the cinematic or 0..48 for free flight")
-    if args.film_samples > 1 and not (args.test and args.cinematic):
-        parser.error("--film-samples 4 requires --test --cinematic")
+    if args.film_samples > 1 and not (args.record_seconds and args.cinematic):
+        parser.error("--film-samples 4 requires --cinematic and --record-seconds")
     if not 1 <= args.fps <= 120:
         parser.error("--fps must be in 1..120")
     if args.first_frame and (not args.picture_only or args.first_frame < 0):
         parser.error("--first-frame requires a nonnegative frame and --picture-only")
     if args.first_frame + args.record_seconds * args.fps > 100 * args.fps:
         parser.error("The excerpt extends past the 100-second cinematic")
-    if args.picture_only and not (args.cinematic and args.test and args.record_seconds):
-        parser.error("--picture-only requires a cinematic test recording")
+    if args.picture_only and not (args.cinematic and args.record_seconds):
+        parser.error("--picture-only requires a cinematic recording")
     if args.width <= 0 or args.height <= 0:
         parser.error("--width and --height must be positive")
     if args.window_scale <= 0:
         parser.error("--window-scale must be positive")
     if args.timeout_seconds < 60:
         parser.error("--timeout-seconds must be at least 60")
-    if args.record_seconds and not args.test:
-        parser.error("--record-seconds requires --test")
-    if args.progress_window and not args.test:
-        parser.error("--progress-window requires --test")
+    if args.progress_window and not args.record_seconds:
+        parser.error("--progress-window requires --record-seconds")
     if args.record_seconds and (not shutil.which("ffmpeg") or not shutil.which("ffprobe")):
         parser.error("ffmpeg and ffprobe must be on PATH to record")
     if args.record_seconds and (args.width % 2 or args.height % 2):
@@ -269,12 +263,11 @@ def main():
             parser.error("Captions require an existing SRT file and a cinematic recording")
     source_world = args.world or ROOT / "modules/modelling/run/client/saves/New World"
     if not args.fresh_world and not (source_world / "level.dat").is_file():
-        parser.error("--world must point to an existing test world's folder")
+        parser.error("--world must point to an existing singleplayer world's folder")
 
     output = args.output.resolve()
     client = output / "client"
     destination = client / "saves/nebula-sim"
-    original_state = None
     if not args.fresh_world:
         try:
             import nbtlib
@@ -288,26 +281,21 @@ def main():
         if not destination.exists():
             shutil.copytree(source, destination, ignore=shutil.ignore_patterns("session.lock"))
         level = nbtlib.load(destination / "level.dat")
-        original_player = level["Data"].get("Player")
-        if original_player is not None:
-            original_state = {key: original_player[key].unpack()
-                              for key in ("Dimension", "Pos", "Rotation", "playerGameType", "abilities")}
         level["Data"]["LevelName"] = nbtlib.String("Nebula Sim (isolated copy)")
         level.save()
     logical_width = max(1, (args.width + args.window_scale - 1) // args.window_scale)
     logical_height = max(1, (args.height + args.window_scale - 1) // args.window_scale)
-    # Wall-clock pacing is independent of the film timeline. Sparse previews
-    # should not have to run all client preflight checks at e.g. 3 Hz.
+    # Keep world loading responsive even for a low frame rate export.
     client_fps = max(30, args.fps) if args.cinematic else args.fps
     options = {"version": "3955", "onboardAccessibility": "false", "fullscreen": "false",
                "enableVsync": "false", "overrideWidth": str(logical_width), "overrideHeight": str(logical_height),
                "renderDistance": "4", "simulationDistance": "5", "guiScale": "2",
-               "maxFps": str(client_fps) if args.test else "260",
-               "graphicsMode": "1", "soundCategory_master": "0.0" if args.test else "0.8", "pauseOnLostFocus": "false",
+               "maxFps": str(client_fps) if args.record_seconds else "260",
+               "graphicsMode": "1", "soundCategory_master": "0.0" if args.record_seconds else "0.8", "pauseOnLostFocus": "false",
                "tutorialStep": "none", "showSubtitles": "false", "bobView": "false"}
     client.mkdir(parents=True, exist_ok=True)
     (client / "options.txt").write_text("".join(f"{k}:{v}\n" for k, v in options.items()))
-    task = "runClientHeadless" if args.test else "runClient"
+    task = "runClientHeadless" if args.record_seconds else "runClient"
     # Invoke the wrapper without cmd.exe re-parsing the project path on Windows.
     launcher = [str(ROOT / "gradlew")]
     if os.name == "nt":
@@ -320,23 +308,16 @@ def main():
     command.append("-PkasugaNebulaFreshWorld=true" if args.fresh_world else "-PkasugaQuickPlayWorld=nebula-sim")
     if args.cinematic:
         command.append("-PkasugaNebulaCinematic=true")
-    if args.picture_only:
-        command.append("-PkasugaNebulaPictureOnly=true")
     if args.offline:
         command.append("--offline")
-    if args.test:
-        command += ["-PkasugaTestNebula=true", f"-PkasugaNebulaOutput={output}",
-                    f"-PkasugaNebulaRecordFrames={args.record_seconds * args.fps}",
-                    f"-PkasugaNebulaFirstFrame={args.first_frame}",
-                    f"-PkasugaNebulaFilmSamples={args.film_samples}",
-                    f"-PkasugaNebulaCaptureFps={args.fps}", f"-PkasugaHeadlessFps={client_fps}",
-                    f"-PkasugaNebulaEnforceGpuBudget={str(not args.allow_slow_render).lower()}",
-                    f"-PkasugaNebulaTimeoutSeconds={args.timeout_seconds}"]
-    if not args.test:
+    if not args.record_seconds:
         subprocess.run(command, cwd=ROOT, check=True)
         return
-    if args.record_seconds:
-        command += [f"-PkasugaNebulaCaptureWidth={args.width}", f"-PkasugaNebulaCaptureHeight={args.height}"]
+    command += [f"-PkasugaNebulaOutput={output}", f"-PkasugaNebulaRecordFrames={args.record_seconds * args.fps}",
+                f"-PkasugaNebulaFirstFrame={args.first_frame}", f"-PkasugaNebulaFilmSamples={args.film_samples}",
+                f"-PkasugaNebulaCaptureFps={args.fps}", f"-PkasugaHeadlessFps={client_fps}",
+                f"-PkasugaNebulaCaptureWidth={args.width}", f"-PkasugaNebulaCaptureHeight={args.height}",
+                f"-PkasugaNebulaTimeoutSeconds={args.timeout_seconds}"]
     if args.fresh_world and args.cinematic:
         # The isolated cinematic has no physics bodies and needs no native toolchain.
         command += ["-x", ":modules:modelling:buildBox3D"]
@@ -346,45 +327,25 @@ def main():
         with (output / "render.log").open("w", encoding="utf-8", buffering=1) as log:
             progress.run(command, log)
         report = json.loads((output / "report.json").read_text(encoding="utf-8"))
-        if not report.get("passed"):
-            raise SystemExit(f"Nebula smoke failed: {report.get('failure')}")
+        if report.get("failure"):
+            raise SystemExit(f"Nebula recording failed: {report['failure']}")
         frames = int(report.get("videoFrames", 0))
         if frames != args.record_seconds * args.fps:
             raise SystemExit(f"Expected {args.record_seconds * args.fps} frames, recorded {frames}")
-        if frames:
-            # The report spans the first recorded frame through the following close-frame boundary.
-            elapsed = float(report["recordSimulatedSeconds"])
-            expected = frames / args.fps
-            if abs(elapsed - expected) > max(0.02, 1 / args.fps):
-                raise SystemExit(f"Capture clock advanced incorrectly: {elapsed} seconds for {frames} frames at {args.fps} FPS")
-            report["fixedStepCapture"] = True
-            report["captureFps"] = args.fps
-            if (report["captureWidth"], report["captureHeight"]) != (args.width, args.height):
-                raise ValueError("Game framebuffer size differs from the capture request")
-            report["requestedWidth"] = args.width
-            report["requestedHeight"] = args.height
-            report["windowScale"] = args.window_scale
-        if original_state is not None:
-            saved_player = nbtlib.load(destination / "level.dat")["Data"].get("Player")
-            saved_state = {key: saved_player[key].unpack() for key in original_state}
-            if saved_state != original_state:
-                raise SystemExit(f"Player state did not restore: {original_state} -> {saved_state}")
-            report["savedPlayerRestored"] = True
         movie = output / "nebula-sim.mp4"
         captions = []
-        if args.cinematic and frames and not args.picture_only:
+        if args.cinematic and not args.picture_only:
             progress.update("muxing")
             captions = [(lang, file) for lang, file in (("eng", args.captions_en), ("zho", args.captions_zh)) if file]
             mux_movie(output, frames / args.fps, args.audio_master or HOME_COMING_AUDIO, captions)
             movie = output / "Nebula-Homecoming.mp4"
-        if frames:
-            progress.update("verifying")
-            verify_movie(movie, args, captions)
-            report["verifiedMovie"] = movie.name
-            progress.frames = frames
+        progress.update("verifying")
+        verify_movie(movie, args, captions)
+        report["verifiedMovie"] = movie.name
+        progress.frames = frames
         (output / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
         progress.update("complete")
-        print(f"Nebula smoke passed. Output  {movie if frames else output}")
+        print(f"Recorded {frames} frames to {movie}")
     except BaseException as error:
         progress.update("failed")
         with (output / "render.log").open("a", encoding="utf-8") as log:

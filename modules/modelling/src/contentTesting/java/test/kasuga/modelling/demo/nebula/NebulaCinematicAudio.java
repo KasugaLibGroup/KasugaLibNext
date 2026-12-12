@@ -13,14 +13,13 @@ final class NebulaCinematicAudio {
 
     private NebulaCinematicAudio() {}
 
-    static SimpleSoundInstance soundtrack() {
+    private static SimpleSoundInstance soundtrack() {
         // The two-argument UI factory applies a 0.25 gain intended for interface clicks.
         // Preserve the headroom and dialogue level of the mastered stereo mix.
         return SimpleSoundInstance.forUI(MIX, 1f, 1f);
     }
 
     static void tick(float seconds, boolean cinematic) {
-        if (Boolean.getBoolean("kasuga.testNebula")) return;
         if (!cinematic) {
             stop();
             return;
