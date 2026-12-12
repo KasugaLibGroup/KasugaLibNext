@@ -17,8 +17,8 @@ final class NebulaTextures {
     static final float STARSHIP_HALF_X = 0.42f;
     static final float STARSHIP_HALF_Y = 0.23f;
     static final float STARSHIP_HALF_Z = 0.66f;
-    static final float NACELLE_AXIS_X = 0.255f;
-    static final float NACELLE_AXIS_Y = 0.115f;
+    static final float NACELLE_AXIS_X = 0.116f;
+    static final float NACELLE_AXIS_Y = 0.054f;
     static final float NACELLE_NOZZLE_Z = -0.56f;
     static final int NOISE_SIZE = 64;
     static final int CELL_PERIOD = 8;
@@ -44,7 +44,6 @@ final class NebulaTextures {
     private int visibleDustCount;
     private final org.joml.Vector4f nacelleParticleSphere = new org.joml.Vector4f();
     private int visibleNacelleParticleCount = 64;
-    private boolean lastDeleteVerified = true;
 
     int noiseTexture() { return noiseTexture.id(); }
     int cellTexture() { return cellTexture.id(); }
@@ -53,8 +52,6 @@ final class NebulaTextures {
     int visibleDustCount() { return visibleDustCount; }
     org.joml.Vector4f nacelleParticleSphere() { return nacelleParticleSphere; }
     int visibleNacelleParticleCount() { return visibleNacelleParticleCount; }
-    boolean allocated() { return noiseTexture != null || cellTexture != null || dataBufferObject != null; }
-    boolean lastDeleteVerified() { return lastDeleteVerified; }
 
     void ensureReady() {
         RenderSystem.assertOnRenderThread();
@@ -80,7 +77,7 @@ final class NebulaTextures {
 
     void uploadFrameData(float time, Vector3f eye, Vector3f camForward, float[] wake,
                          float[] lightData, int lightCount, float[] boltData, int segmentCount,
-                         NebulaFlight.Pose craft, NebulaFlight.WarpState warp) {
+                         NebulaFlight.Pose craft, NebulaFlight.WarpState warp, boolean cinematic) {
         ensureReady();
         dataBuffer.clear();
         // Row 0: 24 stern wake samples [0..23], 2 bolt point lights [24..25].
@@ -192,7 +189,7 @@ final class NebulaTextures {
 
             float trailDist = u * maxReach;
             float sampleT = time - (trailDist / 2.6f);
-            var histPose = NebulaFlight.sample(sampleT);
+            NebulaFlight.Pose histPose = cinematic ? craft : NebulaFlight.sample(sampleT);
 
             float nozX = engineSign * NACELLE_AXIS_X * NebulaFlight.SHIP_SCALE;
             float nozY = NACELLE_AXIS_Y * NebulaFlight.SHIP_SCALE;
@@ -201,7 +198,7 @@ final class NebulaTextures {
             var baseP = new Vector3f(histPose.position())
                     .fma(nozX, histPose.right())
                     .fma(nozY, histPose.up())
-                    .fma(nozZ, histPose.forward());
+                    .fma(cinematic ? nozZ - trailDist : nozZ, histPose.forward());
 
             float swirl = u * (14.0f + 6.0f * engineSign) + i * 2.39996f + time * 4.5f;
             float spread = highSpeedWarp ? (0.010f + 0.075f * u) : (0.008f + 0.036f * u);
@@ -276,25 +273,24 @@ final class NebulaTextures {
 
     private void deleteNow() {
         RenderSystem.assertOnRenderThread();
-        boolean verified = true;
         if (noiseTexture != null) {
-            int retired = noiseTexture.id();
-            noiseTexture.close(); verified &= !org.lwjgl.opengl.GL11.glIsTexture(retired); noiseTexture = null;
+            noiseTexture.close();
+            noiseTexture = null;
         }
         if (cellTexture != null) {
-            int retired = cellTexture.id();
-            cellTexture.close(); verified &= !org.lwjgl.opengl.GL11.glIsTexture(retired); cellTexture = null;
+            cellTexture.close();
+            cellTexture = null;
         }
         if (dataBufferObject != null) {
-            int retiredBuffer = dataBufferObject.getBufferId(), retiredTexture = dataBufferObject.getTextureId();
-            try { dataBufferObject.close(); } catch (Exception failure) { verified = false; }
-            verified &= dataBufferObject.isClosed() && !GL15.glIsBuffer(retiredBuffer)
-                    && !org.lwjgl.opengl.GL11.glIsTexture(retiredTexture);
+            try {
+                dataBufferObject.close();
+            } catch (Exception failure) {
+                com.mojang.logging.LogUtils.getLogger().warn("Could not release the Nebula data buffer", failure);
+            }
             dataBufferObject = null;
         }
         dataBuffer = null;
         dataStorage = null;
-        lastDeleteVerified = verified;
     }
 
     static byte[] buildNoiseLutRgba() {

@@ -29,12 +29,12 @@ uniform vec3 WakeSubMax1;
 uniform vec3 WakeSubMin2;
 uniform vec3 WakeSubMax2;
 uniform float InteractionStrength;
-uniform float CraftVisible;
 uniform float CoreStrength;
 uniform float DetailStrength;
 uniform float GlobalFlash;
 uniform float ShipScale;
-uniform int CraftDebug;
+uniform float CinematicHull;
+uniform int SurfaceGrid;
 uniform float IndirectStrength;
 uniform float SmokeStrength;
 uniform vec3 CraftVelocity;
@@ -52,20 +52,28 @@ uniform vec2 WarpShock;
 uniform vec4 NacelleParticleSphere;
 uniform int NacelleParticleCount;
 
-const vec3 CORE = vec3(2.0, 3.0, 8.0);
+uniform vec3 CorePosition;
+uniform vec3 Nozzle;
+uniform vec4 ShuttlePose;
+uniform vec3 BerthOrigin;
+uniform vec3 StellarDirection;
+uniform float JumpOrigin;
+uniform vec3 ImpulsePort;
+uniform float ImpulsePower;
+uniform float ShuttlePower;
+uniform float JumpAge;
+uniform mat4 CameraVP;
+uniform mat4 LightVP;
+uniform mat4 LightInverse;
+uniform sampler2D IrradianceSampler;
+uniform sampler2D ReflectorPaint;
+uniform sampler2D ReflectorNormal;
+uniform sampler2D ReflectorDepth;
 const int MARCH_STEPS = 72;
 in vec2 texCoord;
 out vec4 fragColor;
 
-// 16 KB L1-pinned hardware-bilinear 3D value noise using paired (z, z+1) RG channels.
-float noise(vec3 p) {
-    vec3 i = mod(floor(p), 64.0);
-    vec3 f = fract(p);
-    f = f * f * (3.0 - 2.0 * f);
-    vec2 uv = (i.xy + vec2(37.0, 17.0) * i.z + f.xy + .5) * (1.0 / 64.0);
-    vec2 rg = textureLod(NoiseSampler, uv, 0.0).rg;
-    return mix(rg.x, rg.y, f.z);
-}
+#moj_import <kasuga_demo:nebula_density.glsl>
 
 float fbm(vec3 p) {
     float value = .019, amplitude = .553;
@@ -107,7 +115,7 @@ float baseDensity(vec3 p, float rayDist, float timeTwist, vec3 flow) {
     float warpMorph = clamp(WarpActive + (WarpStretch - 1.0) * 0.55, 0.0, 1.3);
     if (warpMorph > 0.001) {
         float latDist = length(p - CraftPosition - CraftForward * dot(p - CraftPosition, CraftForward));
-        radius += smoothstep(2.6, 0.6, latDist) * (0.85 * warpMorph);
+        radius += (1.0 - smoothstep(.6, 2.6, latDist)) * (0.85 * warpMorph);
     }
 
     if (radius < 1.48 && corridorBand <= .001) return 0.0;
@@ -123,7 +131,7 @@ float baseDensity(vec3 p, float rayDist, float timeTwist, vec3 flow) {
         vec3 lat = toP - CraftForward * along;
         float latDist = length(lat);
         vec3 latDir = latDist > 1e-4 ? lat / latDist : CraftRight;
-        float push = smoothstep(2.0, 0.2, latDist) * (0.35 * warpMorph);
+        float push = (1.0 - smoothstep(.2, 2.0, latDist)) * (0.35 * warpMorph);
         vec3 warpShift = CraftForward * (WarpDistance * 0.65);
         p = CraftPosition + (lat + latDir * push) + CraftForward * (along * axialScale) + warpShift;
     }
@@ -142,48 +150,6 @@ float baseDensity(vec3 p, float rayDist, float timeTwist, vec3 flow) {
         corridorMist = (.95 + 2.35 * strata) * wisps * corridorBand * (1.0 - rift) * camClear;
     }
     return ((folds + wall) * (.003 + .997 * rift) + corridorMist) * envelope;
-}
-
-// Fast 2-tap coarse occlusion field for blurred shadow marches.
-float coarseDensity(vec3 p, float timeTwist, vec3 flow) {
-    vec3 q = p * vec3(1.0 / 21.0, 1.0 / 12.0, 1.0 / 15.0);
-    float qLen2 = dot(q, q);
-    if (qLen2 >= 1.20) return 0.0;
-    float envelope = qLen2 < .12 ? 1.0 : 1.0 - smoothstep(.35, 1.05, sqrt(qLen2));
-
-    float pY = p.y;
-    float corridorBand = (1.0 - smoothstep(.30, 1.05, pY)) * smoothstep(-2.4, -.95, pY);
-    float a = .035 * pY + timeTwist;
-    float a2 = a * a;
-    float sa = a * (1.0 - a2 * .166667), ca = 1.0 - a2 * (.5 - a2 * .041667);
-    vec2 twXZ = mat2(ca, -sa, sa, ca) * p.xz;
-
-    vec2 canyon = vec2(twXZ.x, pY) - vec2(2.0 + sin(twXZ.y * .18) * .8, 2.0 + cos(twXZ.y * .12) * .8);
-    float radius = length(canyon * vec2(.9, 1.2));
-
-    float warpMorph = clamp(WarpActive + (WarpStretch - 1.0) * 0.55, 0.0, 1.3);
-    if (warpMorph > 0.001) {
-        float latDist = length(p - CraftPosition - CraftForward * dot(p - CraftPosition, CraftForward));
-        radius += smoothstep(2.6, 0.6, latDist) * (0.85 * warpMorph);
-    }
-
-    if (radius < 2.25 && corridorBand <= .001) return 0.0;
-    float rift = smoothstep(2.70, 4.50, radius);
-    if (rift <= .001 && corridorBand <= .001) return 0.0;
-
-    if (warpMorph > 0.001) {
-        float axialScale = mix(1.0, 0.15, clamp(warpMorph, 0.0, 1.0));
-        vec3 toP = p - CraftPosition;
-        float along = dot(toP, CraftForward);
-        vec3 warpShift = CraftForward * (WarpDistance * 0.65);
-        p = CraftPosition + (toP - CraftForward * along) + CraftForward * (along * axialScale) + warpShift;
-    }
-
-    float broad = .14 + .72 * noise(p * .145 + flow);
-    float detail = .15 + .70 * noise(p * .46 + flow * .46 + broad * 3.5);
-    float folds = max(0.0, broad * .6 + detail * .5 + .06 - .60) * 8.6;
-    float corridorMist = corridorBand > .001 ? (1.1 + 1.8 * smoothstep(.28, .74, broad * .55 + detail * .45)) * .70 * corridorBand * (1.0 - rift) : 0.0;
-    return (folds * (.003 + .997 * rift) + corridorMist) * envelope;
 }
 
 // Seamless trilinear lookup into 144 KB 32^3 Worley normal+distance atlas (1-texel wrap border per slice).
@@ -362,6 +328,12 @@ float density(vec3 p, float rayDist, bool checkWake, float transmittance, float 
         d = d * (1.0 + ridge * 2.2 + bow * 1.5)
           + ridge * (.36 + 2.05 * ambient) + bow * (.26 + 1.70 * ambient);
     }
+    if (CinematicHull > .0) {
+        // Keep the apron and departure corridor clear in berth coordinates, even in wide shots.
+        vec3 yard = mat3(CraftInverse) * (p - BerthOrigin) / ShipScale;
+        vec3 outside = max(abs(yard - vec3(1.55, .15, 1.5)) - vec3(2.45, 1.0, 3.35), vec3(0.0));
+        d *= smoothstep(.0, 2.15, length(outside));
+    }
     normal = vec3(0.0, 1.0, 0.0);
     if (d > .035 && transmittance > .08 && DetailStrength > .5) {
         float detailFade = 1.0 - smoothstep(12.0, 32.0, rayDist);
@@ -410,8 +382,8 @@ bool sampleCraft(vec2 uv, vec3 ro, vec3 rd, out float hit, out vec3 p,
     surface = vec4(0.0);
     normalData = vec4(0.0, 1.0, 0.0, 1.0);
     pbr = vec4(0.0, .8, 1.0, 0.0);
-    if (CraftVisible < .5) return false;
-    float depth = textureLod(CraftDepthSampler, uv, 0.0).r;
+    ivec2 pixel = ivec2(uv * vec2(textureSize(CraftDepthSampler, 0)));
+    float depth = texelFetch(CraftDepthSampler, pixel, 0).r;
     if (depth >= .999999) return false;
     vec4 viewPoint = InverseProjection * vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
     if (abs(viewPoint.w) < 1e-6) return false;
@@ -421,9 +393,9 @@ bool sampleCraft(vec2 uv, vec3 ro, vec3 rd, out float hit, out vec3 p,
     hit = dot(delta, rd);
     if (hit <= .001 || hit > 1e5) return false;
     p = worldPoint;
-    surface = textureLod(CraftSurfaceSampler, uv, 0.0);
-    normalData = textureLod(CraftNormalSampler, uv, 0.0);
-    pbr = textureLod(CraftPbrSampler, uv, 0.0);
+    surface = texelFetch(CraftSurfaceSampler, pixel, 0);
+    normalData = texelFetch(CraftNormalSampler, pixel, 0);
+    pbr = texelFetch(CraftPbrSampler, pixel, 0);
     if (dot(normalData.xyz, normalData.xyz) < .25) return false;
     normalData.xyz = normalize(normalData.xyz);
     return true;
@@ -445,8 +417,9 @@ vec4 volume(vec3 ro, vec3 rd, vec3 invRd, float nearT, float farT) {
     float transmittance = 1.0, visibility = 1.0, previousDensity = 0.0;
     int shadowTick = 0, emptyRun = 0;
     vec3 color = vec3(0.0);
-    const float invSteps = 1.0 / float(MARCH_STEPS);
-    for (int i = 0; i < MARCH_STEPS; i++) {
+    int steps = CinematicHull > .0 ? 2 * MARCH_STEPS : MARCH_STEPS;
+    float invSteps = 1.0 / float(steps);
+    for (int i = 0; i < steps; i++) {
         float uMid = (float(i) + jitter) * invSteps;
         float t = nearT + span * (uMid * (.12 + .88 * uMid));
         bool checkWake = rayHitsWake && t >= wakeSpan.x && t <= wakeSpan.y;
@@ -456,7 +429,7 @@ vec4 volume(vec3 ro, vec3 rd, vec3 invRd, float nearT, float farT) {
         float d = density(p, t, checkWake, transmittance, timeTwist, flow, disturbance, normal, smokeDensity);
         if (d <= .002) {
             previousDensity = 0.0;
-            if (!checkWake && emptyRun >= 1 && i + 1 < MARCH_STEPS) {
+            if (!checkWake && emptyRun >= 1 && i + 1 < steps) {
                 float uNext = (float(i + 1) + jitter) * invSteps;
                 float tNext = nearT + span * (uNext * (.12 + .88 * uNext));
                 if (!rayHitsWake || tNext < wakeSpan.x || tNext > wakeSpan.y) {
@@ -477,10 +450,10 @@ vec4 volume(vec3 ro, vec3 rd, vec3 invRd, float nearT, float farT) {
 
         float u0 = float(i) * invSteps, u1 = float(i + 1) * invSteps;
         float stepSize = span * (u1 * (.12 + .88 * u1) - u0 * (.12 + .88 * u0));
-        vec3 toCore = CORE - p;
+        vec3 toCore = CinematicHull > .0 ? StellarDirection * 9.0 : CorePosition - p;
         float coreDist2 = max(dot(toCore, toCore), .0001);
         vec3 lightDirection = toCore * inversesqrt(coreDist2);
-        if ((shadowTick++ & 3) == 0 || previousDensity <= .002) {
+        if ((shadowTick++ & (CinematicHull > .0 ? 1 : 3)) == 0 || previousDensity <= .002) {
             float occlusion = shadowDensity(p + lightDirection * .62, timeTwist, flow) * 1.15
                             + coarseDensity(p + lightDirection * 3.4, timeTwist, flow) * 4.1;
             visibility = exp(-occlusion * 1.35);
@@ -623,7 +596,7 @@ vec3 starlight(vec3 ro, vec3 rd, float maxT) {
 }
 
 vec3 coreRadiance(vec3 ro, vec3 rd) {
-    vec3 delta = CORE - ro;
+    vec3 delta = CorePosition - ro;
     float along = dot(delta, rd);
     if (along <= 0.0) return vec3(0.0);
     vec3 perp = delta - rd * along;
@@ -633,17 +606,14 @@ vec3 coreRadiance(vec3 ro, vec3 rd) {
     return (vec3(.22, .48, 1.0) * halo + vec3(.78, .90, 1.0) * disk) * CoreStrength;
 }
 
-vec3 filmic(vec3 x) {
-    x = max(x, vec3(0.0));
-    return clamp((x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14), 0.0, 1.0);
-}
+#moj_import <kasuga_demo:nebula_film.glsl>
 
 vec3 warpParallaxStars(vec3 ro, vec3 rd, float maxT) {
     float warpEffect = clamp(WarpActive * 1.15 + smoothstep(1.45, 2.70, WarpStretch) * 0.60, 0.0, 1.3);
     if (warpEffect < 0.02) return vec3(0.0);
 
     float rdDotF = dot(rd, CraftForward);
-    float poleFade = smoothstep(0.992, 0.935, abs(rdDotF));
+    float poleFade = 1.0 - smoothstep(.935, .992, abs(rdDotF));
     if (poleFade <= 0.001) return vec3(0.0);
 
     vec3 dOrig = ro - CraftPosition;
@@ -764,7 +734,7 @@ vec3 nacelleParticles(vec3 ro, vec3 rd, float maxT) {
 // continuous, broken smoke body instead of two detached screen-space streaks.
 vec3 warpEnginePlume(vec3 ro, vec3 rd, float maxT) {
     float drive = clamp(WarpActive + smoothstep(1.12, 2.70, WarpStretch) * .88
-            + WarpCharge * .14, 0.0, 1.30);
+            + WarpCharge * .14 + CinematicHull * WarpFlash * .84, 0.0, 1.30);
     if (drive < .035) return vec3(0.0);
 
     float drive01 = smoothstep(.08, 1.0, drive);
@@ -773,9 +743,24 @@ vec3 warpEnginePlume(vec3 ro, vec3 rd, float maxT) {
     for (int engine = 0; engine < 2; engine++) {
         float side = engine == 0 ? -1.0 : 1.0;
         vec3 nozzle = CraftPosition
-                + CraftRight * (side * .255 * ShipScale)
-                + CraftUp * (.115 * ShipScale)
-                - CraftForward * (.56 * ShipScale);
+                + CraftRight * (side * Nozzle.x * ShipScale)
+                + CraftUp * (Nozzle.y * ShipScale)
+                + CraftForward * (Nozzle.z * ShipScale * max(WarpStretch, 1.0));
+        // The engine trails share their endpoints with the actual nozzle geometry.
+        // Integrate along the optical ray so the hull can eclipse the far trail.
+        if (CinematicHull > .0 && JumpAge >= -.15) {
+            vec2 beam = segmentRay(ro, rd, nozzle, nozzle - CraftForward * 3.4);
+            if (beam.y > .0 && beam.y < maxT) {
+                float axial = max(.0, dot(nozzle - ro - rd * beam.y, CraftForward));
+                float lengthScale = .22 + 1.21 * WarpActive + .30 * WarpFlash;
+                float fade = exp(-axial / lengthScale) * (1.0 - smoothstep(2.4, 3.4, axial));
+                float radius = .021 + .016 * WarpFlash + .009 * axial;
+                float d2 = beam.x * beam.x / (radius * radius);
+                float spine = exp(-d2 * 2.1) * (.15 + 1.08 * WarpActive + 2.8 * WarpFlash);
+                float aura = exp(-d2 * .19) * (.08 + .34 * WarpActive + .92 * WarpFlash);
+                color += fade * (vec3(.52,.91,1.35) * spine + vec3(.082,.39,.94) * aura);
+            }
+        }
         for (int puff = 0; puff < 12; puff++) {
             float u = (float(puff) + .5) / 12.0;
             float phase = Time * (.72 + .10 * drive) + u * 7.4 + side * 1.7;
@@ -785,7 +770,7 @@ vec3 warpEnginePlume(vec3 ro, vec3 rd, float maxT) {
             // Let the two nozzle strands merge downstream. The near field keeps
             // the engine separation readable; the far field becomes one wake.
             float merge = smoothstep(.16, .74, u);
-            center += CraftRight * (-side * .18 * ShipScale * merge);
+            center += CraftRight * (-side * Nozzle.x * ShipScale * merge);
             float curl = sin(phase * 1.17 + u * 8.0) * (.010 + .16 * u)
                     + sin(phase * .43 - u * 11.0) * (.006 + .08 * u);
             float lift = cos(phase * .91 - u * 6.0) * (.008 + .12 * u)
@@ -806,6 +791,7 @@ vec3 warpEnginePlume(vec3 ro, vec3 rd, float maxT) {
             float coolTrail = smoothstep(.18, .62, u);
             float nearFade = 1.0 - smoothstep(.40, .78, u);
             vec3 plumeColor = mix(vec3(.58, .23, .08), vec3(.12, .25, .31), coolTrail);
+            if (CinematicHull > .0) plumeColor = mix(vec3(.17, .49, .86), vec3(.09, .21, .37), coolTrail);
             color += plumeColor * (blob * nearFade * (.22 + .30 * drive) + body * (.08 + .08 * drive));
         }
     }
@@ -856,12 +842,16 @@ vec3 warpFlashEffect(vec3 ro, vec3 rd, bool hitCraft) {
     float streak = exp(-ry * ry * 5000.0) * exp(-rx * rx * 220.0);
     vec3 col = mix(vec3(0.25, 0.65, 1.2), vec3(0.9, 0.96, 1.0), WarpFlash);
     float occ = hitCraft ? 0.15 : 1.0;
-    return col * ((core * .38 * occ + streak * .045) * (WarpFlash * 0.25));
+    float intensity = CinematicHull > .0 ? 1.68 : .25;
+    return col * ((core * .38 * occ + streak * .045) * (WarpFlash * intensity));
 }
 
-void main() {
-    vec4 view = InverseProjection * vec4(texCoord * 2.0 - 1.0, 1.0, 1.0);
+#moj_import <kasuga_demo:nebula_cinematic_medium.glsl>
+
+vec4 traceRay(vec2 uv, float angularStep) {
+    vec4 view = InverseProjection * vec4(uv * 2.0 - 1.0, 1.0, 1.0);
     vec3 rd = normalize((InverseView * vec4(normalize(view.xyz / max(abs(view.w), .00001)), 0.0)).xyz);
+    vec3 opticalRay = rd;
     vec3 ro = Eye;
 
     // 1. Sample the standalone OBJ color/normal/depth buffers rendered with this exact optical view.
@@ -870,21 +860,16 @@ void main() {
     vec4 craftNormal = vec4(0.0, 1.0, 0.0, 0.0);
     vec4 craftPbr = vec4(0.0, .8, 1.0, 0.0);
     float hit = 1e6;
-    bool hitCraft = sampleCraft(texCoord, ro, rd, hit, craftPoint, craftMaterial, craftNormal, craftPbr);
-    vec3 craftCol = hitCraft ? craftSurface(craftPoint, craftMaterial, craftNormal, craftPbr) : vec3(0.0);
-    // Opt-in GPU smoke probes: exact SDF silhouette and its isolated, display-mapped material.
-    if (CraftDebug == 1) {
-        fragColor = vec4(hitCraft ? vec3(1.0) : vec3(0.0), 1.0);
-        return;
-    }
-    if (CraftDebug == 2) {
-        fragColor = vec4(pow(filmic(craftCol * .72), vec3(1.0 / 2.2)), 1.0);
-        return;
-    }
+    bool hitCraft = sampleCraft(uv, ro, rd, hit, craftPoint, craftMaterial, craftNormal, craftPbr);
+    vec3 craftCol = hitCraft ? craftSurface(uv, craftPoint, craftMaterial, craftNormal, craftPbr) : vec3(0.0);
 
     // 2. Pre-warp undisturbed ray effects: particles and lightning on UNBENT rd!
-    vec3 nacelleCol = nacelleParticles(ro, rd, hit);
-    vec3 boltCol = lightning(ro, rd, hit);
+    vec3 nacelleCol = vec3(0.0);
+    if (CinematicHull == .0 || WarpCharge > .01) {
+        nacelleCol = nacelleParticles(ro, rd, hit) * (CinematicHull > .0 ? WarpCharge : 1.0);
+    }
+    vec3 boltCol = CinematicHull > .0 ? vec3(0.0) : lightning(ro, rd, hit);
+
 
     // 3. In-place warp space ray modification (Alcubierre metric lens + aberration)
     float metricActive = clamp(WarpActive + smoothstep(1.15, 2.65, WarpStretch) * 0.65 + pow(WarpCharge, 3.5) * 0.08, 0.0, 1.35);
@@ -901,8 +886,9 @@ void main() {
         float outerMask = smoothstep(0.65, 1.55, bubbleMetric);
 
         // Gravitational lens deflection at the bubble boundary (soft, non-caustic)
-        if (bubbleMetric > 0.50 && bubbleMetric < 3.2) {
-            float lensWave = exp(-pow((bubbleMetric - 1.15) / 0.78, 2.0));
+        if (bubbleMetric > .001 && bubbleMetric < 3.2) {
+            float wave = (bubbleMetric - 1.15) / .78;
+            float lensWave = exp(-wave * wave) * smoothstep(.0, .72, bubbleMetric);
             vec3 lensCenterDir = normalize(CraftPosition - (ro + rd * tClosest));
             rd = normalize(rd + lensCenterDir * (lensWave * metricActive * 0.065));
         }
@@ -924,7 +910,12 @@ void main() {
     vec3 signs = mix(vec3(-1.0), vec3(1.0), greaterThanEqual(rd, vec3(0.0)));
     vec3 invRd = signs / max(abs(rd), vec3(1e-6));
 
-    vec3 background = vec3(.0015, .002, .004) + coreRadiance(ro, rd);
+    vec3 background = vec3(.0015, .002, .004);
+    if (CinematicHull > .0) {
+        background += (cinematicFarStars(rd, angularStep) + distantDust(rd) * 1.5) * (1.0 - .92 * WarpActive);
+    } else {
+        background += coreRadiance(ro, rd);
+    }
 
     float b = dot(ro, rd), c = dot(ro, ro) - 484.0;
     float discriminant = b * b - c;
@@ -941,7 +932,13 @@ void main() {
             float rootE = sqrt(discE);
             float nearT = max(sphereNear, (-bE - rootE) / aE);
             float farT = min(sphereFar, (-bE + rootE) / aE);
-            if (farT > nearT) cloud = volume(ro, rd, invRd, nearT, farT);
+            // The advected wake can extend beyond the stationary dust volume.
+            // Fade its local integration near the boundary, leaving the
+            // travelling streams and the nozzle paths continuous in open space.
+            float exitFade = CinematicHull * WarpActive * smoothstep(.68, .96, length(roE));
+            if (farT > nearT && exitFade < 1.0) {
+                cloud = mix(volume(ro, rd, invRd, nearT, farT), cloud, exitFade);
+            }
         }
         // The volume march stops at the hull, so cloud.rgb is foreground dust.
         // During warp that foreground layer is dense enough to wash out the ship;
@@ -959,8 +956,36 @@ void main() {
 
     // Nacelle wake particles, localized engine plume and warp flash
     color += nacelleCol;
-    color += warpEnginePlume(ro, rd, hit);
+    color += warpEnginePlume(ro, CinematicHull > .0 ? opticalRay : rd, hit);
     color += warpFlashEffect(ro, rd, hitCraft);
+    if (CinematicHull > .0) {
+        if (!hitCraft) color = cinematicWarpStream(ro, opticalRay, color, angularStep);
+        color += impulseExhaust(ro, opticalRay, hit) + ionWake(ro, opticalRay, hit);
+        return vec4(clamp(color, 0.0, 60000.0), 1.0);
+    }
+    return vec4(pow(filmic(color * .72), vec3(1.0 / 2.2)), 1.0);
+}
 
-    fragColor = vec4(pow(filmic(color * .72), vec3(1.0 / 2.2)), 1.0);
+void main() {
+    // Resolve complete sub-rays in linear HDR. Never blend depths, normals or
+    // material IDs across an occluder. No history is carried between shots.
+    ivec2 base = ivec2(gl_FragCoord.xy) * SurfaceGrid;
+    int rays = SurfaceGrid * SurfaceGrid;
+    if (SurfaceGrid == 2 && CinematicHull > 0.0 && WarpCharge <= .0) {
+        // Skip empty sky only if all four coverage samples miss. Warp needs
+        // the full grid even over sky for the rapidly moving optical trails.
+        float z0 = min(texelFetch(CraftDepthSampler, base, 0).r,
+                       texelFetch(CraftDepthSampler, base + ivec2(1,0), 0).r);
+        float z1 = min(texelFetch(CraftDepthSampler, base + ivec2(0,1), 0).r,
+                       texelFetch(CraftDepthSampler, base + ivec2(1,1), 0).r);
+        if (min(z0,z1) >= .999999) rays = 1;
+    }
+    vec2 pixel = 1.0 / vec2(textureSize(CraftDepthSampler, 0));
+    float angularStep = 2.0 * InverseProjection[1][1] * pixel.y * (rays == 1 ? float(SurfaceGrid) : 1.0);
+    vec4 sum = vec4(0.0);
+    for (int i = 0; i < rays; ++i) {
+        vec2 offset = vec2(i % 2, i / 2) - .5;
+        sum += traceRay(rays == 1 ? texCoord : texCoord + offset * pixel, angularStep);
+    }
+    fragColor = sum / float(rays);
 }

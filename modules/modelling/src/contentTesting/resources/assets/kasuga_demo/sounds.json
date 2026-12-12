@@ -1,0 +1,7 @@
+{
+  "nebula_homecoming": {
+    "sounds": [
+      { "name": "kasuga_demo:nebula/homecoming", "stream": true }
+    ]
+  }
+}
