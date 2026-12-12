@@ -138,6 +138,62 @@ treats filtered blocks and fluids as air. Block rules also run on chunk workers 
 thread-safe conditions. The `PLAYER` handle subscribes to the shared native frame. See the
 [game scripting API](game-scripting.md) for the script entry point.
 
+## God View clicks and picking
+
+For Free/Fixed cameras, call on the render thread from an output callback or mouse handler. Use the
+displayed image's top-left as origin, Y down, with cursor and image size in the same units. Exclude
+letterboxing. Subscribe on the client game bus (`NeoForge.EVENT_BUS`):
+
+```java
+MinecraftCameras.setEntityPickRule(camera, (entity, distance) ->
+        entity instanceof Player ? Math.min(.45, distance * .01) : 0);
+
+// Forward once per mouse press in an embedded image:
+MinecraftCameras.click(camera, mouseX - imageLeft, mouseY - imageTop,
+        imageWidth, imageHeight, button);
+
+// In a client game-bus subscriber:
+@SubscribeEvent
+public static void onGodViewClick(GodViewClickEvent event) {
+    var pick = event.result();
+    if (!pick.isHit()) return;
+    HitResult nativeHit = pick.hitResult();
+    Vec3 point = pick.location();
+    BlockPos cell = pick.blockPos();
+    Vec3 from = pick.rayStart(), to = pick.rayEnd();
+    Vec3 offset = pick.playerCameraOffset();
+    pick.blockHolder().ifPresent(h -> System.out.println(h.value()));
+    pick.entityHolder().ifPresent(h -> System.out.println(h.value().getId()));
+}
+```
+
+- `click(camera, x, y, width, height, button)` returns `Optional<GodViewClickEvent>` and posts once per
+  valid ray, including a miss. Off-image, not-yet-rendered, paused or closed views return empty and post nothing.
+  `event.camera()` identifies the source and `event.button()` is a GLFW button index. No player hit result is
+  changed and no interaction packets are sent.
+- `MinecraftCameras.pick(camera, x, y, width, height)` returns `Optional<GodViewPickResult>` without posting.
+  The block-only `pickBlock` returns a vanilla `BlockHitResult`, including MISS.
+- For a preview from `MinecraftFrameWindows.createCamera(...)`, opt in with `window.enableGodViewPicking()`
+  instead of forwarding presses manually. Each press is resolved immediately and posted at the next frame start;
+  block clicks briefly show a cached outline. Idle frames do no raycasts, entity queries or bounds calculations.
+  Call `disableGodViewPicking()` or close the window to release the callback. Windows with an existing GLFW
+  callback should forward presses directly or use `window.pickUnderCursor()` to query without dispatch.
+- `location()` and both ray endpoints are in world coordinates. `playerCameraOffset()` is the hit point minus
+  the **player camera** position. `blockPos()` is the selected block, not its neighbour; for entities and misses
+  it is the cell containing the point. A miss points at the ray end. `holder()` contains the block registry
+  holder or a direct holder of the camera-side entity instance; `entityTypeHolder()` exposes the registered
+  entity type. A miss has no holder.
+
+Picking uses the actual matrices, private camera world and composed tree, block and entity filters. Rays run from
+near to far plane (up to 2048 blocks), using vanilla OUTLINE shapes and ignoring fluids. The default
+`CameraEntityPickRule.EXACT` adds no margin. Use `CameraEntityPickRule.fixed(.25)` or return extra blocks per
+face based on entity and distance from ray start to interpolated position. Invalid dynamic values disable the
+margin, capped at four blocks. Only spatial-index candidates are tested; physical boxes stay unchanged.
+Direct hits outrank assisted hits, nearest first within each group. Visible blocks occlude entities.
+The index uses current positions with two blocks of interpolation slack; fast movement or teleporting can cause
+misses. This is geometry picking, not GPU pixel identification: missing chunks, pending remeshes and shader
+distortion can differ from the displayed image.
+
 ## Host extension and lifecycle
 
 A pure Java host uses `CameraSource.Player(ViewProvider)`, `CameraSource.Free(Supplier<WorldCameraView>)`,

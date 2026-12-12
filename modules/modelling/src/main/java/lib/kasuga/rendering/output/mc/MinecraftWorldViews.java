@@ -14,6 +14,7 @@ import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.GameRenderer;
+import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL11;
 
@@ -91,6 +92,7 @@ public final class MinecraftWorldViews {
         try {
             for (Registration registration : VIEWS.values().toArray(Registration[]::new)) {
                 if (registration.closed || !registration.enabled || !MinecraftFrameOutputs.hasOutputs(registration.id)) continue;
+                registration.picking.clear();
                 WorldCameraView view;
                 try {
                     view = registration.provider.get();
@@ -164,6 +166,25 @@ public final class MinecraftWorldViews {
         return matrix;
     }
 
+    static void capturePicking(RenderLevelStageEvent event) {
+        Registration view = active;
+        if (view == null || view.closed || !view.enabled || view.picking.ready() || event.getCamera() != view.camera)
+            return;
+        // Capture the effective matrices, including projection modifiers. AFTER_LEVEL is the
+        // fallback for renderers that skip the block-entity stage.
+        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES
+                && event.getStage() != RenderLevelStageEvent.Stage.AFTER_LEVEL) return;
+        view.picking.capture(Minecraft.getInstance().level, CameraRenderContext.currentFilter(),
+                event.getPartialTick().getGameTimeDeltaPartialTick(true),
+                event.getCamera().getPosition(), event.getProjectionMatrix(), event.getModelViewMatrix());
+    }
+
+    static CameraPicking picking(String viewId) {
+        Registration registration = VIEWS.get(viewId);
+        if (registration == null) throw new IllegalStateException("Camera closed");
+        return registration.picking;
+    }
+
     static void setRenderFilter(String viewId, CameraRenderFilter filter) {
         Registration registration = VIEWS.get(viewId);
         if (registration == null) throw new IllegalStateException("Camera closed");
@@ -197,6 +218,7 @@ public final class MinecraftWorldViews {
         private boolean settingsChanged;
         private WorldViewRenderSession session;
         private final WorldViewCamera camera = new WorldViewCamera();
+        private final CameraPicking picking = new CameraPicking();
         private WorldCameraView view;
         private WorldViewFog fog = WorldViewFog.initial();
         private TextureTarget target;
@@ -236,6 +258,7 @@ public final class MinecraftWorldViews {
             RenderSystem.assertOnRenderThread();
             if (closed) throw new IllegalStateException("Camera closed");
             this.enabled = enabled;
+            if (!enabled) picking.clear();
             if (!enabled && session != null) session.pause();
         }
 
@@ -268,6 +291,7 @@ public final class MinecraftWorldViews {
         }
 
         private void releaseSession() {
+            picking.clear();
             settingsChanged = false;
             if (session != null) {
                 try { session.close(); }
