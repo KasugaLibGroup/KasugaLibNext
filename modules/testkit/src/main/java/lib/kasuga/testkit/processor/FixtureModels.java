@@ -52,13 +52,20 @@ public final class FixtureModels {
     /** Creates the stable fixture diagnostic with its structured expected and actual values. */
     public ValidationException(
         String fixtureId, ValidationStage stage, String expected, String actual, String causeDescription) {
-      super("fixture=" + fixtureId + " stage=" + stage + " expected=" + expected
+      super("fixture=" + fixtureId + " stage=" + stageText(stage) + " expected=" + expected
           + " actual=" + actual + " cause=" + causeDescription);
       this.fixtureId = fixtureId;
       this.stage = stage;
       this.expected = expected;
       this.actual = actual;
       this.causeDescription = causeDescription;
+    }
+
+    private static String stageText(ValidationStage stage) {
+      return switch (stage) {
+        case PREFLIGHT -> "preflight";
+        case WORLD_READY -> "world-ready";
+      };
     }
 
     /** Returns the fixture identifier associated with this validation failure. */

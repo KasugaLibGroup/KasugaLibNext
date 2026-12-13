@@ -282,34 +282,43 @@ public final class ReportModels {
   }
 
   private static Object immutableJson(Object value) {
-    return immutableJson(value, new IdentityHashMap<>());
+    return immutableJson(value, new IdentityHashMap<>(), 0);
   }
 
-  private static Object immutableJson(Object value, IdentityHashMap<Object, Boolean> ancestors) {
-    if (value == null || value instanceof String || value instanceof Boolean
-        || value instanceof BigInteger || value instanceof BigDecimal
-        || value instanceof Byte || value instanceof Short
-        || value instanceof Integer || value instanceof Long) {
+  private static Object immutableJson(Object value, IdentityHashMap<Object, Boolean> ancestors, int depth) {
+    if (depth > 256) {
+      throw new IllegalArgumentException("JSON value nesting exceeds 256");
+    }
+    if (value == null || value instanceof String || value instanceof Boolean) {
       return value;
+    }
+    if (value instanceof Byte || value instanceof Short || value instanceof Integer || value instanceof Long) {
+      return BigDecimal.valueOf(((Number) value).longValue());
+    }
+    if (value instanceof BigInteger number) {
+      return new BigDecimal(number);
+    }
+    if (value instanceof BigDecimal number) {
+      return number;
     }
     if (value instanceof Float number) {
       if (!Float.isFinite(number)) {
         throw new IllegalArgumentException("JSON numbers must be finite");
       }
-      return number;
+      return new BigDecimal(Float.toString(number));
     }
     if (value instanceof Double number) {
       if (!Double.isFinite(number)) {
         throw new IllegalArgumentException("JSON numbers must be finite");
       }
-      return number;
+      return BigDecimal.valueOf(number);
     }
     if (value instanceof List<?> values) {
       enterContainer(value, ancestors);
       List<Object> copy = new ArrayList<>(values.size());
       try {
         for (Object element : values) {
-          copy.add(immutableJson(element, ancestors));
+          copy.add(immutableJson(element, ancestors, depth + 1));
         }
       } finally {
         ancestors.remove(value);
@@ -324,7 +333,7 @@ public final class ReportModels {
           if (!(entry.getKey() instanceof String key)) {
             throw new IllegalArgumentException("JSON object keys must be strings");
           }
-          copy.put(key, immutableJson(entry.getValue(), ancestors));
+          copy.put(key, immutableJson(entry.getValue(), ancestors, depth + 1));
         }
       } finally {
         ancestors.remove(value);
@@ -337,7 +346,7 @@ public final class ReportModels {
       List<Object> copy = new ArrayList<>(length);
       try {
         for (int index = 0; index < length; index++) {
-          copy.add(immutableJson(Array.get(value, index), ancestors));
+        copy.add(immutableJson(Array.get(value, index), ancestors, depth + 1));
         }
       } finally {
         ancestors.remove(value);
