@@ -1,10 +1,10 @@
 package lib.kasuga.rendering.models.uml.dynamic.ik;
 
 import org.joml.Matrix4f;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
-import lib.kasuga.rendering.models.uml.dynamic.ik.JointDefinition;
-import lib.kasuga.rendering.models.uml.dynamic.ik.JointType;
+import lib.kasuga.rendering.models.uml.dynamic.ik.solver.HingeJointModel;
 import lib.kasuga.rendering.models.uml.math.Transform;
 
 /**
@@ -63,6 +63,28 @@ final class IkCorrectionValidation {
         return transform != null
                 && transform.transform().isFinite()
                 && transform.normal().isFinite();
+    }
+
+    /**
+     * 单位：无。最终局部旋转只能绕声明的 hinge 轴；偏离轴的姿态不是该 DOF 可写通道。
+     */
+    static boolean isPureHingeRotation(HingeJointModel model, Quaternionf finalLocalRotation, float seed) {
+        return model != null && finalLocalRotation != null && model.isPureLocalRotation(finalLocalRotation, seed);
+    }
+
+    /**
+     * 单位：radian。最终局部旋转必须在声明的 hinge [min, max] 内；2*pi 等价角先按 seed 选支，
+     * 不会把合法的 q+2*pi 误判越界。
+     */
+    static boolean withinHingeLimits(HingeJointModel model, Quaternionf finalLocalRotation, float seed) {
+        return model != null && finalLocalRotation != null && model.isLegalLocalRotation(finalLocalRotation, seed);
+    }
+
+    /** 单位：无。COMPOSE 下 baseLocal 与 correction 的旋转复合结果。平移/scale 由 base 保留。 */
+    static Quaternionf finalLocalRotation(Transform baseLocal, Transform correction) {
+        return new Quaternionf(baseLocal.getRotation())
+                .mul(correction.getRotation())
+                .normalize();
     }
 
     /** 单位：radian。LEGACY_EULER 的 correction 必须落在声明盒内（provider clamp 后允许 1e-3 误差）。 */

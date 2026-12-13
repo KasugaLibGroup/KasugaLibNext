@@ -19,6 +19,7 @@ import org.joml.Vector3f;
 import lib.kasuga.rendering.models.uml.dynamic.ik.binding.BoundIkChain;
 import lib.kasuga.rendering.models.uml.dynamic.ik.binding.BoundIkRig;
 import lib.kasuga.rendering.models.uml.dynamic.ik.codec.IkDiagnostic;
+import lib.kasuga.rendering.models.uml.dynamic.ik.solver.HingeJointModel;
 import lib.kasuga.rendering.models.uml.dynamic.ik.solver.IkCapability;
 import lib.kasuga.rendering.models.uml.dynamic.ik.solver.IkCapabilityRequirements;
 import lib.kasuga.rendering.models.uml.dynamic.ik.solver.IkPoseAccess;
@@ -55,6 +56,7 @@ public final class IkRuntime implements AutoCloseable {
     private final Map<String, IkTargetInput> frameTargets = new LinkedHashMap<>();
     private final Map<String, IkTargetInput> frameChainOverrides = new LinkedHashMap<>();
     private final Map<Bone, Transform> committedCorrections = new IdentityHashMap<>();
+    private final Map<Bone, Float> committedHingeAngles = new IdentityHashMap<>();
     private Map<String, IkSolveResult> lastResults = Map.of();
     private boolean closed;
 
@@ -91,6 +93,13 @@ public final class IkRuntime implements AutoCloseable {
                             + chain.definition().posePolicy() + " is not implemented");
                 }
                 for (JointDefinition link : chain.definition().links()) {
+                    if (link.type() == JointType.HINGE) {
+                        if (link.reference() != JointReference.BIND) {
+                            throw new UnsupportedOperationException(
+                                    "HINGE requires a BIND reference; INPUT is not supported");
+                        }
+                        continue;
+                    }
                     if (link.type() != JointType.FREE_ROTATION && link.type() != JointType.LEGACY_EULER) {
                         throw new UnsupportedOperationException("joint type " + link.type()
                                 + " is not validated by the core runtime yet");
@@ -315,6 +324,12 @@ public final class IkRuntime implements AutoCloseable {
                     OptionalDouble.empty(), OptionalDouble.empty(), true), null);
         }
 
+        IkDiagnostic frameViolation = hingeFrameViolation(state, freeze, candidate);
+        if (frameViolation != null) {
+            return IkSolveResult.noTask(IkSolveStatus.INVALID_INPUT, IkPoseDisposition.UNCHANGED,
+                    List.of(frameViolation));
+        }
+
         ResolvedTarget resolved;
         try {
             resolved = resolve(chain, freeze);
@@ -389,6 +404,7 @@ public final class IkRuntime implements AutoCloseable {
         if (candidateValid) {
             Residual candidateResidual;
             try {
+                normalizeHingeCorrections(state, candidate);
                 candidateResidual = measure(chain, input, candidate);
             } catch (RuntimeException exception) {
                 return invalidChain(state, exception);
@@ -524,13 +540,18 @@ public final class IkRuntime implements AutoCloseable {
         if (plan.clearHistory()) {
             for (Bone bone : state.allBones) {
                 committedCorrections.remove(bone);
+                committedHingeAngles.remove(bone);
             }
         } else if (plan.status() == IkSolveStatus.SATISFIED) {
             for (Bone bone : state.allBones) {
-                if (!IkCorrectionValidation.acceptsCorrection(state.joints.get(bone))) {
+                JointDefinition joint = state.joints.get(bone);
+                if (!IkCorrectionValidation.acceptsCorrection(joint)) {
                     continue;
                 }
                 committedCorrections.put(bone, scratch.correctionCopy(bone));
+                if (joint.type() == JointType.HINGE) {
+                    rememberHingeAngle(state, bone, scratch);
+                }
             }
         }
         return new CommitOutcome(new IkSolveResult(plan.position(), plan.orientation(),
@@ -661,6 +682,14 @@ public final class IkRuntime implements AutoCloseable {
                         "owned correction for '" + bone.getName()
                                 + "' is non-finite or not a pure rotation");
             }
+            if (joint.type() == JointType.HINGE) {
+                IkDiagnostic hinge = hingeViolation(state, bone, scratch, "owned correction for '"
+                        + bone.getName() + "'");
+                if (hinge != null) {
+                    return hinge;
+                }
+                continue;
+            }
             if (!IkCorrectionValidation.withinLegacyEuler(correction, joint)) {
                 return diagnostic(IkDiagnostic.Code.LIMIT_VIOLATION, state.chain.id(),
                         "owned correction for '" + bone.getName() + "' exceeds its legacy Euler limits");
@@ -680,6 +709,12 @@ public final class IkRuntime implements AutoCloseable {
                 scratch.setCorrection(bone, new Transform());
                 continue;
             }
+            if (joint.type() == JointType.HINGE) {
+                if (!applyProjectedHinge(state, bone, scratch, 0f)) {
+                    return false;
+                }
+                continue;
+            }
             Transform projected = projectBase(joint);
             if (projected == null) {
                 return false;
@@ -687,6 +722,41 @@ public final class IkRuntime implements AutoCloseable {
             scratch.setCorrection(bone, projected);
         }
         return validateOwnedFinalCorrections(state, scratch) == null;
+    }
+
+    private void rememberHingeAngle(ChainState state, Bone bone, IkPoseScratch scratch) {
+        try {
+            HingeJointModel model = HingeJointModel.from(
+                    scratch.readBindLocal(bone, new Transform()), state.joints.get(bone));
+            Transform baseLocal = scratch.readBaseLocal(bone, new Transform());
+            Quaternionf finalLocal = IkCorrectionValidation.finalLocalRotation(baseLocal,
+                    scratch.correctionCopy(bone));
+            float seed = committedHingeAngles.getOrDefault(bone, 0f);
+            committedHingeAngles.put(bone, model.projectRotation(finalLocal, seed));
+        } catch (IllegalArgumentException ignored) {
+            // Prediction already validated; a missing cached seed only loses branch continuity.
+        }
+    }
+
+    /**
+     * 单位：无。候选合法后把 HINGE correction 统一写成 inverse(R_baseLocal) * R_desiredLocal：
+     * 最终局部旋转只含单轴 hinge 姿态，authors 的平移与正统一 scale 仍由 base 保留。
+     */
+    private void normalizeHingeCorrections(ChainState state, IkPoseScratch scratch) {
+        for (Bone bone : state.allBones) {
+            JointDefinition joint = state.joints.get(bone);
+            if (joint == null || joint.type() != JointType.HINGE
+                    || !IkCorrectionValidation.acceptsCorrection(joint)) {
+                continue;
+            }
+            HingeJointModel model = HingeJointModel.from(
+                    scratch.readBindLocal(bone, new Transform()), joint);
+            Transform baseLocal = scratch.readBaseLocal(bone, new Transform());
+            Quaternionf finalLocal = IkCorrectionValidation.finalLocalRotation(baseLocal,
+                    scratch.correctionCopy(bone));
+            float seed = committedHingeAngles.getOrDefault(bone, 0f);
+            scratch.setCorrection(bone, model.correction(baseLocal, model.projectRotation(finalLocal, seed)));
+        }
     }
 
     private static Transform projectBase(JointDefinition joint) {
@@ -728,6 +798,14 @@ public final class IkRuntime implements AutoCloseable {
                         "correction for '" + bone.getName()
                                 + "' is non-finite or not a pure rotation");
             }
+            if (joint.type() == JointType.HINGE) {
+                IkDiagnostic hinge = hingeViolation(state, bone, scratch,
+                        "correction for '" + bone.getName() + "'");
+                if (hinge != null) {
+                    return hinge;
+                }
+                continue;
+            }
             if (!IkCorrectionValidation.withinLegacyEuler(correction, joint)) {
                 return diagnostic(IkDiagnostic.Code.LIMIT_VIOLATION, state.chain.id(),
                         "correction for '" + bone.getName() + "' exceeds its legacy Euler limits");
@@ -736,6 +814,82 @@ public final class IkRuntime implements AutoCloseable {
         return null;
     }
 
+    /**
+     * 单位：无。含 HINGE 的链在求解前校验冻结的当前绝对帧与当前 base 祖先帧：Skeleton transform、
+     * root 到每个 HINGE Bone 的完整祖先链都必须是有限仿射正统一 scale 且无 shear/reflection。
+     * 否则整条链返回 INVALID_INPUT 且不写宿主，避免在不支持的几何下提交单轴旋转。
+     */
+    private IkDiagnostic hingeFrameViolation(ChainState state, Freeze freeze, IkPoseAccess currentBase) {
+        Set<Bone> checked = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (Bone bone : state.allBones) {
+            JointDefinition joint = state.joints.get(bone);
+            if (joint == null || joint.type() != JointType.HINGE) {
+                continue;
+            }
+            for (Bone current = bone; current != null; current = current.getParent()) {
+                if (!checked.add(current)) {
+                    continue;
+                }
+                Transform absolute = freeze.preAbsolute.get(current);
+                if (absolute == null || !HingeJointModel.supportsLocalTransform(absolute)) {
+                    return diagnostic(IkDiagnostic.Code.INVALID_VALUE, state.chain.id(),
+                            "HINGE chain frozen absolute frame for '" + current.getName()
+                                    + "' is not finite affine positive-uniform-scale geometry");
+                }
+                Transform baseLocal;
+                try {
+                    baseLocal = currentBase.readBaseLocal(current, new Transform());
+                } catch (RuntimeException exception) {
+                    return diagnostic(IkDiagnostic.Code.INVALID_VALUE, state.chain.id(),
+                            "HINGE chain has no readable current base frame for '"
+                                    + current.getName() + "'");
+                }
+                if (!HingeJointModel.supportsLocalTransform(baseLocal)) {
+                    return diagnostic(IkDiagnostic.Code.INVALID_VALUE, state.chain.id(),
+                            "HINGE chain current base frame for '" + current.getName()
+                                    + "' is not finite affine positive-uniform-scale geometry");
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 单位：无。HINGE 候选/历史的最终局部旋转校验：模型几何、当前 base 几何、轴纯度与硬限位。
+     * 只测量 baseLocal*correction 的旋转部分，因此 provider 不能靠 authored Euler 偏移绕过限位。
+     */
+    private IkDiagnostic hingeViolation(ChainState state, Bone bone, IkPoseAccess scratch, String subject) {
+        JointDefinition joint = state.joints.get(bone);
+        HingeJointModel model;
+        try {
+            model = HingeJointModel.from(scratch.readBindLocal(bone, new Transform()), joint);
+        } catch (IllegalArgumentException exception) {
+            return diagnostic(IkDiagnostic.Code.INVALID_CORRECTION, state.chain.id(), subject
+                    + " cannot form a HINGE model: " + exception.getMessage());
+        }
+        Transform baseLocal = scratch.readBaseLocal(bone, new Transform());
+        if (!HingeJointModel.supportsLocalTransform(baseLocal)) {
+            return diagnostic(IkDiagnostic.Code.INVALID_CORRECTION, state.chain.id(), subject
+                    + " has a base local that is not finite affine positive-uniform-scale geometry");
+        }
+        Quaternionf finalLocal = IkCorrectionValidation.finalLocalRotation(baseLocal,
+                scratch.readCorrection(bone, new Transform()));
+        float seed = committedHingeAngles.getOrDefault(bone, 0f);
+        if (!IkCorrectionValidation.isPureHingeRotation(model, finalLocal, seed)) {
+            return diagnostic(IkDiagnostic.Code.INVALID_CORRECTION, state.chain.id(), subject
+                    + " rotates outside the declared HINGE axis");
+        }
+        if (!IkCorrectionValidation.withinHingeLimits(model, finalLocal, seed)) {
+            return diagnostic(IkDiagnostic.Code.LIMIT_VIOLATION, state.chain.id(), subject
+                    + " exceeds the declared HINGE min/max");
+        }
+        return null;
+    }
+
+    /**
+     * 单位：无。历史 correction 不能盲拷：HINGE 必须在当前 base/bind 上重新提取 q 并投影，
+     * 因此动画参考或 authored base 改变后仍得到合法单轴姿态。其它类型沿用原有合法性判断。
+     */
     private boolean applyCommitted(ChainState state, IkPoseScratch scratch) {
         boolean any = false;
         for (Bone bone : state.allBones) {
@@ -747,7 +901,11 @@ public final class IkRuntime implements AutoCloseable {
             if (correction == null) {
                 continue;
             }
-            if (!IkCorrectionValidation.isRotationOnlyFinite(correction)
+            if (joint.type() == JointType.HINGE) {
+                if (!applyHistoricalHinge(state, bone, correction, scratch)) {
+                    return false;
+                }
+            } else if (!IkCorrectionValidation.isRotationOnlyFinite(correction)
                     || !IkCorrectionValidation.withinLegacyEuler(correction, joint)) {
                 return false;
             }
@@ -757,12 +915,55 @@ public final class IkRuntime implements AutoCloseable {
             return false;
         }
         for (Bone bone : state.allBones) {
-            if (!IkCorrectionValidation.acceptsCorrection(state.joints.get(bone))) {
+            JointDefinition joint = state.joints.get(bone);
+            if (!IkCorrectionValidation.acceptsCorrection(joint)) {
+                continue;
+            }
+            if (joint.type() == JointType.HINGE) {
+                if (committedCorrections.get(bone) == null
+                        && !applyProjectedHinge(state, bone, scratch, 0f)) {
+                    return false;
+                }
                 continue;
             }
             Transform correction = committedCorrections.get(bone);
             scratch.setCorrection(bone, correction == null ? new Transform() : correction);
         }
+        return true;
+    }
+
+    private boolean applyHistoricalHinge(ChainState state, Bone bone, Transform correction,
+            IkPoseScratch scratch) {
+        HingeJointModel model;
+        try {
+            model = HingeJointModel.from(scratch.readBindLocal(bone, new Transform()), state.joints.get(bone));
+        } catch (IllegalArgumentException exception) {
+            return false;
+        }
+        Transform baseLocal = scratch.readBaseLocal(bone, new Transform());
+        if (!HingeJointModel.supportsLocalTransform(baseLocal)) {
+            return false;
+        }
+        Quaternionf finalLocal = IkCorrectionValidation.finalLocalRotation(baseLocal, correction);
+        float seed = committedHingeAngles.getOrDefault(bone, 0f);
+        scratch.setCorrection(bone, model.correction(baseLocal, model.projectRotation(finalLocal, seed)));
+        return true;
+    }
+
+    /** 单位：无。无历史解时把当前 authored base 的轴向分量投影进合法 hinge 姿态。 */
+    private boolean applyProjectedHinge(ChainState state, Bone bone, IkPoseScratch scratch, float seed) {
+        HingeJointModel model;
+        try {
+            model = HingeJointModel.from(scratch.readBindLocal(bone, new Transform()), state.joints.get(bone));
+        } catch (IllegalArgumentException exception) {
+            return false;
+        }
+        Transform baseLocal = scratch.readBaseLocal(bone, new Transform());
+        if (!HingeJointModel.supportsLocalTransform(baseLocal)) {
+            return false;
+        }
+        float q = model.projectRotation(baseLocal.getRotation(), seed);
+        scratch.setCorrection(bone, model.correction(baseLocal, q));
         return true;
     }
 

@@ -81,7 +81,7 @@ class IkRuntimeBindingIntegrationTest {
     }
 
     @Test
-    void customProviderCannotBypassCoreJointGateForHingeOrPrismatic() {
+    void customProviderAcceptsHingeButCoreGateStillRejectsPrismatic() {
         IkSolverProvider provider = new IkSolverProvider() {
             @Override
             public String id() {
@@ -102,16 +102,20 @@ class IkRuntimeBindingIntegrationTest {
         };
         IkSolverRegistry registry = IkSolverRegistry.empty().with(provider);
 
-        for (lib.kasuga.rendering.models.uml.dynamic.ik.JointDefinition joint : java.util.List.of(
-                RuntimeIkFixtures.hinge("arm"), RuntimeIkFixtures.prismatic("arm"))) {
-            RuntimeIkFixtures.BentRig bent = RuntimeIkFixtures.bentRig();
-            IkBindResult result = IkRigBinder.bind(RuntimeIkFixtures.legacyExternalAsset(joint, provider.id()),
-                    bent.skeleton(), bent.bindings(), IkBindOptions.defaults(), registry);
-            assertEquals(false, result.isSuccess(), () -> "accepted " + joint.type());
-            assertTrue(result.diagnostics().stream()
-                            .anyMatch(diagnostic -> diagnostic.code() == IkDiagnostic.Code.UNSUPPORTED),
-                    () -> String.valueOf(result.diagnostics()));
-        }
+        RuntimeIkFixtures.BentRig hingeRig = RuntimeIkFixtures.bentRig();
+        IkBindResult hinge = IkRigBinder.bind(
+                RuntimeIkFixtures.legacyExternalAsset(RuntimeIkFixtures.hinge("arm"), provider.id()),
+                hingeRig.skeleton(), hingeRig.bindings(), IkBindOptions.defaults(), registry);
+        assertTrue(hinge.isSuccess(), () -> String.valueOf(hinge.diagnostics()));
+
+        RuntimeIkFixtures.BentRig prismaticRig = RuntimeIkFixtures.bentRig();
+        IkBindResult prismatic = IkRigBinder.bind(
+                RuntimeIkFixtures.legacyExternalAsset(RuntimeIkFixtures.prismatic("arm"), provider.id()),
+                prismaticRig.skeleton(), prismaticRig.bindings(), IkBindOptions.defaults(), registry);
+        assertEquals(false, prismatic.isSuccess());
+        assertTrue(prismatic.diagnostics().stream()
+                        .anyMatch(diagnostic -> diagnostic.code() == IkDiagnostic.Code.UNSUPPORTED),
+                () -> String.valueOf(prismatic.diagnostics()));
     }
 
     @Test

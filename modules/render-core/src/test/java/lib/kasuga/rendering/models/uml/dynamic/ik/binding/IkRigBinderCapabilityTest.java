@@ -4,8 +4,10 @@ import static lib.kasuga.rendering.models.uml.dynamic.ik.binding.IkBindAssertion
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.util.Set;
 
 import org.joml.Quaternionf;
+import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 import lib.kasuga.rendering.models.uml.dynamic.ik.ChainDefinition;
@@ -15,6 +17,10 @@ import lib.kasuga.rendering.models.uml.dynamic.ik.JointReference;
 import lib.kasuga.rendering.models.uml.dynamic.ik.SolverSettings;
 import lib.kasuga.rendering.models.uml.dynamic.ik.TargetDefinition;
 import lib.kasuga.rendering.models.uml.dynamic.ik.codec.IkDiagnostic;
+import lib.kasuga.rendering.models.uml.dynamic.ik.solver.IkCapability;
+import lib.kasuga.rendering.models.uml.dynamic.ik.solver.IkSolverProvider;
+import lib.kasuga.rendering.models.uml.dynamic.ik.solver.IkSolverRegistry;
+import lib.kasuga.rendering.models.uml.math.Transform;
 
 class IkRigBinderCapabilityTest {
 
@@ -24,9 +30,86 @@ class IkRigBinderCapabilityTest {
         return IkRigBinder.bind(asset, rig.skeleton(), rig.bindings());
     }
 
+    private static IkSolverRegistry hingeRegistry() {
+        return IkSolverRegistry.empty().with(new IkSolverProvider() {
+            @Override
+            public String id() {
+                return "test:hinge";
+            }
+
+            @Override
+            public Set<IkCapability> capabilities() {
+                return Set.of(IkCapability.POSITION, IkCapability.FREE_ROTATION, IkCapability.HINGE,
+                        IkCapability.BIND_REFERENCE);
+            }
+
+            @Override
+            public lib.kasuga.rendering.models.uml.dynamic.ik.solver.IkSolver create(
+                    lib.kasuga.rendering.models.uml.dynamic.ik.binding.BoundIkChain chain) {
+                throw new UnsupportedOperationException("not used by binder tests");
+            }
+        });
+    }
+
+    private static IkBindResult bindWithRegistry(ChainDefinition chain, TargetDefinition target,
+            IkSolverRegistry registry, IkBindFixtures.Rig rig) {
+        IkAssetDefinition asset = IkBindFixtures.singleChainAsset(IkBindFixtures.BASIC_ROLES, chain, target);
+        return IkRigBinder.bind(asset, rig.skeleton(), rig.bindings(),
+                lib.kasuga.rendering.models.uml.dynamic.ik.binding.IkBindOptions.defaults(), registry);
+    }
+
+    private static JointDefinition hingeReference(String role, JointReference reference) {
+        return new JointDefinition(role, lib.kasuga.rendering.models.uml.dynamic.ik.JointType.HINGE,
+                reference, null, new Vector3f(0f, 1f, 0f), new Vector3f(1f, 0f, 0f),
+                (float) -Math.PI / 2f, (float) Math.PI / 2f, null, null, 0f, null, null);
+    }
+
+    @Test
+    void acceptsHingeWithBindReferenceForACapableProvider() {
+        IkBindFixtures.Rig rig = IkBindFixtures.basicRig();
+        ChainDefinition chain = chainWithJoint(hingeReference("arm", JointReference.BIND), "test:hinge");
+        IkBindResult result = bindWithRegistry(chain, IkBindFixtures.bonePosition("goalTarget", "goal"),
+                hingeRegistry(), rig);
+
+        assertTrue(result.isSuccess(), () -> String.valueOf(result.diagnostics()));
+    }
+
+    @Test
+    void defaultCalikoStillRejectsHingeThroughCapabilities() {
+        ChainDefinition chain = chainWithJoint(hingeReference("arm", JointReference.BIND));
+        assertFailure(bind(chain, IkBindFixtures.bonePosition("goalTarget", "goal")),
+                IkDiagnostic.Code.UNSUPPORTED);
+    }
+
+    @Test
+    void rejectsHingeWithInputReferenceEvenForACapableProvider() {
+        IkBindFixtures.Rig rig = IkBindFixtures.basicRig();
+        ChainDefinition chain = chainWithJoint(hingeReference("arm", JointReference.INPUT), "test:hinge");
+        assertFailure(bindWithRegistry(chain, IkBindFixtures.bonePosition("goalTarget", "goal"),
+                hingeRegistry(), rig), IkDiagnostic.Code.UNSUPPORTED);
+    }
+
+    @Test
+    void rejectsHingeWhoseBindGeometryIsNotPositiveUniformAffine() {
+        IkBindFixtures.Rig rig = IkBindFixtures.basicRig();
+        rig.arm().setTransform(new Transform().translate(0f, 1f, 0f).scale(2f, 1f, 1f));
+        ChainDefinition chain = chainWithJoint(hingeReference("arm", JointReference.BIND), "test:hinge");
+
+        assertFailure(bindWithRegistry(chain, IkBindFixtures.bonePosition("goalTarget", "goal"),
+                hingeRegistry(), rig), IkDiagnostic.Code.UNSUPPORTED);
+    }
+
     private static ChainDefinition chainWithJoint(JointDefinition secondLink) {
         return IkBindFixtures.chain("support", "base",
                 List.of(IkBindFixtures.free("base"), secondLink), "tip", "goalTarget");
+    }
+
+    private static ChainDefinition chainWithJoint(JointDefinition secondLink, String algorithm) {
+        SolverSettings solver = new SolverSettings(algorithm, 0.000625f, 0.0017453293f, 0.7853982f,
+                256, 8, 16, 0, 0f, 0f, 0f, new float[0], "");
+        return IkBindFixtures.chain("support", "base",
+                List.of(IkBindFixtures.free("base"), secondLink), "tip", null, null,
+                "goalTarget", solver);
     }
 
     @Test
@@ -93,7 +176,6 @@ class IkRigBinderCapabilityTest {
     void rejectsJointTypesOutsideStagedSupport() {
         List<JointDefinition> unsupported = List.of(
                 IkBindFixtures.fixed("arm"),
-                IkBindFixtures.hinge("arm"),
                 IkBindFixtures.legacyHinge("arm"),
                 IkBindFixtures.legacyRotor("arm"),
                 IkBindFixtures.rotor("arm"),

@@ -413,6 +413,10 @@ public final class IkRigBinder {
         if (finalSegment != null) {
             return ChainResolution.failure(finalSegment);
         }
+        IkDiagnostic hingeGeometry = checkHingeGeometry(skeleton, chain, roleMap, path);
+        if (hingeGeometry != null) {
+            return ChainResolution.failure(hingeGeometry);
+        }
 
         TargetDefinition target = targets.get(chain.targetId());
         if (target == null) {
@@ -441,6 +445,51 @@ public final class IkRigBinder {
         BoundIkChain bound = new BoundIkChain(chain, prefix + chain.id(), chainRoot,
                 List.copyOf(linkBones), effector, targetSource);
         return new ChainResolution(new ResolvedChain(bound, target, drivers), null);
+    }
+
+    /**
+     * 单位：无。含 HINGE 的 rig 只支持有限、仿射、正统一 scale 且无 shear/reflection 的完整
+     * rig/root/ancestor 帧：Skeleton transform、从 Skeleton root 到每个 HINGE Bone 的所有局部变换。
+     * 只检查 HINGE 链，不改变 free/legacy Caliko 的既有接受范围。
+     */
+    private static IkDiagnostic checkHingeGeometry(Skeleton skeleton, ChainDefinition chain,
+            Map<String, Bone> roleMap, String path) {
+        boolean hasHinge = false;
+        for (JointDefinition joint : chain.links()) {
+            if (joint.type() == JointType.HINGE) {
+                hasHinge = true;
+                break;
+            }
+        }
+        if (!hasHinge) {
+            return null;
+        }
+        if (!lib.kasuga.rendering.models.uml.dynamic.ik.solver.HingeJointModel
+                .supportsLocalTransform(skeleton.getTransform())) {
+            return unsupported(path, "HINGE rig Skeleton transform is not finite affine "
+                    + "positive-uniform-scale geometry; shear, reflection and non-uniform scale "
+                    + "are not supported");
+        }
+        Set<Bone> checked = identitySet();
+        for (JointDefinition joint : chain.links()) {
+            if (joint.type() != JointType.HINGE) {
+                continue;
+            }
+            Bone bone = roleMap.get(joint.role());
+            for (Bone current = bone; current != null; current = current.getParent()) {
+                if (!checked.add(current)) {
+                    continue;
+                }
+                if (!lib.kasuga.rendering.models.uml.dynamic.ik.solver.HingeJointModel
+                        .supportsLocalTransform(current.getTransform())) {
+                    return unsupported(path, "HINGE ancestor frame '" + current.getName()
+                            + "' for role '" + joint.role() + "' is not finite affine "
+                            + "positive-uniform-scale geometry; shear, reflection and non-uniform "
+                            + "scale are not supported");
+                }
+            }
+        }
+        return null;
     }
 
     /**
@@ -491,10 +540,17 @@ public final class IkRigBinder {
                     + " is not implemented; only COMPOSE is accepted");
         }
         for (JointDefinition link : chain.links()) {
+            if (link.type() == JointType.HINGE) {
+                if (link.reference() != lib.kasuga.rendering.models.uml.dynamic.ik.JointReference.BIND) {
+                    return unsupported(path, "HINGE joint on role '" + link.role()
+                            + "' requires BIND reference; INPUT is not supported");
+                }
+                continue;
+            }
             if (link.type() != JointType.FREE_ROTATION && link.type() != JointType.LEGACY_EULER) {
                 return unsupported(path, "joint type " + link.type() + " on role '" + link.role()
-                        + "' is not validated by the core runtime yet; only FREE_ROTATION and "
-                        + "LEGACY_EULER links are accepted until the P3 joint model exists");
+                        + "' is not validated by the core runtime yet; only FREE_ROTATION, "
+                        + "LEGACY_EULER and BIND-reference HINGE links are accepted");
             }
         }
         if (chain.terminalJoint() != null && chain.terminalJoint().type() != JointType.FREE_ROTATION) {

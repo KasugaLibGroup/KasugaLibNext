@@ -305,6 +305,18 @@ final class RuntimeIkFixtures {
                 (float) -Math.PI / 2f, (float) Math.PI / 2f, null, null, 0f, null, null);
     }
 
+    static JointDefinition hinge(String role, Quaternionf frame, Vector3f axis, Vector3f reference,
+            float min, float max) {
+        return new JointDefinition(role, JointType.HINGE, null, frame, axis, reference,
+                min, max, null, null, 0f, null, null);
+    }
+
+    /** Huge tolerances keep runtime projection tests focused on pose legality, not reachability. */
+    static SolverSettings hingeSolver(String algorithm) {
+        return new SolverSettings(algorithm, 1.0e6f, 1.0e6f, 1f, 256, 0, 0, 0,
+                0f, 0f, 0f, new float[0], "");
+    }
+
     static JointDefinition prismatic(String role) {
         return new JointDefinition(role, JointType.PRISMATIC, null, null,
                 new Vector3f(0f, 1f, 0f), null, -1f, 1f, null, null, 0f, null, null);
@@ -487,6 +499,78 @@ final class RuntimeIkFixtures {
                 List.of("base", "tip"),
                 List.of(chain("support", "base", List.of(free("base")), "tip", null,
                         "goalTarget", solver(algorithm))),
+                List.of(externalTarget("goalTarget")),
+                List.of());
+    }
+
+    static IkAssetDefinition oneLinkHingeAsset(String algorithm, JointDefinition joint) {
+        return new IkAssetDefinition(1,
+                List.of("base", "tip"),
+                List.of(chain("support", "base", List.of(joint), "tip", null,
+                        "goalTarget", hingeSolver(algorithm))),
+                List.of(externalTarget("goalTarget")),
+                List.of());
+    }
+
+    /** rig → j1 → ... → j6 → tip, ordered base-to-tip with an effector child. */
+    static SixHingeRig sixHingeRig() {
+        Bone rig = bone("rig", 0f, 0f, 0f);
+        Bone j1 = bone("j1", 0f, 0f, 0f);
+        Bone j2 = bone("j2", 0f, 1f, 0f);
+        Bone j3 = bone("j3", 0f, 0f, 1f);
+        Bone j4 = bone("j4", 1f, 0f, 0f);
+        Bone j5 = bone("j5", 0f, 1f, 0f);
+        Bone j6 = bone("j6", 0f, 0f, 1f);
+        Bone tip = bone("tip", 0f, 1f, 0f);
+        j2.setTransform(new Transform().translate(0f, 1f, 0f)
+                .mul(new Quaternionf().rotationX(0.2f)));
+        j3.setTransform(new Transform().translate(0f, 0f, 1f)
+                .mul(new Quaternionf().rotationZ(-0.3f)));
+        j4.setTransform(new Transform().translate(1f, 0f, 0f)
+                .mul(new Quaternionf().rotationY(0.4f)));
+        j6.setTransform(new Transform().translate(0f, 0f, 1f)
+                .mul(new Quaternionf().rotationX(0.5f)));
+        attach(rig, j1);
+        attach(j1, j2);
+        attach(j2, j3);
+        attach(j3, j4);
+        attach(j4, j5);
+        attach(j5, j6);
+        attach(j6, tip);
+        Skeleton skeleton = skeleton(rig, List.of(rig, j1, j2, j3, j4, j5, j6, tip));
+        Map<String, Bone> bindings = new LinkedHashMap<>();
+        List<Bone> links = List.of(j1, j2, j3, j4, j5, j6);
+        for (int index = 0; index < links.size(); index++) {
+            bindings.put("j" + (index + 1), links.get(index));
+        }
+        bindings.put("tip", tip);
+        return new SixHingeRig(skeleton, bindings, links, tip);
+    }
+
+    record SixHingeRig(Skeleton skeleton, Map<String, Bone> bindings, List<Bone> links, Bone tip) {
+    }
+
+    static List<JointDefinition> sixHingeJoints() {
+        return List.of(
+                hinge("j1", new Quaternionf(), new Vector3f(0f, 1f, 0f), new Vector3f(1f, 0f, 0f),
+                        (float) -Math.PI / 2f, (float) Math.PI / 2f),
+                hinge("j2", new Quaternionf().rotationZ(0.4f), new Vector3f(1f, 0f, 0f),
+                        new Vector3f(0f, 1f, 0f), (float) -Math.PI / 2f, (float) Math.PI / 2f),
+                hinge("j3", new Quaternionf().rotationX(0.3f), new Vector3f(0f, 0f, 1f),
+                        new Vector3f(1f, 0f, 0f), -0.2f, 1.2f),
+                hinge("j4", new Quaternionf().rotationY(-0.5f), new Vector3f(0f, 1f, 0f),
+                        new Vector3f(0f, 0f, 1f), (float) -Math.PI / 2f, (float) Math.PI / 2f),
+                hinge("j5", new Quaternionf(), new Vector3f(1f, 0f, 0f), new Vector3f(0f, 0f, 1f),
+                        0.3f, 1.0f),
+                hinge("j6", new Quaternionf().rotationZ(0.6f), new Vector3f(0f, 0f, 1f),
+                        new Vector3f(0f, 1f, 0f), (float) -Math.PI / 2f, (float) Math.PI / 2f));
+    }
+
+    static IkAssetDefinition sixHingeAsset(String algorithm, List<JointDefinition> joints) {
+        List<String> roles = new ArrayList<>(List.of("j1", "j2", "j3", "j4", "j5", "j6", "tip"));
+        return new IkAssetDefinition(1, roles,
+                List.of(chain("arm", "j1", joints, "tip", null, "goalTarget",
+                        hingeSolver(algorithm))),
                 List.of(externalTarget("goalTarget")),
                 List.of());
     }
