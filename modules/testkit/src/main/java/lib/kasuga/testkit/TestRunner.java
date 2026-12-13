@@ -178,7 +178,7 @@ public final class TestRunner {
         ReportModels.Status status = failure == null && !steps.isEmpty() && steps.stream().allMatch(s -> s.status() == ReportModels.StepStatus.PASS) ? ReportModels.Status.PASS : ReportModels.Status.FAIL;
         return buildExecution(testId, className, tags, declared, requires, steps, failure, duration, cleanup, terminal, started, exitCode(status), fixtureStatus, List.of(), List.of(), status);
     }
-    private ReportModels.Execution buildExecution(String testId, String className, List<String> tags, List<ExecutionEnvironment> declared,
+    ReportModels.Execution buildExecution(String testId, String className, List<String> tags, List<ExecutionEnvironment> declared,
             List<TestCapability> requires, List<ReportModels.Step> steps, ReportModels.Failure failure, long duration,
             ReportModels.CleanupStatus cleanup, ReportModels.TerminalState terminal, String started, int exit,
             ReportModels.FixtureStatus fixtureStatus, List<ReportModels.Screenshot> screenshots, List<ReportModels.Note> notes, ReportModels.Status status) {
@@ -187,6 +187,8 @@ public final class TestRunner {
         int timeout = (int) steps.stream().filter(s -> s.status() == ReportModels.StepStatus.TIMEOUT).count();
         int cancelled = (int) steps.stream().filter(s -> s.status() == ReportModels.StepStatus.CANCELLED).count();
         String firstFailed = steps.stream().filter(s -> s.status() != ReportModels.StepStatus.PASS).map(ReportModels.Step::id).findFirst().orElse(null);
+        List<ReportModels.Note> executionNotes = new ArrayList<>(notes);
+        executionNotes.add(rendererModsNote());
         List<ReportModels.Backend> declaredBackendNames = declared.stream().map(TestRunner::reportBackend).toList();
         List<String> requiredNames = requires.stream().map(Enum::name).toList();
         List<String> backendCaps = backendCapabilities(config.backend()).stream().map(Enum::name).toList();
@@ -195,7 +197,23 @@ public final class TestRunner {
                 config.requestedBackend(), config.selectionReason(), config.unrunBackends().stream().map(TestRunner::reportBackend).toList(),
                 started, Math.max(0, duration), status, terminal, exit, null, ReportModels.ProcessTermination.UNKNOWN,
                 environment, new ReportModels.Fixture(config.fixtureId(), config.fixtureSha256(), config.fixturePath() == null ? null : config.fixturePath().toString(), fixtureStatus), cleanup, new ReportModels.StepSummary(steps.size(), passed, failed, timeout, cancelled, firstFailed, null, null),
-                new ReportModels.Result(steps, failure), screenshots, notes);
+                new ReportModels.Result(steps, failure), screenshots, executionNotes);
+    }
+
+    private ReportModels.Note rendererModsNote() {
+        ReportModels.ModInfo iris = environment.mods().stream().filter(mod -> mod.id().equalsIgnoreCase("iris")).findFirst().orElse(null);
+        ReportModels.ModInfo sodium = environment.mods().stream().filter(mod -> mod.id().equalsIgnoreCase("sodium")).findFirst().orElse(null);
+        boolean enabled = iris != null || sodium != null;
+        String message = rendererStatus("Iris", "iris", iris) + "; "
+                + rendererStatus("Sodium", "sodium", sodium)
+                + "; this MVP has not validated the production Sodium/Iris rendering chain.";
+        return new ReportModels.Note(null, enabled ? "RENDERER_MODS_ENABLED" : "RENDERER_MODS_DISABLED",
+                message, List.of("Sodium/Iris 渲染链路未覆盖"));
+    }
+
+    private static String rendererStatus(String label, String expectedId, ReportModels.ModInfo mod) {
+        if (mod == null) return label + ": not loaded (id=" + expectedId + ", version=unavailable)";
+        return label + ": loaded (id=" + mod.id() + ", version=" + mod.version() + ")";
     }
 
     private void write(ReportModels.Execution execution) throws Exception { Files.createDirectories(config.reportDir()); new ReportCodec().writeExecution(config.reportDir().resolve("report.json"), execution); }
