@@ -110,7 +110,8 @@ Linux Null/EGL 模式不提供原生窗口，调用多窗口 API 会明确报错
 ./scripts/run-headless-client.sh \
   -PkasugaClientDirectory=/absolute/path/to/headless-client \
   -PkasugaQuickPlayWorld=world-view-test \
-  -PkasugaHeadlessFps=60
+  -PkasugaHeadlessFps=60 \
+  -PkasugaHeadlessMaxLifetimeSeconds=120
 
 # 或直接连接服务器，需符合该客户端会话的认证条件。
 ./scripts/run-headless-client.sh -PkasugaHeadlessServer=localhost:25565
@@ -119,6 +120,8 @@ Linux Null/EGL 模式不提供原生窗口，调用多窗口 API 会明确报错
 ./gradlew :modules:modelling:runClientHeadless -PkasugaHeadlessBackend=hidden \
   -PkasugaQuickPlayWorld=world-view-test
 ```
+
+`kasugaHeadlessMaxLifetimeSeconds` 从 GLFW 初始化开始按秒计时，包含加载和菜单时间。到期后的首个渲染帧会请求正常退出。省略或设为 `0` 表示不限时。渲染线程卡住时退出会延迟。
 
 这是本仓库 NeoForge 开发客户端的启动入口，保留 Gradle 的 mod/classpath 配置，
 不负责账号登录或视频编码。未指定世界/服务器时启动到离屏菜单，供调用方的

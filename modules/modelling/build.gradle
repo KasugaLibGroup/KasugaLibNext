@@ -158,6 +158,7 @@ neoForge {
             systemProperty 'kasuga.headless', providers.gradleProperty('kasugaHeadlessBackend').getOrElse(
                     System.getProperty('os.name').toLowerCase().contains('linux') ? 'egl' : 'hidden')
             systemProperty 'kasuga.headless.fps', providers.gradleProperty('kasugaHeadlessFps').getOrElse('60')
+            systemProperty 'kasuga.headless.maxLifetimeSeconds', providers.gradleProperty('kasugaHeadlessMaxLifetimeSeconds').getOrElse('0')
             systemProperty 'java.awt.headless', 'true'
             def glfwLibrary = providers.gradleProperty('kasugaHeadlessGlfwLibrary')
             if (glfwLibrary.isPresent()) systemProperty 'org.lwjgl.glfw.libname', file(glfwLibrary.get()).absolutePath

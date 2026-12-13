@@ -126,6 +126,7 @@ neoForge {
             programArguments.addAll '--width', '1280', '--height', '720'
             systemProperty 'kasuga.headless', providers.gradleProperty('kasugaHeadlessBackend').getOrElse('hidden')
             systemProperty 'kasuga.headless.fps', '60'
+            systemProperty 'kasuga.headless.maxLifetimeSeconds', providers.gradleProperty('kasugaHeadlessMaxLifetimeSeconds').getOrElse('0')
             systemProperty 'java.awt.headless', 'true'
             def world = providers.gradleProperty('kasugaQuickPlayWorld')
             if (world.isPresent()) programArguments.addAll '--quickPlaySingleplayer', world.get()
