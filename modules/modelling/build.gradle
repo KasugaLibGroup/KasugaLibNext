@@ -430,7 +430,11 @@ tasks.register('prepareHeadlessClient') {
         config.setText(text, 'UTF-8')
     }
 }
-tasks.matching { it.name == 'runClientHeadless' || it.name == 'prepareClientHeadlessRun' }.configureEach {
+tasks.matching {
+    it.name == 'runClientHeadless' || it.name == 'prepareClientHeadlessRun'
+            || (kasugaTestIdProperty.isPresent() && it.name in ['runClient', 'prepareClientRun'])
+}.configureEach {
+    // Isolated test clients share the splash configuration; Minecraft's visible/hidden policy is set by the run.
     dependsOn 'prepareHeadlessClient'
 }
 
