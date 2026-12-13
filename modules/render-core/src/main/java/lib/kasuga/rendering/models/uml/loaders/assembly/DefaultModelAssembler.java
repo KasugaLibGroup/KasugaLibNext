@@ -4,6 +4,12 @@ import lib.kasuga.formula.compute.data.Namespace;
 import lib.kasuga.rendering.models.uml.dynamic.animation.AnimationLibrary;
 import lib.kasuga.rendering.models.uml.dynamic.animation.AnimationSampler;
 import lib.kasuga.rendering.models.uml.dynamic.fsm.Pose;
+import lib.kasuga.rendering.models.uml.dynamic.ik.ChainDefinition;
+import lib.kasuga.rendering.models.uml.dynamic.ik.JointDefinition;
+import lib.kasuga.rendering.models.uml.dynamic.ik.TargetDefinition;
+import lib.kasuga.rendering.models.uml.dynamic.ik.DiamondDefinition;
+import lib.kasuga.rendering.models.uml.dynamic.ik.IkAssetDefinition;
+import lib.kasuga.rendering.models.uml.dynamic.ik.binding.IkRigBinder;
 import lib.kasuga.rendering.models.uml.dynamic.morph.Morph;
 import lib.kasuga.rendering.models.uml.dynamic.morph.holder.*;
 import lib.kasuga.rendering.models.uml.dynamic.morph.types.MorphType;
@@ -90,6 +96,7 @@ final class DefaultModelAssembler implements ModelAssembler {
             }
             Skeleton skeleton = new Skeleton(bones.toArray(Bone[]::new), root, anchors.toArray(Anchor[]::new), null, new Transform());
             copyDynamics(skeleton);
+            copyIkRig(skeleton);
             Model model = new Model(vertices.toArray(Vertex[]::new), meshes.toArray(Mesh[]::new), skeleton.getBones(), skeleton,
                     new MaterialSet(textures, materials), mode == null ? request.parts().getFirst().source().model().getMeshMode() : mode,
                     null, null);
@@ -135,6 +142,58 @@ final class DefaultModelAssembler implements ModelAssembler {
             part.bones.put(source, result); part.boneNames.put(source.getName(), name);
             visiting.remove(source);
             return result;
+        }
+
+        /** Merge canonical definitions with namespaced IDs and bind only to the output Bones. */
+        void copyIkRig(Skeleton skeleton) {
+            List<String> roles = new ArrayList<>();
+            List<ChainDefinition> chains = new ArrayList<>();
+            List<TargetDefinition> targets = new ArrayList<>();
+            List<DiamondDefinition> diamonds = new ArrayList<>();
+            Map<String, Bone> bindings = new LinkedHashMap<>();
+            for (PartRemap part : parts) {
+                var rig = part.source().getSkeleton().getIkRig();
+                if (!part.definition.includeDynamics() || rig == null) continue;
+                if (!skeleton.getDynamics().ikChains().isEmpty())
+                    throw new IllegalArgumentException("assembly cannot mix legacy and embedded IK");
+                String prefix = part.body ? "" : part.id() + "/";
+                Map<String, String> chainIds = new HashMap<>();
+                rig.chains().forEach(chain -> {
+                    String id = prefix + chain.id();
+                    chainIds.put(chain.definition().id(), id);
+                    part.ikNames.put(chain.id(), id);
+                });
+                rig.definition().roles().forEach(role -> {
+                    String mapped = prefix + role;
+                    roles.add(mapped);
+                    if (bindings.putIfAbsent(mapped, part.bone(rig.roleBindings().get(role))) != null)
+                        throw new IllegalArgumentException("duplicate assembled IK role: " + mapped);
+                });
+                for (ChainDefinition chain : rig.definition().chains()) {
+                    chains.add(new ChainDefinition(chainIds.get(chain.id()), prefix + chain.root(),
+                            chain.links().stream().map(joint -> remapJoint(prefix, joint)).toList(),
+                            prefix + chain.effectorRole(), chain.effectorOffset(),
+                            chain.terminalJoint() == null ? null : remapJoint(prefix, chain.terminalJoint()),
+                            prefix + chain.targetId(), chain.solver(), chain.failurePolicy(), chain.posePolicy()));
+                }
+                for (TargetDefinition target : rig.definition().targets()) targets.add(new TargetDefinition(
+                        prefix + target.id(), target.mode(), target.sourceKind(),
+                        target.sourceRole() == null ? null : prefix + target.sourceRole(), target.sourceOffset(),
+                        target.constantPose(), target.fallbackPose(), target.mask(), target.weights()));
+                for (DiamondDefinition diamond : rig.definition().diamonds()) diamonds.add(new DiamondDefinition(
+                        prefix + diamond.id(), chainIds.get(diamond.firstChainId()), chainIds.get(diamond.secondChainId()),
+                        diamond.iterations(), diamond.tolerance()));
+            }
+            if (chains.isEmpty()) return;
+            var bound = IkRigBinder.bind(new IkAssetDefinition(1, roles, chains, targets, diamonds), skeleton, bindings);
+            if (!bound.isSuccess()) throw new IllegalArgumentException("invalid assembled IK rig: " + bound.diagnostics());
+            skeleton.setIkRig(bound.rig().orElseThrow());
+        }
+
+        static JointDefinition remapJoint(String prefix, JointDefinition joint) {
+            return new JointDefinition(prefix + joint.role(), joint.type(), joint.reference(), joint.frameOrientation(),
+                    joint.axis(), joint.referenceDirection(), joint.min(), joint.max(), joint.legacyEulerMin(),
+                    joint.legacyEulerMax(), joint.coneAngle(), joint.twistMin(), joint.twistMax());
         }
 
         void copyMaterials(PartRemap part) {

@@ -1,6 +1,7 @@
 package lib.kasuga.rendering.models.uml.structure.skeleton;
 
 import lib.kasuga.rendering.models.uml.math.Transform;
+import lib.kasuga.rendering.models.uml.dynamic.ik.binding.BoundIkRig;
 import lib.kasuga.rendering.models.uml.structure.skeleton.data.AnchorData;
 import lib.kasuga.rendering.models.uml.structure.skeleton.data.BoneData;
 import lib.kasuga.rendering.models.uml.structure.skeleton.data.SkeletonData;
@@ -31,6 +32,15 @@ public class Skeleton {
     @NonNull
     @Setter
     private SkeletonDynamics dynamics = SkeletonDynamics.EMPTY;
+
+    /** Immutable IK binding installed during model construction, before any instances are created. */
+    private BoundIkRig ikRig;
+
+    public void setIkRig(BoundIkRig rig) {
+        if (rig != null && rig.skeleton() != this)
+            throw new IllegalArgumentException("IK rig belongs to another skeleton");
+        this.ikRig = rig;
+    }
 
     private Anchor[] anchors;
 

@@ -21,6 +21,7 @@ public final class ModelComponents {
     private final Map<Integer, String> bindings = new HashMap<>();
     private final List<EmitterDefinition> emitters = new ArrayList<>();
     private final List<LightDefinition> lights = new ArrayList<>();
+    private List<lib.kasuga.rendering.models.uml.dynamic.ik.codec.IkDiagnostic> ikDiagnostics = List.of();
     private ModelComponents(JsonObject source) {
         this.source = source;
         if (source == null) return;
@@ -123,6 +124,7 @@ public final class ModelComponents {
 
     public List<EmitterDefinition> emitters() { return List.copyOf(emitters); }
     public List<LightDefinition> lights() { return List.copyOf(lights); }
+    public List<lib.kasuga.rendering.models.uml.dynamic.ik.codec.IkDiagnostic> ikDiagnostics() { return ikDiagnostics; }
 
     public record LightDefinition(String id, String boneId, Vector3f position, Vector3f rotation,
                                   boolean enabled, LightSource source) {
@@ -294,6 +296,9 @@ public final class ModelComponents {
                     integer(diamond, "iterations", 64), number(diamond, "tolerance", 0.01f, 0.000001f, 16)/16));
         }
         skeleton.setDynamics(new SkeletonDynamics(new SkeletonDynamics.Physics(bodies,joints,new Vector3f(1),false,true,1,Set.of()),chains,diamonds));
+        var embeddedIk = EmbeddedIkReader.readComponents(source, skeleton);
+        ikDiagnostics = embeddedIk.diagnostics();
+        skeleton.setIkRig(embeddedIk.rig().orElse(null));
     }
     private JsonObject definition(String id) { JsonObject b=definitions.get(id);if(b==null)throw error("missing bone id: "+id);return b; }
     private void installEmitterAnchors(Skeleton skeleton, Map<String, Bone> bones) {

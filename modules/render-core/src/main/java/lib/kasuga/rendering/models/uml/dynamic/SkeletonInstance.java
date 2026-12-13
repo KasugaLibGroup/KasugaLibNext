@@ -13,6 +13,15 @@ import lib.kasuga.rendering.models.uml.structure.skeleton.Bone;
 import lib.kasuga.rendering.models.uml.structure.skeleton.Skeleton;
 import lib.kasuga.rendering.models.uml.structure.skeleton.data.SkeletonInstanceData;
 import lib.kasuga.rendering.models.uml.dynamic.ik.CalikoIkSolver;
+import lib.kasuga.rendering.models.uml.dynamic.ik.IkRuntime;
+import lib.kasuga.rendering.models.uml.dynamic.ik.IkTargetInput;
+import lib.kasuga.rendering.models.uml.dynamic.ik.IkPose;
+import lib.kasuga.rendering.models.uml.dynamic.ik.IkTaskMask;
+import lib.kasuga.rendering.models.uml.dynamic.ik.IkTaskWeights;
+import lib.kasuga.rendering.models.uml.dynamic.ik.IkSolveResult;
+import lib.kasuga.rendering.models.uml.dynamic.ik.solver.IkPoseAccess;
+import lib.kasuga.rendering.models.uml.dynamic.ik.solver.IkPoseWriter;
+import lib.kasuga.rendering.models.uml.dynamic.ik.solver.IkSolverRegistry;
 import lib.kasuga.rendering.models.uml.dynamic.physics.SkeletonRagdoll;
 import lib.kasuga.rendering.models.uml.dynamic.physics.ModelPhysicsScene;
 import lib.kasuga.rendering.models.uml.dynamic.physics.box3d.NativeBox3D;
@@ -33,7 +42,7 @@ import org.joml.Vector3f;
 import java.util.*;
 
 @Getter
-public class SkeletonInstance {
+public class SkeletonInstance implements AutoCloseable {
 
     /** Motion policy of this skeleton; joint constraints remain active in both physical states. */
     public enum MotionState { ANIMATED, RELAXED, DRIVEN }
@@ -102,6 +111,11 @@ public class SkeletonInstance {
     private final Matrix4f anchorDeltaScratch = new Matrix4f();
     private final Matrix4f anchorBlendScratch = new Matrix4f();
     private final CalikoIkSolver ikSolver;
+    @Getter(lombok.AccessLevel.NONE)
+    private final IkRuntime ikRuntime;
+    @Getter(lombok.AccessLevel.NONE)
+    private final RuntimePose runtimePose = new RuntimePose();
+    private boolean closed;
 
     /**
      * Bumped by every pose-input mutation (bone locals, root, IK targets,
@@ -158,7 +172,14 @@ public class SkeletonInstance {
             public boolean enabled(String name) { return isIkEnabled(name); }
             public void refresh(Bone driver, Bone endpoint) { evaluateHierarchyFrom(driver, endpoint); }
         });
-        updateTransform();
+        this.ikRuntime = skeleton.getDynamics().ikChains().isEmpty() && skeleton.getIkRig() != null
+                ? IkRuntime.create(skeleton.getIkRig(), IkSolverRegistry.defaults()) : null;
+        try {
+            updateTransform();
+        } catch (RuntimeException | Error failure) {
+            if (ikRuntime != null) ikRuntime.close();
+            throw failure;
+        }
     }
 
     @Nullable
@@ -290,15 +311,22 @@ public class SkeletonInstance {
     }
 
     private void updateTransform(boolean solveIk) {
+        requireIkOpen();
         Set<Bone> updatedBones = collectUpdatedBones();
         if (solveIk) ikTransforms.clear();
         evaluateHierarchy();
         if (solveIk) {
-            ikSolver.solve();
-            if (!skeleton.getDynamics().ikChains().isEmpty()) evaluateHierarchy();
+            if (ikRuntime != null) {
+                runtimePose.freezeBase();
+                syncRuntimePositionTargets();
+                ikRuntime.evaluate(runtimePose, runtimePose);
+            } else {
+                ikSolver.solve();
+            }
+            if (hasIk()) evaluateHierarchy();
         }
         lastFullUpdate = fullUpdateRequested || updatedBones.isEmpty()
-                || solveIk && !skeleton.getDynamics().ikChains().isEmpty();
+                || solveIk && hasIk();
         lastDirtyBones = lastFullUpdate ? Collections.emptySet() : updatedBones;
         dirtyBones.clear();
         fullUpdateRequested = false;
@@ -588,7 +616,9 @@ public class SkeletonInstance {
     }
 
     public boolean isBindPose() {
-        return transforms.isEmpty() && transform.isIdentity();
+        // The CPU bridge skips skinning for a bind pose. New IK can deform an otherwise idle instance.
+        return transforms.isEmpty() && transform.isIdentity()
+                && (ikRuntime == null || ikTransforms.values().stream().allMatch(Transform::isIdentity));
     }
 
     /** Sets the instance's visibility for a named bone. A pose can temporarily override it. */
@@ -654,6 +684,13 @@ public class SkeletonInstance {
     }
 
     public boolean setIkEnabled(String boneName, boolean enabled) {
+        requireIkOpen();
+        if (ikRuntime != null) {
+            if (!ikRuntime.setChainEnabled(boneName, enabled)) return false;
+            ikEnabled.put(boneName, enabled);
+            requestFullUpdate();
+            return true;
+        }
         if (ikController(boneName) == null) return false;
         ikEnabled.put(boneName, enabled);
         requestFullUpdate();
@@ -662,13 +699,17 @@ public class SkeletonInstance {
 
     /** Drop an explicit IK switch so the chain returns to its default enabled state. */
     public boolean clearIkEnabled(String name) {
+        requireIkOpen();
         if (ikEnabled.remove(name) == null) return false;
+        if (ikRuntime != null) ikRuntime.setChainEnabled(name, true);
         requestFullUpdate();
         return true;
     }
 
     public void resetIkEnabled() {
+        requireIkOpen();
         if (ikEnabled.isEmpty()) return;
+        if (ikRuntime != null) ikEnabled.keySet().forEach(name -> ikRuntime.setChainEnabled(name, true));
         ikEnabled.clear();
         requestFullUpdate();
     }
@@ -680,6 +721,13 @@ public class SkeletonInstance {
         copyBoneVisibilityTo(target, true);
         ikEnabled.forEach(target::setIkEnabled);
         ikTargets.forEach((name, value) -> target.setIkTarget(name, new Vector3f(value.position()), value.weight()));
+        if (ikRuntime != null && target.ikRuntime != null) {
+            var snapshot = ikRuntime.snapshot();
+            snapshot.persistentTargets().forEach((id, input) -> target.setIkTarget(id, input));
+            snapshot.persistentChainOverrides().forEach((id, input) -> {
+                if (!ikTargets.containsKey(id)) target.setIkTarget(id, input);
+            });
+        }
     }
 
     /**
@@ -705,27 +753,37 @@ public class SkeletonInstance {
 
     /** Sets a persistent world-space target for a named IK chain. */
     public boolean setIkTarget(String controllerBone, Vector3f worldTarget, float weight) {
-        if (ikController(controllerBone) == null) return false;
+        requireIkOpen();
+        if (!hasIkChain(controllerBone)) return false;
         ikTargets.put(controllerBone, ikTarget(worldTarget, weight));
         requestFullUpdate();
         return true;
     }
 
     public boolean clearIkTarget(String controllerBone) {
-        if (ikTargets.remove(controllerBone) == null) return false;
+        requireIkOpen();
+        boolean removed = ikTargets.remove(controllerBone) != null;
+        if (ikRuntime != null) removed |= ikRuntime.clearChainTarget(controllerBone) | ikRuntime.clearTarget(controllerBone);
+        if (!removed) return false;
         requestFullUpdate();
         return true;
     }
 
     public void clearIkTargets() {
-        if (ikTargets.isEmpty()) return;
+        requireIkOpen();
+        if (ikRuntime != null) {
+            skeleton.getIkRig().chains().forEach(chain -> ikRuntime.clearChainTarget(chain.id()));
+            skeleton.getIkRig().definition().targets().forEach(target -> ikRuntime.clearTarget(target.id()));
+        }
+        if (ikTargets.isEmpty() && ikRuntime == null) return;
         ikTargets.clear();
         requestFullUpdate();
     }
 
     /** Sets an IK target valid only for the current pose-pipeline evaluation. */
     public boolean setFrameIkTarget(String controllerBone, Vector3f worldTarget, float weight) {
-        if (ikController(controllerBone) == null) return false;
+        requireIkOpen();
+        if (!hasIkChain(controllerBone)) return false;
         frameIkTargets.put(controllerBone, ikTarget(worldTarget, weight));
         requestFullUpdate();
         return true;
@@ -733,7 +791,9 @@ public class SkeletonInstance {
 
     /** Called by the model pose pipeline before its BEFORE_IK effectors. */
     public void clearFrameIkTargets() {
-        if (frameIkTargets.isEmpty()) return;
+        requireIkOpen();
+        if (ikRuntime != null) ikRuntime.clearFrameTargets();
+        if (frameIkTargets.isEmpty() && ikRuntime == null) return;
         frameIkTargets.clear();
         requestFullUpdate();
     }
@@ -744,6 +804,88 @@ public class SkeletonInstance {
 
     /** Diagnostics distinguish an unreachable/limited target from a satisfied solve. */
     public Map<String, CalikoIkSolver.SolveResult> ikSolveResults() { return ikSolver.results(); }
+
+    /** New rig diagnostics, keyed by effective chain ID; legacy result signatures stay unchanged. */
+    public Map<String, IkSolveResult> ikRuntimeResults() {
+        return ikRuntime == null ? Map.of() : ikRuntime.results();
+    }
+
+    /** Position/orientation input in the current solve space, using a target ID or effective chain ID. */
+    public boolean setIkTarget(String id, IkTargetInput input) {
+        requireIkOpen();
+        if (ikRuntime == null) return false;
+        boolean accepted = hasIkChain(id) ? ikRuntime.setChainTarget(id, input) : ikRuntime.setTarget(id, input);
+        if (accepted) { ikTargets.remove(id); requestFullUpdate(); }
+        return accepted;
+    }
+
+    /** Frame input has the same coordinates and is cleared by beginPoseEvaluation. */
+    public boolean setFrameIkTarget(String id, IkTargetInput input) {
+        requireIkOpen();
+        if (ikRuntime == null) return false;
+        boolean accepted = hasIkChain(id) ? ikRuntime.setFrameChainTarget(id, input) : ikRuntime.setFrameTarget(id, input);
+        if (accepted) { frameIkTargets.remove(id); requestFullUpdate(); }
+        return accepted;
+    }
+
+    private boolean hasIk() { return ikRuntime != null || !skeleton.getDynamics().ikChains().isEmpty(); }
+
+    private boolean hasIkChain(String id) {
+        return ikRuntime == null ? ikController(id) != null : skeleton.getIkRig().chain(id).isPresent();
+    }
+
+    private void syncRuntimePositionTargets() {
+        ikTargets.forEach((id, input) -> ikRuntime.setChainTarget(id, runtimePositionTarget(id, input)));
+        frameIkTargets.forEach((id, input) -> ikRuntime.setFrameChainTarget(id, runtimePositionTarget(id, input)));
+    }
+
+    private IkTargetInput runtimePositionTarget(String id, IkTarget input) {
+        var chain = skeleton.getIkRig().chain(id).orElseThrow();
+        Vector3f source = absoluteTransforms.get(chain.targetSource().orElse(chain.effector())).getPosition();
+        Vector3f target = new Vector3f(input.position());
+        if (floatingOriginEnabled) target.set((float) ((double) target.x - worldOrigin.x),
+                (float) ((double) target.y - worldOrigin.y), (float) ((double) target.z - worldOrigin.z));
+        return new IkTargetInput(new IkPose(source.lerp(target, input.weight()), new Quaternionf()),
+                new IkTaskMask(true, true, true, false, false, false), new IkTaskWeights(1, 0));
+    }
+
+    private void requireIkOpen() {
+        if (closed) throw new IllegalStateException("skeleton instance is closed");
+    }
+
+    @Override public void close() {
+        if (closed) return;
+        closed = true;
+        if (ikRuntime != null) ikRuntime.close();
+    }
+
+    private final class RuntimePose implements IkPoseAccess, IkPoseWriter {
+        private final Map<Bone, Transform> base = new IdentityHashMap<>();
+
+        void freezeBase() {
+            for (Bone bone : skeleton.getBones()) {
+                Transform parent = bone == skeleton.getRoot() ? transform : absoluteTransforms.get(bone.getParent());
+                base.computeIfAbsent(bone, ignored -> new Transform())
+                        .set(parent.invert()).mul(absoluteTransforms.get(bone));
+            }
+        }
+
+        public Transform readAbsolute(Bone bone, Transform destination) {
+            return destination.set(absoluteTransforms.get(bone));
+        }
+        public Transform readBaseLocal(Bone bone, Transform destination) { return destination.set(base.get(bone)); }
+        public Transform readBindLocal(Bone bone, Transform destination) { return destination.set(bone.getTransform()); }
+        public Transform readCorrection(Bone bone, Transform destination) {
+            return destination.set(ikTransforms.getOrDefault(bone, IDENTITY_TRANSFORM));
+        }
+        public void setCorrection(Bone bone, Transform correction) {
+            if (!base.containsKey(bone)) throw new IllegalArgumentException("foreign correction bone");
+            if (correction == null || !correction.transform().isFinite() || !correction.normal().isFinite())
+                throw new IllegalArgumentException("correction must be finite");
+            ikTransforms.put(bone, correction.copy());
+        }
+        public void refreshFrom(Bone driver) { evaluateHierarchyFrom(driver, driver); }
+    }
 
     private Vector3f ikTargetPosition(IkChain chain) {
         Vector3f target = absoluteTransforms.get(chain.controller()).getPosition();

@@ -1,0 +1,41 @@
+{
+  "resolution": {"width": 16, "height": 16},
+  "textures": [],
+  "elements": [],
+  "outliner": [
+    {"uuid": "base-uuid", "name": "pivot", "origin": [0, 0, 0], "children": [
+      {"uuid": "arm-uuid", "name": "segment", "origin": [0, 0, 32], "children": [
+        {"uuid": "tip-uuid", "name": "endpoint", "origin": [0, 16, 32], "children": []}
+      ]}
+    ]},
+    {"uuid": "goal-uuid", "name": "controller", "origin": [16, 16, 24], "children": []}
+  ],
+  "kasuga_lib": {
+    "version": 1,
+    "bones": [
+      {"id": "base-uuid", "name": "pivot", "parent": null, "pivot": [0, 0, 0], "components": {}},
+      {"id": "arm-uuid", "name": "segment", "parent": "base-uuid", "pivot": [0, 0, 32], "components": {}},
+      {"id": "tip-uuid", "name": "endpoint", "parent": "arm-uuid", "pivot": [0, 16, 32], "components": {}},
+      {"id": "goal-uuid", "name": "controller", "parent": null, "pivot": [16, 16, 24], "components": {}}
+    ],
+    "bindings": [],
+    "emitters": [],
+    "ik": {
+      "asset": {
+        "format_version": 1,
+        "units": {"length": "pixel", "angle": "degree"},
+        "roles": ["base", "arm", "tip", "goal"],
+        "chains": [{
+          "id": "support", "root": "base",
+          "links": [{"role": "base", "type": "FREE_ROTATION"}, {"role": "arm", "type": "FREE_ROTATION"}],
+          "effector_role": "tip", "target_id": "goalTarget",
+          "solver": {"algorithm": "kasuga:caliko", "outer_passes": 8, "fabrik_iterations": 16,
+            "position_tolerance": 0.01, "orientation_tolerance": 0.1, "max_rotation_step": 45, "total_step_budget": 256}
+        }],
+        "targets": [{"id": "goalTarget", "mode": "POSITION", "source_kind": "BONE", "source_role": "goal"}],
+        "diamonds": []
+      },
+      "role_bindings": {"base": "base-uuid", "arm": "arm-uuid", "tip": "tip-uuid", "goal": "goal-uuid"}
+    }
+  }
+}
