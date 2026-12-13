@@ -56,6 +56,22 @@ public record IkDiagnostic(
         /** {@code format_version} 不是受支持的 schema 版本。 */
         UNSUPPORTED_VERSION,
         /** 类型/维度/枚举/单位/数值范围或 record 不变量不合法。 */
-        INVALID_VALUE
+        INVALID_VALUE,
+        /** roleBindings 的 key 集合与 roles 不一致、映射歧义或 null key/value。 */
+        ROLE_BINDING_MISMATCH,
+        /** 角色映射到的 Bone 不在传入的 Skeleton 身份集合中，或缺少骨架绑定变换。 */
+        FOREIGN_BONE,
+        /** 骨架层级损坏：循环、断连、父子链接矛盾或链不沿直接祖先排列。 */
+        INVALID_HIERARCHY,
+        /** 链的相邻 bind 段（含末 link→effector）长度为零或非有限。 */
+        ZERO_LENGTH_SEGMENT,
+        /** BONE 目标来源是驱动骨骼或驱动骨骼的后代，会依赖本次 IK 写入。 */
+        TARGET_DEPENDENCY,
+        /** 不同链共享同一被驱动 Bone（含 terminal 写集合），拥有关系冲突。 */
+        DRIVER_CONFLICT,
+        /** 已解析定义合法，但当前暂存绑定的 provider/joint/task 能力无法支持。 */
+        UNSUPPORTED,
+        /** diamond 两支不是独立、同 provider 的位置分支，或 pivot/ID/归属不满足闭合前提。 */
+        INVALID_DIAMOND
     }
 }
