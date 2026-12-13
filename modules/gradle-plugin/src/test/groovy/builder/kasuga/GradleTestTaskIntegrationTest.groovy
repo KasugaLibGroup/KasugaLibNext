@@ -22,11 +22,22 @@ class GradleTestTaskIntegrationTest {
         File root = temporaryDirectory
         write(root, 'settings.gradle', "rootProject.name = 'testkit-action-it'\ninclude ':consumer', ':modules:testkit'\n")
         write(root, 'build.gradle', '')
-        write(root, 'consumer/build.gradle', "plugins { id 'java'; id 'builder.kasuga.testkit' }\n")
+        write(root, 'consumer/build.gradle', '''
+plugins { id 'java'; id 'builder.kasuga.testkit' }
+def rendererOverride = providers.gradleProperty('kasugaRendererMods')
+tasks.named('runInGameTests') {
+    additionalProjectProperties.put('consumer.marker', 'forwarded-value')
+    if (rendererOverride.isPresent()) additionalProjectProperties.put('kasugaRendererMods', rendererOverride.get())
+    additionalExecutionNotes.add([stepId: null, code: 'RENDERER_MODS_DISABLED',
+            message: 'Iris/Sodium are configured disabled; host loading status is unconfirmed.',
+            omittedCoverage: ['Sodium/Iris 渲染链路未覆盖']])
+}
+''')
         write(root, 'modules/testkit/build.gradle', "configurations { testkitProcessor }\n")
 
         List<Map> tests = [
                 [id: 'missing-report', className: 'sample.MissingReportTest'],
+                [id: 'missing-report-nonzero', className: 'sample.MissingReportNonzeroTest'],
                 [id: 'pass-crash', className: 'sample.PassCrashTest'],
                 [id: 'trailing-json', className: 'sample.TrailingJsonTest'],
                 [id: 'duplicate-key', className: 'sample.DuplicateKeyTest'],
@@ -68,7 +79,7 @@ class GradleTestTaskIntegrationTest {
         def result = GradleRunner.create()
                 .withProjectDir(root)
                 .withPluginClasspath()
-                .withArguments('--stacktrace', ':consumer:runInGameTests', '-PtestTag=integration')
+                .withArguments('--stacktrace', ':consumer:runInGameTests', '-PtestTag=integration', '-PkasugaRendererMods=false')
                 .buildAndFail()
         assertTrue(result.output.contains('In-game test request failed'), result.output)
 
@@ -76,24 +87,38 @@ class GradleTestTaskIntegrationTest {
         assertNotNull(runRoot)
         Map summary = new JsonSlurper().parse(new File(runRoot, 'summary.json')) as Map
         assertEquals('FAIL', summary.status)
-        assertEquals(7, summary.totalCount)
+        assertEquals(8, summary.totalCount)
         assertEquals(1, summary.passedCount)
-        assertEquals(6, summary.failedCount)
+        assertEquals(7, summary.failedCount)
         assertEquals(0, summary.notRunCount)
 
         Map byId = summary.executionReports.collectEntries { Map ref ->
             [(ref.testId): new JsonSlurper().parse(new File(root, ref.reportPath)) as Map]
         }
         assertEquals('report_missing', byId['missing-report'].result.failure.code, byId['missing-report'].result.failure.toString())
+        assertEquals('report_validation', byId['missing-report'].result.failure.phase)
+        assertEquals('report_validation_failed', byId['missing-report'].terminalState)
         assertEquals('normal_exit', byId['missing-report'].processTermination)
         assertEquals('incomplete', byId['missing-report'].cleanupStatus)
         assertEquals('headless_client', byId['missing-report'].backend)
+        assertEquals('host_report_missing', byId['missing-report-nonzero'].result.failure.code)
+        assertEquals('launch', byId['missing-report-nonzero'].result.failure.phase)
+        assertEquals('launch_failed', byId['missing-report-nonzero'].terminalState)
+        assertEquals('nonzero_exit', byId['missing-report-nonzero'].processTermination)
+        assertEquals(9, byId['missing-report-nonzero'].processExitCode)
+        assertTrue(byId['missing-report-nonzero'].result.failure.message.contains('exited with 9 without submitting'),
+                byId['missing-report-nonzero'].result.failure.message)
+        assertFalse(new File(runRoot, 'missing_report_nonzero/headless_client/report.invalid.json').exists())
+        assertFalse(new File(runRoot, 'missing_report_nonzero/headless_client/report.pre-crash.json').exists())
         assertEquals('process_crashed', byId['pass-crash'].result.failure.code)
+        assertEquals('process_exit', byId['pass-crash'].result.failure.phase)
+        assertEquals('process_crashed', byId['pass-crash'].terminalState)
         assertEquals('nonzero_exit', byId['pass-crash'].processTermination)
         assertEquals('headless_client', byId['pass-crash'].backend)
         assertEquals('report_invalid', byId['trailing-json'].result.failure.code)
         assertEquals('report_invalid', byId['duplicate-key'].result.failure.code)
         assertEquals('report_invalid', byId['malformed-time'].result.failure.code)
+        assertEquals('report_validation_failed', byId['malformed-time'].terminalState)
         assertEquals('report_invalid', byId['invalid-cleanup'].result.failure.code)
         assertEquals('incomplete', byId['trailing-json'].cleanupStatus)
         assertEquals('incomplete', byId['duplicate-key'].cleanupStatus)
@@ -112,19 +137,71 @@ class GradleTestTaskIntegrationTest {
         assertEquals('PASS', byId['second-success'].status)
         assertEquals(0, byId['second-success'].processExitCode)
         assertEquals('normal_exit', byId['second-success'].processTermination)
+        assertEquals([], byId['second-success'].notes, 'candidate report notes remain owned by the game host')
+        Map rendererNote = [stepId: null, code: 'RENDERER_MODS_DISABLED',
+                            message: 'Iris/Sodium are configured disabled; host loading status is unconfirmed.',
+                            omittedCoverage: ['Sodium/Iris 渲染链路未覆盖']]
+        assertEquals([rendererNote], byId['missing-report'].notes)
+        assertEquals([rendererNote], byId['missing-report-nonzero'].notes)
         assertTrue(new File(runRoot, 'pass_crash/headless_client/report.pre-crash.json').isFile())
+        assertEquals('PASS', (new JsonSlurper().parse(new File(runRoot, 'pass_crash/headless_client/report.pre-crash.json')) as Map).status)
+        assertEquals('FAIL', byId['pass-crash'].status)
+        assertEquals('FAIL', (new JsonSlurper().parse(new File(runRoot, 'missing_report_nonzero/headless_client/report.json')) as Map).status)
 
         List<String> commands = Files.readAllLines(new File(root, 'wrapper.log').toPath())
-        assertEquals(8, commands.size(), commands.toString())
+        assertEquals(9, commands.size(), commands.toString())
         assertTrue(commands.first().contains(':consumer:compileInGameTestJava'), commands.first())
         assertFalse(commands.any { it.contains(':modules:modelling:compileInGameTestJava') }, commands.toString())
         assertTrue(commands[1].contains(':consumer:runClientHeadless') && commands[1].contains('missing-report'))
-        assertTrue(commands[2].contains(':consumer:runClientHeadless') && commands[2].contains('pass-crash'))
-        assertTrue(commands[3].contains(':consumer:runClientHeadless') && commands[3].contains('trailing-json'))
-        assertTrue(commands[4].contains(':consumer:runClientHeadless') && commands[4].contains('duplicate-key'))
-        assertTrue(commands[5].contains(':consumer:runClientHeadless') && commands[5].contains('malformed-time'))
-        assertTrue(commands[6].contains(':consumer:runClientHeadless') && commands[6].contains('invalid-cleanup'))
-        assertTrue(commands[7].contains(':consumer:runClientHeadless') && commands[7].contains('second-success'))
+        assertTrue(commands[1].contains('-Pconsumer.marker=forwarded-value'), commands[1])
+        assertTrue(commands[1].contains('-PkasugaRendererMods=false'), commands[1])
+        assertTrue(commands[1].contains('-Pkasuga.test.id=missing-report'), commands[1])
+        assertTrue(commands[2].contains(':consumer:runClientHeadless') && commands[2].contains('missing-report-nonzero'))
+        assertTrue(commands[3].contains(':consumer:runClientHeadless') && commands[3].contains('pass-crash'))
+        assertTrue(commands[4].contains(':consumer:runClientHeadless') && commands[4].contains('trailing-json'))
+        assertTrue(commands[5].contains(':consumer:runClientHeadless') && commands[5].contains('duplicate-key'))
+        assertTrue(commands[6].contains(':consumer:runClientHeadless') && commands[6].contains('malformed-time'))
+        assertTrue(commands[7].contains(':consumer:runClientHeadless') && commands[7].contains('invalid-cleanup'))
+        assertTrue(commands[8].contains(':consumer:runClientHeadless') && commands[8].contains('second-success'))
+    }
+
+    @Test
+    void invalidConsumerPropertiesAndNotesWritePreflightSummaryWithoutLaunchingWrapper() {
+        assumeFalse(System.getProperty('os.name').toLowerCase(Locale.ROOT).contains('windows'),
+                'the fake wrapper fixture currently uses a POSIX executable')
+        File root = temporaryDirectory
+        write(root, 'settings.gradle', "rootProject.name = 'testkit-invalid-consumer-config-it'\ninclude ':modules:testkit'\n")
+        write(root, 'build.gradle', '''
+plugins { id 'java'; id 'builder.kasuga.testkit' }
+def invalidConfig = providers.gradleProperty('invalidConsumerConfig').getOrElse('')
+tasks.named('runInGameTests') {
+    if (invalidConfig == 'property') additionalProjectProperties.put('kasuga.test.id', 'attempted-override')
+    if (invalidConfig == 'note') additionalExecutionNotes.add([stepId: null, code: 'INVALID', message: '', omittedCoverage: []])
+}
+''')
+        write(root, 'modules/testkit/build.gradle', "configurations { testkitProcessor }\n")
+        writeFakeWrapper(root)
+
+        ['property', 'note'].each { String invalidConfig ->
+            def result = GradleRunner.create()
+                    .withProjectDir(root)
+                    .withPluginClasspath()
+                    .withArguments('--stacktrace', ':runInGameTests', "-PinvalidConsumerConfig=${invalidConfig}")
+                    .buildAndFail()
+            assertTrue(result.output.contains('Invalid consumer testkit configuration'), result.output)
+        }
+
+        assertFalse(new File(root, 'wrapper.log').exists(), 'invalid consumer configuration must fail before compile/game wrapper')
+        File reportRoot = new File(root, 'build/reports/kasuga-test')
+        List<File> runs = reportRoot.listFiles().findAll { it.isDirectory() }
+        assertEquals(2, runs.size())
+        runs.each { File run ->
+            Map summary = new JsonSlurper().parse(new File(run, 'summary.json')) as Map
+            assertEquals('FAIL', summary.status)
+            assertEquals(0, summary.totalCount)
+            assertEquals(0, summary.executionReports.size())
+            assertEquals('consumer_configuration_invalid', summary.failure.code)
+        }
     }
 
     @Test
@@ -288,6 +365,7 @@ for argument in "$@"; do
 done
 case "$test_id" in
   missing-report) exit 0 ;;
+  missing-report-nonzero) exit 9 ;;
   pass-crash|trailing-json|duplicate-key|malformed-time|invalid-cleanup|second-success)
     mkdir -p "$report_dir"
     sed "s/__RUN_ID__/$run_id/g" "$PWD/templates/$test_id.json" > "$report_dir/report.json"

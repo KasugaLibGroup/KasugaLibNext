@@ -77,7 +77,7 @@ final class TestkitReport {
             if (value.processTermination != expectedTermination) fail('processExitCode does not match processTermination')
         }
         array(value.screenshots, 'execution.screenshots').eachWithIndex { Object screenshot, int index -> validateScreenshot(screenshot, index) }
-        array(value.notes, 'execution.notes').eachWithIndex { Object note, int index -> validateNote(note, index) }
+        validateNotes(value.notes)
 
         if (expected != null) validateIdentity(value, expected)
         if (!candidate) validateSemantics(value)
@@ -361,6 +361,10 @@ final class TestkitReport {
         Map value = object(raw, ['stepId', 'code', 'message', 'omittedCoverage'], label)
         nullableString(value.stepId, "${label}.stepId"); string(value.code, "${label}.code"); string(value.message, "${label}.message")
         stringArray(value.omittedCoverage, "${label}.omittedCoverage")
+    }
+
+    static void validateNotes(Object raw) {
+        array(raw, 'execution.notes').eachWithIndex { Object note, int index -> validateNote(note, index) }
     }
 
     private static void validateExecutionRef(Object raw, int index) {

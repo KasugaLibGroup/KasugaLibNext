@@ -14,6 +14,23 @@ group = mod_group_id
 def kasugaTestModel = providers.gradleProperty('kasugaTestModel')
 def kasugaTestBbmodel = providers.gradleProperty('kasugaTestBbmodel')
 def kasugaTestFmtModel = providers.gradleProperty('kasugaTestFmtModel')
+def kasugaRendererModsProperty = providers.gradleProperty('kasugaRendererMods')
+def kasugaTestIdProperty = providers.gradleProperty('kasuga.test.id')
+def testkitSelectorPresent = ['testId', 'testClass', 'testTag'].any { providers.gradleProperty(it).isPresent() }
+def rendererModsEnabledForSyntheticNote = kasugaRendererModsProperty.isPresent()
+        ? kasugaRendererModsProperty.get().toBoolean()
+        : !(kasugaTestIdProperty.isPresent() || testkitSelectorPresent)
+def rendererModsSyntheticNoteCode = rendererModsEnabledForSyntheticNote
+        ? 'RENDERER_MODS_ENABLED' : 'RENDERER_MODS_DISABLED'
+def rendererModsSyntheticNoteMessage = "Iris/Sodium are configured ${rendererModsEnabledForSyntheticNote ? 'enabled' : 'disabled'} for this run; host loading status is unconfirmed."
+
+tasks.named('runInGameTests') {
+    if (kasugaRendererModsProperty.isPresent()) {
+        additionalProjectProperties.put('kasugaRendererMods', kasugaRendererModsProperty.get())
+    }
+    additionalExecutionNotes.add([stepId: null, code: rendererModsSyntheticNoteCode,
+            message: rendererModsSyntheticNoteMessage, omittedCoverage: ['Sodium/Iris 渲染链路未覆盖']])
+}
 
 repositories {
     // Add here additional repositories if required by some of the dependencies below.
@@ -505,7 +522,8 @@ dependencies {
     // Optional renderer integrations belong to development runs only. Keeping
     // them on localRuntime preserves the client test setup without publishing
     // the non-resolvable flatDir coordinates to downstream consumers.
-    if (providers.gradleProperty('kasugaRendererMods').getOrElse('true').toBoolean()) {
+    if (providers.gradleProperty('kasugaRendererMods').getOrElse(
+            kasugaTestIdProperty.isPresent() ? 'false' : 'true').toBoolean()) {
         localRuntime("libs:iris:neoforge-mc1.21.1-1.8.14-beta.1")
         localRuntime("libs:sodium:neoforge-mc1.21.1-0.8.14-beta.2")
     }

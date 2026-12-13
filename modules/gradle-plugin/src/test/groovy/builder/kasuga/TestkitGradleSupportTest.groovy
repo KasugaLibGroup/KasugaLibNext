@@ -381,6 +381,19 @@ class TestkitGradleSupportTest {
         assertThrows(IllegalArgumentException) { GradleTestTask.compileTaskPath('consumer') }
     }
 
+    @Test
+    void genericConsumerPropertiesCannotOverrideTaskIdentityProperties() {
+        List<String> args = GradleTestTask.additionalProjectPropertyArguments(['consumer.mode': 'vanilla test'])
+        assertEquals(1, args.size())
+        assertEquals('-Pconsumer.mode=vanilla test', args.first())
+        assertThrows(IllegalArgumentException) {
+            GradleTestTask.additionalProjectPropertyArguments(['kasuga.test.id': 'overridden'])
+        }
+        assertThrows(IllegalArgumentException) {
+            GradleTestTask.additionalProjectPropertyArguments(['kasuga.gameDirectory': '/other/game'])
+        }
+    }
+
     private static Map testEntry() {
         [id: 'vanilla-sample', className: 'test.SampleTest', tags: ['save-flow'], fixtureId: '',
          backends: ['HEADLESS_CLIENT', 'WINDOWED_CLIENT'], requires: ['WORLD_TICK']]

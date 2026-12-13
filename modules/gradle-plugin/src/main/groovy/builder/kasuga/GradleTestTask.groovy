@@ -3,6 +3,7 @@ package builder.kasuga
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
 import org.gradle.api.tasks.SourceSetContainer
+import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.TaskAction
 import org.gradle.process.ExecOperations
 import org.gradle.process.ExecResult
@@ -18,6 +19,12 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 
 class GradleTestTask extends DefaultTask {
+    @Internal
+    Map<String, String> additionalProjectProperties = [:]
+
+    @Internal
+    List<Map<String, Object>> additionalExecutionNotes = []
+
     private final ExecOperations execOperations
 
     @Inject
@@ -36,6 +43,15 @@ class GradleTestTask extends DefaultTask {
                        neoforgeVersion: project.findProperty('neo_version')?.toString(),
                        requestedBackend: requestBackendProperty(project.findProperty('backend'))]
         boolean interrupted = false
+        List<String> additionalPropertyArguments
+        try {
+            additionalPropertyArguments = additionalProjectPropertyArguments(this.additionalProjectProperties)
+            TestkitReport.validateNotes(this.additionalExecutionNotes ?: [])
+        } catch (RuntimeException error) {
+            context.failure = failure('preflight', 'consumer_configuration_invalid', error.message ?: error.class.name, null, error)
+            writeNoPlanFailure(context, summaryFile, actionStarted)
+            throw new GradleException("Invalid consumer testkit configuration; preflight summary: ${summaryFile}", error)
+        }
 
         ExecResult compileResult
         try {
@@ -82,7 +98,7 @@ class GradleTestTask extends DefaultTask {
                     if (candidate.selectionReason != 'rejected_empty_intersection') {
                         candidate.selectionReason = 'preflight_rejected'
                     }
-                    Map report = TestkitReport.syntheticExecution(candidate, context + [
+                    Map report = this.syntheticExecution(candidate, context + [
                             phase: 'backend_selection', code: 'preflight_rejected', message: globalFailure.message,
                             expected: globalFailure.expected, actual: globalFailure.actual, terminalState: 'preflight_rejected',
                             processTermination: 'not_started'])
@@ -160,6 +176,7 @@ class GradleTestTask extends DefaultTask {
                         "-Pkasuga.test.fixtureDataVersion=${fixture?.dataVersion ?: ''}",
                         "-Pkasuga.test.fixtureDimensions=${fixture == null ? '' : (fixture.dimensions as List).join(',')}"]
                 if (launch.fixtureWorldId) command << "-PkasugaQuickPlayWorld=${launch.fixtureWorldId}"
+                command.addAll(additionalPropertyArguments)
                 ExecResult result = this.invokeWrapper(root, command, 1200)
                 long durationMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - launchStarted)
                 candidate.processExitCode = result.exitValue
@@ -258,6 +275,20 @@ class GradleTestTask extends DefaultTask {
         projectPath == ':' ? ":${taskName}" : "${projectPath}:${taskName}"
     }
 
+    static List<String> additionalProjectPropertyArguments(Map<String, String> properties) {
+        List<String> arguments = []
+        (properties ?: [:]).each { Object rawKey, Object rawValue ->
+            String key = rawKey instanceof String ? rawKey : null
+            if (key == null || key.trim().isEmpty() || key.contains('=')
+                    || key.startsWith('kasuga.test.') || key in ['kasuga.gameDirectory', 'kasugaQuickPlayWorld']) {
+                throw new IllegalArgumentException("additionalProjectProperties contains a reserved or invalid property key: ${rawKey}")
+            }
+            if (rawValue == null) throw new IllegalArgumentException("additionalProjectProperties.${key} must not be null")
+            arguments << ("-P${key}=${rawValue}".toString())
+        }
+        arguments
+    }
+
     void assignReportPaths(Map candidate, File root, String runId) {
         String backendSlug = candidate.selectedBackend ? TestkitSupport.slug(candidate.selectedBackend as String) : 'unselected'
         File reportFile = new File(root, "build/reports/kasuga-test/${runId}/${TestkitSupport.slug(candidate.test.id as String)}/${backendSlug}/report.json")
@@ -319,6 +350,14 @@ class GradleTestTask extends DefaultTask {
 
     Map reconcile(Map candidate, Map context, Map launch, File reportFile, int processExit, long durationMs) {
         if (!reportFile.isFile()) {
+            if (processExit != 0) {
+                return writeSynthetic(candidate, context, launch, [phase: 'launch', code: 'host_report_missing',
+                        message: "game process exited with ${processExit} without submitting its host execution report",
+                        expected: [hostReport: 'execution report'], actual: [hostReport: 'missing', processExitCode: processExit],
+                        terminalState: 'launch_failed', processTermination: 'nonzero_exit', processExitCode: processExit,
+                        fixtureStatus: launch.fixture ? 'prepared' : 'not_used', fixture: launch.fixture,
+                        copyRelativePath: launch.copyRelativePath, durationMs: durationMs])
+            }
             return writeSynthetic(candidate, context, launch, [phase: 'report_validation', code: 'report_missing',
                     message: "execution report is missing after wrapper exit ${processExit}",
                     terminalState: 'report_validation_failed', processTermination: processExit == 0 ? 'normal_exit' : 'nonzero_exit',
@@ -381,9 +420,17 @@ class GradleTestTask extends DefaultTask {
         if (!reportContext.containsKey('backend') && candidate.processExitCode != null) {
             reportContext.backend = candidate.selectedBackend
         }
-        Map report = TestkitReport.syntheticExecution(candidate, reportContext)
+        Map report = this.syntheticExecution(candidate, reportContext)
         writeExecution(candidate, report)
         return report
+    }
+
+    Map syntheticExecution(Map candidate, Map context) {
+        Map report = TestkitReport.syntheticExecution(candidate, context)
+        report.notes.addAll((this.additionalExecutionNotes ?: []).collect { Map<String, Object> note ->
+            new LinkedHashMap<String, Object>(note)
+        })
+        report
     }
 
     void writeExecution(Map candidate, Map report) {
@@ -485,7 +532,7 @@ class GradleTestTask extends DefaultTask {
                 : (previousTermination == 'not_started' || !candidate.launched ? 'not_started' : 'unknown'))
         if (termination == 'not_started') observedExit = null
         String fixtureStatus = candidate.fixture != null ? 'prepared' : (candidate.test.fixtureId ? 'failed' : 'not_used')
-        Map failed = TestkitReport.syntheticExecution(candidate, context + [
+        Map failed = this.syntheticExecution(candidate, context + [
                 phase: 'report_validation', code: 'report_finalization_failed',
                 message: error.message ?: error.class.name, stackTrace: stack(error),
                 terminalState: 'report_validation_failed', processTermination: termination,
