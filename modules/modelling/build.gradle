@@ -158,6 +158,7 @@ neoForge {
             systemProperty 'kasuga.headless', providers.gradleProperty('kasugaHeadlessBackend').getOrElse(
                     System.getProperty('os.name').toLowerCase().contains('linux') ? 'egl' : 'hidden')
             systemProperty 'kasuga.headless.fps', providers.gradleProperty('kasugaHeadlessFps').getOrElse('60')
+            systemProperty 'kasuga.headless.maxLifetimeSeconds', providers.gradleProperty('kasugaHeadlessMaxLifetimeSeconds').getOrElse('0')
             systemProperty 'java.awt.headless', 'true'
             def glfwLibrary = providers.gradleProperty('kasugaHeadlessGlfwLibrary')
             if (glfwLibrary.isPresent()) systemProperty 'org.lwjgl.glfw.libname', file(glfwLibrary.get()).absolutePath
@@ -234,20 +235,31 @@ neoForge {
             if (providers.gradleProperty('kasugaNebulaAuto').getOrElse('false').toBoolean()) {
                 systemProperty 'kasuga.nebula.auto', 'true'
             }
+            if (providers.gradleProperty('kasugaNebulaCinematic').getOrElse('false').toBoolean()) {
+                systemProperty 'kasuga.nebula.cinematic', 'true'
+            }
+            if (providers.gradleProperty('kasugaNebulaFreshWorld').getOrElse('false').toBoolean()) {
+                systemProperty 'kasuga.nebula.freshWorld', 'true'
+            }
             if (providers.gradleProperty('kasugaCobaltAuto').getOrElse('false').toBoolean()) {
                 systemProperty 'kasuga.cobalt.auto', 'true'
             }
             if (providers.gradleProperty('kasugaPhysicsAuto').getOrElse('false').toBoolean()) {
                 systemProperty 'kasuga.physics.auto', 'true'
             }
-            if (providers.gradleProperty('kasugaTestNebula').getOrElse('false').toBoolean()) {
-                systemProperty 'kasuga.testNebula', 'true'
+            if (providers.gradleProperty('kasugaNebulaRecordFrames').isPresent()) {
                 systemProperty 'kasuga.nebula.auto', 'true'
+                if (providers.gradleProperty('kasugaQuickPlayWorld').getOrElse('') == 'nebula-sim') {
+                    systemProperty 'kasuga.nebula.copiedWorld', 'true'
+                }
                 systemProperty 'kasuga.nebula.output', rootProject.file(
                         providers.gradleProperty('kasugaNebulaOutput').getOrElse('build/nebula-sim')).absolutePath
-                systemProperty 'kasuga.nebula.recordFrames', providers.gradleProperty('kasugaNebulaRecordFrames').getOrElse('0')
+                systemProperty 'kasuga.nebula.recordFrames', providers.gradleProperty('kasugaNebulaRecordFrames').get()
+                systemProperty 'kasuga.nebula.captureWidth', providers.gradleProperty('kasugaNebulaCaptureWidth').getOrElse('0')
+                systemProperty 'kasuga.nebula.captureHeight', providers.gradleProperty('kasugaNebulaCaptureHeight').getOrElse('0')
+                systemProperty 'kasuga.nebula.firstFrame', providers.gradleProperty('kasugaNebulaFirstFrame').getOrElse('0')
                 systemProperty 'kasuga.nebula.captureFps', providers.gradleProperty('kasugaNebulaCaptureFps').getOrElse('30')
-                systemProperty 'kasuga.nebula.enforceGpuBudget', providers.gradleProperty('kasugaNebulaEnforceGpuBudget').getOrElse('true')
+                systemProperty 'kasuga.nebula.filmSamples', providers.gradleProperty('kasugaNebulaFilmSamples').getOrElse('1')
                 systemProperty 'kasuga.nebula.timeoutSeconds', providers.gradleProperty('kasugaNebulaTimeoutSeconds').getOrElse('600')
             }
 

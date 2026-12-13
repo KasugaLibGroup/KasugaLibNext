@@ -109,7 +109,8 @@ A single-player Quick Play world must already exist under that directory's `save
 ./scripts/run-headless-client.sh \
   -PkasugaClientDirectory=/absolute/path/to/headless-client \
   -PkasugaQuickPlayWorld=world-view-test \
-  -PkasugaHeadlessFps=60
+  -PkasugaHeadlessFps=60 \
+  -PkasugaHeadlessMaxLifetimeSeconds=120
 
 # Or connect straight to a server; the client session's authentication requirements still apply.
 ./scripts/run-headless-client.sh -PkasugaHeadlessServer=localhost:25565
@@ -118,6 +119,8 @@ A single-player Quick Play world must already exist under that directory's `save
 ./gradlew :modules:modelling:runClientHeadless -PkasugaHeadlessBackend=hidden \
   -PkasugaQuickPlayWorld=world-view-test
 ```
+
+`kasugaHeadlessMaxLifetimeSeconds` counts whole seconds from GLFW initialization, including loading and menus. The client requests a normal shutdown on the first frame at or after expiry. Omit it or use `0` for no limit. A stalled render thread can delay shutdown.
 
 This is the startup entry point for this repository's NeoForge development client; it keeps the Gradle mod/classpath configuration and
 does not handle account login or video encoding. Without a world/server specified it starts into an offscreen menu for a caller's

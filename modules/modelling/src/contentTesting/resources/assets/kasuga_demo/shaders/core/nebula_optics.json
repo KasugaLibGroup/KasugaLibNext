@@ -1,0 +1,12 @@
+{
+  "vertex": "kasuga_demo:nebula_volume",
+  "fragment": "kasuga_demo:nebula_optics",
+  "attributes": ["Position"],
+  "samplers": [{"name": "Scene"}, {"name": "Glow"}, {"name": "Halo"}],
+  "uniforms": [
+    {"name": "EdgeStrength", "type": "float", "count": 1, "values": [1.0]},
+    {"name": "BloomStrength", "type": "float", "count": 1, "values": [1.0]},
+    {"name": "GrainStrength", "type": "float", "count": 1, "values": [0.009]},
+    {"name": "FilmFrame", "type": "float", "count": 1, "values": [0.0]}
+  ]
+}

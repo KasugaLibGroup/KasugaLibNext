@@ -84,6 +84,7 @@
 | `kasuga.modelGpuSkinning` | `KASUGA_MODEL_GPU_SKINNING` | `false` | `KsgVertexBuffer` | 环境变量优先于系统属性。启用 GPU 蒙皮路径（`isGpuSkinningEnabled()` 在 Iris 激活时返回 `false`，Iris 场景走 `isIrisGpuSkinningEnabled()`） |
 | `kasuga.layeredTransparency` | — | `true` | `LayeredTransparency` | 启用分层半透明回放；当 Iris、原版极佳画质（`Minecraft.useShaderTransparency()`）或 Voxy 启用时自动禁用 |
 | `kasuga.headless` | — | `"disabled"` | `HeadlessClient` | 无窗口客户端模式：可选 `"disabled"`、`"hidden"` 或 `"egl"`（仅 Linux，且要求已设置 `org.lwjgl.glfw.libname` 指向 pbuffer GLFW） |
+| `kasuga.headless.maxLifetimeSeconds` | — | `0` | `HeadlessClient` | 无头客户端从 GLFW 初始化起的最大存续秒数（整数，0 表示不限时） |
 | `kasuga.box3d.library` | — | 未设置（从 `/native/<os>-<arch>/` 释放或 `System.loadLibrary`） | `NativeBox3D` | 显式指定原生 Box3D 动态库文件路径 |
 | `kasuga.profileModel` | `KASUGA_PROFILE_MODEL` | `false` | `ModelProfiler` | 环境变量优先。启用 `[model-profile]` 周期性耗时日志 |
 | `kasuga.profileModel.intervalMs` | `KASUGA_PROFILE_MODEL_INTERVAL_MS` | `2000` | `ModelProfiler` | 环境变量优先。`[model-profile]` 日志输出周期（毫秒，最小 `1`） |

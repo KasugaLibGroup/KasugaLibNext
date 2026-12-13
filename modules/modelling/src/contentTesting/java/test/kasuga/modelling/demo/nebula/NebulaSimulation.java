@@ -28,10 +28,14 @@ public final class NebulaSimulation {
     private double credit;
     private long emitted;
     private float warpPhaseOffset;
+    private boolean cinematic;
 
     public NebulaSimulation(long seed) { this.seed = seed; reset(); }
 
-    public void reset() {
+    public void reset() { reset(false); }
+
+    void reset(boolean cinematic) {
+        this.cinematic = cinematic;
         random = new Random(seed);
         bolts.clear();
         credit = 0;
@@ -53,15 +57,23 @@ public final class NebulaSimulation {
     public long emitted() { return emitted; }
     public List<Bolt> bolts() { return view; }
     public float time(float partialTick) { return timeline.snapshot().sampleTime(partialTick); }
-    public float warpTime(float partialTick) { return time(partialTick) + warpPhaseOffset; }
+    boolean cinematic() { return cinematic; }
+
+    public float warpTime(float partialTick) {
+        float time = time(partialTick);
+        return cinematic ? NebulaCinematic.warpTime(time) : time + warpPhaseOffset;
+    }
 
     WorldCameraView camera(NebulaFlight.Pose craft, NebulaFlight.WarpState warp, int width, int height,
                            float azimuth, float elevation, float partialTick) {
+        if (cinematic) return NebulaCinematic.camera(craft, warp, time(partialTick), width, height, azimuth, elevation);
         cameraBase = NebulaFlight.cameraBase(craft, warp, time(partialTick), width, height, azimuth, elevation);
         return lensPlayer.sample(partialTick);
     }
 
     public boolean triggerWarp() {
+        // The film plays one jump. Manual warp belongs to the interactive flight mode.
+        if (cinematic) return false;
         warpSequence.update(0);
         var phase = warpSequence.phase();
         if (!phase.canTrigger) return false;
@@ -99,6 +111,7 @@ public final class NebulaSimulation {
         timeline.tick(delta);
         warpSequence.update(delta);
         float now = time(1);
+        if (cinematic) return;
         bolts.removeIf(bolt -> now - bolt.born() > LIFETIME + .05f);
         credit += frequency * seconds;
         if (credit + 1e-9 >= 1) {
@@ -111,7 +124,7 @@ public final class NebulaSimulation {
 
     private Bolt strike(float now) {
         var start = insideCloud(new Vector3f(signed(11), signed(6), signed(7)));
-        var end = emitted % 3 == 0 ? NebulaFlight.sample(now).position()
+        Vector3f end = emitted % 3 == 0 ? (cinematic ? NebulaCinematic.pose(now) : NebulaFlight.sample(now)).position()
                 : insideCloud(new Vector3f(-start.x * .55f + signed(4), -start.y * .6f + signed(3), signed(7)));
         var segments = new ArrayList<Segment>(SEGMENTS_PER_BOLT);
         var points = new ArrayList<Vector3f>();

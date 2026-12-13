@@ -84,6 +84,7 @@ Low-level rendering, physics, and headless client controls read JVM `-D` propert
 | `kasuga.modelGpuSkinning` | `KASUGA_MODEL_GPU_SKINNING` | `false` | `KsgVertexBuffer` | Env var takes precedence over property. Enables GPU skinning (`isGpuSkinningEnabled()` returns `false` when Iris is active; Iris paths query `isIrisGpuSkinningEnabled()`) |
 | `kasuga.layeredTransparency` | — | `true` | `LayeredTransparency` | Enables layered translucent replay; automatically disabled when Iris, Fabulous graphics (`Minecraft.useShaderTransparency()`), or Voxy is active |
 | `kasuga.headless` | — | `"disabled"` | `HeadlessClient` | Headless client backend: `"disabled"`, `"hidden"`, or `"egl"` (Linux only; requires `org.lwjgl.glfw.libname` set to the pbuffer GLFW library) |
+| `kasuga.headless.maxLifetimeSeconds` | — | `0` | `HeadlessClient` | Headless lifetime in whole seconds from GLFW initialization (0 disables the limit) |
 | `kasuga.box3d.library` | — | Unset (loads `/native/<os>-<arch>/` or `System.loadLibrary`) | `NativeBox3D` | Explicit path to the native Box3D shared library |
 | `kasuga.profileModel` | `KASUGA_PROFILE_MODEL` | `false` | `ModelProfiler` | Env var takes precedence. Enables periodic `[model-profile]` timing logs |
 | `kasuga.profileModel.intervalMs` | `KASUGA_PROFILE_MODEL_INTERVAL_MS` | `2000` | `ModelProfiler` | Env var takes precedence. `[model-profile]` reporting interval in milliseconds (minimum `1`) |

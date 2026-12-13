@@ -1,0 +1,7 @@
+{
+  "vertex": "kasuga_demo:nebula_volume",
+  "fragment": "kasuga_demo:nebula_bloom",
+  "attributes": ["Position"],
+  "samplers": [{"name": "Scene"}],
+  "uniforms": [{"name": "Extract", "type": "float", "count": 1, "values": [0]}]
+}

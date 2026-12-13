@@ -1,0 +1,17 @@
+{
+  "vertex": "kasuga_demo:nebula_volume",
+  "fragment": "kasuga_demo:nebula_irradiance",
+  "attributes": ["Position"],
+  "samplers": [{"name": "NoiseSampler"}],
+  "uniforms": [
+    {"name": "CorePosition", "type": "float", "count": 3, "values": [2, 3, 8]},
+    {"name": "StellarDirection", "type": "float", "count": 3, "values": [0, 1, 0]},
+    {"name": "CinematicHull", "type": "float", "count": 1, "values": [0]},
+    {"name": "Time", "type": "float", "count": 1, "values": [0]},
+    {"name": "CraftPosition", "type": "float", "count": 3, "values": [0, 0, -7]},
+    {"name": "CraftForward", "type": "float", "count": 3, "values": [0, 0, 1]},
+    {"name": "WarpActive", "type": "float", "count": 1, "values": [0]},
+    {"name": "WarpStretch", "type": "float", "count": 1, "values": [1]},
+    {"name": "WarpDistance", "type": "float", "count": 1, "values": [0]}
+  ]
+}
