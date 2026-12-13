@@ -72,6 +72,30 @@ public record IkDiagnostic(
         /** 已解析定义合法，但当前暂存绑定的 provider/joint/task 能力无法支持。 */
         UNSUPPORTED,
         /** diamond 两支不是独立、同 provider 的位置分支，或 pivot/ID/归属不满足闭合前提。 */
-        INVALID_DIAMOND
+        INVALID_DIAMOND,
+        /** 运行时请求的 mask/weights 超出绑定 provider 能力，拒绝而非降级。 */
+        UNSUPPORTED_TASK,
+        /** runtime 在已关闭实例上收到 mutation/evaluate。 */
+        RUNTIME_CLOSED,
+        /** 目标 ID/chain ID 未声明或不存在。 */
+        UNKNOWN_ID,
+        /** 后端写出了不属于该链的 Bone/DOF。 */
+        FOREIGN_CORRECTION_BONE,
+        /** 候选 correction 非有限或不是纯旋转。 */
+        INVALID_CORRECTION,
+        /** 候选 correction 超出 legacy Euler 硬限位。 */
+        LIMIT_VIOLATION,
+        /** 后端抛异常或提交了非法候选。 */
+        BACKEND_FAILURE,
+        /** 提交到宿主 pose writer 失败。 */
+        OUTPUT_WRITE_FAILURE,
+        /** 既无合法历史解也无法投影 base。 */
+        NO_VALID_POSE,
+        /** 目标来源在本步不可用（例如无 fallback 的 EXTERNAL）。 */
+        NO_TARGET_SOURCE,
+        /** 绑定算法在提供的 registry 中没有 provider。 */
+        SOLVER_UNAVAILABLE,
+        /** 成功绑定但 runtime 当前不支持的组合（例如 diamond 组）。 */
+        NOT_IMPLEMENTED
     }
 }

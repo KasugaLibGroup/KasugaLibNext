@@ -12,20 +12,22 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
-import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import lib.kasuga.rendering.models.uml.dynamic.ik.ChainDefinition;
 import lib.kasuga.rendering.models.uml.dynamic.ik.DiamondDefinition;
+import lib.kasuga.rendering.models.uml.dynamic.ik.FailurePolicy;
 import lib.kasuga.rendering.models.uml.dynamic.ik.IkAssetDefinition;
-import lib.kasuga.rendering.models.uml.dynamic.ik.IkPose;
 import lib.kasuga.rendering.models.uml.dynamic.ik.JointDefinition;
-import lib.kasuga.rendering.models.uml.dynamic.ik.JointReference;
 import lib.kasuga.rendering.models.uml.dynamic.ik.JointType;
+import lib.kasuga.rendering.models.uml.dynamic.ik.PosePolicy;
 import lib.kasuga.rendering.models.uml.dynamic.ik.SourceKind;
 import lib.kasuga.rendering.models.uml.dynamic.ik.TargetDefinition;
 import lib.kasuga.rendering.models.uml.dynamic.ik.TargetMode;
 import lib.kasuga.rendering.models.uml.dynamic.ik.codec.IkDiagnostic;
+import lib.kasuga.rendering.models.uml.dynamic.ik.solver.IkCapability;
+import lib.kasuga.rendering.models.uml.dynamic.ik.solver.IkCapabilityRequirements;
+import lib.kasuga.rendering.models.uml.dynamic.ik.solver.IkSolverRegistry;
 import lib.kasuga.rendering.models.uml.math.Transform;
 import lib.kasuga.rendering.models.uml.structure.skeleton.Bone;
 import lib.kasuga.rendering.models.uml.structure.skeleton.Skeleton;
@@ -38,17 +40,15 @@ import lib.kasuga.rendering.models.uml.structure.skeleton.Skeleton;
  * 不抛未分类异常；成功结果按定义顺序保存不可变链。绑定过程无全局缓存，同一不可变定义可分别
  * 绑定到两个独立 Skeleton。</p>
  *
- * <p>本切片刻意只做能力<b>暂存</b>：静态接受 {@code kasuga:caliko} 的位置任务，识别但拒绝
- * 尚未实现的机械 joint、terminal、非 identity offset/frame 与 LEGACY_DIRECTION 目标。
- * batch 2 的 provider registry 重载会替换这里的静态能力判断，本切片不放置 registry 或 solver 占位类。</p>
+ * <p>能力检查通过 {@link IkSolverRegistry} 注册时快照的 provider 能力完成：只有被某 provider 声明
+ * 且覆盖链形态与目标任务的 algorithm/joint/terminal/offset/reference/frame/mask 才接受，否则
+ * UNSUPPORTED。registry 重载允许调用方提供自定义 provider；默认 registry 只注册
+ * {@code kasuga:caliko} 位置后端。</p>
  */
 public final class IkRigBinder {
 
     /** 单位：block^2。bind 空间零段阈值，与既有 Caliko adapter 的 {@code 1e-12} 一致。 */
     static final float ZERO_SEGMENT_DISTANCE_SQUARED = 1.0e-12f;
-
-    /** 单位：无。本切片唯一接受且已实现默认后端的算法 ID。 */
-    static final String CALIKO_ALGORITHM = "kasuga:caliko";
 
     private IkRigBinder() {
     }
@@ -62,15 +62,27 @@ public final class IkRigBinder {
     }
 
     /**
+     * 使用默认 provider registry（{@link IkSolverRegistry#defaults()}）的便捷重载。
+     */
+    public static IkBindResult bind(IkAssetDefinition definition, Skeleton skeleton,
+            Map<String, Bone> roleBindings, IkBindOptions options) {
+        return bind(definition, skeleton, roleBindings, options, IkSolverRegistry.defaults());
+    }
+
+    /**
      * 单位：无。纯绑定入口；返回不可变 rig 或分类诊断，不修改任何输入。
+     *
+     * <p>能力检查使用 registry 注册时快照的 provider 能力集合，而不是再次询问 provider；
+     * 因此调用方无法在 bind 之后通过修改 provider.capabilities() 绕过判断。</p>
      *
      * @param definition   已通过构造器自洽校验的不可变定义
      * @param skeleton     本次绑定的具体骨架；只读
      * @param roleBindings role→Bone 映射；key 集合必须与 {@code definition.roles()} 精确相等
      * @param options      chain/group 有效 ID 前缀；null 视作参数错误
+     * @param solvers      算法 ID → provider 的不可变 registry；null 视作参数错误
      */
     public static IkBindResult bind(IkAssetDefinition definition, Skeleton skeleton,
-            Map<String, Bone> roleBindings, IkBindOptions options) {
+            Map<String, Bone> roleBindings, IkBindOptions options, IkSolverRegistry solvers) {
         if (definition == null) {
             return failure(IkDiagnostic.Code.INVALID_VALUE, "$", "definition must not be null");
         }
@@ -82,6 +94,9 @@ public final class IkRigBinder {
         }
         if (options == null) {
             return failure(IkDiagnostic.Code.INVALID_VALUE, "$", "options must not be null");
+        }
+        if (solvers == null) {
+            return failure(IkDiagnostic.Code.INVALID_VALUE, "$", "solver registry must not be null");
         }
 
         IkBindResult roleFailure = validateRoleBindings(definition, roleBindings);
@@ -112,7 +127,7 @@ public final class IkRigBinder {
         String prefix = options.chainPrefix();
         List<ResolvedChain> resolved = new ArrayList<>();
         for (ChainDefinition chain : definition.chains()) {
-            ChainResolution resolution = resolveChain(chain, skeleton, roleMap, targets, prefix);
+            ChainResolution resolution = resolveChain(chain, skeleton, roleMap, targets, prefix, solvers);
             if (resolution.error() != null) {
                 return new IkBindResult(Optional.empty(), List.of(resolution.error()));
             }
@@ -356,7 +371,8 @@ public final class IkRigBinder {
     }
 
     private static ChainResolution resolveChain(ChainDefinition chain,
-            Skeleton skeleton, Map<String, Bone> roleMap, Map<String, TargetDefinition> targets, String prefix) {
+            Skeleton skeleton, Map<String, Bone> roleMap, Map<String, TargetDefinition> targets, String prefix,
+            IkSolverRegistry solvers) {
         String path = "$.chains[" + chain.id() + "]";
         List<Bone> linkBones = new ArrayList<>(chain.links().size());
         for (JointDefinition joint : chain.links()) {
@@ -403,7 +419,7 @@ public final class IkRigBinder {
             return ChainResolution.failure(error(IkDiagnostic.Code.INVALID_VALUE, path,
                     "chain references an unknown target id: " + chain.targetId()));
         }
-        IkDiagnostic capability = checkCapability(chain, target, path);
+        IkDiagnostic capability = checkCapability(chain, target, path, solvers);
         if (capability != null) {
             return ChainResolution.failure(capability);
         }
@@ -460,67 +476,45 @@ public final class IkRigBinder {
     }
 
     /**
-     * 当前暂存能力：只接受 {@code kasuga:caliko} 的完整 xyz 位置任务、identity effectorOffset、
-     * 无 terminal，以及 INPUT 参考 + identity frame 的 FREE_ROTATION / LEGACY_EULER link。
-     * 尚未实现的行为一律 UNSUPPORTED，不静默忽略字段。
+     * 通过 registry 快照能力判断链/目标是否可支持。未被任何 provider 声明的算法、未声明的
+     * joint/terminal/offset/reference/frame/mask 字段以及未实现的失败/姿态策略都显式 UNSUPPORTED，
+     * 不静默忽略。自定义 provider 可在绑定阶段通过更完整的能力集合，但 runtime 仍会校验实际写入。
      */
-    private static IkDiagnostic checkCapability(ChainDefinition chain, TargetDefinition target, String path) {
-        if (!CALIKO_ALGORITHM.equals(chain.solver().algorithm())) {
-            return unsupported(path, "solver algorithm '" + chain.solver().algorithm()
-                    + "' is not supported by the staged binder; only " + CALIKO_ALGORITHM + " is accepted");
+    private static IkDiagnostic checkCapability(ChainDefinition chain, TargetDefinition target, String path,
+            IkSolverRegistry solvers) {
+        if (chain.failurePolicy() != FailurePolicy.KEEP_LAST_VALID) {
+            return unsupported(path, "failure policy " + chain.failurePolicy()
+                    + " is not implemented; only KEEP_LAST_VALID is accepted");
         }
-        if (target.mode() == TargetMode.LEGACY_DIRECTION) {
-            return unsupported(path, "LEGACY_DIRECTION targets need the compatibility projection "
-                    + "that is not implemented in this slice");
+        if (chain.posePolicy() != PosePolicy.COMPOSE) {
+            return unsupported(path, "pose policy " + chain.posePolicy()
+                    + " is not implemented; only COMPOSE is accepted");
         }
-        if (isOrientationActive(target)) {
-            return unsupported(path, "kasuga:caliko cannot solve an active orientation task");
-        }
-        if (!target.mask().px() || !target.mask().py() || !target.mask().pz()) {
-            return unsupported(path, "kasuga:caliko requires the full xyz position mask; "
-                    + "partial position masks are not supported");
-        }
-        if (target.weights().position() <= 0f) {
-            return unsupported(path, "kasuga:caliko requires a positive position task weight");
-        }
-        if (!isIdentityPose(chain.effectorOffset())) {
-            return unsupported(path, "kasuga:caliko requires an identity effectorOffset");
-        }
-        if (chain.terminalJoint() != null) {
-            return unsupported(path, "terminal joints are not supported by the staged caliko binding");
-        }
-        for (JointDefinition joint : chain.links()) {
-            if (joint.type() != JointType.FREE_ROTATION && joint.type() != JointType.LEGACY_EULER) {
-                return unsupported(path, "joint type " + joint.type() + " on role '" + joint.role()
-                        + "' is not supported by the staged binding; only FREE_ROTATION and LEGACY_EULER "
-                        + "are accepted");
+        for (JointDefinition link : chain.links()) {
+            if (link.type() != JointType.FREE_ROTATION && link.type() != JointType.LEGACY_EULER) {
+                return unsupported(path, "joint type " + link.type() + " on role '" + link.role()
+                        + "' is not validated by the core runtime yet; only FREE_ROTATION and "
+                        + "LEGACY_EULER links are accepted until the P3 joint model exists");
             }
-            if (joint.reference() != JointReference.INPUT) {
-                return unsupported(path, "joint role '" + joint.role()
-                        + "' uses " + joint.reference() + " reference; only INPUT is supported");
-            }
-            if (!isIdentityQuaternion(joint.frameOrientation())) {
-                return unsupported(path, "joint role '" + joint.role()
-                        + "' uses a non-identity frameOrientation");
+        }
+        if (chain.terminalJoint() != null && chain.terminalJoint().type() != JointType.FREE_ROTATION) {
+            return unsupported(path, "terminal joint type " + chain.terminalJoint().type()
+                    + " is not validated by the core runtime yet; only a FREE_ROTATION terminal "
+                    + "is accepted until the P3 joint model exists");
+        }
+        String algorithm = chain.solver().algorithm();
+        var capabilities = solvers.capabilitiesOf(algorithm);
+        if (capabilities.isEmpty()) {
+            return unsupported(path, "solver algorithm '" + algorithm
+                    + "' has no registered provider; register a provider with a matching id");
+        }
+        for (IkCapability required : IkCapabilityRequirements.forChainTarget(chain, target)) {
+            if (!capabilities.get().contains(required)) {
+                return unsupported(path, "solver algorithm '" + algorithm
+                        + "' does not declare required capability " + required);
             }
         }
         return null;
-    }
-
-    private static boolean isOrientationActive(TargetDefinition target) {
-        return target.weights().orientation() > 0f
-                && (target.mask().rx() || target.mask().ry() || target.mask().rz());
-    }
-
-    private static boolean isIdentityPose(IkPose pose) {
-        Vector3f position = pose.position();
-        return position.x == 0f && position.y == 0f && position.z == 0f
-                && isIdentityQuaternion(pose.orientation());
-    }
-
-    private static boolean isIdentityQuaternion(Quaternionf quaternion) {
-        return quaternion.x == 0f && quaternion.y == 0f && quaternion.z == 0f
-                && Math.abs(quaternion.w) == 1f;
     }
 
     // ------------------------------------------------------------------

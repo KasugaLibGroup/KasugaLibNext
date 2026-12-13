@@ -1,0 +1,129 @@
+package lib.kasuga.rendering.models.uml.dynamic.ik.runtime;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.Set;
+
+import org.junit.jupiter.api.Test;
+
+import lib.kasuga.rendering.models.uml.dynamic.ik.IkRuntime;
+import lib.kasuga.rendering.models.uml.dynamic.ik.binding.BoundIkChain;
+import lib.kasuga.rendering.models.uml.dynamic.ik.binding.BoundIkRig;
+import lib.kasuga.rendering.models.uml.dynamic.ik.binding.IkBindOptions;
+import lib.kasuga.rendering.models.uml.dynamic.ik.binding.IkBindResult;
+import lib.kasuga.rendering.models.uml.dynamic.ik.binding.IkRigBinder;
+import lib.kasuga.rendering.models.uml.dynamic.ik.codec.IkDiagnostic;
+import lib.kasuga.rendering.models.uml.dynamic.ik.solver.IkCapability;
+import lib.kasuga.rendering.models.uml.dynamic.ik.solver.IkPoseAccess;
+import lib.kasuga.rendering.models.uml.dynamic.ik.solver.IkPoseWriter;
+import lib.kasuga.rendering.models.uml.dynamic.ik.solver.IkSolveAttempt;
+import lib.kasuga.rendering.models.uml.dynamic.ik.solver.IkSolveRequest;
+import lib.kasuga.rendering.models.uml.dynamic.ik.solver.IkSolver;
+import lib.kasuga.rendering.models.uml.dynamic.ik.solver.IkSolverProvider;
+import lib.kasuga.rendering.models.uml.dynamic.ik.solver.IkSolverRegistry;
+
+class IkRuntimeBindingIntegrationTest {
+
+    private static IkSolverProvider terminalProvider() {
+        return new IkSolverProvider() {
+            @Override
+            public String id() {
+                return "test:terminal";
+            }
+
+            @Override
+            public Set<IkCapability> capabilities() {
+                return Set.of(IkCapability.POSITION, IkCapability.FREE_ROTATION,
+                        IkCapability.TERMINAL_JOINT);
+            }
+
+            @Override
+            public IkSolver create(BoundIkChain chain) {
+                return new IkSolver() {
+                    @Override
+                    public IkSolveAttempt solve(IkSolveRequest request, IkPoseAccess pose, IkPoseWriter candidate) {
+                        return IkSolveAttempt.of(lib.kasuga.rendering.models.uml.dynamic.ik.IkSolveStatus.UNSUPPORTED);
+                    }
+
+                    @Override
+                    public void close() {
+                    }
+                };
+            }
+        };
+    }
+
+    @Test
+    void terminalDriverConflictBecomesObservableWithTerminalCapableProvider() {
+        RuntimeIkFixtures.TerminalConflictRig rig = RuntimeIkFixtures.terminalConflictRig();
+        IkSolverRegistry registry = IkSolverRegistry.empty().with(terminalProvider());
+        IkBindResult result = IkRigBinder.bind(RuntimeIkFixtures.terminalConflictAsset("test:terminal"),
+                rig.skeleton(), rig.bindings(), IkBindOptions.defaults(), registry);
+
+        assertEquals(false, result.isSuccess());
+        assertTrue(result.diagnostics().stream()
+                        .anyMatch(diagnostic -> diagnostic.code() == IkDiagnostic.Code.DRIVER_CONFLICT),
+                () -> String.valueOf(result.diagnostics()));
+    }
+
+    @Test
+    void defaultRegistryStillRejectsTerminalJointAtBind() {
+        RuntimeIkFixtures.TerminalConflictRig rig = RuntimeIkFixtures.terminalConflictRig();
+        IkBindResult result = IkRigBinder.bind(RuntimeIkFixtures.terminalConflictAsset("kasuga:caliko"),
+                rig.skeleton(), rig.bindings());
+
+        assertEquals(false, result.isSuccess());
+        assertTrue(result.diagnostics().stream()
+                        .anyMatch(diagnostic -> diagnostic.code() == IkDiagnostic.Code.UNSUPPORTED),
+                () -> String.valueOf(result.diagnostics()));
+    }
+
+    @Test
+    void customProviderCannotBypassCoreJointGateForHingeOrPrismatic() {
+        IkSolverProvider provider = new IkSolverProvider() {
+            @Override
+            public String id() {
+                return "test:truejoints";
+            }
+
+            @Override
+            public Set<IkCapability> capabilities() {
+                return Set.of(IkCapability.POSITION, IkCapability.FREE_ROTATION,
+                        IkCapability.LEGACY_EULER, IkCapability.HINGE, IkCapability.PRISMATIC,
+                        IkCapability.BIND_REFERENCE);
+            }
+
+            @Override
+            public IkSolver create(BoundIkChain chain) {
+                throw new UnsupportedOperationException("not used");
+            }
+        };
+        IkSolverRegistry registry = IkSolverRegistry.empty().with(provider);
+
+        for (lib.kasuga.rendering.models.uml.dynamic.ik.JointDefinition joint : java.util.List.of(
+                RuntimeIkFixtures.hinge("arm"), RuntimeIkFixtures.prismatic("arm"))) {
+            RuntimeIkFixtures.BentRig bent = RuntimeIkFixtures.bentRig();
+            IkBindResult result = IkRigBinder.bind(RuntimeIkFixtures.legacyExternalAsset(joint, provider.id()),
+                    bent.skeleton(), bent.bindings(), IkBindOptions.defaults(), registry);
+            assertEquals(false, result.isSuccess(), () -> "accepted " + joint.type());
+            assertTrue(result.diagnostics().stream()
+                            .anyMatch(diagnostic -> diagnostic.code() == IkDiagnostic.Code.UNSUPPORTED),
+                    () -> String.valueOf(result.diagnostics()));
+        }
+    }
+
+    @Test
+    void validDiamondBindsButRuntimeCreateRejectsGroupSolving() {
+        RuntimeIkFixtures.TwoChainRig rig = RuntimeIkFixtures.diamondRig();
+        IkBindResult result = IkRigBinder.bind(RuntimeIkFixtures.diamondAsset("kasuga:caliko"),
+                rig.skeleton(), rig.bindings());
+        assertTrue(result.isSuccess(), () -> String.valueOf(result.diagnostics()));
+        BoundIkRig bound = result.rig().orElseThrow();
+        assertEquals(1, bound.definition().diamonds().size());
+
+        assertThrows(UnsupportedOperationException.class,
+                () -> IkRuntime.create(bound, IkSolverRegistry.defaults()));
+    }
+}
