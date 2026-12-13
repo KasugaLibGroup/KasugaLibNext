@@ -362,6 +362,16 @@ final class TestkitSupport {
         cause == null ? new GradleException(message) : new GradleException(message, cause)
     }
 
+    static IllegalArgumentException fixturePreflightFailure(String id, Throwable error) {
+        String prefix = "fixture=${id} stage=preflight expected="
+        String message = error.message ?: error.class.simpleName
+        if (error instanceof IllegalArgumentException && message.startsWith(prefix)) {
+            return (IllegalArgumentException) error
+        }
+        String cause = error.class.simpleName ?: error.class.name
+        new IllegalArgumentException("fixture=${id} stage=preflight expected=valid fixture directory, manifest and archive actual=${message} cause=${cause}", error)
+    }
+
     static IllegalArgumentException fixtureError(String id, String field, String expected, String actual, String cause) {
         new IllegalArgumentException("fixture=${id} stage=preflight expected=${field}:${expected} actual=${field}:${actual} cause=${cause}")
     }

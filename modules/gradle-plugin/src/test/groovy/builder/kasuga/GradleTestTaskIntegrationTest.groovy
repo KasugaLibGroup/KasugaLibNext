@@ -201,6 +201,55 @@ class GradleTestTaskIntegrationTest {
         assertFalse(commands.any { it.contains('::runClientHeadless') }, commands.toString())
     }
 
+    @Test
+    void missingFixtureDirectoryUsesContractDiagnosticAndClosesBeforeGameLaunch() {
+        assumeFalse(System.getProperty('os.name').toLowerCase(Locale.ROOT).contains('windows'),
+                'the fake wrapper fixture currently uses a POSIX executable')
+        File root = temporaryDirectory
+        write(root, 'settings.gradle', "rootProject.name = 'testkit-missing-fixture-it'\ninclude ':consumer', ':modules:testkit'\n")
+        write(root, 'build.gradle', '')
+        write(root, 'consumer/build.gradle', "plugins { id 'java'; id 'builder.kasuga.testkit' }\n")
+        write(root, 'modules/testkit/build.gradle', "configurations { testkitProcessor }\n")
+
+        String fixtureId = 'absent-world-v1'
+        String className = 'sample.MissingFixtureTest'
+        File classFile = new File(root, 'consumer/build/classes/java/inGameTest/sample/MissingFixtureTest.class')
+        classFile.parentFile.mkdirs()
+        classFile.bytes = [0] as byte[]
+        write(root, 'consumer/build/classes/java/inGameTest/META-INF/kasuga/test-manifest-v1.json', JsonOutput.toJson([
+                schemaVersion: 1, entries: [[id: 'missing-fixture', class: className, tags: ['integration'],
+                        fixtureId: fixtureId, backends: ['headless_client'], requires: ['SAVE_LOADING']]]
+        ]))
+        writeFakeWrapper(root)
+
+        def result = GradleRunner.create()
+                .withProjectDir(root)
+                .withPluginClasspath()
+                .withArguments('--stacktrace', ':consumer:runInGameTests', '-PtestId=missing-fixture')
+                .buildAndFail()
+        assertTrue(result.output.contains('In-game test request failed'), result.output)
+
+        File runRoot = new File(root, 'build/reports/kasuga-test').listFiles().find { it.isDirectory() }
+        assertNotNull(runRoot)
+        Map summary = new JsonSlurper().parse(new File(runRoot, 'summary.json')) as Map
+        assertEquals('FAIL', summary.status)
+        assertEquals(1, summary.totalCount)
+        assertEquals(1, summary.failedCount)
+        assertEquals(1, summary.notRunCount)
+        Map ref = summary.executionReports.first() as Map
+        Map execution = new JsonSlurper().parse(new File(root, ref.reportPath)) as Map
+        assertEquals('fixture_preflight_failed', execution.result.failure.code)
+        assertEquals('not_started', execution.processTermination)
+        String message = execution.result.failure.message as String
+        assertTrue(message ==~ /fixture=absent-world-v1 stage=preflight expected=.+ actual=.+ cause=.+/, message)
+        assertTrue(message.contains('valid fixture directory, manifest and archive'), message)
+        assertTrue(message.contains('NoSuchFileException'), message)
+
+        List<String> commands = Files.readAllLines(new File(root, 'wrapper.log').toPath())
+        assertEquals(1, commands.size(), commands.toString())
+        assertTrue(commands.first().contains(':consumer:compileInGameTestJava'), commands.first())
+    }
+
     private static void writeTemplate(File root, String id, String className) {
         Map report = [schemaVersion: 1, reportType: 'execution', runId: '__RUN_ID__', requestedTestId: id, testId: id,
                 className: className, tags: ['integration'], backend: 'headless_client', selectedBackend: 'headless_client',

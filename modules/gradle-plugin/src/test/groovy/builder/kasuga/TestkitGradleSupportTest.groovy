@@ -353,6 +353,26 @@ class TestkitGradleSupportTest {
     }
 
     @Test
+    void fixturePreflightDiagnosticsNormalizeRawErrorsAndPreserveStructuredHashDetails() {
+        String missing = TestkitSupport.fixturePreflightFailure('absent-world-v1',
+                new java.nio.file.NoSuchFileException('/module/src/inGameTest/fixtures/absent-world-v1')).message
+        assertTrue(missing ==~ /fixture=absent-world-v1 stage=preflight expected=.+ actual=.+ cause=.+/, missing)
+        assertTrue(missing.contains('NoSuchFileException'), missing)
+        assertTrue(missing.contains('/module/src/inGameTest/fixtures/absent-world-v1'), missing)
+
+        String rawKeyError = TestkitSupport.fixturePreflightFailure('absent-world-v1',
+                new IllegalArgumentException('fixture absent-world-v1 keys differ; missing=[id], unknown=[]')).message
+        assertTrue(rawKeyError.startsWith('fixture=absent-world-v1 stage=preflight expected='), rawKeyError)
+        assertTrue(rawKeyError.contains('keys differ'), rawKeyError)
+        assertTrue(rawKeyError.endsWith('cause=IllegalArgumentException'), rawKeyError)
+
+        IllegalArgumentException hashError = TestkitSupport.fixtureError('vanilla-flat-v1', 'sha256',
+                'a'.repeat(64), 'b'.repeat(64), 'SHA-256 mismatch')
+        assertSame(hashError, TestkitSupport.fixturePreflightFailure('vanilla-flat-v1', hashError))
+        assertTrue(hashError.message.contains("expected=sha256:${'a'.repeat(64)} actual=sha256:${'b'.repeat(64)}"), hashError.message)
+    }
+
+    @Test
     void compileTaskPathSupportsRootAndConsumerProjects() {
         assertEquals(':compileInGameTestJava', GradleTestTask.compileTaskPath(':'))
         assertEquals(':consumer:compileInGameTestJava', GradleTestTask.compileTaskPath(':consumer'))

@@ -127,8 +127,10 @@ class GradleTestTask extends DefaultTask {
                     worldDirectory = fixtureWorld
                 }
             } catch (Exception error) {
+                IllegalArgumentException fixtureFailure = TestkitSupport.fixturePreflightFailure(
+                        candidate.test.fixtureId as String, error)
                 Map report = this.syntheticFor(candidate, context, [phase: 'fixture_preflight', code: 'fixture_preflight_failed',
-                        message: error.message ?: error.class.name, actual: [cause: error.class.name],
+                        message: fixtureFailure.message, actual: [cause: error.class.name],
                         terminalState: 'preflight_rejected', processTermination: 'not_started', fixture: fixture, fixtureStatus: 'failed',
                         durationMs: elapsedMillis(actionStarted), unrunBackends: GradleTestTask.plannedUnrun(candidate, candidates, reports)])
                 this.writeExecution(candidate, report)

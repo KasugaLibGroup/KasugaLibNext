@@ -401,7 +401,8 @@ neoForge {
 
 // NeoForge's splash window starts before game mixins. Disable it before launching, not after GLFW initialization.
 tasks.register('prepareHeadlessClient') {
-    def headlessDirectory = file(providers.gradleProperty('kasugaClientDirectory').getOrElse('run/headless-client'))
+    def headlessDirectory = file(providers.gradleProperty('kasuga.gameDirectory').getOrElse(
+            providers.gradleProperty('kasugaClientDirectory').getOrElse('run/headless-client')))
     doLast {
         def config = new File(headlessDirectory, 'config/fml.toml')
         config.parentFile.mkdirs()
