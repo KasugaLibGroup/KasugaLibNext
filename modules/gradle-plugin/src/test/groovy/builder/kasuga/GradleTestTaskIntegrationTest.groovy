@@ -189,6 +189,9 @@ tasks.named('runInGameTests') {
                     .withArguments('--stacktrace', ':runInGameTests', "-PinvalidConsumerConfig=${invalidConfig}")
                     .buildAndFail()
             assertTrue(result.output.contains('Invalid consumer testkit configuration'), result.output)
+            if (invalidConfig == 'note') {
+                assertTrue(result.output.contains('execution.notes[0].message must be a non-empty string'), result.output)
+            }
         }
 
         assertFalse(new File(root, 'wrapper.log').exists(), 'invalid consumer configuration must fail before compile/game wrapper')
@@ -202,6 +205,10 @@ tasks.named('runInGameTests') {
             assertEquals(0, summary.executionReports.size())
             assertEquals('consumer_configuration_invalid', summary.failure.code)
         }
+        assertTrue(runs.any { File run ->
+            Map summary = new JsonSlurper().parse(new File(run, 'summary.json')) as Map
+            summary.failure.message == 'execution.notes[0].message must be a non-empty string'
+        }, 'empty note message must produce a readable field-specific summary diagnostic')
     }
 
     @Test
