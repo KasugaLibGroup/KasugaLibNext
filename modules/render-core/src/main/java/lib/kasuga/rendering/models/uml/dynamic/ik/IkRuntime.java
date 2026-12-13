@@ -43,8 +43,9 @@ import lib.kasuga.rendering.models.uml.structure.skeleton.Skeleton;
  * 显式 {@link #clearFrameTargets()}，runtime 不启动隐藏计时器。</p>
  *
  * <p>本切片实现 KEEP_LAST_VALID：只有实际通过容差并提交的候选成为历史解；未收敛/无效/异常时
- * 复用上次已提交且在当前 base/限位下仍合法的 correction，否则使用 base 投影。diamond 组和
- * snapshot/restore 尚未实现，不做假接口。</p>
+ * 复用上次已提交且在当前 base/限位下仍合法的 correction，否则使用 base 投影。{@link #snapshot()}
+ * 与 {@link #restore} 保存/恢复 persistent 输入、enable 与最近已提交 correction。diamond 组仍未
+ * 实现，不做假接口。</p>
  */
 public final class IkRuntime implements AutoCloseable {
 
@@ -56,6 +57,11 @@ public final class IkRuntime implements AutoCloseable {
     private final Map<String, IkTargetInput> frameTargets = new LinkedHashMap<>();
     private final Map<String, IkTargetInput> frameChainOverrides = new LinkedHashMap<>();
     private final Map<Bone, Transform> committedCorrections = new IdentityHashMap<>();
+    /**
+     * Restore 带来的历史候选。它们在当前 base/bind/frame 上完成投影并通过输出后才进入已提交
+     * correction 记录；未评估、早退或输出失败时直接丢弃，绝不作为已提交历史暴露。
+     */
+    private final Map<Bone, Transform> stagedCorrections = new IdentityHashMap<>();
     private final Map<Bone, Float> committedHingeAngles = new IdentityHashMap<>();
     private Map<String, IkSolveResult> lastResults = Map.of();
     private boolean closed;
@@ -222,6 +228,158 @@ public final class IkRuntime implements AutoCloseable {
     }
 
     // ------------------------------------------------------------------
+    // Snapshot / restore
+    // ------------------------------------------------------------------
+
+    /**
+     * 单位：无。复制当前 persistent target、链级 override、全链 enable 与最近一次已提交的
+     * per-role correction。frame 输入、求解 scratch、provider 实例与 Bone 不进入快照；
+     * correction map 在尚无已提交解时为空，而 chainEnabled 始终覆盖该 rig 的全部链。
+     *
+     * <p>关闭后的 runtime 明确拒绝快照，与其它实例入口一致。</p>
+     */
+    public IkRuntimeSnapshot snapshot() {
+        requireOpen();
+        Map<String, Boolean> enables = new LinkedHashMap<>();
+        for (BoundIkChain chain : rig.chains()) {
+            enables.put(chain.id(), enabled.getOrDefault(chain.id(), Boolean.TRUE));
+        }
+        Map<String, IkPose> corrections = new LinkedHashMap<>();
+        for (ChainState state : chainStates.values()) {
+            for (Map.Entry<Bone, JointDefinition> entry : state.joints.entrySet()) {
+                if (!IkCorrectionValidation.acceptsCorrection(entry.getValue())) {
+                    continue;
+                }
+                Transform correction = committedCorrections.get(entry.getKey());
+                if (correction != null) {
+                    corrections.put(entry.getValue().role(), toPose(correction));
+                }
+            }
+        }
+        return new IkRuntimeSnapshot(IkRuntimeSnapshot.FORMAT_VERSION,
+                persistentTargets, persistentChainOverrides, enables, corrections);
+    }
+
+    /**
+     * 单位：无。单参数便捷入口：restore 必须把 re-evaluate 的 correction 写回宿主，因此要求
+     * currentBasePose 同时实现 {@link IkPoseWriter}；只读输入请用三参数重载。所有 snapshot
+     * 校验都在任何状态修改之前完成。
+     */
+    public IkEvaluationResult restore(IkRuntimeSnapshot snapshot, IkPoseAccess currentBasePose) {
+        requireOpen();
+        if (snapshot == null) {
+            throw new IllegalArgumentException("snapshot must not be null");
+        }
+        if (currentBasePose == null) {
+            throw new IllegalArgumentException("currentBasePose must not be null");
+        }
+        if (!(currentBasePose instanceof IkPoseWriter writer)) {
+            throw new IllegalArgumentException(
+                    "restore requires a current pose that also implements IkPoseWriter; "
+                            + "use restore(snapshot, pose, output) for a read-only input pose");
+        }
+        return restore(snapshot, currentBasePose, writer);
+    }
+
+    /**
+     * 单位：无。先原子校验 snapshot：版本、persistent target 是否属于本 rig 的原始 target ID、
+     * override/enable 是否使用本 rig 的有效 chain ID、chainEnabled 是否恰好覆盖全部链、role
+     * correction 是否属于本 rig 拥有的驱动 role，以及 mask/weights 是否被对应 provider 能力
+     * 快照支持。任何失败都抛 {@link IllegalArgumentException} 且不改 runtime、结果或宿主姿态。
+     *
+     * <p>校验成功后原子恢复 persistent 输入与 enable、清空 frame 输入，并把快照 correction 放入
+     * 待验证候选区，然后必然调用一次 {@link #evaluate(IkPoseAccess, IkPoseWriter)}。候选不会直接
+     * 成为已提交历史：evaluate 在当前 baseLocal/bind/frame 与硬限位上重新投影并重测残差；早退、
+     * 无法投影或输出失败都会丢弃候选，只有成功输出的实际投影才刷新 snapshot 中的 per-role
+     * correction。restore 返回这次 evaluate 的结果；即使结果为失败，已通过校验的目标意图仍然保留。</p>
+     */
+    public IkEvaluationResult restore(IkRuntimeSnapshot snapshot, IkPoseAccess currentBasePose,
+            IkPoseWriter output) {
+        requireOpen();
+        if (snapshot == null) {
+            throw new IllegalArgumentException("snapshot must not be null");
+        }
+        if (currentBasePose == null) {
+            throw new IllegalArgumentException("currentBasePose must not be null");
+        }
+        if (output == null) {
+            throw new IllegalArgumentException("output must not be null");
+        }
+        Map<String, Bone> roleBones = validateSnapshot(snapshot);
+
+        persistentTargets.clear();
+        persistentTargets.putAll(snapshot.persistentTargets());
+        persistentChainOverrides.clear();
+        persistentChainOverrides.putAll(snapshot.persistentChainOverrides());
+        enabled.clear();
+        enabled.putAll(snapshot.chainEnabled());
+        frameTargets.clear();
+        frameChainOverrides.clear();
+        committedCorrections.clear();
+        committedHingeAngles.clear();
+        stagedCorrections.clear();
+        for (Map.Entry<String, IkPose> entry : snapshot.lastCommittedCorrections().entrySet()) {
+            stagedCorrections.put(roleBones.get(entry.getKey()), poseMatrix(entry.getValue()));
+        }
+        return evaluate(currentBasePose, output);
+    }
+
+    private Map<String, Bone> validateSnapshot(IkRuntimeSnapshot snapshot) {
+        if (snapshot.formatVersion() != IkRuntimeSnapshot.FORMAT_VERSION) {
+            throw new IllegalArgumentException(
+                    "unsupported snapshot formatVersion: " + snapshot.formatVersion());
+        }
+        if (!snapshot.chainEnabled().keySet().equals(chainStates.keySet())) {
+            throw new IllegalArgumentException("snapshot chainEnabled keys must exactly match this rig's chains "
+                    + chainStates.keySet() + " but were " + snapshot.chainEnabled().keySet());
+        }
+        for (Map.Entry<String, IkTargetInput> entry : snapshot.persistentTargets().entrySet()) {
+            String targetId = entry.getKey();
+            if (declaredTarget(targetId) == null) {
+                throw new IllegalArgumentException(
+                        "snapshot references unknown target id '" + targetId + "'");
+            }
+            if (!supportedByReferencingChains(targetId, entry.getValue())) {
+                throw new IllegalArgumentException("snapshot target '" + targetId
+                        + "' is not supported by the bound providers' capabilities");
+            }
+        }
+        for (Map.Entry<String, IkTargetInput> entry : snapshot.persistentChainOverrides().entrySet()) {
+            String chainId = entry.getKey();
+            ChainState state = state(chainId);
+            if (state == null) {
+                throw new IllegalArgumentException(
+                        "snapshot references unknown chain id '" + chainId + "'");
+            }
+            if (!supported(state, entry.getValue())) {
+                throw new IllegalArgumentException("snapshot chain override '" + chainId
+                        + "' is not supported by the bound provider's capabilities");
+            }
+        }
+        Map<String, Bone> roleBones = new LinkedHashMap<>();
+        for (ChainState state : chainStates.values()) {
+            for (Map.Entry<Bone, JointDefinition> entry : state.joints.entrySet()) {
+                if (!IkCorrectionValidation.acceptsCorrection(entry.getValue())) {
+                    continue;
+                }
+                String role = entry.getValue().role();
+                Bone existing = roleBones.putIfAbsent(role, entry.getKey());
+                if (existing != null && existing != entry.getKey()) {
+                    throw new IllegalArgumentException(
+                            "snapshot role '" + role + "' is bound to multiple Bones in this rig");
+                }
+            }
+        }
+        for (String role : snapshot.lastCommittedCorrections().keySet()) {
+            if (!roleBones.containsKey(role)) {
+                throw new IllegalArgumentException(
+                        "snapshot references unknown driver role '" + role + "'");
+            }
+        }
+        return roleBones;
+    }
+
+    // ------------------------------------------------------------------
     // Evaluation
     // ------------------------------------------------------------------
 
@@ -280,11 +438,13 @@ public final class IkRuntime implements AutoCloseable {
                 break;
             }
         }
+        stagedCorrections.clear();
         lastResults = Map.copyOf(results);
         return new IkEvaluationResult(results);
     }
 
     private IkEvaluationResult invalidEvaluation(RuntimeException exception) {
+        stagedCorrections.clear();
         Map<String, IkSolveResult> results = new LinkedHashMap<>();
         for (BoundIkChain chain : rig.chains()) {
             results.put(chain.id(), invalidChain(chainStates.get(chain.id()), exception));
@@ -301,6 +461,15 @@ public final class IkRuntime implements AutoCloseable {
     }
 
     private IkSolveResult evaluateChain(ChainState state, IkPoseScratch working, IkPoseAccess pose,
+            IkPoseWriter output, Freeze freeze) {
+        try {
+            return evaluateChainInternal(state, working, pose, output, freeze);
+        } finally {
+            discardStagedCorrections(state);
+        }
+    }
+
+    private IkSolveResult evaluateChainInternal(ChainState state, IkPoseScratch working, IkPoseAccess pose,
             IkPoseWriter output, Freeze freeze) {
         BoundIkChain chain = state.chain;
         IkPoseScratch candidate;
@@ -337,6 +506,7 @@ public final class IkRuntime implements AutoCloseable {
             return invalidChain(state, exception);
         }
         if (resolved.input() == null) {
+            keepValidatedStagedHistory(state, candidate);
             return IkSolveResult.noTask(IkSolveStatus.NO_TARGET, IkPoseDisposition.UNCHANGED,
                     List.of(diagnostic(IkDiagnostic.Code.NO_TARGET_SOURCE, chain.id(),
                             "no runtime or definition target source is available")));
@@ -540,15 +710,19 @@ public final class IkRuntime implements AutoCloseable {
         if (plan.clearHistory()) {
             for (Bone bone : state.allBones) {
                 committedCorrections.remove(bone);
+                stagedCorrections.remove(bone);
                 committedHingeAngles.remove(bone);
             }
-        } else if (plan.status() == IkSolveStatus.SATISFIED) {
+        } else {
+            // SATISFIED 新候选与成功输出的 KEEP_LAST_VALID 历史都记录“实际提交的 correction”。
+            // 投影失败/投影 base 的路径使用 clearHistory=true，不会把不可用历史留作已提交记录。
             for (Bone bone : state.allBones) {
                 JointDefinition joint = state.joints.get(bone);
                 if (!IkCorrectionValidation.acceptsCorrection(joint)) {
                     continue;
                 }
                 committedCorrections.put(bone, scratch.correctionCopy(bone));
+                stagedCorrections.remove(bone);
                 if (joint.type() == JointType.HINGE) {
                     rememberHingeAngle(state, bone, scratch);
                 }
@@ -887,6 +1061,53 @@ public final class IkRuntime implements AutoCloseable {
     }
 
     /**
+     * 单位：无。restore 候选优先于已提交历史，只有本次 evaluate 成功提交后才会替换为实际输出。
+     */
+    private Transform historyCorrection(Bone bone) {
+        Transform staged = stagedCorrections.get(bone);
+        return staged != null ? staged : committedCorrections.get(bone);
+    }
+
+    /** 单位：无。丢弃本链尚未验证/提交的 restore 历史候选。 */
+    private void discardStagedCorrections(ChainState state) {
+        for (Bone bone : state.allBones) {
+            stagedCorrections.remove(bone);
+        }
+    }
+
+    /**
+     * 单位：无。NO_TARGET 不代表丢弃最近合法姿态：在支持的当前 base/bind 上重新投影 restore
+     * 候选，合法则写入已提交记录供后续 fallback/snapshot 使用。只操作 scratch，不写宿主，也不
+     * 改变本次 NO_TARGET 结果；无法投影的候选留给 finally 丢弃。
+     */
+    private void keepValidatedStagedHistory(ChainState state, IkPoseScratch scratch) {
+        boolean anyStaged = false;
+        for (Bone bone : state.allBones) {
+            if (stagedCorrections.containsKey(bone)) {
+                anyStaged = true;
+                break;
+            }
+        }
+        if (!anyStaged) {
+            return;
+        }
+        if (!applyCommitted(state, scratch) || validateOwnedFinalCorrections(state, scratch) != null) {
+            return;
+        }
+        for (Bone bone : state.allBones) {
+            JointDefinition joint = state.joints.get(bone);
+            if (!IkCorrectionValidation.acceptsCorrection(joint)) {
+                continue;
+            }
+            committedCorrections.put(bone, scratch.correctionCopy(bone));
+            stagedCorrections.remove(bone);
+            if (joint.type() == JointType.HINGE) {
+                rememberHingeAngle(state, bone, scratch);
+            }
+        }
+    }
+
+    /**
      * 单位：无。历史 correction 不能盲拷：HINGE 必须在当前 base/bind 上重新提取 q 并投影，
      * 因此动画参考或 authored base 改变后仍得到合法单轴姿态。其它类型沿用原有合法性判断。
      */
@@ -897,7 +1118,10 @@ public final class IkRuntime implements AutoCloseable {
             if (!IkCorrectionValidation.acceptsCorrection(joint)) {
                 continue;
             }
-            Transform correction = committedCorrections.get(bone);
+            Transform correction = stagedCorrections.get(bone);
+            if (correction == null) {
+                correction = committedCorrections.get(bone);
+            }
             if (correction == null) {
                 continue;
             }
@@ -920,13 +1144,13 @@ public final class IkRuntime implements AutoCloseable {
                 continue;
             }
             if (joint.type() == JointType.HINGE) {
-                if (committedCorrections.get(bone) == null
+                if (historyCorrection(bone) == null
                         && !applyProjectedHinge(state, bone, scratch, 0f)) {
                     return false;
                 }
                 continue;
             }
-            Transform correction = committedCorrections.get(bone);
+            Transform correction = historyCorrection(bone);
             scratch.setCorrection(bone, correction == null ? new Transform() : correction);
         }
         return true;

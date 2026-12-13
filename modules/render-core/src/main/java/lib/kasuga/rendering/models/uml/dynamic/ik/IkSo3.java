@@ -1,7 +1,5 @@
 package lib.kasuga.rendering.models.uml.dynamic.ik;
 
-import java.util.Objects;
-
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -27,9 +25,9 @@ public final class IkSo3 {
      * 不返回 NaN 伪装缺失。
      */
     public static Vector3f rotationVector(Quaternionf goal, Quaternionf current, Vector3f destination) {
-        Objects.requireNonNull(goal, "goal");
-        Objects.requireNonNull(current, "current");
-        Objects.requireNonNull(destination, "destination");
+        requirePresent(goal, "goal");
+        requirePresent(current, "current");
+        requirePresent(destination, "destination");
         requireUsable(goal, "goal");
         requireUsable(current, "current");
         Quaternionf relative = new Quaternionf(goal).mul(new Quaternionf(current).conjugate());
@@ -54,6 +52,12 @@ public final class IkSo3 {
     /** 单位：radian。最短旋转角，内部复用 {@link #rotationVector}。 */
     public static double angle(Quaternionf goal, Quaternionf current) {
         return rotationVector(goal, current, new Vector3f()).length();
+    }
+
+    private static void requirePresent(Object value, String name) {
+        if (value == null) {
+            throw new IllegalArgumentException(name + " must not be null");
+        }
     }
 
     private static void requireUsable(Quaternionf quaternion, String name) {

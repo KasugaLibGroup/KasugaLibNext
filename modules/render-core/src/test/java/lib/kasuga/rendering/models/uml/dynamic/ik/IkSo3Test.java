@@ -59,9 +59,22 @@ class IkSo3Test {
                 () -> IkSo3.rotationVector(new Quaternionf(), zero, new Vector3f()));
         assertThrows(IllegalArgumentException.class,
                 () -> IkSo3.rotationVector(nan, new Quaternionf(), new Vector3f()));
-        assertThrows(NullPointerException.class,
+        assertThrows(IllegalArgumentException.class,
                 () -> IkSo3.rotationVector(null, new Quaternionf(), new Vector3f()));
-        assertThrows(NullPointerException.class,
+        assertThrows(IllegalArgumentException.class,
                 () -> IkSo3.rotationVector(new Quaternionf(), new Quaternionf(), null));
+    }
+
+    @Test
+    void nullArgumentsUseTheDeclaredIllegalArgumentExceptionContract() {
+        Quaternionf identity = new Quaternionf();
+        assertThrows(IllegalArgumentException.class,
+                () -> IkSo3.rotationVector(null, identity, new Vector3f()));
+        assertThrows(IllegalArgumentException.class,
+                () -> IkSo3.rotationVector(identity, null, new Vector3f()));
+        assertThrows(IllegalArgumentException.class,
+                () -> IkSo3.rotationVector(identity, identity, null));
+        assertThrows(IllegalArgumentException.class, () -> IkSo3.angle(null, identity));
+        assertThrows(IllegalArgumentException.class, () -> IkSo3.angle(identity, null));
     }
 }
