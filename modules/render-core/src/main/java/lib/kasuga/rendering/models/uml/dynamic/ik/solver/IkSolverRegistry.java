@@ -20,9 +20,9 @@ public final class IkSolverRegistry {
         this.entries = Collections.unmodifiableMap(entries);
     }
 
-    /** 单位：无。只注册明确支持的默认 provider（当前为 {@code kasuga:caliko} 位置后端）。 */
+    /** 单位：无。只注册明确支持的默认 provider（kasuga:caliko 位置后端与 kasuga:dls 单链耦合位姿）。 */
     public static IkSolverRegistry defaults() {
-        return empty().with(new CalikoPositionSolverProvider());
+        return empty().with(new CalikoPositionSolverProvider()).with(new DlsSolverProvider());
     }
 
     /** 单位：无。空注册表；没有 provider 时 binder 会把所有算法判为 UNSUPPORTED。 */

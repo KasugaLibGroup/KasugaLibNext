@@ -98,6 +98,14 @@ public final class HingeJointModel {
         return new Vector3f(referenceDirection);
     }
 
+    /**
+     * 单位：无量纲。关节轴在该 bone local frame 中的方向 {@code R_frame * axis}。
+     * 求解器把它乘上 bone 的绝对旋转即得 solve-space 中的单轴 Jacobian 方向。
+     */
+    public Vector3f localAxis() {
+        return new Quaternionf(frameRotation).transform(new Vector3f(axis)).normalize();
+    }
+
     /** 单位：无量纲。绑定局部旋转副本。 */
     public Quaternionf bindRotation() {
         return new Quaternionf(bindRotation);

@@ -993,18 +993,8 @@ public final class IkRuntime implements AutoCloseable {
 
         OptionalDouble orientation = OptionalDouble.empty();
         if (orientationActive) {
-            Quaternionf relative = new Quaternionf(input.pose().orientation())
-                    .mul(effector.getRotation().conjugate());
-            relative.normalize();
-            if (relative.w < 0f) {
-                relative.set(-relative.x, -relative.y, -relative.z, -relative.w);
-            }
-            float angle = 2f * (float) Math.acos(Math.clamp(relative.w, 0f, 1f));
-            Vector3f axis = new Vector3f(relative.x, relative.y, relative.z);
-            double sinHalf = Math.sqrt(Math.max(0d, 1d - (double) relative.w * relative.w));
-            Vector3f rotationVector = sinHalf < 1.0e-9
-                    ? new Vector3f()
-                    : axis.div((float) sinHalf).mul(angle);
+            Vector3f rotationVector = IkSo3.rotationVector(input.pose().orientation(),
+                    effector.getRotation(), new Vector3f());
             double sum = 0d;
             if (mask.rx()) {
                 sum += (double) rotationVector.x * rotationVector.x;

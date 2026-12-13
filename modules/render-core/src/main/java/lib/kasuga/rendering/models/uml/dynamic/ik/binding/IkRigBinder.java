@@ -25,6 +25,7 @@ import lib.kasuga.rendering.models.uml.dynamic.ik.SourceKind;
 import lib.kasuga.rendering.models.uml.dynamic.ik.TargetDefinition;
 import lib.kasuga.rendering.models.uml.dynamic.ik.TargetMode;
 import lib.kasuga.rendering.models.uml.dynamic.ik.codec.IkDiagnostic;
+import lib.kasuga.rendering.models.uml.dynamic.ik.solver.DlsSolverProvider;
 import lib.kasuga.rendering.models.uml.dynamic.ik.solver.IkCapability;
 import lib.kasuga.rendering.models.uml.dynamic.ik.solver.IkCapabilityRequirements;
 import lib.kasuga.rendering.models.uml.dynamic.ik.solver.IkSolverRegistry;
@@ -570,6 +571,12 @@ public final class IkRigBinder {
                         + "' does not declare required capability " + required);
             }
         }
+        if (DlsSolverProvider.ID.equals(algorithm)) {
+            String violation = DlsSolverProvider.validate(chain);
+            if (violation != null) {
+                return unsupported(path, violation);
+            }
+        }
         return null;
     }
 
@@ -633,6 +640,10 @@ public final class IkRigBinder {
                     .equals(second.bound().definition().solver().algorithm())) {
                 return error(IkDiagnostic.Code.INVALID_DIAMOND, path,
                         "diamond branches must use the same compatible provider");
+            }
+            if (DlsSolverProvider.ID.equals(first.bound().definition().solver().algorithm())) {
+                return error(IkDiagnostic.Code.INVALID_DIAMOND, path,
+                        "kasuga:dls is a single-chain solver and cannot join a diamond group");
             }
             if (first.target().mode() != TargetMode.POSITION
                     || second.target().mode() != TargetMode.POSITION) {
