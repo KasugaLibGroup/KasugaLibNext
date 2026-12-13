@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "vanilla-flat-v1",
+  "relativePath": "world.zip",
+  "sha256": "29b9e9e769fa1e8a7315500fc4090b239dbae8c632796576d27410f3da5d20fd",
+  "minecraftVersion": "1.21.1",
+  "dataVersion": 3955,
+  "dimensions": [
+    "kasuga_demo:cobalt_blue",
+    "kasuga_demo:cobalt_blue_ocean",
+    "kasuga_demo:create_model_gallery",
+    "kasuga_demo:dustlight_film",
+    "kasuga_demo:gravity_film",
+    "kasuga_demo:homecoming_film",
+    "kasuga_demo:tidal_film",
+    "minecraft:overworld",
+    "minecraft:the_end",
+    "minecraft:the_nether"
+  ],
+  "allowedTestIds": ["vanilla-shovel-on-grass"],
+  "allowedTags": ["vanilla", "interaction"],
+  "experimentalSettings": true,
+  "source": "Programmatic flat world with seed 20261213, copied from ../headless-probe/modules/modelling/run/headless-probe/master/headless-probe-fixture; session.lock omitted.",
+  "license": "All Rights Reserved under the current repository license."
+}

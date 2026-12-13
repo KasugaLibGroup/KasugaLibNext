@@ -1,4 +1,5 @@
 plugins {
+    id 'builder.kasuga.testkit'
     id 'java-library'
     id 'maven-publish'
     id 'net.neoforged.moddev' version '2.0.107'
@@ -31,6 +32,7 @@ useModProject(project(':modules:render-opengl'))
 // not put its GAMELIBRARY jar on the runtime module path: that would export the same packages from
 // both kasuga.data.driven and kasuga_lib and fail Java module resolution before Minecraft starts.
 useModProject(project(':modules:data-driven'), false)
+useModProject(project(':modules:testkit'), false)
 
 
 configurations {
@@ -144,7 +146,8 @@ neoForge {
     runs {
         client {
             client()
-            gameDirectory = file(providers.gradleProperty('kasugaClientDirectory').getOrElse('run/client'))
+            gameDirectory = file(providers.gradleProperty('kasuga.gameDirectory').getOrElse(
+                    providers.gradleProperty('kasugaClientDirectory').getOrElse('run/client')))
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
             def quickPlayWorld = providers.gradleProperty('kasugaQuickPlayWorld')
             if (quickPlayWorld.isPresent()) {
@@ -154,7 +157,8 @@ neoForge {
 
         clientHeadless {
             client()
-            gameDirectory = file(providers.gradleProperty('kasugaClientDirectory').getOrElse('run/headless-client'))
+            gameDirectory = file(providers.gradleProperty('kasuga.gameDirectory').getOrElse(
+                    providers.gradleProperty('kasugaClientDirectory').getOrElse('run/headless-client')))
             systemProperty 'kasuga.headless', providers.gradleProperty('kasugaHeadlessBackend').getOrElse(
                     System.getProperty('os.name').toLowerCase().contains('linux') ? 'egl' : 'hidden')
             systemProperty 'kasuga.headless.fps', providers.gradleProperty('kasugaHeadlessFps').getOrElse('60')

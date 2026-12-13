@@ -42,5 +42,9 @@ gradlePlugin {
             id = 'builder.kasuga.shader'
             implementationClass = 'builder.kasuga.KasugaShaderPlugin'
         }
+        kasugaTestkit {
+            id = 'builder.kasuga.testkit'
+            implementationClass = 'builder.kasuga.KasugaTestkitPlugin'
+        }
     }
 }
