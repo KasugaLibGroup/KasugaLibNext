@@ -7,6 +7,7 @@ public record ItemId(String value) {
     /** Creates an item identifier from its namespaced string form. */
     public ItemId {
         Objects.requireNonNull(value, "value");
+        if (!value.matches("[a-z0-9_.-]+:[a-z0-9_./-]+")) throw new IllegalArgumentException("Invalid item id: " + value);
     }
 
     /** Returns the namespaced item identifier. */
@@ -17,6 +18,6 @@ public record ItemId(String value) {
 
     /** Converts a namespaced string into an item identifier. */
     public static ItemId of(String value) {
-        throw new UnsupportedOperationException();
+        return new ItemId(value);
     }
 }

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "entries": [
+    {
+      "id": "runner-discovery-sample",
+      "class": "lib.kasuga.testkit.TestRunnerDiscoverySample",
+      "tags": ["second", "first"],
+      "fixtureId": "",
+      "backends": ["headless_client", "windowed_client"],
+      "requires": ["SERVER_READ"]
+    }
+  ]
+}

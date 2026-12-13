@@ -8,6 +8,7 @@ public record ServerReadQuery<T extends TestValue>(String adapterId, TestValue q
     public ServerReadQuery {
         Objects.requireNonNull(adapterId, "adapterId");
         Objects.requireNonNull(query, "query");
+        query = TestValue.of(query);
     }
 
     /** Returns the registered adapter identifier addressed by this query. */
@@ -24,6 +25,6 @@ public record ServerReadQuery<T extends TestValue>(String adapterId, TestValue q
 
     /** Converts a JSON-compatible query object into a typed domain query. */
     public static <T extends TestValue> ServerReadQuery<T> domain(String adapterId, Object query) {
-        throw new UnsupportedOperationException();
+        return new ServerReadQuery<>(adapterId, TestValue.of(query));
     }
 }

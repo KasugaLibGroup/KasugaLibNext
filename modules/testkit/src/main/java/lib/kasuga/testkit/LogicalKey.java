@@ -27,6 +27,7 @@ public enum LogicalKey {
 
     /** Creates a dynamic binding resolved by options key name on each client operation. */
     public static LogicalBinding binding(String optionsKeyName) {
-        throw new UnsupportedOperationException();
+        if (optionsKeyName == null || optionsKeyName.isBlank()) throw new IllegalArgumentException("optionsKeyName must not be blank");
+        return new LogicalBinding(optionsKeyName);
     }
 }

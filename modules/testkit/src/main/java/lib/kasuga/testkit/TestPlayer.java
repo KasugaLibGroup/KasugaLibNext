@@ -1,129 +1,34 @@
 package lib.kasuga.testkit;
 
+import lib.kasuga.testkit.internal.GameOperations;
+import java.util.Objects;
+
 /** Provides managed actions and immutable state reads for the current player. */
 public final class TestPlayer {
-    /** Creates a lazy facade owned by the test executor. */
-    TestPlayer() {
-        throw new UnsupportedOperationException();
-    }
-
-    /** Teleports the player and waits for confirmation of the resulting position. */
-    @RequiresCapability({TestCapability.PLAYER_MOVEMENT, TestCapability.WORLD_TICK})
-    public void teleportTo(Vec3 pos) {
-        throw new UnsupportedOperationException();
-    }
-
-    /** Moves the player in the specified direction through client input. */
-    @RequiresCapability({TestCapability.WORLD_TICK, TestCapability.PLAYER_STATE, TestCapability.CLIENT_INPUT})
-    public void moveToward(Vec3 direction) {
-        throw new UnsupportedOperationException();
-    }
-
-    /** Stops movement through client input. */
-    @RequiresCapability({TestCapability.PLAYER_STATE, TestCapability.CLIENT_INPUT})
-    public void stopMoving() {
-        throw new UnsupportedOperationException();
-    }
-
-    /** Turns the player to face the specified block position. */
-    @RequiresCapability(TestCapability.PLAYER_STATE)
-    public void lookAt(BlockPos pos) {
-        throw new UnsupportedOperationException();
-    }
-
-    /** Uses the selected main-hand item on the specified block position. */
-    @RequiresCapability(TestCapability.SERVER_INTERACTION)
-    public void useItemOn(BlockPos pos) {
-        throw new UnsupportedOperationException();
-    }
-
-    /** Uses the selected main-hand item. */
-    @RequiresCapability(TestCapability.SERVER_INTERACTION)
-    public void useItem() {
-        throw new UnsupportedOperationException();
-    }
-
-    /** Attacks the uniquely identified entity reference. */
-    @RequiresCapability(TestCapability.SERVER_INTERACTION)
-    public void attack(EntityRef entity) {
-        throw new UnsupportedOperationException();
-    }
-
-    /** Breaks the block at the specified position immediately. */
-    @RequiresCapability(TestCapability.SERVER_INTERACTION)
-    public void breakBlock(BlockPos pos) {
-        throw new UnsupportedOperationException();
-    }
-
-    /** Interacts with the uniquely identified entity reference. */
-    @RequiresCapability(TestCapability.SERVER_INTERACTION)
-    public void interactEntity(EntityRef entity) {
-        throw new UnsupportedOperationException();
-    }
-
-    /** Jumps through client input. */
-    @RequiresCapability({TestCapability.WORLD_TICK, TestCapability.PLAYER_STATE, TestCapability.CLIENT_INPUT})
-    public void jump() {
-        throw new UnsupportedOperationException();
-    }
-
-    /** Enables or disables sneaking through client input. */
-    @RequiresCapability({TestCapability.PLAYER_STATE, TestCapability.CLIENT_INPUT})
-    public void sneak(boolean enabled) {
-        throw new UnsupportedOperationException();
-    }
-
-    /** Enables or disables sprinting through client input. */
-    @RequiresCapability({TestCapability.PLAYER_STATE, TestCapability.CLIENT_INPUT})
-    public void sprint(boolean enabled) {
-        throw new UnsupportedOperationException();
-    }
-
-    /** Enables or disables repeated jumping through client input. */
-    @RequiresCapability({TestCapability.WORLD_TICK, TestCapability.PLAYER_STATE, TestCapability.CLIENT_INPUT})
-    public void jumpRepeatedly(boolean enabled) {
-        throw new UnsupportedOperationException();
-    }
-
-    /** Inserts the requested item stack into an empty hotbar slot and returns that slot. */
-    @RequiresCapability(TestCapability.PLAYER_STATE)
-    public int getItem(ItemId item, int count) {
-        throw new UnsupportedOperationException();
-    }
-
-    /** Selects the specified hotbar slot. */
-    @RequiresCapability(TestCapability.PLAYER_STATE)
-    public void selectSlot(int index) {
-        throw new UnsupportedOperationException();
-    }
-
-    /** Drops the selected item or its whole stack. */
-    @RequiresCapability(TestCapability.SERVER_INTERACTION)
-    public void drop(boolean wholeStack) {
-        throw new UnsupportedOperationException();
-    }
-
-    /** Returns the current server-received player position. */
-    @RequiresCapability(TestCapability.PLAYER_STATE)
-    public Vec3 selfPos() {
-        throw new UnsupportedOperationException();
-    }
-
-    /** Returns the current server-side player eye position. */
-    @RequiresCapability(TestCapability.PLAYER_STATE)
-    public Vec3 selfEyePos() {
-        throw new UnsupportedOperationException();
-    }
-
-    /** Returns the current player yaw and pitch. */
-    @RequiresCapability(TestCapability.PLAYER_STATE)
-    public PlayerRotation selfRotation() {
-        throw new UnsupportedOperationException();
-    }
-
-    /** Returns the version-one immutable player snapshot. */
-    @RequiresCapability(TestCapability.PLAYER_STATE)
-    public PlayerSnapshot selfSnapshot() {
-        throw new UnsupportedOperationException();
-    }
+    private final TestContext context;
+    private final GameOperations operations;
+    TestPlayer(TestContext context, GameOperations operations) { this.context = Objects.requireNonNull(context); this.operations = Objects.requireNonNull(operations); }
+    private int budget(TestCapability... capabilities) { context.capabilityGuard().require(capabilities); context.ensureOpen();
+        if (context.currentStepId() == null) throw new TestFailure(context.testId(), null, null, null, null, "ACTION_REQUIRES_STEP");
+        return context.currentStepTimeoutTicks(); }
+    @RequiresCapability({TestCapability.PLAYER_MOVEMENT, TestCapability.WORLD_TICK}) public void teleportTo(Vec3 pos) { operations.teleport(Objects.requireNonNull(pos), budget(TestCapability.PLAYER_MOVEMENT, TestCapability.WORLD_TICK)); }
+    @RequiresCapability({TestCapability.WORLD_TICK, TestCapability.PLAYER_STATE, TestCapability.CLIENT_INPUT}) public void moveToward(Vec3 direction) { operations.moveToward(Objects.requireNonNull(direction), budget(TestCapability.WORLD_TICK, TestCapability.PLAYER_STATE, TestCapability.CLIENT_INPUT)); }
+    @RequiresCapability({TestCapability.PLAYER_STATE, TestCapability.CLIENT_INPUT}) public void stopMoving() { operations.stopMoving(budget(TestCapability.PLAYER_STATE, TestCapability.CLIENT_INPUT)); }
+    @RequiresCapability(TestCapability.PLAYER_STATE) public void lookAt(BlockPos pos) { operations.lookAt(Objects.requireNonNull(pos), budget(TestCapability.PLAYER_STATE)); }
+    @RequiresCapability(TestCapability.SERVER_INTERACTION) public void useItemOn(BlockPos pos) { operations.useItemOn(Objects.requireNonNull(pos), budget(TestCapability.SERVER_INTERACTION)); }
+    @RequiresCapability(TestCapability.SERVER_INTERACTION) public void useItem() { operations.useItem(budget(TestCapability.SERVER_INTERACTION)); }
+    @RequiresCapability(TestCapability.SERVER_INTERACTION) public void attack(EntityRef entity) { operations.attack(Objects.requireNonNull(entity), budget(TestCapability.SERVER_INTERACTION)); }
+    @RequiresCapability(TestCapability.SERVER_INTERACTION) public void breakBlock(BlockPos pos) { operations.breakBlock(Objects.requireNonNull(pos), budget(TestCapability.SERVER_INTERACTION)); }
+    @RequiresCapability(TestCapability.SERVER_INTERACTION) public void interactEntity(EntityRef entity) { operations.interactEntity(Objects.requireNonNull(entity), budget(TestCapability.SERVER_INTERACTION)); }
+    @RequiresCapability({TestCapability.WORLD_TICK, TestCapability.PLAYER_STATE, TestCapability.CLIENT_INPUT}) public void jump() { operations.jump(budget(TestCapability.WORLD_TICK, TestCapability.PLAYER_STATE, TestCapability.CLIENT_INPUT)); }
+    @RequiresCapability({TestCapability.PLAYER_STATE, TestCapability.CLIENT_INPUT}) public void sneak(boolean enabled) { operations.sneak(enabled, budget(TestCapability.PLAYER_STATE, TestCapability.CLIENT_INPUT)); }
+    @RequiresCapability({TestCapability.PLAYER_STATE, TestCapability.CLIENT_INPUT}) public void sprint(boolean enabled) { operations.sprint(enabled, budget(TestCapability.PLAYER_STATE, TestCapability.CLIENT_INPUT)); }
+    @RequiresCapability({TestCapability.WORLD_TICK, TestCapability.PLAYER_STATE, TestCapability.CLIENT_INPUT}) public void jumpRepeatedly(boolean enabled) { operations.jumpRepeatedly(enabled, budget(TestCapability.WORLD_TICK, TestCapability.PLAYER_STATE, TestCapability.CLIENT_INPUT)); }
+    @RequiresCapability(TestCapability.PLAYER_STATE) public int getItem(ItemId item, int count) { return operations.getItem(Objects.requireNonNull(item), count, budget(TestCapability.PLAYER_STATE)); }
+    @RequiresCapability(TestCapability.PLAYER_STATE) public void selectSlot(int index) { operations.selectSlot(index, budget(TestCapability.PLAYER_STATE)); }
+    @RequiresCapability(TestCapability.SERVER_INTERACTION) public void drop(boolean wholeStack) { operations.drop(wholeStack, budget(TestCapability.SERVER_INTERACTION)); }
+    @RequiresCapability(TestCapability.PLAYER_STATE) public Vec3 selfPos() { return operations.selfPos(budget(TestCapability.PLAYER_STATE)); }
+    @RequiresCapability(TestCapability.PLAYER_STATE) public Vec3 selfEyePos() { return operations.selfEyePos(budget(TestCapability.PLAYER_STATE)); }
+    @RequiresCapability(TestCapability.PLAYER_STATE) public PlayerRotation selfRotation() { return operations.selfRotation(budget(TestCapability.PLAYER_STATE)); }
+    @RequiresCapability(TestCapability.PLAYER_STATE) public PlayerSnapshot selfSnapshot() { return operations.selfSnapshot(budget(TestCapability.PLAYER_STATE)); }
 }

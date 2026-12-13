@@ -13,6 +13,7 @@ public record BlockDataSnapshot(String blockId, Map<String, String> properties, 
     public BlockDataSnapshot {
         Objects.requireNonNull(blockId, "blockId");
         properties = Collections.unmodifiableMap(new TreeMap<>(Objects.requireNonNull(properties, "properties")));
+        if (blockEntityData != null) blockEntityData = TestValue.of(blockEntityData.toJsonValue());
     }
 
     /** Returns the block registry identifier. */
