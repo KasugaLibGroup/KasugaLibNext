@@ -22,7 +22,7 @@ def rendererModsEnabledForSyntheticNote = kasugaRendererModsProperty.isPresent()
         : !(kasugaTestIdProperty.isPresent() || testkitSelectorPresent)
 def rendererModsSyntheticNoteCode = rendererModsEnabledForSyntheticNote
         ? 'RENDERER_MODS_ENABLED' : 'RENDERER_MODS_DISABLED'
-def rendererModsSyntheticNoteMessage = "Iris/Sodium are configured ${rendererModsEnabledForSyntheticNote ? 'enabled' : 'disabled'} for this run; host loading status is unconfirmed."
+String rendererModsSyntheticNoteMessage = "Iris/Sodium are configured ${rendererModsEnabledForSyntheticNote ? 'enabled' : 'disabled'} for this run; host loading status is unconfirmed."
 
 tasks.named('runInGameTests') {
     if (kasugaRendererModsProperty.isPresent()) {
