@@ -6,6 +6,12 @@ plugins {
 group = 'kasuga.build'
 version = '1.0.0'
 
+// The game host and launcher compile the same Minecraft-free report contract.
+sourceSets.main.java {
+    srcDir '../testkit/src/main/java'
+    include 'builder/**', 'lib/kasuga/testkit/report/ReportV2.java', 'lib/kasuga/testkit/report/StrictJson.java'
+}
+
 repositories {
     mavenCentral()
     gradlePluginPortal()
