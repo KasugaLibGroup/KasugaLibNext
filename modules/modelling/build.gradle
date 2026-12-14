@@ -827,3 +827,8 @@ shadowJar {
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8' // Use the UTF-8 charset for Java compilation
 }
+
+// Opt-in multiplayer feasibility probe; ordinary runs and testkit APIs stay unchanged.
+if (providers.gradleProperty('kasugaMpProbeDir').isPresent()) {
+    apply from: 'mp-probe.gradle'
+}
