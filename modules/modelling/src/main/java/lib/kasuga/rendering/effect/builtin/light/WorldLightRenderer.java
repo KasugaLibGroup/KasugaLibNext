@@ -2,10 +2,6 @@ package lib.kasuga.rendering.effect.builtin.light;
 
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.pipeline.RenderTarget;
-import lib.kasuga.rendering.lighting.LightTiles;
-import lib.kasuga.rendering.lighting.LightSource;
-import org.lwjgl.opengl.GL11;
-import org.lwjgl.opengl.GL31;
 import lib.kasuga.rendering.effect.EffectRenderer;
 import lib.kasuga.rendering.effect.RenderPipelineRegistrar;
 import lib.kasuga.rendering.effect.WorldRenderPipelineContext;
@@ -19,11 +15,15 @@ import lib.kasuga.rendering.effect.shader.RenderShaderDescriptor;
 import lib.kasuga.rendering.effect.shader.RenderShaderHandle;
 import lib.kasuga.rendering.lighting.LightBuffer;
 import lib.kasuga.rendering.lighting.LightFrame;
+import lib.kasuga.rendering.lighting.LightSource;
+import lib.kasuga.rendering.lighting.LightTiles;
 import lib.kasuga.rendering.models.uml.backend.gpu.buf.tbo.TBOBuffer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
+import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL15;
+import org.lwjgl.opengl.GL31;
 import org.lwjgl.system.MemoryUtil;
 
 import java.nio.ByteBuffer;
@@ -38,6 +38,7 @@ final class WorldLightRenderer implements EffectRenderer<WorldLight> {
             .colorAttachments(PostProcessTargetDescriptor.ColorFormat.RGBA16F).build();
     private final LightTiles tiles = new LightTiles();
     private boolean hasVolume;
+    private boolean pointsOnly;
     private int maxTexels;
     private final List<LightFrame> lights = new ArrayList<>();
     private final RenderShaderHandle shader;
@@ -73,12 +74,15 @@ final class WorldLightRenderer implements EffectRenderer<WorldLight> {
         lights.clear();
         collected = context;
         hasVolume = false;
+        pointsOnly = true;
     }
 
     @Override public void render(WorldLight effect, WorldRenderPipelineContext context) {
         LightFrame frame = effect.frame();
         lights.add(frame);
-        if (frame.source().type() == LightSource.Type.VOLUMETRIC && frame.source().density() > 0) hasVolume = true;
+        LightSource source = frame.source();
+        if (source.type() != LightSource.Type.POINT) pointsOnly = false;
+        if (source.type() == LightSource.Type.VOLUMETRIC && source.density() > 0) hasVolume = true;
     }
 
     private void draw(PostProcessGraphContext context) {
@@ -133,6 +137,7 @@ final class WorldLightRenderer implements EffectRenderer<WorldLight> {
                     instance.safeGetUniform("InverseViewProjection").set(inverse);
                     instance.safeGetUniform("LightCount").set(lights.size());
                     instance.safeGetUniform("TileSize").set(tileSize);
+                    instance.safeGetUniform("PointLightsOnly").set(pointsOnly ? 1 : 0);
                     instance.safeGetUniform("VolumeSteps").set(steps);
                     instance.safeGetUniform("VolumeMode").set(mode);
                 }).draw(false);

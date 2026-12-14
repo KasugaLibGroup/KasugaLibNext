@@ -6,6 +6,7 @@ uniform samplerBuffer LightSampler;
 uniform mat4 InverseViewProjection;
 uniform int LightCount;
 uniform int TileSize;
+uniform int PointLightsOnly;
 uniform int VolumeSteps;
 // 0 full resolution, 1 integrate half-resolution fog, 2 composite with full-resolution lighting.
 uniform int VolumeMode;
@@ -176,6 +177,17 @@ void main() {
         start = int(span.x);
         count = int(span.y);
         listBase = headers + grid.x * grid.y;
+    }
+    // Direct point-only lists need no per-light type lookup or volume work.
+    if (PointLightsOnly != 0 && TileSize == 0) {
+        if (surface) {
+            for (int index = 0; index < LightCount; index++) {
+                vec4 center = texelFetch(LightSampler, index * 5);
+                vec4 radiance = texelFetch(LightSampler, index * 5 + 1);
+                irradiance += radiance.rgb * max(radiance.a, 0.0) * diffuse(center.xyz - position, normal, center.w);
+            }
+        }
+        count = 0;
     }
     for (int index = 0; index < count; index++) {
         int lightIndex = index;

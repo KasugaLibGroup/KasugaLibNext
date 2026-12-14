@@ -67,6 +67,15 @@ final class WorldLightRegression {
             image(output.resolve("world-light-point-strong.png"), WIDTH, HEIGHT, stronger);
             identical(baseline, draw(program, lights, target, depth, point.toBuilder().intensity(0).build()), "Disabled light");
             identical(baseline, draw(program, lights, target, depth, point.toBuilder().range(1).build()), "Range cutoff");
+            LightSource[] overlapping = new LightSource[32];
+            Arrays.fill(overlapping, point);
+            overlapping[0] = point.toBuilder().intensity(0).build();
+            float[] generic = draw(program, lights, target, depth, overlapping);
+            integer(program, "PointLightsOnly", 1);
+            identical(generic, draw(program, lights, target, depth, overlapping), "Direct point-light path");
+            identical(baseline, draw(program, lights, target, depth(fixture, projection, 100), overlapping),
+                    "Points must not illuminate sky pixels");
+            integer(program, "PointLightsOnly", 0);
             LightSource panel = LightSource.area(0, 0, -4, 3, 1).temperature(4500).intensity(12).range(8).build();
             identical(baseline, draw(program, lights, target, depth, panel), "Back of one-sided panel");
             float[] area = draw(program, lights, target, depth, panel.toBuilder().rotation(180, 0).build());
