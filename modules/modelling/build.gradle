@@ -474,6 +474,7 @@ dependencies {
     implementation project(":modules:utils")
 
     implementation project(":modules:annotations")
+    inGameTestAnnotationProcessor project(path: ':modules:testkit', configuration: 'testkitProcessor')
 
     annotationProcessor 'io.micronaut:micronaut-inject-java:4.9.10'
 

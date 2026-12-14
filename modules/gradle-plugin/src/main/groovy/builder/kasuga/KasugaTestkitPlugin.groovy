@@ -20,8 +20,7 @@ class KasugaTestkitPlugin implements Plugin<Project> {
             inGameTest.compileClasspath += main.output + main.compileClasspath
             inGameTest.runtimeClasspath += inGameTest.output + main.output + main.runtimeClasspath
 
-            project.dependencies.add('inGameTestAnnotationProcessor',
-                    project.dependencies.project(path: ':modules:testkit', configuration: 'testkitProcessor'))
+            // Consumers supply their processor dependency through inGameTestAnnotationProcessor.
 
             project.pluginManager.withPlugin('net.neoforged.moddev') {
                 project.afterEvaluate {

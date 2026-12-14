@@ -20,7 +20,7 @@ class GradleTestTaskIntegrationTest {
         assumeFalse(System.getProperty('os.name').toLowerCase(Locale.ROOT).contains('windows'),
                 'the fake wrapper fixture currently uses a POSIX executable')
         File root = temporaryDirectory
-        write(root, 'settings.gradle', "rootProject.name = 'testkit-action-it'\ninclude ':consumer', ':modules:testkit'\n")
+        write(root, 'settings.gradle', "rootProject.name = 'testkit-action-it'\ninclude ':consumer'\n")
         write(root, 'build.gradle', '')
         write(root, 'consumer/build.gradle', '''
 plugins { id 'java'; id 'builder.kasuga.testkit' }
@@ -33,7 +33,6 @@ tasks.named('runInGameTests') {
             omittedCoverage: ['Sodium/Iris 渲染链路未覆盖']])
 }
 ''')
-        write(root, 'modules/testkit/build.gradle', "configurations { testkitProcessor }\n")
 
         List<Map> tests = [
                 [id: 'missing-report', className: 'sample.MissingReportTest'],
@@ -170,7 +169,7 @@ tasks.named('runInGameTests') {
         assumeFalse(System.getProperty('os.name').toLowerCase(Locale.ROOT).contains('windows'),
                 'the fake wrapper fixture currently uses a POSIX executable')
         File root = temporaryDirectory
-        write(root, 'settings.gradle', "rootProject.name = 'testkit-invalid-consumer-config-it'\ninclude ':modules:testkit'\n")
+        write(root, 'settings.gradle', "rootProject.name = 'testkit-invalid-consumer-config-it'\n")
         write(root, 'build.gradle', '''
 plugins { id 'java'; id 'builder.kasuga.testkit' }
 def invalidConfig = providers.gradleProperty('invalidConsumerConfig').getOrElse('')
@@ -179,7 +178,6 @@ tasks.named('runInGameTests') {
     if (invalidConfig == 'note') additionalExecutionNotes.add([stepId: null, code: 'INVALID', message: '', omittedCoverage: []])
 }
 ''')
-        write(root, 'modules/testkit/build.gradle', "configurations { testkitProcessor }\n")
         writeFakeWrapper(root)
 
         ['property', 'note'].each { String invalidConfig ->
@@ -216,9 +214,8 @@ tasks.named('runInGameTests') {
         assumeFalse(System.getProperty('os.name').toLowerCase(Locale.ROOT).contains('windows'),
                 'the fake wrapper fixture currently uses a POSIX executable')
         File root = temporaryDirectory
-        write(root, 'settings.gradle', "rootProject.name = 'testkit-configuration-cache-it'\ninclude ':modules:testkit'\n")
+        write(root, 'settings.gradle', "rootProject.name = 'testkit-configuration-cache-it'\n")
         write(root, 'build.gradle', "plugins { id 'java'; id 'builder.kasuga.testkit' }\n")
-        write(root, 'modules/testkit/build.gradle', "configurations { testkitProcessor }\n")
 
         Map test = [id: 'second-success', className: 'sample.SecondSuccessTest']
         File classes = new File(root, 'build/classes/java/inGameTest')
@@ -290,10 +287,9 @@ tasks.named('runInGameTests') {
         assumeFalse(System.getProperty('os.name').toLowerCase(Locale.ROOT).contains('windows'),
                 'the fake wrapper fixture currently uses a POSIX executable')
         File root = temporaryDirectory
-        write(root, 'settings.gradle', "rootProject.name = 'testkit-missing-fixture-it'\ninclude ':consumer', ':modules:testkit'\n")
+        write(root, 'settings.gradle', "rootProject.name = 'testkit-missing-fixture-it'\ninclude ':consumer'\n")
         write(root, 'build.gradle', '')
         write(root, 'consumer/build.gradle', "plugins { id 'java'; id 'builder.kasuga.testkit' }\n")
-        write(root, 'modules/testkit/build.gradle', "configurations { testkitProcessor }\n")
 
         String fixtureId = 'absent-world-v1'
         String className = 'sample.MissingFixtureTest'

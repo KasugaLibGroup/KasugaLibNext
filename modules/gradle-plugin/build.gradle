@@ -22,6 +22,12 @@ dependencies {
 
 test {
     useJUnitPlatform()
+    def sourceRoot = projectDir.parentFile.parentFile
+    systemProperty 'kasuga.testkit.sourceRoot', sourceRoot.absolutePath
+    inputs.files(fileTree(new File(sourceRoot, 'modules/testkit/src/processor')),
+            fileTree(new File(sourceRoot, 'modules/testkit/src/main/java/lib/kasuga/testkit')) {
+                include 'KasugaTest.java', 'ExecutionEnvironment.java', 'TestCapability.java'
+            }).withPropertyName('compositeProcessorSources')
 }
 
 gradlePlugin {
