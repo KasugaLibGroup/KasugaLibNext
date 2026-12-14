@@ -39,6 +39,24 @@ class LightTilesTest {
         assertFalse(contains(4, 2, 1));
     }
 
+    @Test void smallListsUseTilesForLocalVolumesRegardlessOfInsertionOrder() {
+        Matrix4f clip = new Matrix4f();
+        LightSource point = LightSource.point(0, 0, 0).range(.01f).build();
+        LightSource volume = LightSource.volumetric(0, 0, 0).range(.01f).medium(.5f, .2f).build();
+        LightBuffer.write(data, point, 0, 0, 0);
+        LightBuffer.write(data, volume, 0, 0, 0);
+        assertTrue(tiles.prepare(data, 2, clip, WIDTH, HEIGHT, 4096) > 0);
+        data.clear();
+        LightBuffer.write(data, volume, 0, 0, 0);
+        assertTrue(tiles.prepare(data, 1, clip, WIDTH, HEIGHT, 4096) > 0);
+        data.clear();
+        LightBuffer.write(data, volume.toBuilder().range(3).build(), 0, 0, 0);
+        assertEquals(0, tiles.prepare(data, 1, clip, WIDTH, HEIGHT, 4096));
+        data.clear();
+        LightBuffer.write(data, volume.toBuilder().medium(0, .2f).build(), 0, 0, 0);
+        assertEquals(0, tiles.prepare(data, 1, clip, WIDTH, HEIGHT, 4096));
+    }
+
     @Test void smallDenseOrOversizedListsFallBackWithoutTouchingLightRecords() {
         fill(LightSource.point(0, 0, 0).range(2).build());
         Matrix4f clip = new Matrix4f();

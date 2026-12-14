@@ -20,7 +20,7 @@ public final class LightTiles {
 
     /** Read camera-relative light records before the tile suffix is appended. */
     public int prepare(ByteBuffer data, int lights, Matrix4fc clip, int width, int height, int maxTexels) {
-        if (lights < MIN_LIGHTS) return 0;
+        if (lights < MIN_LIGHTS && !hasVolume(data, lights)) return 0;
         columns = Math.ceilDiv(width, TILE_SIZE);
         int rows = Math.ceilDiv(height, TILE_SIZE);
         tiles = Math.multiplyExact(columns, rows);
@@ -45,6 +45,16 @@ public final class LightTiles {
             }
         }
         return (tiles + Math.ceilDiv(indices, 4)) * 16;
+    }
+
+    // Even a single local volume incurs ray/sphere tests across the whole frame.
+    private static boolean hasVolume(ByteBuffer data, int lights) {
+        for (int i = 0; i < lights; i++) {
+            int settings = i * LightBuffer.BYTES_PER_LIGHT + 64;
+            if (data.getFloat(settings) == LightSource.Type.VOLUMETRIC.ordinal()
+                    && data.getFloat(settings + 8) > 0) return true;
+        }
+        return false;
     }
 
     /** One RGBA32F header per tile followed by four light indices per texel. */

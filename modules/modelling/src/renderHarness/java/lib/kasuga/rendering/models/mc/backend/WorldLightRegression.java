@@ -95,6 +95,11 @@ final class WorldLightRegression {
             float[] reversed = draw(program, lights, target, depth, volume, panel.toBuilder().rotation(180, 0).build(), point);
             identical(combined, reversed, "Light insertion order changed output");
             identical(baseline, draw(program, lights, target, depth), "Light removal did not restore scene");
+            LightSource smallVolume = volume.toBuilder().position(0, 0, -5.75).range(.45f).build();
+            float[] single = draw(program, lights, target, depth, smallVolume);
+            require(center(single, 2) > .13, "Single local volume did not illuminate the surface");
+            identical(single, drawTiled(program, lights, target, depth, projection, smallVolume),
+                    "A single tiled volume lost pixels");
             LightSource[] local = new LightSource[16];
             for (int i = 0; i < local.length; i++) {
                 double x = (i % 4 - 1.5) * 2.4;
