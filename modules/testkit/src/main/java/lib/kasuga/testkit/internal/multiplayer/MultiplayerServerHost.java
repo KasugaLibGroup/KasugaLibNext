@@ -37,6 +37,7 @@ public final class MultiplayerServerHost {
     @SubscribeEvent public static void tick(ServerTickEvent.Post event){
         var runtime=MultiplayerRuntime.active;if(runtime==null||event.getServer()!=server)return;
         if(runtime.config.participant().role()!=lib.kasuga.testkit.ParticipantRole.SERVER)return;
+        runtime.installBackend(new DedicatedPlayerBackend(server,runtime));
         runtime.postTick();if(runtime.ready()||runtime.closing())return;
         if(!(server instanceof DedicatedServer)||!server.isRunning()||!server.isReady()||server.overworld()==null)return;
         try{

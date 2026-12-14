@@ -25,6 +25,7 @@ import net.minecraft.server.level.ServerPlayer;
 final class MultiplayerRuntime {
     static volatile MultiplayerRuntime active;
     final ParticipantLaunchConfig config;
+    private final MultiplayerFacades facades;
     private final SessionCoordinator coordinator;
     private final ConcurrentLinkedQueue<Runnable> game=new ConcurrentLinkedQueue<>();
     private final Map<ParticipantId,Connection> connections=new ConcurrentHashMap<>();
@@ -47,7 +48,9 @@ final class MultiplayerRuntime {
     private long barrierStarted;
     private volatile boolean cleanupComplete;
     private volatile boolean doneSent;
-    private MultiplayerRuntime(ParticipantLaunchConfig config){this.config=config;coordinator=server()?new SessionCoordinator(new TestTopology(config.entry().clients()).participants(),config.entry().barriers()):null;}
+    private MultiplayerRuntime(ParticipantLaunchConfig config){this.config=config;coordinator=server()?new SessionCoordinator(new TestTopology(config.entry().clients()).participants(),config.entry().barriers()):null;facades=new MultiplayerFacades(config.participant(),new TestTopology(config.entry().clients()).participants(),config.topologyRunId(),wall,()->started&&!closing&&!aborted.get()&&!candidate.get());}
+    void installBackend(FacadeGameBackend backend){facades.install(backend);}
+    UUID playerUuid(ParticipantId id){return facades.playerUuid(id);}
     static void arm(){
         if(active!=null||System.getProperty("kasuga.mp.topologyRunId")==null)return;
         try{var runtime=new MultiplayerRuntime(ParticipantLaunchConfig.read());active=runtime;runtime.boot();}
@@ -58,6 +61,7 @@ final class MultiplayerRuntime {
     boolean ready(){return ready;}
     void postTick(){
         gameThread=Thread.currentThread();ticks++;lastTick=System.nanoTime();
+        try{facades.tick(ticks,aborted.get()||closing);}catch(Throwable failure){abort(config.participant(),failure.toString());}
         if(aborted.get()||closing)return;
         int count=game.size();for(int i=0;i<count;i++){var work=game.poll();if(work==null)break;try{work.run();}catch(Throwable failure){abort(config.participant(),failure.toString());}}
     }
@@ -154,6 +158,7 @@ final class MultiplayerRuntime {
         if(roster.size()!=expected.size()||expected.stream().anyMatch(p->!roster.has(p.toString()))||!server()&&!roster.get(config.participant().toString()).getAsString().equals(uuid))throw new IllegalStateException("ROSTER_MISMATCH");
         String actual=MultiplayerManifest.digest(expected.stream().map(p->p+"="+roster.get(p.toString()).getAsString()).collect(java.util.stream.Collectors.joining("\n")).getBytes(java.nio.charset.StandardCharsets.UTF_8));
         if(!actual.equals(digest))throw new IllegalStateException("ROSTER_DIGEST_MISMATCH");
+        var bindings=new HashMap<String,String>();roster.entrySet().forEach(e->bindings.put(e.getKey(),e.getValue().getAsString()));facades.bind(bindings);
         rosterDigest=digest;started=true;
         for(var p:connections.keySet()){pulses.put(p,System.nanoTime());progress.put(p,System.nanoTime());}
         emit("SESSION_START",Map.of("rosterDigest",digest,"roster",roster));
@@ -162,7 +167,7 @@ final class MultiplayerRuntime {
     }
     private void run(){
         Throwable failure=null;
-        var context=new ParticipantContext(config.runId(),config.topologyRunId(),config.testId(),config.participant(),config.environment(),config.entry().member(config.participant()).requires(),this::barrier,server()?Optional.of("fixture"):Optional.empty());
+        var context=new ParticipantContext(config.runId(),config.topologyRunId(),config.testId(),config.participant(),config.environment(),config.entry().member(config.participant()).requires(),this::barrier,server()?Optional.of("fixture"):Optional.empty(),facades);
         KasugaMultiplayerTestCase test=null;
         try{test=(KasugaMultiplayerTestCase)Class.forName(config.entry().className()).getDeclaredConstructor().newInstance();test.runPrepare(context);test.runExecute(context);}
         catch(Throwable f){failure=f;}
@@ -218,6 +223,7 @@ final class MultiplayerRuntime {
     void abort(ParticipantId origin,String reason){
         if(closing||!aborted.compareAndSet(false,true))return;
         game.clear();
+        facades.abort(origin,reason);
         emit("FAIL",Map.of("originParticipant",origin.toString(),"reason",reason));
         for(var peer:connections.keySet())send(peer,"ABORT",Map.of("originParticipant",origin.toString(),"reason",reason),localEpoch,null,null);
         if(barrierFuture!=null)barrierFuture.completeExceptionally(new IllegalStateException(reason));finalCommit.completeExceptionally(new IllegalStateException(reason));if(runner!=null)runner.interrupt();
@@ -232,11 +238,13 @@ final class MultiplayerRuntime {
         boolean peer=origin!=null&&!origin.equals(config.participant().toString());
         String terminal=reason==null?"completed":peer?"peer_aborted":"session_failed";
         var failure=reason==null?null:ReportV2.failure("participant_lost",terminal,reason,null,null,config.topologyRunId()+":session:"+origin,self,originId,localEpoch,currentBarrier,missing);
+        if(reason!=null&&!peer){var detailed=facades.steps().stream().filter(s->s.get("failure")!=null).findFirst();if(detailed.isPresent())failure=ReportV2.object(detailed.get().get("failure"),"facade failure");}
         var traces=new ArrayList<Map<String,Object>>();
         for(var trace:barrierTrace){int epoch=((Number)trace.get("epoch")).intValue();traces.add(ReportV2.map("id",trace.get("barrier"),"epoch",epoch,"status","PASS","commitId",trace.get("commitId"),"commitServerTick",commitServerTicks.get(epoch),"localArriveTick",arriveTicks.get(epoch),"localCommitTick",commitTicks.get(epoch),"durationMs",trace.get("durationMs"),"missingParticipants",List.of()));}
         if(reason!=null&&currentBarrier!=null&&localEpoch<config.entry().barriers().size()&&currentBarrier.equals(config.entry().barriers().get(localEpoch))&&traces.size()<=localEpoch)traces.add(ReportV2.map("id",currentBarrier,"epoch",localEpoch,"status",peer?"CANCELLED":reason.contains("TIMEOUT")?"TIMEOUT":"FAIL","commitId",acceptedCommits.get(localEpoch),"commitServerTick",commitServerTicks.get(localEpoch),"localArriveTick",arriveTicks.get(localEpoch),"localCommitTick",commitTicks.get(localEpoch),"durationMs",Math.max(0,(System.nanoTime()-barrierStarted)/1_000_000),"missingParticipants",missing));
         var steps=new ArrayList<Map<String,Object>>();
         for(var trace:traces)steps.add(ReportV2.map("id",trace.get("id"),"action","barrier","status",trace.get("status"),"movementMode","none","startedAt",startedAt,"durationMs",trace.get("durationMs"),"startTick",trace.get("localArriveTick"),"endTick",trace.get("localCommitTick"),"expected",null,"actual",null,"requestedPos",null,"serverReceivedPos",null,"actualPos",null,"failure",trace.get("status").equals("PASS")?null:failure,"tickClock","none","startServerEpoch",trace.get("epoch"),"endServerEpoch",trace.get("epoch"),"barrierId",trace.get("id")));
+        steps.addAll(facades.steps());
         var tags=List.of(Class.forName(config.entry().className()).getAnnotation(KasugaMultiplayerTest.class).tags());
         var identity=ReportV2.map("runId",config.runId(),"topologyRunId",config.topologyRunId(),"requestedTestId",config.testId(),"testId",config.testId(),"className",config.entry().className(),"tags",tags,"backend",config.environment().name().toLowerCase(java.util.Locale.ROOT),"selectedBackend",config.environment().name().toLowerCase(java.util.Locale.ROOT),"manifestDigest",config.manifestDigest(),"protocolVersion",SessionPayload.PROTOCOL,"rosterDigest",rosterDigest.isEmpty()?null:rosterDigest,"topology",ReportV2.map("kind","dedicated","serverCount",1,"clientCount",config.entry().clients()),"expectedParticipants",ReportV2.roster(config.entry().clients()),"participant",ReportV2.descriptor(config.participant().toString(),server()?null:uuid),"reportOrigin","game_host","declaredCapabilities",config.entry().member(config.participant()).requires().stream().map(Enum::name).sorted().toList(),"backendCapabilities",TestCapabilities.backendCapabilities(config.participant().role()).stream().map(Enum::name).sorted().toList());
         var value=ReportV2.participant(identity);

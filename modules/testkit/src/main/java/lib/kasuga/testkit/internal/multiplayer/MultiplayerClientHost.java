@@ -13,7 +13,8 @@ public final class MultiplayerClientHost {
     private static int readyTicks;
     @SubscribeEvent public static void tick(ClientTickEvent.Post event){
         var runtime=MultiplayerRuntime.active;if(runtime==null)return;
-        var client=Minecraft.getInstance();runtime.postTick();if(runtime.closing())return;
+        var client=Minecraft.getInstance();runtime.installBackend(new ClientPlayerBackend(client,runtime.config.participant()));
+        runtime.postTick();if(runtime.closing())return;
         if(runtime.ready()){
             if(client.getConnection()==null||!client.getConnection().getConnection().isConnected())runtime.abort(lib.kasuga.testkit.ParticipantId.server(0),"CONNECTION_DISCONNECTED");
             return;

@@ -27,6 +27,10 @@ class MultiplayerPlanTest {
         Map m=manifest();m.entries[0].participants[1].requires << 'SERVER_READ'
         assertTrue(assertThrows(IllegalArgumentException){plan(m)}.message.contains('ROLE_CAPABILITY_NOT_AVAILABLE: participant=client:0'))
     }
+    @Test void rejectsServerRequestingClientObservationBeforeLaunch(){
+        Map m=manifest();m.entries[0].participants[0].requires << 'CLIENT_WORLD_READ'
+        assertTrue(assertThrows(IllegalArgumentException){plan(m)}.message.contains('ROLE_CAPABILITY_NOT_AVAILABLE: participant=server:0'))
+    }
     @Test void rejectsVersionAndDigestMismatch(){
         Map m=manifest();m.schemaVersion=1
         assertTrue(assertThrows(IllegalArgumentException){plan(m)}.message.contains('MANIFEST_VERSION_MISMATCH'))

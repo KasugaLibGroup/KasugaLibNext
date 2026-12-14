@@ -6,9 +6,17 @@ import java.util.Objects;
 /** Provides managed actions and immutable state reads for the current player. */
 public final class TestPlayer {
     private final TestContext context;
+    private final ParticipantContext participantContext;
     private final GameOperations operations;
-    TestPlayer(TestContext context, GameOperations operations) { this.context = Objects.requireNonNull(context); this.operations = Objects.requireNonNull(operations); }
-    private int budget(TestCapability... capabilities) { context.capabilityGuard().require(capabilities); context.ensureOpen();
+    TestPlayer(TestContext context, GameOperations operations) { this.context = Objects.requireNonNull(context);this.participantContext=null; this.operations = Objects.requireNonNull(operations); }
+    TestPlayer(ParticipantContext context,GameOperations operations){this.context=null;this.participantContext=Objects.requireNonNull(context);this.operations=Objects.requireNonNull(operations);}
+    private int budget(TestCapability... capabilities) {
+        if(participantContext!=null){
+            if(participantContext.participant().role()==ParticipantRole.SERVER)participantContext.require(ParticipantCapability.SERVER_FIXTURE_CONTROL,ParticipantCapability.WORLD_TICK);
+            else participantContext.require(ParticipantCapability.PLAYER_STATE,ParticipantCapability.CLIENT_INPUT,ParticipantCapability.WORLD_TICK);
+            return 80;
+        }
+        context.capabilityGuard().require(capabilities); context.ensureOpen();
         if (context.currentStepId() == null) throw new TestFailure(context.testId(), null, null, null, null, "ACTION_REQUIRES_STEP");
         return context.currentStepTimeoutTicks(); }
     @RequiresCapability({TestCapability.PLAYER_MOVEMENT, TestCapability.WORLD_TICK}) public void teleportTo(Vec3 pos) { operations.teleport(Objects.requireNonNull(pos), budget(TestCapability.PLAYER_MOVEMENT, TestCapability.WORLD_TICK)); }
