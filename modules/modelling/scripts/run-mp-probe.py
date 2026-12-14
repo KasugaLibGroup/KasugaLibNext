@@ -14,7 +14,7 @@ import uuid
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[3]
-FIXTURE = ROOT / "modules/modelling/src/inGameTest/fixtures/vanilla-flat-v1"
+FIXTURE = ROOT / "modules/library/src/inGameTest/fixtures/vanilla-flat-v1"
 ROLES = ("server:0", "client:0", "client:1")
 
 

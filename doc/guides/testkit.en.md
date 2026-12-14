@@ -4,7 +4,7 @@ Testkit runs tests inside real Minecraft and writes strict reports. The single-i
 
 ## Shortest path
 
-Applying the `builder.kasuga.testkit` plugin to a module creates the `inGameTest` source set and the `runInGameTests` task. Test sources live under `src/inGameTest/java`, fixture saves under `src/inGameTest/fixtures/<fixtureId>/`. The in-repo wiring is in `modules/modelling/build.gradle`:
+Applying the `builder.kasuga.testkit` plugin to a module creates the `inGameTest` source set and the `runInGameTests` task. Test sources live under `src/inGameTest/java`, fixture saves under `src/inGameTest/fixtures/<fixtureId>/`. The in-repo wiring is in `modules/library/build.gradle`:
 
 ```groovy
 plugins { id 'builder.kasuga.testkit' /* plus NeoForge / java and so on */ }
@@ -80,8 +80,8 @@ public final class MyShovelTest extends KasugaTestCase {
 A new id must be added to the fixture `fixture.json`'s `allowedTestIds`, and every test tag must be in `allowedTags`. The existing passing analogue in this repository is `vanilla-shovel-on-grass` (`VanillaShovelOnGrassTest`).
 
 ```bash
-./gradlew :modules:modelling:compileInGameTestJava
-./gradlew :modules:modelling:runInGameTests \
+./gradlew :modules:library:compileInGameTestJava
+./gradlew :modules:library:runInGameTests \
   -PtestId=my-shovel-on-grass -Pbackend=headless_client \
   --no-configuration-cache --no-daemon --console=plain
 ```
@@ -245,7 +245,7 @@ Why client assertions must read their own `ClientLevel`: `ctx.clientWorld()` sam
 Why waits require consecutive stable ticks: `awaitBlock` / `player(...).await` take `(condition, tickBudget, stableTicks)` and require the condition to hold on **consecutive, distinct** client ticks with equal `stableValue` for `stableTicks` samples (the default overload uses 3). A single match does not pass; an intermediate miss resets the count, and exhausting `tickBudget` throws `ClientObservationTimeout`, whose `actual` contains `lastObserved`, `lastTick`, `waitedTicks`, `budgetTicks`, `stableTicks`, `consecutiveTicks`, and `reason`. This rejects states that hit briefly and are rolled back by a later vanilla packet, or that only happen to be sampled on one tick. `stableTicks >= 2` and `tickBudget >= stableTicks` are required; otherwise argument validation fails.
 
 ```bash
-./gradlew :modules:modelling:runInGameTests \
+./gradlew :modules:library:runInGameTests \
   -Ptopology=dedicated -PtestId=my-mp-block-and-sneak \
   -Pclients=2 -PclientMode=headless_client -PkasugaRendererMods=false \
   --no-configuration-cache --no-daemon --console=plain
@@ -298,7 +298,7 @@ Failure triage order:
 
 - **Missing save or hash mismatch**: fails before the game starts with `terminalState=preflight_rejected`, `result.failure.phase=fixture_preflight`, `code=fixture_preflight_failed`, `fixture.status=failed`, `processTermination=not_started`, and no steps. `failure.message` uses the stable template, for example `fixture=<id> stage=preflight expected=sha256:<hash> actual=sha256:<actual> cause=SHA-256 mismatch`. A missing directory or `fixture.json`, `allowedTestIds`/`allowedTags` not containing the current test, a `minecraftVersion` mismatch, a ZIP without root `level.dat`, or forbidden ZIP entries all end up here. Whenever `world.zip` changes, update `sha256`; never work around it by editing the master save.
 - **`BackupConfirmScreen` not auto-confirmed and timing out**: if the backup confirmation screen appears when the world opens, the host automatically finds the single `selectWorld.backupJoinConfirmButton` button and presses it, waiting up to 5 seconds for the screen to disappear. Zero or multiple matching buttons report `BACKUP_CONFIRM_BUTTON_INVALID`; still being on the screen 5 seconds after pressing reports `BACKUP_CONFIRM_NOT_DISMISSED`; not becoming ready within 360 seconds reports `WORLD_READY_TIMEOUT`. All are `phase=world_ready` startup failures (`terminalState=launch_failed`). Long stalls usually mean a locked window/screen, resource loading not finished, or a resource pack that changed the translation key; check the game log and whether it is really sitting on the welcome/backup screen, then check whether the fixture's `experimentalSettings` or version triggers the prompt. When the fixture world becomes ready the host also verifies the actual world directory, `level.dat`, `DataVersion`, and dimension set, reporting `FIXTURE_WORLD_PATH_MISMATCH`, `FIXTURE_LEVEL_DAT_MISSING`, `FIXTURE_DATA_VERSION_MISMATCH`, or `FIXTURE_DIMENSIONS_MISMATCH`.
-- **Iris/Sodium disabled in the submitted child build**: `modules/modelling/build.gradle` defaults `kasugaRendererMods` to `false` whenever `kasuga.test.id` or a test selector is present, so the child build started by `runInGameTests` does not load Iris/Sodium by default. An explicit `-PkasugaRendererMods=true` takes precedence and is forwarded by `runInGameTests`. Report `notes` record `RENDERER_MODS_DISABLED` or `RENDERER_MODS_ENABLED` with `omittedCoverage: ["Sodium/Iris 渲染链路未覆盖"]`; even when enabled, this MVP chain has not validated the production Sodium/Iris rendering combination. The generic testkit plugin does not know this property; it is the consumer's (modelling's) own switch. Do not assume renderer mods are loaded in rendering acceptance tests: enable them explicitly and provide compatible Iris/Sodium JARs when needed; keep them off for unrelated tests to reduce launch failure surface.
+- **Iris/Sodium disabled in the submitted child build**: `modules/library/build.gradle` defaults `kasugaRendererMods` to `false` whenever `kasuga.test.id` or a test selector is present, so the child build started by `runInGameTests` does not load Iris/Sodium by default. An explicit `-PkasugaRendererMods=true` takes precedence and is forwarded by `runInGameTests`. Report `notes` record `RENDERER_MODS_DISABLED` or `RENDERER_MODS_ENABLED` with `omittedCoverage: ["Sodium/Iris 渲染链路未覆盖"]`; even when enabled, this MVP chain has not validated the production Sodium/Iris rendering combination. The generic testkit plugin does not know this property; it is the consumer's (library's) own switch. Do not assume renderer mods are loaded in rendering acceptance tests: enable them explicitly and provide compatible Iris/Sodium JARs when needed; keep them off for unrelated tests to reduce launch failure surface.
 - **`walkTo` does not exist**: `TestPlayer` has no `walkTo` or pathfinding method. Position with `teleportTo(Vec3)`; drive test input with `moveToward(Vec3)` plus a `world().tick()` loop and `finally { player().stopMoving(); }`; aim with `lookAt(BlockPos)`. `moveToward` only holds movement keys in the current facing direction and does not avoid obstacles; player movement is reported as `movementMode=teleport` or `input`. A compile error saying `walkTo` does not exist is expected, not a missing dependency.
 - **Client and server state out of sync**: troubleshoot in this order and do not turn a client assertion green using a server snapshot:
   1. Find `failure.originParticipant` and `participantReports[]` in `topology-report.json`; inspect the root-cause participant's steps first, not the other members marked `peer_aborted`.

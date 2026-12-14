@@ -4,7 +4,7 @@ Testkit 在真实 Minecraft 里跑测试并写出严格报告：单实例形态�
 
 ## 最短路径
 
-模块应用 `builder.kasuga.testkit` 插件后会得到 `inGameTest` 源集和 `runInGameTests` 任务。测试源码放在 `src/inGameTest/java`，存档夹具放在 `src/inGameTest/fixtures/<fixtureId>/`。仓库内的接线参考 `modules/modelling/build.gradle`：
+模块应用 `builder.kasuga.testkit` 插件后会得到 `inGameTest` 源集和 `runInGameTests` 任务。测试源码放在 `src/inGameTest/java`，存档夹具放在 `src/inGameTest/fixtures/<fixtureId>/`。仓库内的接线参考 `modules/library/build.gradle`：
 
 ```groovy
 plugins { id 'builder.kasuga.testkit' /* 以及 NeoForge / java 等插件 */ }
@@ -80,8 +80,8 @@ public final class MyShovelTest extends KasugaTestCase {
 新 id 必须写进夹具 `fixture.json` 的 `allowedTestIds`，测试的每个 tag 都必须在 `allowedTags` 里。仓库里已经跑通的对应测试是 `vanilla-shovel-on-grass`（`VanillaShovelOnGrassTest`）。
 
 ```bash
-./gradlew :modules:modelling:compileInGameTestJava
-./gradlew :modules:modelling:runInGameTests \
+./gradlew :modules:library:compileInGameTestJava
+./gradlew :modules:library:runInGameTests \
   -PtestId=my-shovel-on-grass -Pbackend=headless_client \
   --no-configuration-cache --no-daemon --console=plain
 ```
@@ -245,7 +245,7 @@ public final class MyMultiplayerSyncTest extends KasugaMultiplayerTestCase {
 为什么等待要连续 tick 稳定：`awaitBlock` / `player(...).await` 的签名是 `（条件，tickBudget，stableTicks）`，要求同一条件在**连续且不重复**的客户端 tick 上成立，且 `stableValue` 相等达到 `stableTicks` 次（默认重载为 3）。单次命中不算通过，中途 miss 会清零重新计数，`tickBudget` 用完会抛 `ClientObservationTimeout`，其 `actual` 带 `lastObserved`、`lastTick`、`waitedTicks`、`budgetTicks`、`stableTicks`、`consecutiveTicks`、`reason`。这样排除了瞬时命中后又被原版包回滚、或只在一个 tick 碰巧采样到的情况。预算 `stableTicks >= 2` 且 `tickBudget >= stableTicks`，不满足会直接报参数错误。
 
 ```bash
-./gradlew :modules:modelling:runInGameTests \
+./gradlew :modules:library:runInGameTests \
   -Ptopology=dedicated -PtestId=my-mp-block-and-sneak \
   -Pclients=2 -PclientMode=headless_client -PkasugaRendererMods=false \
   --no-configuration-cache --no-daemon --console=plain
@@ -298,7 +298,7 @@ Gradle 任务只有在所有计划项都合法 PASS 时才退出 0；单实例�
 
 - **存档缺失或 hash 不符**：在启动游戏前就失败，`terminalState=preflight_rejected`，`result.failure.phase=fixture_preflight`，`code=fixture_preflight_failed`，`fixture.status=failed`，`processTermination=not_started`，没有 step。`failure.message` 会给出统一模板，例如 `fixture=<id> stage=preflight expected=sha256:<hash> actual=sha256:<actual> cause=SHA-256 mismatch`；目录或 `fixture.json` 缺失、`allowedTestIds`/`allowedTags` 不含当前测试、`minecraftVersion` 不符、ZIP 缺根 `level.dat` 或含非法条目也走这里。改了 `world.zip` 必须同步更新 `sha256`；不要靠改主档绕过。
 - **`BackupConfirmScreen` 没自动确认导致超时**：世界启动时如果出现备份确认页，宿主会自动找唯一的 `selectWorld.backupJoinConfirmButton` 按钮并按下，等待最多 5 秒离开该页；按钮不是恰好一个报 `BACKUP_CONFIRM_BUTTON_INVALID`，按下后 5 秒还在该页报 `BACKUP_CONFIRM_NOT_DISMISSED`，360 秒内没就绪报 `WORLD_READY_TIMEOUT`，这些都属于 `phase=world_ready` 的启动失败（`terminalState=launch_failed`）。长时卡在这里常见原因是窗口/屏幕被锁、游戏还没完成资源加载、或资源包改了该翻译键；先看游戏日志和是否真的停在欢迎/备份界面，再查夹具 `experimentalSettings` 与版本是否触发确认页。夹具世界就绪时还会核对实际世界目录、`level.dat`、`DataVersion` 和维度集合，不符分别报 `FIXTURE_WORLD_PATH_MISMATCH`、`FIXTURE_LEVEL_DAT_MISSING`、`FIXTURE_DATA_VERSION_MISMATCH`、`FIXTURE_DIMENSIONS_MISMATCH`。
-- **提交子构建里 Iris/Sodium 被关闭**：`modules/modelling/build.gradle` 在存在 `kasuga.test.id` 或测试选择器时默认把 `kasugaRendererMods` 设为 `false`，所以 `runInGameTests` 启动的子构建默认不加载 Iris/Sodium；显式 `-PkasugaRendererMods=true` 优先并被 `runInGameTests` 转发。报告 `notes` 会写 `RENDERER_MODS_DISABLED` 或 `RENDERER_MODS_ENABLED`，并带 `omittedCoverage: ["Sodium/Iris 渲染链路未覆盖"]`；即使显示 enabled，这条 MVP 链路也没有验证生产 Sodium/Iris 渲染组合。通用 testkit 插件不认识这个属性，它是 consumer（modelling）自己的开关。做渲染相关验收时不要默认以为它们已加载，需要的话显式打开并准备兼容的 Iris/Sodium JAR；不相关测试保持关闭以减少启动失败面。
+- **提交子构建里 Iris/Sodium 被关闭**：`modules/library/build.gradle` 在存在 `kasuga.test.id` 或测试选择器时默认把 `kasugaRendererMods` 设为 `false`，所以 `runInGameTests` 启动的子构建默认不加载 Iris/Sodium；显式 `-PkasugaRendererMods=true` 优先并被 `runInGameTests` 转发。报告 `notes` 会写 `RENDERER_MODS_DISABLED` 或 `RENDERER_MODS_ENABLED`，并带 `omittedCoverage: ["Sodium/Iris 渲染链路未覆盖"]`；即使显示 enabled，这条 MVP 链路也没有验证生产 Sodium/Iris 渲染组合。通用 testkit 插件不认识这个属性，它是 consumer（library）自己的开关。做渲染相关验收时不要默认以为它们已加载，需要的话显式打开并准备兼容的 Iris/Sodium JAR；不相关测试保持关闭以减少启动失败面。
 - **`walkTo` 不存在**：`TestPlayer` 没有 `walkTo` 或寻路方法。定位用 `teleportTo(Vec3)`；测试输入移动用 `moveToward(Vec3)` + `world().tick()` 循环 + `finally { player().stopMoving(); }`，需要朝向时用 `lookAt(BlockPos)`。`moveToward` 只按当前朝向驱动移动键，不会绕障碍；玩家位置变化在报告中对应 `movementMode=teleport` 或 `input`。编译报 `walkTo` 不存在是预期行为，不是缺依赖。
 - **客户端与服务端状态不同步**：按这个顺序排查，不要用服务端快照把客户端断言改绿：
   1. 在 `topology-report.json` 找 `failure.originParticipant` 和 `participantReports[]`；先看根因 participant 的 step，别先看被 `peer_aborted` 的其他成员。

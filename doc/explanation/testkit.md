@@ -211,7 +211,7 @@ launcher 从不代写参与者的步骤或判定。它做三件事：用自己�
 - **不做寻路。** `moveToward` 只把方向换算成前进/后退/左右按键的状态，实际位移由原版移动逻辑决定。测试需要精确位置时用 `teleport`（并等待位置确认），不是让测试自己算路径。
 - **客户端观察只读自己的世界。** `TestClientWorld` 读 `client.level`，不向服务端发查询；服务端侧的 `DedicatedPlayerBackend` 也无法观测任何客户端状态。想比较「客户端看到什么」和「服务端是什么」，必须在两侧各取一份并显式比对。
 - **服务端直调会丢掉客户端侧校验。** `useItemOn`、`useItem`、`attack`、`interactEntity` 这类操作若直接在服务端执行，就绕过了客户端预测、真实操作系统输入与真实包序列，`omittedCoverage` 会记下 `CLIENT_BLOCK_PREDICTION`、`CLIENT_OS_INPUT`、`REAL_USE_ITEM_ON_PACKET_SEQUENCE` 等项。它验证的是服务端规则，不是完整玩家链路。
-- **渲染模组在测试运行里默认关闭。** `modelling` 的 `localRuntime` 只有在没有 testkit 选择器（`kasuga.test.id` 等）或显式 `-PkasugaRendererMods=true` 时才把 Iris/Sodium 放进运行时；关闭时合成 note 记为 `RENDERER_MODS_DISABLED`，宿主侧再按实际加载情况补一条 `RENDERER_MODS_ENABLED`/`_DISABLED`。这意味着 `PASS` 不代表生产 Sodium/Iris 渲染链路已验证；需要覆盖那条链路时得显式打开并接受它自身的不稳定性。
+- **渲染模组在测试运行里默认关闭。** `library` 的 `localRuntime` 只有在没有 testkit 选择器（`kasuga.test.id` 等）或显式 `-PkasugaRendererMods=true` 时才把 Iris/Sodium 放进运行时；关闭时合成 note 记为 `RENDERER_MODS_DISABLED`，宿主侧再按实际加载情况补一条 `RENDERER_MODS_ENABLED`/`_DISABLED`。这意味着 `PASS` 不代表生产 Sodium/Iris 渲染链路已验证；需要覆盖那条链路时得显式打开并接受它自身的不稳定性。
 - **N ≥ 3 与并行组的资源约束是物理的。** 每个参与者 JVM 默认 `-Xmx2G`，Gradle launcher 还要常驻；拓扑之间是**串行**执行（`MultiplayerExecution` 一次只跑一个 group），参与者之间才并行。N 增大时内存、CPU 和端口/世界目录的争用同步增长，所以 N 的实际上限由机器决定，而不是协议决定；协议本身只要求 roster 恰好是 `server:0` 加 `client:0..N-1`。
 - **窗口模式与无头模式共用同一条宿主路径。** 差别只在 ModDevGradle 启动参数（`kasuga.headless=hidden` 等），报告里的 `backend`/`selectedBackend` 会如实记录；这也意味着「无头通过」不能自动推广到「有窗口通过」。
 
