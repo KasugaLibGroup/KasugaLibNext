@@ -1,6 +1,7 @@
 package lib.kasuga.testkit.processor;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.StringWriter;
@@ -19,6 +20,13 @@ import org.junit.jupiter.api.io.TempDir;
 
 class TestManifestProcessorTest {
   @TempDir Path temporary;
+
+  @Test void missingProcessorOutputFailsBeforeJavaCompilerRuns() {
+    Path missing = temporary.resolve("missing-processor");
+    IllegalStateException failure = assertThrows(IllegalStateException.class, () -> requireProcessorOutput(missing));
+    assertTrue(failure.getMessage().contains(missing.toString()), failure.getMessage());
+    assertTrue(failure.getMessage().contains(":modules:testkit:compileProcessorJava"), failure.getMessage());
+  }
 
   @Test void emitsOrderedManifestAndOverwritesItWithEmptyManifestAfterTestsAreRemoved() throws Exception {
     Path classes = temporary.resolve("classes");
@@ -86,7 +94,7 @@ class TestManifestProcessorTest {
     JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
     if (compiler == null) throw new IllegalStateException("A JDK compiler is required for processor tests");
     Path mainOutput = Path.of(ReportCodec.class.getProtectionDomain().getCodeSource().getLocation().toURI());
-    Path processorOutput = mainOutput.getParent().resolve("processor");
+    Path processorOutput = requireProcessorOutput(mainOutput.getParent().resolve("processor"));
     String classpath = System.getProperty("java.class.path");
     String processorPath = processorOutput.toString();
     List<String> options = List.of("--release", "21", "-classpath", classpath, "-processorpath", processorPath,
@@ -102,6 +110,15 @@ class TestManifestProcessorTest {
   }
 
   private record Compilation(boolean success, String output) {}
+
+  private static Path requireProcessorOutput(Path output) {
+    Path processorClass = output.resolve("lib/kasuga/testkit/processor/TestManifestProcessor.class");
+    if (!Files.isRegularFile(processorClass)) {
+      throw new IllegalStateException("Processor tests require current compiled output at " + processorClass
+          + "; run :modules:testkit:compileProcessorJava (normally scheduled by :modules:testkit:test).");
+    }
+    return output;
+  }
 
   private static final class Source extends SimpleJavaFileObject {
     private final String source;

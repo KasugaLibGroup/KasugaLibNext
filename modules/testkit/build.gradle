@@ -28,6 +28,9 @@ sourceSets {
     processor {
         compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
     }
+    test {
+        runtimeClasspath += sourceSets.processor.output
+    }
 }
 
 configurations {
