@@ -19,3 +19,4 @@ This section holds recipes and examples for readers arriving with a concrete tas
 | [Extension guide: what you have to write Java for (How-to)](data-driven/guide-extension.md) | Custom TypeHandlers and adding capabilities to data-driven |
 | [Multi-Bogey Train Carriages](create/multi-bogey-carriage.md) | Switches and configs, building a multi-bogey structure, curve tracking and derailing, and changing defaults from other mods |
 | [Carriage Vertical Posture](create/carriage-posture.md) | The posture event, config limits, server-authoritative values, and client smoothing |
+| [In-Game Tests With Testkit](testkit.md) | Single-instance and multiplayer skeletons, fixture saves, assertions and evidence, report reading, and common failures |
