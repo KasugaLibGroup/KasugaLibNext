@@ -144,6 +144,41 @@ class ModelTickLoopTest {
     }
 
     @Test
+    void sharedInputTransformDoesNotMakeSiblingPosesAlias() {
+        Bone root = new Bone("root", new Transform(), null);
+        Bone left = new Bone("left", new Transform(), null);
+        Bone right = new Bone("right", new Transform(), null);
+        root.setChildren(new Bone[]{left, right});
+        left.setParent(root);
+        right.setParent(root);
+        Bone[] bones = {root, left, right};
+        Skeleton skeleton = new Skeleton(bones, root, new Anchor[0], null, new Transform());
+        Model model = new Model(new Vertex[0], new Mesh[0], bones, skeleton,
+                new MaterialSet(List.of(), List.of()), MeshMode.TRIANGLES, null, null);
+
+        try (var instance = new ModelInstance(model, null, null, null, null, null)) {
+            var pose = instance.getSkeletonInstance();
+            var shared = new Transform().translate(1f, 0f, 0f);
+            assertTrue(pose.transform(left, shared));
+            assertTrue(pose.transform("right", shared));
+            pose.updateTransform();
+
+            assertTrue(pose.offset("left", new Vector3f(2f, 0f, 0f)));
+            pose.updateTransform();
+            assertFalse(pose.isLastFullUpdate());
+            assertEquals(Set.of(left), pose.getLastDirtyBones());
+            assertEquals(1f, shared.getPosition().x);
+            assertEquals(3f, pose.getAbsoluteTransforms().get(left).getPosition().x);
+            assertEquals(1f, pose.getAbsoluteTransforms().get(right).getPosition().x);
+
+            pose.setShouldUpdate(true);
+            pose.updateTransform();
+            assertEquals(3f, pose.getAbsoluteTransforms().get(left).getPosition().x);
+            assertEquals(1f, pose.getAbsoluteTransforms().get(right).getPosition().x);
+        }
+    }
+
+    @Test
     void anchorModulePublishesWorldTransformsOfBoundAnchors() {
         Bone root = new Bone("root", new Transform(), null);
         Bone child = new Bone("child", new Transform().translate(0f, 1f, 0f), null);

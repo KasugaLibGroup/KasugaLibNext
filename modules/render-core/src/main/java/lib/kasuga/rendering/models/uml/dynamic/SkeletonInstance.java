@@ -328,12 +328,9 @@ public class SkeletonInstance {
         }
     }
 
+    /** Assign a local by value so changing one bone cannot mutate another bone's authored pose. */
     public boolean transform(String boneName, Transform transform) {
-        Bone bone = skeleton.getBoneMap().get(boneName);
-        if (bone == null) return false;
-        transforms.put(bone, transform);
-        markDirty(bone);
-        return true;
+        return transform(skeleton.getBoneMap().get(boneName), transform);
     }
 
     private boolean ownsNamedBone(Bone bone) {
@@ -342,7 +339,8 @@ public class SkeletonInstance {
 
     public boolean transform(Bone bone, Transform transform) {
         if (!ownsNamedBone(bone)) return false;
-        transforms.put(bone, transform);
+        if (transform == null) transforms.remove(bone);
+        else transforms.computeIfAbsent(bone, ignored -> new Transform()).set(transform);
         markDirty(bone);
         return true;
     }
