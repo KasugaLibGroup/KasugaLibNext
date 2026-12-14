@@ -26,6 +26,7 @@ class KasugaTestkitCompositeTest {
         String pluginBuild = new File(sourceRoot, 'modules/gradle-plugin/build.gradle').text
         pluginBuild += '\nsourceSets.main.groovy.srcDir(' + quote(new File(sourceRoot, 'modules/gradle-plugin/src/main/groovy')) + ')\n'
         pluginBuild += 'sourceSets.main.java.srcDir(' + quote(new File(sourceRoot, 'modules/gradle-plugin/src/main/java')) + ')\n'
+        pluginBuild += 'sourceSets.main.java.srcDir(' + quote(new File(sourceRoot, 'modules/testkit/src/main/java')) + ')\n'
         write(producer, 'gradle-plugin/settings.gradle', "rootProject.name = 'gradle-plugin'\n")
         write(producer, 'gradle-plugin/build.gradle', pluginBuild)
 

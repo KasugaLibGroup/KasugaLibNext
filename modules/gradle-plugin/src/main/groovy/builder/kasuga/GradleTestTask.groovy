@@ -34,6 +34,10 @@ class GradleTestTask extends DefaultTask {
 
     @TaskAction
     public final void runInGameTests() {
+        if (project.findProperty('topology') != null) {
+            new MultiplayerExecution(project, this.@execOperations, this.additionalProjectProperties).run()
+            return
+        }
         String runId = UUID.randomUUID().toString()
         String startedAt = TestkitSupport.timestamp()
         long actionStarted = System.nanoTime()

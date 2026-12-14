@@ -17,7 +17,7 @@
     "minecraft:the_end",
     "minecraft:the_nether"
   ],
-  "allowedTestIds": ["vanilla-shovel-on-grass"],
+  "allowedTestIds": ["vanilla-shovel-on-grass", "multiplayer-lifecycle"],
   "allowedTags": ["vanilla", "interaction"],
   "experimentalSettings": true,
   "source": "Programmatic flat world with seed 20261213, copied from ../headless-probe/modules/modelling/run/headless-probe/master/headless-probe-fixture; session.lock omitted.",

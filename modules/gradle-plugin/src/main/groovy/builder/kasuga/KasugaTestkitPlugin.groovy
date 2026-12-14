@@ -24,6 +24,7 @@ class KasugaTestkitPlugin implements Plugin<Project> {
 
             project.pluginManager.withPlugin('net.neoforged.moddev') {
                 project.afterEvaluate {
+                    TestkitMultiplayerRuns.configure(project, inGameTest)
                     def modId = project.findProperty('mod_id') ?: 'main'
                     project.neoForge {
                         mods {
