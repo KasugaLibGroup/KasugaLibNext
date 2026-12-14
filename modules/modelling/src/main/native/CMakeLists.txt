@@ -29,7 +29,9 @@ add_subdirectory(box3d)
 add_library(kasuga_box3d SHARED kasuga_box3d_jni.c)
 target_compile_features(kasuga_box3d PRIVATE c_std_17)
 target_include_directories(kasuga_box3d PRIVATE ${JNI_INCLUDE_DIRS})
-target_link_libraries(kasuga_box3d PRIVATE box3d::box3d ${JNI_LIBRARIES})
+# All calls go through JNIEnv. Linking a cached JDK's libjvm/libjawt can
+# introduce a second VM into the host process when switching toolchains.
+target_link_libraries(kasuga_box3d PRIVATE box3d::box3d)
 
 # Target-level output directories: the vendored box3d/CMakeLists.txt resets the
 # directory-scoped CMAKE_{LIBRARY,RUNTIME}_OUTPUT_DIRECTORY to its own bin/, so

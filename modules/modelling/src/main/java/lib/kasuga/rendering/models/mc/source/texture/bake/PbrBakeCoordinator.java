@@ -5,7 +5,6 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.Minecraft;
 import org.slf4j.Logger;
 
-import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -13,6 +12,8 @@ import java.nio.file.Path;
 import java.util.Collections;
 import java.util.Map;
 import java.util.WeakHashMap;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.Semaphore;
@@ -44,6 +45,7 @@ public final class PbrBakeCoordinator {
     private final AtomicLong gpuBakeNanos = new AtomicLong();
     private final AtomicLong cpuBakeNanos = new AtomicLong();
     private final AtomicLong diskWriteNanos = new AtomicLong();
+    private final PbrCacheWriter writer = new PbrCacheWriter(diskWriteNanos);
     private volatile boolean gpuDisabled;
 
     private PbrBakeCoordinator() {}
@@ -53,14 +55,14 @@ public final class PbrBakeCoordinator {
     }
 
     public PbrBakeResult getOrBake(BufferedImage source, PbrBakeProfile profile) {
-        return getOrBake(source, profile, false);
+        return getOrBake(source, profile, false, null);
     }
 
     public PbrBakeResult getOrBakeGpu(BufferedImage source, PbrBakeProfile profile) {
         if (!RenderSystem.isOnRenderThread()) {
             throw new IllegalStateException("GPU PBR baking must run on the render thread");
         }
-        return getOrBake(source, profile, true);
+        return getOrBake(source, profile, true, null);
     }
 
     /**
@@ -86,7 +88,7 @@ public final class PbrBakeCoordinator {
                 return true;
             }
             try {
-                return loadDiskCache(key) != null;
+                return loadDiskCache(key, source) != null;
             } catch (IOException exception) {
                 LOGGER.warn("Failed to read stylized PBR cache {}; it will be regenerated", key, exception);
                 return false;
@@ -94,7 +96,25 @@ public final class PbrBakeCoordinator {
         }
     }
 
-    private PbrBakeResult getOrBake(BufferedImage source, PbrBakeProfile profile, boolean preferGpu) {
+    /** After a cache miss, wait for queue space off the render thread and dispatch only GPU work to it. */
+    public CompletableFuture<Void> bakeMissing(BufferedImage source, PbrBakeProfile profile,
+                                              Executor background, Executor render) {
+        return writer.reserve(source, background).thenCompose(reservation -> {
+            boolean gpu = !gpuDisabled;
+            try {
+                return CompletableFuture.runAsync(() -> {
+                    if (gpu) RenderSystem.assertOnRenderThread();
+                    getOrBake(source, profile, gpu, reservation);
+                }, gpu ? render : background).whenComplete((ignored, failure) -> reservation.close());
+            } catch (RuntimeException failure) {
+                reservation.close();
+                throw failure;
+            }
+        }).copy(); // Caller cancellation must not bypass permit release.
+    }
+
+    private PbrBakeResult getOrBake(BufferedImage source, PbrBakeProfile profile, boolean preferGpu,
+                                    PbrCacheWriter.Reservation reservation) {
         requestCount.incrementAndGet();
         String key = cacheKey(source, profile);
         states.put(key, PbrBakeState.QUEUED);
@@ -114,8 +134,14 @@ public final class PbrBakeCoordinator {
             }
 
             try {
-                PbrBakeResult diskCached = loadDiskCache(key);
-                if (diskCached != null) return diskCached;
+                if (reservation == null) {
+                    try {
+                        PbrBakeResult diskCached = loadDiskCache(key, source);
+                        if (diskCached != null) return diskCached;
+                    } catch (IOException invalidEntry) {
+                        LOGGER.warn("Regenerating unreadable PBR cache entry {}", key, invalidEntry);
+                    }
+                }
 
                 states.put(key, PbrBakeState.BAKING);
                 PbrBakeResult result = null;
@@ -142,13 +168,8 @@ public final class PbrBakeCoordinator {
                     }
                 }
                 Path directory = cacheDirectory().resolve(key);
-                Files.createDirectories(directory);
-                long diskWriteStart = System.nanoTime();
-                if (!ImageIO.write(result.normalMap(), "png", directory.resolve("normal.png").toFile())
-                        || !ImageIO.write(result.specularMap(), "png", directory.resolve("specular.png").toFile())) {
-                    throw new IOException("No PNG encoder is available for PBR cache output");
-                }
-                diskWriteNanos.addAndGet(System.nanoTime() - diskWriteStart);
+                if (reservation == null) writer.enqueue(directory, result);
+                else reservation.enqueue(directory, result);
                 memoryResults.put(key, result);
                 states.put(key, PbrBakeState.READY);
                 return result;
@@ -162,17 +183,19 @@ public final class PbrBakeCoordinator {
         }
     }
 
-    private PbrBakeResult loadDiskCache(String key) throws IOException {
+    private PbrBakeResult loadDiskCache(String key, BufferedImage source) throws IOException {
         Path directory = cacheDirectory().resolve(key);
-        Path normalPath = directory.resolve("normal.png");
-        Path specularPath = directory.resolve("specular.png");
-        if (!Files.isRegularFile(normalPath) || !Files.isRegularFile(specularPath)) return null;
+        PbrBakeResult pending = writer.pending(directory);
+        if (pending != null) {
+            memoryResults.put(key, pending);
+            memoryHitCount.incrementAndGet();
+            states.put(key, PbrBakeState.READY);
+            return pending;
+        }
         long diskReadStart = System.nanoTime();
-        BufferedImage normal = ImageIO.read(normalPath.toFile());
-        BufferedImage specular = ImageIO.read(specularPath.toFile());
+        PbrBakeResult cached = PbrCacheWriter.read(directory, source);
+        if (cached == null) return null;
         diskReadNanos.addAndGet(System.nanoTime() - diskReadStart);
-        if (normal == null || specular == null) return null;
-        PbrBakeResult cached = new PbrBakeResult(normal, specular);
         memoryResults.put(key, cached);
         cacheHitCount.incrementAndGet();
         states.put(key, PbrBakeState.READY);
@@ -197,39 +220,49 @@ public final class PbrBakeCoordinator {
         memoizedCacheKeys.clear();
     }
 
-    public void clearCache() throws IOException {
-        Path root = cacheDirectory();
-        if (Files.exists(root)) {
-            try (var paths = Files.walk(root)) {
-                paths.sorted((a, b) -> b.getNameCount() - a.getNameCount()).forEach(path -> {
-                    try {
-                        Files.deleteIfExists(path);
-                    } catch (IOException exception) {
-                        throw new RuntimeException(exception);
-                    }
-                });
-            } catch (RuntimeException exception) {
-                if (exception.getCause() instanceof IOException io) throw io;
-                throw exception;
+    public void shutdown() {
+        writer.close();
+    }
+
+    public synchronized void clearCache() throws IOException {
+        writer.beginClear();
+        try {
+            writer.flush();
+            Path root = cacheDirectory();
+            if (Files.exists(root)) {
+                try (var paths = Files.walk(root)) {
+                    paths.sorted((a, b) -> b.getNameCount() - a.getNameCount()).forEach(path -> {
+                        try {
+                            Files.deleteIfExists(path);
+                        } catch (IOException exception) {
+                            throw new RuntimeException(exception);
+                        }
+                    });
+                } catch (RuntimeException exception) {
+                    if (exception.getCause() instanceof IOException io) throw io;
+                    throw exception;
+                }
             }
+            memoryResults.clear();
+            keyLocks.clear();
+            states.clear();
+            gpuBakeCount.set(0);
+            cpuBakeCount.set(0);
+            cacheHitCount.set(0);
+            memoryHitCount.set(0);
+            failureCount.set(0);
+            requestCount.set(0);
+            cacheKeyComputations.set(0);
+            cacheKeyMemoHits.set(0);
+            cacheKeyNanos.set(0);
+            diskReadNanos.set(0);
+            gpuBakeNanos.set(0);
+            cpuBakeNanos.set(0);
+            diskWriteNanos.set(0);
+            gpuDisabled = false;
+        } finally {
+            writer.endClear();
         }
-        memoryResults.clear();
-        keyLocks.clear();
-        states.clear();
-        gpuBakeCount.set(0);
-        cpuBakeCount.set(0);
-        cacheHitCount.set(0);
-        memoryHitCount.set(0);
-        failureCount.set(0);
-        requestCount.set(0);
-        cacheKeyComputations.set(0);
-        cacheKeyMemoHits.set(0);
-        cacheKeyNanos.set(0);
-        diskReadNanos.set(0);
-        gpuBakeNanos.set(0);
-        cpuBakeNanos.set(0);
-        diskWriteNanos.set(0);
-        gpuDisabled = false;
     }
 
     private Path cacheDirectory() {

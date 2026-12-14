@@ -12,6 +12,7 @@ import net.minecraft.server.packs.resources.ResourceMetadata;
 import net.neoforged.neoforge.client.textures.SpriteContentsConstructor;
 import org.jetbrains.annotations.Nullable;
 
+import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Optional;
@@ -40,6 +41,10 @@ public class SpriteUploader<T> implements SpriteResourceLoader {
 
     @Override
     public @Nullable SpriteContents loadSprite(ResourceLocation resourceLocation, Resource resource, SpriteContentsConstructor spriteContentsConstructor) {
+        if (source instanceof BufferedImageTextureSource && resourceIdentifier instanceof lib.kasuga.structure.Pair<?, ?> pair
+                && pair.getSecond() instanceof BufferedImage image) {
+            return fromImage(source.toRL(resourceIdentifier), image, spriteContentsConstructor);
+        }
         Optional<InputStream> optional = read();
         if (optional.isEmpty()) return null;
         try (InputStream stream = optional.get()) {
@@ -53,6 +58,34 @@ public class SpriteUploader<T> implements SpriteResourceLoader {
         } catch (IOException e) {
             LOGGER.warn("Failed to load sprite from resource: {}", resourceIdentifier, e);
             return null;
+        }
+    }
+
+    static SpriteContents fromImage(ResourceLocation name, BufferedImage image) {
+        return fromImage(name, image, SpriteContents::new);
+    }
+
+    /** Copy ARGB rows directly. The original BufferedImage remains owned by its loader. */
+    private static SpriteContents fromImage(ResourceLocation name, BufferedImage image, SpriteContentsConstructor factory) {
+        int width = image.getWidth();
+        int height = image.getHeight();
+        NativeImage nativeImage = new NativeImage(width, height, false);
+        try {
+            int[] row = new int[width];
+            boolean packed = image.getType() == BufferedImage.TYPE_INT_ARGB;
+            for (int y = 0; y < height; y++) {
+                if (packed) image.getRaster().getDataElements(0, y, width, 1, row);
+                else image.getRGB(0, y, width, 1, row, 0, width);
+                for (int x = 0; x < width; x++) {
+                    int argb = row[x];
+                    int abgr = (argb & 0xff00ff00) | (argb >>> 16 & 0xff) | (argb & 0xff) << 16;
+                    nativeImage.setPixelRGBA(x, y, abgr);
+                }
+            }
+            return factory.create(name, new FrameSize(width, height), nativeImage, ResourceMetadata.EMPTY);
+        } catch (RuntimeException | Error failure) {
+            nativeImage.close();
+            throw failure;
         }
     }
 }

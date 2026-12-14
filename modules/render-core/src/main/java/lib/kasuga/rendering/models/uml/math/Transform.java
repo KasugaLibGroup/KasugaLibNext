@@ -128,7 +128,7 @@ public class Transform {
         if (!Float.isFinite(x) || !Float.isFinite(y) || !Float.isFinite(z)) {
             throw new IllegalArgumentException("Scale components must be finite");
         }
-        transform.mul(createScalingMatrix(x, y, z));
+        transform.scale(x, y, z);
 
         if (x == 0f || y == 0f || z == 0f) {
             // An inverse does not exist. Cofactors retain the surviving plane's normal;

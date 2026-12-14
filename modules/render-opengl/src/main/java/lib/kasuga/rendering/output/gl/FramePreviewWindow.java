@@ -62,6 +62,14 @@ public final class FramePreviewWindow implements AutoCloseable {
     public long handle() { checkThread(); return window; }
     public boolean isClosed() { checkThread(); return window == 0; }
     public boolean closeRequested() { checkThread(); return window == 0 || GLFW.glfwWindowShouldClose(window); }
+    /** Invisible test windows and the first frame before show still need frames. */
+    public boolean needsFrame() {
+        checkThread();
+        if (window == 0) return false;
+        if (!visible || !shown) return true;
+        return GLFW.glfwGetWindowAttrib(window, GLFW.GLFW_ICONIFIED) == GLFW.GLFW_FALSE
+                && GLFW.glfwGetWindowAttrib(window, GLFW.GLFW_VISIBLE) == GLFW.GLFW_TRUE;
+    }
     public long presentations() { checkThread(); return presentations; }
     public int[] framebufferSize() {
         checkThread();

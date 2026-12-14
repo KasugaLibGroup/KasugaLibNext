@@ -1,6 +1,7 @@
 package lib.kasuga.rendering.models.uml.dynamic;
 
 import lib.kasuga.rendering.models.uml.dynamic.morph.MorphInstance;
+import lib.kasuga.rendering.models.uml.framework.schedule.AnimationLod;
 import lib.kasuga.rendering.models.uml.backend.DepthBias;
 import lib.kasuga.rendering.models.uml.backend.ModelLightingMode;
 import lib.kasuga.rendering.models.uml.dynamic.morph.MorphResult;
@@ -42,6 +43,11 @@ public class ModelInstance implements AutoCloseable {
     public static final float DEFAULT_AMBIENT_LIGHT_ENHANCEMENT = 1.5f;
 
     private final Model model;
+    private AnimationLod animationLod = AnimationLod.EVERY_FRAME;
+
+    public void setAnimationLod(AnimationLod policy) {
+        animationLod = Objects.requireNonNull(policy);
+    }
 
     private final SkeletonInstance skeletonInstance;
 

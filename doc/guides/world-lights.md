@@ -96,7 +96,7 @@ mist.remove();
 
 复用现有 shader 注册、后处理图、场景颜色/深度复制、fullscreen draw 和 `TBOBuffer`。
 收集与处理运行在 `POST_PROCESS` 的 priority 700/701，位于内置水面处理之前。
-三种光源合并为一次全屏处理，光源数据按实际可见数量上传，不固定截断数量。
+默认将三种光源合并为一次全屏处理，按可见数量上传光源。
 相机各自使用其矩阵、世界、位置和输出尺寸；绘制不会推进光源时间。
 
 shader 文件位于 `assets/kasuga_lib/shaders/core/lighting/world_lights.{json,vsh,fsh}`，
@@ -107,10 +107,22 @@ shader 文件位于 `assets/kasuga_lib/shaders/core/lighting/world_lights.{json,
 因此墙体不会向背后的接收面投射该光源的阴影；透明材质没有独立深度/法线时也无法单独受光。
 这些光源不修改原版方块光照值，不影响刷怪或游戏逻辑。开启 shader pack 时，其深度及色彩约定需要单独验证。
 
-体积光在球形介质内进行 48 步积分，包含平滑密度、消光和 Henyey–Greenstein 相函数；
+体积光默认在球形介质内进行 48 步积分，包含平滑密度、消光和 Henyey–Greenstein 相函数；
 积分范围由当前视线的场景深度截断，支持相机位于介质内部。它不是 billboard。
 多个体积的散射近似相加、光学厚度相加，没有完整求解重叠介质之间的多次散射。
-可见光源越多越耗时，面光源每像素需要 16 个采样，体积光每次相交需要 48 步。
+面光源使用 16 个采样点。可见光源达到 8 盏时，渲染器尝试按 64×64 像素分块，保留每块内的光源顺序。
+跨越相机平面的光源覆盖全部分块。覆盖过密或索引超出纹理缓冲区容量时，渲染器直接遍历可见光源。
+
+### 调整体积光质量
+
+```java
+WorldLights.setVolumeQuality(new WorldLights.VolumeQuality(24, true));
+```
+
+该设置影响所有视图。第一个参数为每条光线的积分步数（1 到 128），第二个参数开启半宽、半高的散射缓冲区。
+合成时根据深度过滤相邻样本，边缘没有可用样本时重新积分。表面照明始终保持全分辨率。
+较少步数和半分辨率可能使细节变软。传入 `new WorldLights.VolumeQuality(48, false)` 恢复默认值。
+验证时可在下面的客户端命令中加 `-PkasugaTestHalfVolume=true` 启用示例配置。
 
 ## Demo 和验证
 

@@ -19,6 +19,7 @@ import lib.kasuga.rendering.models.uml.dynamic.SkeletonInstance;
 import lib.kasuga.rendering.models.uml.framework.schedule.ModelRenderScheduling;
 import lib.kasuga.rendering.models.uml.framework.schedule.RenderScheduler;
 import lib.kasuga.rendering.models.uml.framework.schedule.FrameSampleCache;
+import lib.kasuga.rendering.models.uml.framework.schedule.AnimationLod;
 import lib.kasuga.rendering.output.mc.MinecraftWorldViews;
 import lib.kasuga.rendering.models.uml.math.QuaternionHelper;
 import lib.kasuga.rendering.models.uml.structure.basic.Vertex;
@@ -63,11 +64,79 @@ public class MCBackend extends Backend<MCBridge, BackendInstance, MCBackendConte
     private final LayeredTransparency layeredTransparency = new LayeredTransparency(this);
     private final FrameSampleCache<ModelInstance> sampledThisFrame = new FrameSampleCache<>();
     private Object renderFrameToken = new Object();
-    /** Static bounding radius per instance, computed on first frustum test. */
-    private final Map<ModelInstance, Float> boundsCache = new IdentityHashMap<>();
-    // Reused scratch for the per-frame visibility box (render thread only).
-    private final Vector3f visibleBoundsScratchMin = new Vector3f();
-    private final Vector3f visibleBoundsScratchMax = new Vector3f();
+    private long frameNumber;
+    private final Map<ModelInstance, PoseBounds> boundsCache = new IdentityHashMap<>();
+
+    /** Camera-independent bounds reused by every material pass and view of a pose. */
+    static final class PoseBounds {
+        private final Vector3f min = new Vector3f();
+        private final Vector3f max = new Vector3f();
+        private final Vector3d origin = new Vector3d(Double.NaN);
+        private final Vector3d currentOrigin = new Vector3d();
+        private final Vector3f fallbackPosition = new Vector3f(Float.NaN);
+        private final float margin;
+        private long version = -1;
+        private AABB box;
+        private boolean fallback;
+        private AnimationLod.Tracker lod;
+        private boolean sample = true;
+
+        PoseBounds(ModelInstance model) {
+            min.set(Float.MAX_VALUE);
+            max.set(-Float.MAX_VALUE);
+            Vertex[] vertices = model.getModel().getVertices();
+            for (Vertex vertex : vertices) {
+                min.min(vertex.getPosition());
+                max.max(vertex.getPosition());
+            }
+            margin = vertices.length == 0 ? 0 : max.distance(min) * .5f;
+        }
+
+        AABB resolve(ModelInstance model, @Nullable Vector3f position) {
+            SkeletonInstance skeleton = model.getSkeletonInstance();
+            long currentVersion = skeleton.getVersion();
+            skeleton.getWorldOrigin(currentOrigin);
+            boolean originChanged = !origin.equals(currentOrigin, 0.0);
+            boolean fallbackPositionChanged = fallback && (position == null || !fallbackPosition.equals(position));
+            if (box != null && version == currentVersion && !originChanged && !fallbackPositionChanged) return box;
+
+            if (box == null || version != currentVersion) {
+                min.set(Float.MAX_VALUE);
+                max.set(-Float.MAX_VALUE);
+                fallback = !scanEvaluatedBounds(model, min, max);
+            }
+            if (fallback) {
+                // This transform is owned by the host and may move without a pose version change.
+                if (position == null) return null;
+                // Preserve the static root box as well as the common frustum padding below.
+                min.set(position).sub(margin, margin, margin);
+                max.set(position).add(margin, margin, margin);
+                fallbackPosition.set(position);
+            }
+            origin.set(currentOrigin);
+            version = currentVersion;
+            box = new AABB(origin.x + min.x - margin, origin.y + min.y - margin, origin.z + min.z - margin,
+                    origin.x + max.x + margin, origin.y + max.y + margin, origin.z + max.z + margin);
+            return box;
+        }
+
+        void observe(ModelInstance model, MCBackendContext context, long frame, double distanceSquared) {
+            AnimationLod policy = model.getAnimationLod();
+            sample = true;
+            if (policy.interval() == 1 || context.getCamera() == null || context.getItemLighting() != null
+                    || context.getProjectionMatrix() == null || model.getRootTransformDriver() != null
+                    || model.getAnimationRenderPort() != null || model.isFrameSamplePrepared()
+                    || model.getSkeletonInstance().getRelaxation() != null) {
+                lod = null;
+                return;
+            }
+            if (lod == null) lod = new AnimationLod.Tracker();
+            double radius = min.distance(max) * .5 + margin;
+            double depth = Math.sqrt(distanceSquared) - radius;
+            double fraction = depth <= 0 ? 1 : radius * Math.abs(context.getProjectionMatrix().m11()) / depth;
+            sample = lod.observe(frame, policy, depth > 0 && policy.reduced(distanceSquared, fraction));
+        }
+    }
 
     public MCBackend() {
         executor = newFixedThreadPool(Runtime.getRuntime().availableProcessors());
@@ -235,6 +304,8 @@ public class MCBackend extends Backend<MCBridge, BackendInstance, MCBackendConte
 
     private boolean sampleOnce(ModelInstance model, MCBackendContext context) {
         if (!sampledThisFrame.firstSample(model)) return false;
+        PoseBounds bounds = boundsCache.get(model);
+        if (model.getRootTransformDriver() == null && bounds != null && !bounds.sample) return false;
         model.sample(new RenderSampleContext(new RenderFrameToken(renderFrameToken),
                 context.getPartialTickFraction(), FrameInputSnapshot.empty()));
         return true;
@@ -249,48 +320,20 @@ public class MCBackend extends Backend<MCBridge, BackendInstance, MCBackendConte
      */
     private boolean isInView(ModelInstance model, @Nullable BackendTransform transform, MCBackendContext context) {
         Vector3f position = transform == null ? null : transform.getPosition();
-        if (position == null && !hasEvaluatedBones(model)) return true;
-
-        visibleBoundsScratchMin.set(Float.MAX_VALUE);
-        visibleBoundsScratchMax.set(-Float.MAX_VALUE);
-        boolean live = scanEvaluatedBounds(model,
-                visibleBoundsScratchMin, visibleBoundsScratchMax);
-        if (!live) {
-            // Skeleton never evaluated yet: conservative static box at the root.
-            if (position == null) return true;
-            float radius = boundsRadius(model);
-            visibleBoundsScratchMin.set(position.x - radius, position.y - radius, position.z - radius);
-            visibleBoundsScratchMax.set(position.x + radius, position.y + radius, position.z + radius);
+        PoseBounds bounds = boundsCache.computeIfAbsent(model, PoseBounds::new);
+        AABB box = bounds.resolve(model, position);
+        if (box == null) return true;
+        Vec3 camera = context.getCamera() == null ? null : context.getCamera().getPosition();
+        double distanceSquared = 0;
+        if (camera != null) {
+            distanceSquared = camera.distanceToSqr((box.minX + box.maxX) * .5,
+                    (box.minY + box.maxY) * .5, (box.minZ + box.maxZ) * .5);
+            if (!getScheduler().withinRenderDistance(model, (float) distanceSquared)) return false;
         }
-
-        var worldOrigin = model.getSkeletonInstance().getWorldOrigin();
-        double centerX = worldOrigin.x
-                + (visibleBoundsScratchMin.x + visibleBoundsScratchMax.x) * 0.5;
-        double centerY = worldOrigin.y
-                + (visibleBoundsScratchMin.y + visibleBoundsScratchMax.y) * 0.5;
-        double centerZ = worldOrigin.z
-                + (visibleBoundsScratchMin.z + visibleBoundsScratchMax.z) * 0.5;
-
-        Vec3 camera = context.getCamera() != null ? context.getCamera().getPosition() : null;
-        if (camera != null && !getScheduler().withinRenderDistance(model,
-                (float) camera.distanceToSqr(centerX, centerY, centerZ))) {
-            return false;
-        }
-
         Frustum frustum = context.getFrustum();
-        if (frustum == null) return true;
-        float margin = boundsRadius(model);
-        return frustum.isVisible(new AABB(
-                worldOrigin.x + visibleBoundsScratchMin.x - margin,
-                worldOrigin.y + visibleBoundsScratchMin.y - margin,
-                worldOrigin.z + visibleBoundsScratchMin.z - margin,
-                worldOrigin.x + visibleBoundsScratchMax.x + margin,
-                worldOrigin.y + visibleBoundsScratchMax.y + margin,
-                worldOrigin.z + visibleBoundsScratchMax.z + margin));
-    }
-
-    private static boolean hasEvaluatedBones(ModelInstance model) {
-        return !model.getSkeletonInstance().getAbsoluteTransforms().isEmpty();
+        if (frustum != null && !frustum.isVisible(box)) return false;
+        bounds.observe(model, context, frameNumber, distanceSquared);
+        return true;
     }
 
     static Vector3f cameraRelativeOrigin(org.joml.Vector3dc worldOrigin, Vec3 cameraPosition) {
@@ -316,21 +359,6 @@ public class MCBackend extends Backend<MCBridge, BackendInstance, MCBackendConte
         return true;
     }
 
-    /** Static bounding radius of the authored vertex cloud — used as growth margin. */
-    private float boundsRadius(ModelInstance model) {
-        return boundsCache.computeIfAbsent(model, ignored -> {
-            Vector3f minimum = new Vector3f(Float.MAX_VALUE);
-            Vector3f maximum = new Vector3f(-Float.MAX_VALUE);
-            for (Vertex vertex : model.getModel().getVertices()) {
-                Vector3f p = vertex.getPosition();
-                minimum.min(p);
-                maximum.max(p);
-            }
-            Vector3f half = maximum.sub(minimum, new Vector3f()).mul(0.5f).absolute();
-            return half.length();
-        });
-    }
-
     @Override
     public void renderAllObjects(MCBackendContext context) {
         renderAllObjects(context, ModelRenderPass.OPAQUE, true, false);
@@ -351,6 +379,7 @@ public class MCBackend extends Backend<MCBridge, BackendInstance, MCBackendConte
         if (frameStart) {
             Object sharedFrame = MinecraftWorldViews.currentFrameToken();
             Object nextFrame = sharedFrame == null ? new Object() : sharedFrame;
+            if (renderFrameToken != nextFrame) frameNumber++;
             sampledThisFrame.beginFrame(nextFrame);
             renderFrameToken = nextFrame;
             globalBatcher.beginFrame();

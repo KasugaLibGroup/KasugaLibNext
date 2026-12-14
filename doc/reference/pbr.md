@@ -72,6 +72,17 @@ atlas 标识由“源纹理 + 最终 PBR 参数”共同决定：
 - CPU fallback 同时最多执行两个 bake，避免占满所有资源加载线程。
 - 世界内资源重载采用分代发布：新模型先在后台构建，atlas 和 sprite 映射全部 ready 后，在游戏线程原子切换跨管线的模型代；重载期间暂停 Kasuga 模型绘制，并清理被替换模型的旧 backend instance。纹理 atlas 和模型加载器的辅助索引不属于模型代事务，发布失败不会回滚这些资源。
 
+### 后台写入与开发素材
+
+两条后台线程编码法线贴图和高光贴图。两张 PNG 写完后一起发布，缺少任一文件或尺寸不匹配时重新烘焙。
+队列按未压缩的成对图像预留容量，预算为 256 MiB，超大图像对单独处理。这个预算只覆盖待写队列。
+资源加载线程等待可用容量，渲染线程继续处理绘制。关闭客户端时会等待已提交的写入完成。
+批次日志的 `elapsed` 表示贴图准备耗时，后台写入可能稍后结束。
+
+`contentTesting` 默认跳过本地 `models/pmx/` 下的 `test`、`test2`、`test3` 和 `ling_singer` 四个 `.mmd.zip`。
+使用 `-PkasugaIncludePmxFixtures=true` 可以显式加载。选择 `-PkasugaTestModel=mmd`、`pmx`、`ling`、`ling_singer` 或开启 `-PkasugaTestSkeletonRelaxation=true` 时也会自动加载。
+该选择只影响开发测试资源，已有模型包仍按正常流程加载。
+
 ## 3. 可观测性
 
 ### 启动 indicator

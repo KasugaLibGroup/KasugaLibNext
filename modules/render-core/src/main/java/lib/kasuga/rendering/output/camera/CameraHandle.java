@@ -35,6 +35,10 @@ public interface CameraHandle extends AutoCloseable {
     default void rotateBy(float yaw, float pitch, float roll) { updatePose(pose().rotateBy(yaw, pitch, roll)); }
     default void setVerticalFov(float degrees) { setProjection(CameraProjection.from(pose()).withVerticalFov(degrees)); }
     default void zoom(double factor) { setProjection(CameraProjection.from(pose()).zoom(factor)); }
+    /** Suspend just the primary output. Animation and other subscribers continue. */
+    default void setOutputEnabled(boolean enabled) {
+        throw new UnsupportedOperationException("This camera has no detachable output");
+    }
     void pause();
     void resume();
     @Override void close() throws Exception;

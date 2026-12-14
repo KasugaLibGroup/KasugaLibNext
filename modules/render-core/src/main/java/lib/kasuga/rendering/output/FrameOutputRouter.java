@@ -22,6 +22,7 @@ public final class FrameOutputRouter<T> implements AutoCloseable {
     private final Runnable checkThread;
     private final Supplier<? extends FrameOutputTarget<T>> defaultFactory;
     private boolean publishing;
+    private boolean pendingRemoval;
     private boolean closed;
 
     public FrameOutputRouter() { this(() -> {}); }
@@ -39,7 +40,12 @@ public final class FrameOutputRouter<T> implements AutoCloseable {
     public boolean hasOutputs(String viewId) {
         checkThread.run();
         View view = views.get(viewId);
-        return view != null && view.outputs.stream().anyMatch(output -> !output.closed);
+        if (view == null) return false;
+        for (int i = 0; i < view.outputs.size(); i++) {
+            Registration output = view.outputs.get(i);
+            if (!output.closed && output.receiving) return true;
+        }
+        return false;
     }
 
     public Registration register(String viewId, FrameOutputMode mode, Consumer<OutputFrame<T>> consumer) {
@@ -76,14 +82,15 @@ public final class FrameOutputRouter<T> implements AutoCloseable {
         if (width <= 0 || height <= 0 || !hasOutputs(viewId)) return new Delivery(0, false, List.of());
         View view = views.get(viewId);
         long frameNumber = frames.merge(viewId, 1L, Long::sum);
-        List<Registration> recipients = List.copyOf(view.outputs);
-        List<Registration> delivered = new ArrayList<>();
+        // Callbacks may append registrations. Removals are deferred until all
+        // borrowers return, so this fixed prefix remains stable without a copy.
+        int recipients = view.outputs.size();
         List<Exception> failures = new ArrayList<>();
+        int count = 0;
+        boolean suppressScreen = false;
         publishing = true;
         try {
-            // Resizing may retire the preceding texture. Invalidate borrowed
-            // handles before capture, then update every recipient before callbacks.
-            for (Registration output : recipients) output.latest = null;
+            for (int i = 0; i < recipients; i++) view.outputs.get(i).latest = null;
             OutputFrame<T> frame = null;
             try {
                 if (view.target == null) view.target = Objects.requireNonNull(view.factory.get(), "output target");
@@ -94,32 +101,37 @@ public final class FrameOutputRouter<T> implements AutoCloseable {
                 for (Registration output : view.outputs) output.detach();
             }
             if (frame != null) {
-                for (Registration output : recipients) if (!output.closed) output.latest = frame;
-                for (Registration output : recipients) {
-                    if (output.closed) continue;
+                for (int i = 0; i < recipients; i++) {
+                    Registration output = view.outputs.get(i);
+                    if (!output.closed && output.receiving) output.latest = frame;
+                }
+                for (int i = 0; i < recipients; i++) {
+                    Registration output = view.outputs.get(i);
+                    if (output.latest != frame) continue;
                     try {
                         output.consumer.accept(frame);
-                        delivered.add(output);
                     } catch (Exception failure) {
                         output.detach();
                         failures.add(failure);
                     }
                 }
+                // A later callback may have closed or suspended an earlier one.
+                for (int i = 0; i < recipients; i++) {
+                    Registration output = view.outputs.get(i);
+                    if (output.latest != frame) continue;
+                    count++;
+                    suppressScreen |= output.mode == FrameOutputMode.OFFSCREEN_ONLY;
+                }
             }
         } finally {
             publishing = false;
-            retireEmptyViews(failures);
-        }
-        int count = 0;
-        boolean suppressScreen = false;
-        for (Registration output : delivered) if (!output.closed) {
-            count++;
-            suppressScreen |= output.mode == FrameOutputMode.OFFSCREEN_ONLY;
+            if (pendingRemoval) retireEmptyViews(failures);
         }
         return new Delivery(count, suppressScreen, List.copyOf(failures));
     }
 
     private void retireEmptyViews(List<Exception> failures) {
+        pendingRemoval = false;
         for (View view : List.copyOf(views.values())) {
             view.outputs.removeIf(output -> output.closed);
             if (!view.outputs.isEmpty()) continue;
@@ -169,6 +181,7 @@ public final class FrameOutputRouter<T> implements AutoCloseable {
         private final FrameOutputMode mode;
         private final Consumer<OutputFrame<T>> consumer;
         private OutputFrame<T> latest;
+        private boolean receiving = true;
         private boolean closed;
 
         private Registration(View view, FrameOutputMode mode, Consumer<OutputFrame<T>> consumer) {
@@ -181,7 +194,19 @@ public final class FrameOutputRouter<T> implements AutoCloseable {
         public boolean isClosed() { return closed; }
         public Optional<OutputFrame<T>> latest() { return Optional.ofNullable(latest); }
 
-        private void detach() { closed = true; latest = null; }
+        /** Suspend this consumer without affecting other users of the same view. */
+        public void setReceiving(boolean receiving) {
+            checkThread.run();
+            if (closed) throw new IllegalStateException("Output closed");
+            this.receiving = receiving;
+            if (!receiving) latest = null;
+        }
+
+        private void detach() {
+            closed = true;
+            latest = null;
+            pendingRemoval = true;
+        }
 
         @Override
         public void close() throws Exception {
