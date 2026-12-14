@@ -1,4 +1,5 @@
 plugins {
+    id 'builder.kasuga.testkit'
     id 'java-library'
     id 'maven-publish'
     id 'net.neoforged.moddev' version '2.0.107'
@@ -12,6 +13,24 @@ import builder.kasuga.MicronautServiceShadowTransformer
 version = mod_version
 group = mod_group_id
 
+def kasugaRendererModsProperty = providers.gradleProperty('kasugaRendererMods')
+def kasugaTestIdProperty = providers.gradleProperty('kasuga.test.id')
+def testkitSelectorPresent = ['testId', 'testClass', 'testTag'].any { providers.gradleProperty(it).isPresent() }
+def rendererModsEnabledForSyntheticNote = kasugaRendererModsProperty.isPresent()
+        ? kasugaRendererModsProperty.get().toBoolean()
+        : !(kasugaTestIdProperty.isPresent() || testkitSelectorPresent)
+def rendererModsSyntheticNoteCode = rendererModsEnabledForSyntheticNote
+        ? 'RENDERER_MODS_ENABLED' : 'RENDERER_MODS_DISABLED'
+String rendererModsSyntheticNoteMessage = "Iris/Sodium are configured ${rendererModsEnabledForSyntheticNote ? 'enabled' : 'disabled'} for this run; host loading status is unconfirmed."
+
+tasks.named('runInGameTests') {
+    if (kasugaRendererModsProperty.isPresent()) {
+        additionalProjectProperties.put('kasugaRendererMods', kasugaRendererModsProperty.get())
+    }
+    additionalExecutionNotes.add([stepId: null, code: rendererModsSyntheticNoteCode,
+            message: rendererModsSyntheticNoteMessage, omittedCoverage: ['Sodium/Iris 渲染链路未覆盖']])
+}
+
 repositories {
     // Add here additional repositories if required by some of the dependencies below.
     maven { url = "https://maven.createmod.net" } // Create, Ponder, Flywheel
@@ -21,6 +40,9 @@ repositories {
         content {
             includeGroup("cc.tweaked")
         }
+    }
+    flatDir {
+        dirs rootProject.file('modules/modelling/libs'), rootProject.file('modules/iris-compat/libs')
     }
 }
 
@@ -34,6 +56,7 @@ useModProject(project(':modules:render-opengl'))
 useModProject(project(':modules:core'))
 useModProject(project(':modules:create'))
 useModProject(project(':modules:data-driven'))
+useModProject(project(':modules:testkit'), false)
 
 test {
     useJUnitPlatform()
@@ -59,6 +82,7 @@ sourceSets {
 configurations {
     shadowLibrary
     implementation.extendsFrom shadowLibrary
+    runtimeClasspath.extendsFrom localRuntime
 }
 
 
@@ -91,9 +115,31 @@ neoForge {
     runs {
         client {
             client()
-
+            gameDirectory = file(providers.gradleProperty('kasuga.gameDirectory').getOrElse(
+                    providers.gradleProperty('kasugaClientDirectory').getOrElse('run/client')))
             // Comma-separated list of namespaces to load gametests from. Empty = all namespaces.
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+            def quickPlayWorld = providers.gradleProperty('kasugaQuickPlayWorld')
+            if (quickPlayWorld.isPresent()) {
+                programArguments.addAll '--quickPlaySingleplayer', quickPlayWorld.get()
+            }
+        }
+
+        clientHeadless {
+            client()
+            gameDirectory = file(providers.gradleProperty('kasuga.gameDirectory').getOrElse(
+                    providers.gradleProperty('kasugaClientDirectory').getOrElse('run/headless-client')))
+            systemProperty 'kasuga.headless', providers.gradleProperty('kasugaHeadlessBackend').getOrElse(
+                    System.getProperty('os.name').toLowerCase().contains('linux') ? 'egl' : 'hidden')
+            systemProperty 'kasuga.headless.fps', providers.gradleProperty('kasugaHeadlessFps').getOrElse('60')
+            systemProperty 'kasuga.headless.maxLifetimeSeconds', providers.gradleProperty('kasugaHeadlessMaxLifetimeSeconds').getOrElse('0')
+            systemProperty 'java.awt.headless', 'true'
+            def glfwLibrary = providers.gradleProperty('kasugaHeadlessGlfwLibrary')
+            if (glfwLibrary.isPresent()) systemProperty 'org.lwjgl.glfw.libname', file(glfwLibrary.get()).absolutePath
+            def quickPlayWorld = providers.gradleProperty('kasugaQuickPlayWorld')
+            if (quickPlayWorld.isPresent()) programArguments.addAll '--quickPlaySingleplayer', quickPlayWorld.get()
+            def serverAddress = providers.gradleProperty('kasugaHeadlessServer')
+            if (serverAddress.isPresent()) programArguments.addAll '--quickPlayMultiplayer', serverAddress.get()
         }
 
         server {
@@ -129,6 +175,28 @@ neoForge {
     }
 }
 
+// NeoForge's splash window starts before game mixins. Disable it before launching, not after GLFW initialization.
+tasks.register('prepareHeadlessClient') {
+    def headlessDirectory = file(providers.gradleProperty('kasuga.gameDirectory').getOrElse(
+            providers.gradleProperty('kasugaClientDirectory').getOrElse('run/headless-client')))
+    doLast {
+        def config = new File(headlessDirectory, 'config/fml.toml')
+        config.parentFile.mkdirs()
+        def text = config.exists() ? config.getText('UTF-8') : ''
+        if (text =~ /(?m)^\s*earlyWindowControl\s*=/) {
+            text = text.replaceAll(/(?m)^\s*earlyWindowControl\s*=.*$/, 'earlyWindowControl = false')
+        } else text += '\nearlyWindowControl = false\n'
+        config.setText(text, 'UTF-8')
+    }
+}
+tasks.matching {
+    it.name == 'runClientHeadless' || it.name == 'prepareClientHeadlessRun'
+            || (kasugaTestIdProperty.isPresent() && it.name in ['runClient', 'prepareClientRun'])
+}.configureEach {
+    // Isolated test clients share the splash configuration; Minecraft's visible/hidden policy is set by the run.
+    dependsOn 'prepareHeadlessClient'
+}
+
 dependencies {
     implementation ("io.micronaut:micronaut-inject:4.9.10") {
         exclude group : 'org.slf4j', module: 'slf4j-api'
@@ -150,6 +218,7 @@ dependencies {
 
     api project(":modules:shader")
     shadowLibrary project(":modules:shader")
+    additionalRuntimeClasspath project(":modules:shader")
 
     api project(':modules:geometry')
     shadowLibrary project(':modules:geometry')
@@ -178,6 +247,7 @@ dependencies {
 
 
     annotationProcessor 'io.micronaut:micronaut-inject-java:4.9.10'
+    inGameTestAnnotationProcessor project(path: ':modules:testkit', configuration: 'testkitProcessor')
 
     contentTestingAnnotationProcessor 'io.micronaut:micronaut-inject-java:4.9.10'
 
@@ -186,6 +256,15 @@ dependencies {
     compileOnly("dev.engine-room.flywheel:flywheel-neoforge-api-${minecraft_version}:${flywheel_version}")
     runtimeOnly("dev.engine-room.flywheel:flywheel-neoforge-${minecraft_version}:${flywheel_version}")
     implementation("com.tterrag.registrate:Registrate:${registrate_version}")
+
+    // Optional renderer integrations belong to development runs only. Keeping
+    // them on localRuntime preserves the client test setup without publishing
+    // the non-resolvable flatDir coordinates to downstream consumers.
+    if (kasugaRendererModsProperty.getOrElse(
+            kasugaTestIdProperty.isPresent() ? 'false' : 'true').toBoolean()) {
+        localRuntime("libs:iris:neoforge-mc1.21.1-1.8.14-beta.1")
+        localRuntime("libs:sodium:neoforge-mc1.21.1-0.8.14-beta.2")
+    }
 
     testImplementation 'org.junit.jupiter:junit-jupiter:5.7.1'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
