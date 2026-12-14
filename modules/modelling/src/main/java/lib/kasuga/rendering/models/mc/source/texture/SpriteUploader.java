@@ -72,10 +72,8 @@ public class SpriteUploader<T> implements SpriteResourceLoader {
         NativeImage nativeImage = new NativeImage(width, height, false);
         try {
             int[] row = new int[width];
-            boolean packed = image.getType() == BufferedImage.TYPE_INT_ARGB;
             for (int y = 0; y < height; y++) {
-                if (packed) image.getRaster().getDataElements(0, y, width, 1, row);
-                else image.getRGB(0, y, width, 1, row, 0, width);
+                ArgbRows.read(image, 0, y, width, row);
                 for (int x = 0; x < width; x++) {
                     int argb = row[x];
                     int abgr = (argb & 0xff00ff00) | (argb >>> 16 & 0xff) | (argb & 0xff) << 16;

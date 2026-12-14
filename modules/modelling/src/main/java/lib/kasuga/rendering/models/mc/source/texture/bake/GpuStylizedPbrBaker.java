@@ -1,5 +1,6 @@
 package lib.kasuga.rendering.models.mc.source.texture.bake;
 
+import lib.kasuga.rendering.models.mc.source.texture.ArgbRows;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.logging.LogUtils;
 import net.minecraft.client.Minecraft;
@@ -281,7 +282,7 @@ public final class GpuStylizedPbrBaker implements PbrBaker, AutoCloseable {
             // BGRA with REV packs one native-endian 0xAARRGGBB word per pixel.
             IntBuffer words = pixels.asIntBuffer();
             for (int y = 0; y < image.getHeight(); y++) {
-                image.getRGB(0, y, row.length, 1, row, 0, row.length);
+                ArgbRows.read(image, 0, y, row.length, row);
                 words.put(row);
             }
             return pixels;
