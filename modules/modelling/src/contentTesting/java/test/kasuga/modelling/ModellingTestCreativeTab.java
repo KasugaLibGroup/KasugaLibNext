@@ -28,6 +28,11 @@ public class ModellingTestCreativeTab {
                 if (dataDrivenFan != Blocks.AIR) {
                     output.accept(dataDrivenFan);
                 }
+                // data-driven IK arm demo block
+                var ikArm = BuiltInRegistries.BLOCK.get(IkArmDemoFactories.BLOCK_ID);
+                if (ikArm != Blocks.AIR) {
+                    output.accept(ikArm);
+                }
             })
             .setParent(ModellingTestApplication.registry);
 }

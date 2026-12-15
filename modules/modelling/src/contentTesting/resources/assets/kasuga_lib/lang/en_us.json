@@ -4,5 +4,6 @@
   "msg.kasuga_lib.fan_gear_0": "Fan: off",
   "msg.kasuga_lib.fan_gear_1": "Fan: gear 1",
   "msg.kasuga_lib.fan_gear_2": "Fan: gear 2",
-  "msg.kasuga_lib.fan_gear_3": "Fan: gear 3"
+  "msg.kasuga_lib.fan_gear_3": "Fan: gear 3",
+  "block.kasuga_lib.ik_arm_demo": "IK Arm Demo"
 }

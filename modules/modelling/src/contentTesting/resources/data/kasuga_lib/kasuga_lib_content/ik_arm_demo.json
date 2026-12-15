@@ -1,0 +1,15 @@
+{
+  "blocks": [
+    {
+      "id": "kasuga_lib:ik_arm_demo",
+      "type": "ik_arm_block",
+      "block_entity": {
+        "type": "ik_arm_be",
+        "params": {
+          "model": "kasuga_lib:models/components/ik_arm.bbmodel",
+          "chain": "arm"
+        }
+      }
+    }
+  ]
+}
