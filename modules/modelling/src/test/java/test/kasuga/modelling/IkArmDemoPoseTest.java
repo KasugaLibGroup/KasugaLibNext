@@ -75,6 +75,17 @@ class IkArmDemoPoseTest {
     }
 
     @Test
+    void realIkArmAssetProducesGeometryDespiteHavingNoTextures() throws Exception {
+        Model model = KsgBbModelLoader.loadGeometry(
+                ResourceLocation.fromNamespaceAndPath("kasuga_lib", "models/components/ik_arm.bbmodel"), readModel());
+        assertTrue(model.getMeshes().length > 0, "ik_arm.bbmodel must produce renderable meshes");
+        assertTrue(model.getVertices().length > 0, "ik_arm.bbmodel must produce vertices");
+        for (var vertex : model.getVertices()) {
+            assertNotNull(vertex.getBinding(), "every ik_arm vertex must be bound to a bone");
+        }
+    }
+
+    @Test
     void disablingIkReturnsToAuthoredPoseAndReenablingResolvesAgain() throws Exception {
         Model model = KsgBbModelLoader.loadGeometry(
                 ResourceLocation.fromNamespaceAndPath("kasuga_lib", "models/components/ik_arm.bbmodel"), readModel());

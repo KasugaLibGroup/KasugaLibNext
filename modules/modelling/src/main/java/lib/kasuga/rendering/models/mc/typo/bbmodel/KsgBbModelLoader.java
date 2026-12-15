@@ -1,6 +1,7 @@
 package lib.kasuga.rendering.models.mc.typo.bbmodel;
 
 import com.google.gson.JsonParseException;
+import com.mojang.logging.LogUtils;
 import lib.kasuga.rendering.models.mc.Constants;
 import lib.kasuga.rendering.models.mc.backend.RenderState;
 import lib.kasuga.rendering.models.mc.java_and_bedrock.IdentifierHelper;
@@ -32,6 +33,7 @@ import org.joml.Vector3f;
 import org.jetbrains.annotations.Nullable;
 
 import javax.imageio.ImageIO;
+import java.awt.Color;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -44,6 +46,7 @@ import java.util.Map;
 
 /** Loads Blockbench's native .bbmodel JSON format into the UML model structure. */
 public final class KsgBbModelLoader implements ModelLoader<String, ResourceLocation, Integer> {
+    private static final int MISSING_TEXTURE = -1;
     private final String name;
     private final MaterialSetBuilder<Integer> materialSetBuilder;
     private final HashMap<SourceType, HashMap<String, SourceManager<?>>> sidedSources;
@@ -70,6 +73,7 @@ public final class KsgBbModelLoader implements ModelLoader<String, ResourceLocat
         for (BbModelDefinition.Texture texture : definition.textures()) {
             materials.put(textureReference(texture), placeholder);
         }
+        materials.put(MISSING_TEXTURE, placeholder);
         return buildSkeletonAndGeometry(definition, materials, new MaterialSet(List.of(), List.of(placeholder)));
     }
 
@@ -198,7 +202,36 @@ public final class KsgBbModelLoader implements ModelLoader<String, ResourceLocat
                     .endMaterial(textureReference);
             result.put(textureReference, materialSetBuilder.getNamedMaterial(textureReference));
         }
+        if (definition.textures().isEmpty()) {
+            LogUtils.getLogger().warn("Blockbench model {} declares no textures; faces fall back to default white material",
+                    identifier);
+        }
+        BufferedImage defaultImage = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
+        int white = Color.WHITE.getRGB();
+        for (int y = 0; y < defaultImage.getHeight(); y++) {
+            for (int x = 0; x < defaultImage.getWidth(); x++) {
+                defaultImage.setRGB(x, y, white);
+            }
+        }
+        ResourceLocation defaultTextureId =
+                ResourceLocation.fromNamespaceAndPath(identifier.getNamespace(), "bbmodel/default_white");
+        Object defaultSource = Pair.of(defaultTextureId, defaultImage);
+        Constants.TEXTURE_BASIC.load(defaultSource);
+        MCTexture defaultTexture = new MCTexture("default_white",
+                () -> new net.minecraft.client.resources.model.Material(RenderState.KSG_LAYER_0, defaultTextureId),
+                16, 16, new MCTextureData(defaultSource, Constants.TEXTURE_BASIC, true));
+        materialSetBuilder.registerTexture(MISSING_TEXTURE, defaultTexture)
+                .useTexture(MISSING_TEXTURE)
+                .setMaterialData(BbModelMaterialData.from(defaultImage))
+                .addSpriteBuildingFunc((builder, sprites, m) -> sprites.textureId(MISSING_TEXTURE).endSprite())
+                .endMaterial(MISSING_TEXTURE);
+        result.put(MISSING_TEXTURE, materialSetBuilder.getNamedMaterial(MISSING_TEXTURE));
         return result;
+    }
+
+    private static @Nullable Material resolveMaterial(Map<Integer, Material> materials, int textureIndex) {
+        Material material = materials.get(textureIndex);
+        return material != null ? material : materials.get(MISSING_TEXTURE);
     }
 
     static int textureReference(BbModelDefinition.Texture texture) {
@@ -335,7 +368,7 @@ public final class KsgBbModelLoader implements ModelLoader<String, ResourceLocat
         Vector3f from = new Vector3f(element.from()).sub(element.origin()).mul(1.0f / 16.0f);
         Vector3f to = new Vector3f(element.to()).sub(element.origin()).mul(1.0f / 16.0f);
         for (Map.Entry<lib.kasuga.rendering.models.mc.util.Direction, BbModelDefinition.Face> entry : element.cubeFaces().entrySet()) {
-            Material material = materials.get(entry.getValue().texture());
+            Material material = resolveMaterial(materials, entry.getValue().texture());
             if (material == null) continue;
             Vector3f[] positions = cubeFacePositions(entry.getKey(), from, to);
             Vector2f[] uvs = rectangularUvs(entry.getValue().uv(), entry.getValue().rotation());
@@ -346,7 +379,7 @@ public final class KsgBbModelLoader implements ModelLoader<String, ResourceLocat
     private static void appendMeshElement(BbModelDefinition.Element element, BlockBenchTransform transform, BbModelDefinition definition,
                                    Map<Integer, Material> materials, Bone bindTarget, List<Vertex> vertices, List<Mesh> meshes) {
         for (BbModelDefinition.MeshFace face : element.meshFaces()) {
-            Material material = materials.get(face.texture());
+            Material material = resolveMaterial(materials, face.texture());
             if (material == null || face.vertices().size() < 3) continue;
             List<String> names = face.vertices();
             if (names.size() <= 4) {
