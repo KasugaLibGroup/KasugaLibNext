@@ -129,6 +129,8 @@ public final class ModelInstancePoseSink implements PoseSink {
             lastBoneVisibility.add(name);
         });
 
+        // IK switches are keyed by effective chain ID (the same ID the runtime and
+        // IkTargetModule use), never by bone name; clearing restores the default enabled state.
         for (String name : lastIkChains) {
             if (!blender.ikEnabled().containsKey(name)) skeleton.clearIkEnabled(name);
         }

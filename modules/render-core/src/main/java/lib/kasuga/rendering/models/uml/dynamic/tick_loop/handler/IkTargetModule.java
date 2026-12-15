@@ -12,24 +12,36 @@ import java.util.Objects;
  * skeleton as a transient, single-tick target. Mounted pre-IK via
  * {@code loop.addPreIk(...)}; the IK stage consumes (and the next tick's
  * preamble clears) whatever this module publishes.
+ *
+ * <p>The name is an <b>effective chain ID</b> of the mounted rig, not a bone
+ * name. PMX-derived chains use their controller bone name as the chain ID, so
+ * the two coincide there; data-authored chains (for example {@code components.ik})
+ * keep the name recorded when the rig was bound, which may differ from any bone
+ * name. Unknown IDs are rejected by {@code setFrameIkTarget} and this module
+ * then publishes nothing for the tick.</p>
  */
 public final class IkTargetModule implements ModelTickLoopModule {
-    private final String controllerBone;
+    private final String chainId;
     private volatile Target target;
 
-    public IkTargetModule(String controllerBone, Vector3f worldTarget) {
-        this(controllerBone, worldTarget, 1f);
+    public IkTargetModule(String chainId, Vector3f worldTarget) {
+        this(chainId, worldTarget, 1f);
     }
 
-    public IkTargetModule(String controllerBone, Vector3f worldTarget, float weight) {
-        if (controllerBone == null || controllerBone.isBlank()) {
-            throw new IllegalArgumentException("controller bone must not be blank");
+    public IkTargetModule(String chainId, Vector3f worldTarget, float weight) {
+        if (chainId == null || chainId.isBlank()) {
+            throw new IllegalArgumentException("IK chain id must not be blank");
         }
-        this.controllerBone = controllerBone;
+        this.chainId = chainId;
         setTarget(worldTarget, weight);
     }
 
-    public String controllerBone() { return controllerBone; }
+    /** Effective IK chain ID targeted by this module. */
+    public String chainId() { return chainId; }
+
+    /** Historical accessor name; the value is a chain ID, not a bone name. */
+    public String controllerBone() { return chainId; }
+
     public Vector3f target() { return new Vector3f(target.position); }
     public float weight() { return target.weight; }
     public boolean enabled() { return target.enabled; }
@@ -55,7 +67,7 @@ public final class IkTargetModule implements ModelTickLoopModule {
         Target value = target;
         if (value.enabled) {
             loop.getInstance().getSkeletonInstance()
-                    .setFrameIkTarget(controllerBone, value.position, value.weight);
+                    .setFrameIkTarget(chainId, value.position, value.weight);
         }
     }
 
