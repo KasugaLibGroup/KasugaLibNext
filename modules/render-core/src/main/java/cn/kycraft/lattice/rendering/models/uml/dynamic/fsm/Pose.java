@@ -88,6 +88,23 @@ public record Pose(
                 && boneVisibility.isEmpty();
     }
 
+    /** Clip channels override static targets. Reuse immutable maps for disjoint channels. */
+    Pose withOverrides(Pose clip) {
+        if (clip == null || clip.isEmpty()) return this;
+        if (isEmpty()) return clip;
+        return new Pose(overlay(morphs, clip.morphs), overlay(bones, clip.bones),
+                overlay(frames, clip.frames), overlay(ikEnabled, clip.ikEnabled),
+                overlay(boneVisibility, clip.boneVisibility));
+    }
+
+    private static <K, V> Map<K, V> overlay(Map<K, V> base, Map<K, V> overrides) {
+        if (base.isEmpty()) return overrides;
+        if (overrides.isEmpty()) return base;
+        Map<K, V> result = new LinkedHashMap<>(base);
+        result.putAll(overrides);
+        return result;
+    }
+
     /**
      * Mutable accumulator for building a {@link Pose} — used by {@link State} (its target pose) and by
      * the runtime's cross-fade blending.
