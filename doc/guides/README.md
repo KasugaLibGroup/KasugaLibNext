@@ -19,3 +19,4 @@
 | [扩展指南：写 Java 才能做到的事（How-to）](data-driven/guide-extension.md) | 自定义 TypeHandler 与给数据驱动加能力 |
 | [多转向架列车车厢](create/multi-bogey-carriage.md) | 开关与配置、搭建多转向架结构、弯道贴轨与出轨判定、其他模组修改默认值 |
 | [车厢垂直姿态](create/carriage-posture.md) | 姿态事件、配置上限、服务端权威值与客户端平滑 |
+| [Testkit 游戏内测试](testkit.md) | 单实例与多人的测试骨架、fixture 存档、断言与证据、报告读取和常见失败 |

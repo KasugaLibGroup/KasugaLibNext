@@ -18,6 +18,7 @@
 | [侧边模型](sidedness.md) | 物理侧（`Dist` / `@BeanOnlyIn`）、逻辑侧（`LogicalSide`）、Mixin 隔离与各子系统侧别矩阵 |
 | [Gradle 插件、代码生成与资源编译参考](gradle-and-codegen.md) | `builder.kasuga.*` 四插件、`@RegGenerator`/`@CodeTemplate` 代码生成与 `compileResources` |
 | [库打包、阴影重定位与多版本结构参考](library-packaging.md) | 根构建约定、`:modules:library` Shadow 重定位、`neoforge.mods.toml` 与多版本模块边界 |
+| [Testkit 游戏内测试 API](testkit.md) | `@KasugaTest` / `@KasugaMultiplayerTest`、`KasugaTestCase` 生命周期、玩家/输入/世界门面、客户端观察、报告 schema v1/v2 与 `runInGameTests` |
 
 ## 模型、骨骼与动画
 

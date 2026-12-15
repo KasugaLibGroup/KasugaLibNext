@@ -6,6 +6,12 @@ plugins {
 group = 'kasuga.build'
 version = '1.0.0'
 
+// The game host and launcher compile the same Minecraft-free report contract.
+sourceSets.main.java {
+    srcDir '../testkit/src/main/java'
+    include 'builder/**', 'lib/kasuga/testkit/report/ReportV2.java', 'lib/kasuga/testkit/report/StrictJson.java'
+}
+
 repositories {
     mavenCentral()
     gradlePluginPortal()
@@ -22,6 +28,12 @@ dependencies {
 
 test {
     useJUnitPlatform()
+    def sourceRoot = projectDir.parentFile.parentFile
+    systemProperty 'kasuga.testkit.sourceRoot', sourceRoot.absolutePath
+    inputs.files(fileTree(new File(sourceRoot, 'modules/testkit/src/processor')),
+            fileTree(new File(sourceRoot, 'modules/testkit/src/main/java/lib/kasuga/testkit')) {
+                include 'KasugaTest.java', 'ExecutionEnvironment.java', 'TestCapability.java'
+            }).withPropertyName('compositeProcessorSources')
 }
 
 gradlePlugin {
@@ -41,6 +53,10 @@ gradlePlugin {
         kasugaShader {
             id = 'builder.kasuga.shader'
             implementationClass = 'builder.kasuga.KasugaShaderPlugin'
+        }
+        kasugaTestkit {
+            id = 'builder.kasuga.testkit'
+            implementationClass = 'builder.kasuga.KasugaTestkitPlugin'
         }
     }
 }

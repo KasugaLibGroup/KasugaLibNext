@@ -7,6 +7,7 @@ This directory explains algorithms, data flow, module boundaries, timing, and re
 | Topic | Explanation |
 | --- | --- |
 | Thread confinement, bounded/lock-free cross-thread handoffs, and generational atomic publication | [Threading Model](threads.md) |
+| Two execution shapes, the client/server thread bridge, multiplayer barriers, and report verdicts | [Testkit](testkit.md) |
 
 ## Models, Physics, Animation, and Proxy
 

@@ -1,0 +1,2 @@
+lib.kasuga.testkit.processor.TestManifestProcessor
+lib.kasuga.testkit.processor.MultiplayerManifestProcessor

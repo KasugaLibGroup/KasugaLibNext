@@ -12,6 +12,7 @@ rootProject.name = 'KasugaLibNext'
 
 includeBuild './modules/gradle-plugin'
 include ':modules:utils'
+include ':modules:testkit'
 include ':modules:formula'
 include ':modules:geometry'
 include ':modules:core'

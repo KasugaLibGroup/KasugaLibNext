@@ -18,6 +18,7 @@ References are organized against the current source; historical performance/clie
 | [Sidedness Model](sidedness.md) | Physical side (`Dist` / `@BeanOnlyIn`), logical side (`LogicalSide`), Mixin isolation, and subsystem sidedness matrix |
 | [Gradle Plugins, Codegen, and Resource Compiler Reference](gradle-and-codegen.md) | `builder.kasuga.*` plugins, `@RegGenerator`/`@CodeTemplate` codegen, and `compileResources` |
 | [Library Packaging, Shade Relocation, and Multiversion Structure Reference](library-packaging.md) | Root build conventions, `:modules:library` Shadow relocation, `neoforge.mods.toml`, and multiversion boundaries |
+| [Testkit in-game test API](testkit.md) | `@KasugaTest` / `@KasugaMultiplayerTest`, `KasugaTestCase` lifecycle, player/input/world facades, client observation, report schemas v1/v2, and `runInGameTests` |
 
 ## Models, Skeletons, and Animation
 
