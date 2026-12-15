@@ -334,7 +334,7 @@ class TestkitGradleSupportTest {
         Map fixture = [schemaVersion: 1, id: 'vanilla-flat-v1', relativePath: 'world.zip', sha256: digest,
                        minecraftVersion: '1.21.1', dataVersion: 3955, dimensions: ['minecraft:overworld'],
                        allowedTestIds: ['vanilla-sample'], allowedTags: ['save-flow'], experimentalSettings: true,
-                       source: 'generated world fixture', license: 'All Rights Reserved']
+                       source: 'generated world fixture', license: 'MIT']
         File manifest = new File(fixtureDir, 'fixture.json')
         manifest.text = JsonOutput.toJson(fixture)
         Map accepted = TestkitSupport.readFixture(fixtureDir, 'vanilla-flat-v1', '1.21.1', testEntry())

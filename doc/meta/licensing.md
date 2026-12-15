@@ -1,18 +1,8 @@
 # 许可证与再分发
 
-本页依据仓库内实际声明的许可证文件、构建配置与第三方声明，说明 `Lattice` 及其内嵌/引用组件的授权状态与再分发边界。
+Lattice 自有代码、资源和文档（含本地 JNI 桥接代码）采用 [MIT 许可证](../../LICENSE.txt)。分发副本或实质性部分时请保留版权和许可声明。模组元数据统一声明 MIT。
 
-## 仓库与模组元数据声明
-
-当前仓库中的许可证声明分为两部分，使用前务必区分：
-
-| 文件 / 配置 | 声明内容 | 适用范围 |
-| --- | --- | --- |
-| 仓库根目录 `LICENSE.txt` | MIT License（Copyright (c) 2023 NeoForged project） | 文件正文明确限定：**仅适用于从 `github.com/NeoForged/MDK` 提供的模板文件**，不自动覆盖 Lattice 自身的源码与资源 |
-| `gradle.properties`（`mod_license`）及各模块 `neoforge.mods.toml` | `All Rights Reserved` | `core`、`library`、`modelling`、`create`、`scripting`、`multiversion`、`javet`（`external/slp/javet/gradle.properties`）与 `ldlib`（`external/uip/ldlib/gradle.properties`）通过 `src/main/templates/META-INF/neoforge.mods.toml` 展开 `mod_license=All Rights Reserved`；`ldlib-compose` 与 `modernui` 无独立 `gradle.properties` 或模板，在 `src/main/resources/META-INF/neoforge.mods.toml` 直接声明 `license="All Rights Reserved"` |
-| `modules/modelling/src/main/native/lattice_box3d_jni.c` | `// SPDX-License-Identifier: LGPL-3.0-or-later` | Box3D JNI C 桥接源码；构建时通过 `CMakeLists.txt` 静态链接 Box3D 生成 `lattice_box3d` 共享库（`native/<os>-<arch>/`） |
-
-> **再分发与 `jarJar` 边界**：在当前仓库状态中，`gradle.properties` 与全部 `neoforge.mods.toml` 均声明 `All Rights Reserved`，且 `LICENSE.txt` 仅覆盖 NeoForged MDK 模板本身，仓库未附带面向 Lattice 自身 Java/Groovy/GLSL 代码的开源授权。因此，下游项目不得未经作者明确授权将 Lattice 的产物直接 `jarJar` 打包、拆包重制或作为自有代码再分发；正常接入应以独立模组依赖或源码工作区 `includeBuild` 方式使用。若分发包含 `modules/modelling` 原生物理库（`lattice_box3d`）的构建产物，还须遵守 `lattice_box3d_jni.c` 声明的 `LGPL-3.0-or-later` 与随包第三方声明要求。
+仓库内的 [Box3D](../../modules/modelling/src/main/native/box3d/LICENSE) 单独遵循上游 MIT 许可证（© 2026 Erin Catto）。嵌入或重新打包 Lattice 时请保留[第三方声明](../../modules/modelling/THIRD_PARTY_NOTICES.md)及所含依赖的许可证。
 
 ## 随产物内嵌的第三方组件与声明
 

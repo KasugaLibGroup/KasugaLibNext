@@ -1,6 +1,6 @@
 modLoader="javafml"
 loaderVersion="[2,)"
-license="All Rights Reserved"
+license="MIT"
 
 [[mods]]
 modId="lattice_ldlib_compose"

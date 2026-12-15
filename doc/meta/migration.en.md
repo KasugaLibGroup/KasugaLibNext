@@ -9,7 +9,7 @@ This is a hard cutover. Rebuild consumers and remove old development JARs. No mo
 - Use `lattice` as the NeoForge dependency ID, `lattice:` for library resources, and `cn.kycraft.lattice` for Java imports. Keep your own mod's namespace.
 - Update Gradle plugin IDs to `builder.lattice.*`. In a composite, substitute `cn.kycraft.lattice:lattice` with `:modules:library`; the bundled file is `lattice-library-<version>-all.jar`. The checkout folder need not be renamed.
 - Move library assets and data to `assets/lattice/` and `data/lattice/`. Move a consumer's index to `data/<namespace>/lattice/data_driven/`. Update launch properties and TestKit selectors to `lattice.*`.
-- Do **not** bulk-replace the Blockbench [Model Components v1](../reference/mc-model-components.en.md) JSON key. It belongs to the external editor plugin, not the Minecraft namespace.
+- Keep the Blockbench [Model Components v1](../reference/mc-model-components.en.md) JSON key `kasuga_lib`. Live preview still uses `resourcepacks/kasuga_live/`, `.kasuga-sync.json` and `/kasuga_models live` for compatibility with the editor plugin.
 
 ## 1. Data-Driven: Migrating from v1 (`JsonTreeBuilder`) to v2 (`DataDrivenBuildPipeline`)
 

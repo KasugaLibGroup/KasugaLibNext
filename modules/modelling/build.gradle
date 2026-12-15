@@ -507,11 +507,11 @@ dependencies {
 }
 
 // Bundle the adapter without adding it to modelling's main compile classpath.
-tasks.named('jar', Jar).configure {
-    from(irisMain.output)
-}
-tasks.named('shadowJar').configure {
-    from(irisMain.output)
+tasks.withType(Jar).matching { it.name in ['jar', 'shadowJar'] }.configureEach {
+    from(irisMain.output) {
+        // The modelling resources already supply the same project license.
+        exclude 'META-INF/licenses/lattice-LICENSE.txt'
+    }
 }
 
 // The gameTest source set re-declares its resource dir (srcDir 'src/gameTest/resources') on top of Gradle's

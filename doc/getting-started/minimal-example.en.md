@@ -62,7 +62,7 @@ lattice_version_range=[1.0.0,)
 
 mod_id=examplemod
 mod_name=Example Mod
-mod_license=All Rights Reserved
+mod_license=MIT
 mod_version=1.0.0
 mod_group_id=com.example.examplemod
 mod_authors=Author

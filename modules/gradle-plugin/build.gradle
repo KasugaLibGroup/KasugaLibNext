@@ -3,6 +3,13 @@ plugins {
     id 'groovy'
 }
 
+processResources {
+    from('../../LICENSE.txt') {
+        into 'META-INF/licenses'
+        rename { 'lattice-LICENSE.txt' }
+    }
+}
+
 group = 'lattice.build'
 version = '1.0.0'
 

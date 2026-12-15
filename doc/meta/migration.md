@@ -9,7 +9,7 @@
 - NeoForge 依赖 ID 改为 `lattice`，库资源使用 `lattice:`，Java 包改为 `cn.kycraft.lattice`。下游模组保留自己的命名空间。
 - Gradle 插件 ID 改为 `builder.lattice.*`。复合构建将 `cn.kycraft.lattice:lattice` 替换为 `:modules:library`；整合包文件名为 `lattice-library-<version>-all.jar`。本地仓库目录无需改名。
 - 库资源和数据迁到 `assets/lattice/` 与 `data/lattice/`，下游索引迁到 `data/<namespace>/lattice/data_driven/`。同步更新启动参数和 TestKit 的 `lattice.*` 属性。
-- 不要批量替换 Blockbench [Model Components v1](../reference/mc-model-components.md) 的 JSON 扩展字段。它属于独立编辑器插件，不是 Minecraft 命名空间。
+- 保留 Blockbench [Model Components v1](../reference/mc-model-components.md) 的 JSON 字段 `kasuga_lib`。实时预览仍使用 `resourcepacks/kasuga_live/`、`.kasuga-sync.json` 和 `/kasuga_models live`，以兼容现有编辑器插件。
 
 ## 1. 数据驱动：从 v1 (`JsonTreeBuilder`) 迁移到 v2 (`DataDrivenBuildPipeline`)
 

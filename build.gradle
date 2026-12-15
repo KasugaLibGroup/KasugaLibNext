@@ -8,6 +8,17 @@ java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
 def lombokCoordinate = "org.projectlombok:lombok:${providers.gradleProperty('lombok_version').get()}"
 
+allprojects {
+    plugins.withType(JavaPlugin) {
+        tasks.named('processResources') {
+            from(rootProject.file('LICENSE.txt')) {
+                into 'META-INF/licenses'
+                rename { 'lattice-LICENSE.txt' }
+            }
+        }
+    }
+}
+
 // Every subproject gets a UNIQUE jar name derived from its gradle project name. moddev derives the run
 // module-layer module name from the jar file name, so two jars sharing a name (e.g. several
 // `lattice-*.jar`) collapse into one module and break classloading (NoClassDefFoundError: NeoForge).

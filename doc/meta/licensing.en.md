@@ -1,18 +1,8 @@
 # License and Redistribution
 
-This page documents the licensing status and redistribution boundaries of `Lattice` and its bundled or referenced components based strictly on the license files, build scripts, and third-party notices present in the repository.
+[Lattice](../../LICENSE.txt) uses the MIT License for project code, assets and documentation, including the local JNI bridge. Keep the copyright and permission notices with copies or substantial portions. Mod metadata declares MIT.
 
-## Repository and Mod Metadata Declarations
-
-License declarations in the repository are split across separate scopes:
-
-| File / Setting | Declared Term | Scope |
-| --- | --- | --- |
-| Root `LICENSE.txt` | MIT License (`Copyright (c) 2023 NeoForged project`) | The file text explicitly states: *"This license applies to the template files as supplied by github.com/NeoForged/MDK"*; it does not grant a blanket open-source license over Lattice's own source code or assets |
-| `gradle.properties` (`mod_license`) and module `neoforge.mods.toml` files | `All Rights Reserved` | `core`, `library`, `modelling`, `create`, `scripting`, `multiversion`, `javet` (`external/slp/javet/gradle.properties`), and `ldlib` (`external/uip/ldlib/gradle.properties`) expand `mod_license=All Rights Reserved` into `src/main/templates/META-INF/neoforge.mods.toml`; `ldlib-compose` and `modernui` have no `gradle.properties` or template and declare `license="All Rights Reserved"` literally in `src/main/resources/META-INF/neoforge.mods.toml` |
-| `modules/modelling/src/main/native/lattice_box3d_jni.c` | `// SPDX-License-Identifier: LGPL-3.0-or-later` | Box3D JNI C bridge source, statically linked with vendored Box3D via `CMakeLists.txt` into the `lattice_box3d` shared library (`native/<os>-<arch>/`) |
-
-> **Redistribution and `jarJar` boundary**: In the current repository state, `gradle.properties` and every generated `neoforge.mods.toml` declare `All Rights Reserved`, and `LICENSE.txt` applies only to the NeoForged MDK template files. Because no open-source grant is declared for Lattice's own Java/Groovy/GLSL code, downstream projects should **not** `jarJar`, unpack, or repackage Lattice artifacts as bundled third-party code without explicit permission from the Lattice authors. Consume Lattice as a declared mod/library dependency (or via workspace `includeBuild`). Any distribution containing the `lattice_box3d` native binary from `modules/modelling` must also respect the `LGPL-3.0-or-later` notice on `lattice_box3d_jni.c` and the bundled third-party notices.
+Vendored [Box3D](../../modules/modelling/src/main/native/box3d/LICENSE) retains its own MIT license (© 2026 Erin Catto). When bundling or repackaging Lattice, preserve the [third-party notices](../../modules/modelling/THIRD_PARTY_NOTICES.md) and the licenses of included dependencies.
 
 ## Bundled Third-Party Components and Notices
 

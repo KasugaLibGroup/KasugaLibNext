@@ -21,5 +21,5 @@
   "allowedTags": ["vanilla", "interaction", "multiplayer-sync"],
   "experimentalSettings": true,
   "source": "Programmatic flat world with seed 20261213, copied from ../headless-probe/modules/modelling/run/headless-probe/master/headless-probe-fixture; session.lock omitted.",
-  "license": "All Rights Reserved under the current repository license."
+  "license": "MIT"
 }

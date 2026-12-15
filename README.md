@@ -1,8 +1,17 @@
-# Lattice
+<h1><img src="doc/assets/lattice-humanist-reveal.svg" width="420" alt="Lattice"></h1>
 
 Lattice is a modular library for Minecraft 1.21.1 and NeoForge. Use the `lattice` mod ID,
 `cn.kycraft.lattice` Java packages and `builder.lattice.*` Gradle plugins.
 See the [migration guide](doc/meta/migration.en.md) ([中文](doc/meta/migration.md)).
+
+## License
+
+Lattice is released under the [MIT License](LICENSE.txt), including its JNI bridge.
+[Box3D](modules/modelling/src/main/native/box3d/LICENSE) retains its own MIT license
+(© 2026 Erin Catto). See [third-party notices](modules/modelling/THIRD_PARTY_NOTICES.md)
+and the [redistribution guide](doc/meta/licensing.en.md) for bundled components.
+
+## Development
 
 Once you have your clone, simply open the repository in the IDE of your choice. The usual recommendation for an IDE is either IntelliJ IDEA or Eclipse.
 
