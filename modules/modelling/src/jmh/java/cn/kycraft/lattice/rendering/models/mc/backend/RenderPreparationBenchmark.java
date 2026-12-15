@@ -63,6 +63,9 @@ public class RenderPreparationBenchmark {
         instance.getMorph().update();sink.consume(instance.getMorph().getVertexChanges().version());
     }
     @Benchmark public void sparseConsumerCatchUp(Blackhole sink) {
-        changes.mark((++step)%count);readVersion=changes.collectSince(readVersion,dirty);sink.consume(dirty);
+        if (++step == count) step = 0;
+        changes.mark(step);
+        readVersion = changes.collectSince(readVersion, dirty);
+        sink.consume(dirty);
     }
 }
