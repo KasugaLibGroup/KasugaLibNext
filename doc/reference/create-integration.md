@@ -1,9 +1,9 @@
 # Create 模块集成参考
 
-`modules/create` 提供 KasugaLibNext 与 Create 6 的可选集成能力，涵盖轨道与转向架注册 DSL、列车设备与自定义信号区段扩展、转向架及装配结构中的 Proxy 模型适配、交互判定形状以及移动结构场景宿主。所有 Micronaut Bean 均通过 `@CreateModBeans`（条件类 `IfCreateModLoaded`）在检测到 `create` 模组已加载时启用。
+`modules/create` 提供 Lattice 与 Create 6 的可选集成能力，涵盖轨道与转向架注册 DSL、列车设备与自定义信号区段扩展、转向架及装配结构中的 Proxy 模型适配、交互判定形状以及移动结构场景宿主。所有 Micronaut Bean 均通过 `@CreateModBeans`（条件类 `IfCreateModLoaded`）在检测到 `create` 模组已加载时启用。
 
-包根路径：`lib.kasuga.create`<br>
-源码目录：`modules/create/src/main/java/lib/kasuga/create/`
+包根路径：`cn.kycraft.lattice.create`<br>
+源码目录：`modules/create/src/main/java/cn/kycraft/lattice/create/`
 
 相关指南与宿主参考：
 
@@ -14,7 +14,7 @@
 
 ## 1. Create 注册 DSL 与生命周期
 
-包名：`lib.kasuga.create.registration`、`lib.kasuga.create.registration.{bogey,track,edge_data,edge_point}`、`lib.kasuga.create.client.registration`
+包名：`cn.kycraft.lattice.create.registration`、`cn.kycraft.lattice.create.registration.{bogey,track,edge_data,edge_point}`、`cn.kycraft.lattice.create.client.registration`
 
 ### 1.1 分发与两阶段提交
 
@@ -71,9 +71,9 @@
 
 ### 1.4 轨道附加数据与路网点注册：`EdgeDataReg` / `TrackEdgePointReg`
 
-- `EdgeDataReg<T extends EdgeExtraPayload>`（`lib.kasuga.create.registration.edge_data`）：
+- `EdgeDataReg<T extends EdgeExtraPayload>`（`cn.kycraft.lattice.create.registration.edge_data`）：
   `new EdgeDataReg<>(registrationKey, supplier, reader)` 在 `RegistrationStage.REGISTER_EVENT` 构造 `EdgeExtraPayloadType<T>` 并注册到 `EdgeExtraPayloadRegistry`。
-- `TrackEdgePointReg<T extends TrackEdgePoint>`（`lib.kasuga.create.registration.edge_point`）：
+- `TrackEdgePointReg<T extends TrackEdgePoint>`（`cn.kycraft.lattice.create.registration.edge_point`）：
   `new TrackEdgePointReg<>(id, supplier)` 在 `RegistrationStage.REGISTER_EVENT` 调用 `EdgePointType.register(...)` 注册路网点类型；`getBlockItemFactory()` 返回可用于方块物品的 `BiFunction<Block, Item.Properties, BlockItem>`（基于 `TrackTargetingBlockItem.ofType`）。
 - 路网点辅助基类与渲染（`content.train.edge_point` 与 `client.rendering.edge_point`）：
   - `BogeyObserverEdgePoint`：定义 `void notifyBogey(Train train)` 接口；注意目前 `TrainMixin` 中 `frontSignalListener` / `backSignalListener` 里调用 `notifyBogey` 的分支处于注释停用状态，不会自动回调。
@@ -136,7 +136,7 @@ renderers.register(
 
 ### 2.1 `TrainDeviceRegistry` 与 `TrainDeviceSystem`
 
-包名：`lib.kasuga.create.content.train.device`
+包名：`cn.kycraft.lattice.create.content.train.device`
 
 `TrainMixin` 实现 `TrainDeviceProvider`，在每列 Create `Train` 构造时创建一个 `TrainDeviceManager`，并在 `Train` 的 NBT 读写、tick 与信号事件中驱动已挂载的 `TrainDeviceSystem`：
 
@@ -150,7 +150,7 @@ renderers.register(
 
 ### 2.2 `BoundarySegmentRegistry` 与 `CustomTrackSegment`
 
-包名：`lib.kasuga.create.content.train.signal`
+包名：`cn.kycraft.lattice.create.content.train.signal`
 
 用于基于自定义路网边界点（`CustomBoundary`）划分独立于 Create 原版信号的自定义轨道区段：
 
@@ -165,7 +165,7 @@ renderers.register(
 
 ### 2.3 `EdgeExtraPayloadRegistry`、`RailwayData` 与 `RailwayDataSyncManager`
 
-包名：`lib.kasuga.create.content.train.graph`、`lib.kasuga.create.content.train.graph.sync`
+包名：`cn.kycraft.lattice.create.content.train.graph`、`cn.kycraft.lattice.create.content.train.graph.sync`
 
 | 类型 | 核心 API | 说明 |
 | --- | --- | --- |
@@ -173,16 +173,16 @@ renderers.register(
 | `EdgeExtraPayloadType<T>` / `EdgeExtraPayload` | `EdgeExtraPayloadType.Builder<>(supplier, reader).build()`；接口 `write()`、`getType()` | 轨道边负载序列化契约。 |
 | `EdgeExtraData` | `setBoundaryFeature`、`getBoundaryFeature`、`getEffectiveBoundaryFeature`、`setBoundaryFeaturePassive`、`setPayload`、`getPayload`、`getPayloadOptional` | 每条 `TrackEdge` 附带的边界组（默认回退到 `passiveBoundaryGroup`，全零 UUID）和延迟创建的负载映射。 |
 | `GraphExtraData` | `withGraph`、`getEdgeData`、`getOrComputeEdgeData`、`createEdge`、`removeEdge`、`transfer`、`transferAll`、`syncWithExternal` | 由 `TrackGraphMixin` 和 `GlobalRailwayManagerMixin` 在图增删、合并、分裂及节点连断时自动同步。 |
-| `RailwayManager` / `RailwayData` | `RailwayManager.getData()`、`RailwayData.withGraph(TrackGraph)`、`addSegment` / `removeSegment` / `getSegment` / `hasSegment` | 通过 `Saved<RailwayData>`（`Saved.Impl`）将所有图附加数据与区段实例持久化到 `kasuga_railway_data`。 |
+| `RailwayManager` / `RailwayData` | `RailwayManager.getData()`、`RailwayData.withGraph(TrackGraph)`、`addSegment` / `removeSegment` / `getSegment` / `hasSegment` | 通过 `Saved<RailwayData>`（`Saved.Impl`）将所有图附加数据与区段实例持久化到 `lattice_railway_data`。 |
 | `RailwayDataSyncManager` | `edgeExtraDataChanged(TrackGraph, TrackNode, TrackNode, TrackEdge, TrackEdge)`、`nodeExtraDataChanged(TrackGraph, TrackNode)` | **当前为空实现占位类**，`CustomTrackSegmentPropagator` 中对应同步调用处于注释状态，尚未实现网络同步包。 |
 
 同包内还包含路网辅助工具：`TrackEdgeLocation`（边的两端节点位置对及 NBT 读写）、`GraphWalker`（可排序 BFS 边遍历）、`GraphSimplifier`（剔除直连二度节点的简化拓扑及 JSON 导出）和 `TrainDistanceIntegrator`（按对象追踪累计距离差）。
 
 ## 3. 转向架 Proxy 与列车视觉集成
 
-包名：`lib.kasuga.create.proxy`、`lib.kasuga.create.client.rendering`
+包名：`cn.kycraft.lattice.create.proxy`、`cn.kycraft.lattice.create.client.rendering`
 
-KasugaLibNext 为「放置在世界中的转向架方块实体」与「编组在列车上的转向架」提供同一套模型组注册表（`BogeyModels`），并统一接入 `ProxySession` 内核。
+Lattice 为「放置在世界中的转向架方块实体」与「编组在列车上的转向架」提供同一套模型组注册表（`BogeyModels`），并统一接入 `ProxySession` 内核。
 
 ```mermaid
 flowchart LR
@@ -216,14 +216,14 @@ flowchart LR
   - `ProxyBogeyVisual.NoopRenderer implements BogeyRenderer`：与 `ProxyBogeyVisual` 成对注册到 `ClientBogeyRendererRegistry`，防止在未启用 Flywheel 可视化时 Create 的回退实体渲染器重复绘制默认模型。
 - `CreateBogeyProxyAdapter`：
   - `attach(ContraptionBogey element, ElementProxy<ContraptionBogey> template, ProxyIdentity identity, ProxyAttachToken token, @Nullable Level level)`：
-    - 使用外部键 `ProxyKey.external("kasuga_lib", "contraption_bogey/" + identity.discriminator() + "/" + token)` 向 `ProxyRuntime.GLOBAL` 注册临时 `ProxyDefinition` 并 attach；
+    - 使用外部键 `ProxyKey.external("lattice", "contraption_bogey/" + identity.discriminator() + "/" + token)` 向 `ProxyRuntime.GLOBAL` 注册临时 `ProxyDefinition` 并 attach；
     - 构造 `RigidPartVisualStage`（并按 `ProxyConfig.machine()` 可选创建 `FsmAnimatedModel` 交给 `ProxyMachineController`），使用 `LogicalStepPolicy.fixed(1.0 / 20.0, 5)`；
     - 通过 `CreateVisualPort` 把 `isReady` / `bind` / `tick` / `publishFrame` / `suspend` / `resume` / `rebind` / `close` 转发给 `RigidPartVisualStage`；
     - `close()` 及任意初始化/配置失败路径都会保证最多调用一次 `template.onDetach(element)`，并从 `ProxyRuntime.GLOBAL` 注销该临时定义。
 
 ## 4. Contraption 捕获的 Proxy 模型与交互形状
 
-包名：`lib.kasuga.create.client.rendering`、`lib.kasuga.create.interaction`、`lib.kasuga.create.mixins.client`
+包名：`cn.kycraft.lattice.create.client.rendering`、`cn.kycraft.lattice.create.interaction`、`cn.kycraft.lattice.create.mixins.client`
 
 ### 4.1 `ContraptionProxyModels`
 
@@ -231,7 +231,7 @@ flowchart LR
 
 - 在 `ClientTickEvent.Post` 扫描客户端可渲染实体中的 `AbstractContraptionEntity`；仅当 `presentBlockEntities` 包含 `ProxyModelBlockEntity` 时创建 `Attachment`（内部借用 `CreateSceneHosts.contraption(entity)`）。
 - 每次 tick 通过 `refreshState(model, contraption.getBlocks().get(localPos))` 同步 Create 同步包更新后的最新 `BlockState`（不销毁会话，也不额外推进时钟）。
-- 通过 `model.bindVisualHost(instanceIdentity(entity.getUUID(), localPos), anchorTransform(pose, localPos))` 绑定稳定外部身份（`kasuga_lib:contraption_model/<entityUuid>/<x>/<y>/<z>`）与宿主的局部锚点变换。
+- 通过 `model.bindVisualHost(instanceIdentity(entity.getUUID(), localPos), anchorTransform(pose, localPos))` 绑定稳定外部身份（`lattice:contraption_model/<entityUuid>/<x>/<y>/<z>`）与宿主的局部锚点变换。
 - 若 `contraption.isHiddenInPortal(localPos)` 为真，则调用 `session.suspend()`；离开传送门后调用 `resume()`；其余情况调用 `ProxyTickers.tickClientBlockEntity(model)` 推进逻辑步。
 - 在 `RenderFrameEvent.Pre`（优先级 `EventPriority.HIGHEST`，早于模型系统本帧采样）更新 `anchorTransform` 并调用 `session.publishFrame(null)`。
 - 实体离开世界（`EntityLeaveLevelEvent`）、结构变更、方块从捕获表移除或切换世界时调用 `model.releaseVisualHost()` 清理挂载。
@@ -255,7 +255,7 @@ flowchart LR
 
 行驶中的 Create 列车会从转向架两侧的积雪扬起贴近轨面的雪雾。雪雾从雪面升起，在世界空间向外散开并逐渐落到列车后方。晴天也会触发，出雾量随车速增加。
 
-客户端在 `NeoForge.EVENT_BUS` 上监听 `lib.kasuga.create.content.contraption.event.ModifyContraptionWeatherEffectEvent`。附近可渲染的车体每刻都会收到事件，晴天和静止时也会触发。监听器可以用 `getEntity()` 和 `getSpeed()` 获取车体及其平移速度。
+客户端在 `NeoForge.EVENT_BUS` 上监听 `cn.kycraft.lattice.create.content.contraption.event.ModifyContraptionWeatherEffectEvent`。附近可渲染的车体每刻都会收到事件，晴天和静止时也会触发。监听器可以用 `getEntity()` 和 `getSpeed()` 获取车体及其平移速度。
 
 - `setMode(...)` 选择 `OFF`、`WATER_MIST`、`SNOW_MIST` 或 `BLOWING_SAND`。
 - `setFogAmount(...)` 控制雾量。`setParticleAmount(...)` 单独控制原版雪花或沙尘粒子量。两者范围都是 `0` 到 `1`。
@@ -264,9 +264,9 @@ flowchart LR
 
 ## 6. 通用配置与默认开关
 
-`CreateConfig`（`config/kasuga_lib-common.toml`）与 `KasugaLibCreateApi`（在模组构造期、配置加载前覆写生成默认值）共同控制模块开关：
+`CreateConfig`（`config/lattice-common.toml`）与 `LatticeCreateApi`（在模组构造期、配置加载前覆写生成默认值）共同控制模块开关：
 
-| 配置键 | 默认值 | `KasugaLibCreateApi` 默认值入口 | 说明 |
+| 配置键 | 默认值 | `LatticeCreateApi` 默认值入口 | 说明 |
 | --- | --- | --- | --- |
 | `enable_multi_bogey_carriage` | `false` | `setMultiBogeyCarriageDefault(boolean)` | 多转向架车厢总开关 |
 | `max_bogey_offset` | `1.0` | — | 内部转向架允许的最大弯道侧移（格，非负） |

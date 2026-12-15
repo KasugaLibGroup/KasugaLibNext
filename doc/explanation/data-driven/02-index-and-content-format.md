@@ -9,10 +9,10 @@
 ```text
 data/
   example/
-    kasuga_lib/
+    lattice/
       data_driven/
         index.json
-    kasuga_content/
+    lattice_content/
       groups.json
       blocks.json
       state_machines/
@@ -29,15 +29,15 @@ pack.mcmeta
 索引目录固定为：
 
 ```text
-data/<namespace>/kasuga_lib/data_driven/
+data/<namespace>/lattice/data_driven/
 ```
 
-`kasuga_lib` 和 `data_driven` 的拼写是协议的一部分。`ContentSource.indexes()` 只识别 descriptor 中声明过的 namespace，目录层级必须正好是 `data/<ns>/kasuga_lib/data_driven/<file>.json`。索引文件只取这一层的直接子文件，不会递归读取更深目录。
+`lattice` 和 `data_driven` 的拼写是协议的一部分。`ContentSource.indexes()` 只识别 descriptor 中声明过的 namespace，目录层级必须正好是 `data/<ns>/lattice/data_driven/<file>.json`。索引文件只取这一层的直接子文件，不会递归读取更深目录。
 
 manifest 中列出的路径相对于 `data/<namespace>/`：
 
 ```text
-kasuga_content/blocks.json
+lattice_content/blocks.json
 state_machines/panel.json
 ```
 
@@ -58,13 +58,13 @@ ContentSource source = ContentSourceFactory.snapshot(
 );
 ```
 
-- `ContentSource.indexes()` 默认只发现 `data/<declared-namespace>/kasuga_lib/data_driven/` 的直接 `.json` 子文件。
+- `ContentSource.indexes()` 默认只发现 `data/<declared-namespace>/lattice/data_driven/` 的直接 `.json` 子文件。
 - `ContentSourceFactory.snapshot(..., declaredIndexes)` 把入口集合限制为调用方声明的精确逻辑路径；传入 `null` 才恢复默认扫描。
 - 传入空集合表示该 root 没有 manifest，这是合法的纯资源 root；它仍可通过平台 MC 投影提供 assets/data。
 - `declaredIndexes` 只筛选 manifest，不裁剪快照文件。manifest 指向的同根内容仍可由 `open(path)` 读取；宿主必须自己验证声明索引存在且属于允许布局。
 - 每个 index 在它自己的 `(sourceId, rootId)` 内解析。不同根即使有同名 manifest、同 namespace 或同逻辑路径，也保留独立定义来源和独立 claims。
 
-常见车包布局把 pack 根映射为 `main`，把 manifest 按顺序列出的 parcel 分别映射为 `parcel-*`。`main` 可自动发现 pack 根 index；parcel 根应只暴露 `parcel.json.indexes` 中声明的入口。`<namespace>:<parcel>` 这类业务 ID 不能直接充当平台 `rootId`，因为平台 ID 不允许冒号；宿主应保存稳定映射。上述名字是宿主约定，不是 KasugaLib 强制语义。
+常见车包布局把 pack 根映射为 `main`，把 manifest 按顺序列出的 parcel 分别映射为 `parcel-*`。`main` 可自动发现 pack 根 index；parcel 根应只暴露 `parcel.json.indexes` 中声明的入口。`<namespace>:<parcel>` 这类业务 ID 不能直接充当平台 `rootId`，因为平台 ID 不允许冒号；宿主应保存稳定映射。上述名字是宿主约定，不是 Lattice 强制语义。
 
 每个有效 `(sourceId, rootId)` 必须有唯一、非负的全局 rank。rank 必须在所有 pack 的所有 main/parcel roots 间连续分配或至少互不重复，不能每个 pack 都从 0 重起。`DataDrivenBuildPipeline` 会拒绝重复 rank；LEGACY 仍可能继续 apply，但带 error 的结果不应视为健康。
 
@@ -75,8 +75,8 @@ ContentSource source = ContentSourceFactory.snapshot(
 ```json
 {
   "on_register": [
-    "kasuga_content/groups.json",
-    "kasuga_content/blocks.json"
+    "lattice_content/groups.json",
+    "lattice_content/blocks.json"
   ],
   "on_reload": [
     "animation_clips/wheels.json"
@@ -433,9 +433,9 @@ v2 构建管线的确定顺序为：
 ## 最小注册包
 
 ```text
-data/example/kasuga_lib/data_driven/index.json
-data/example/kasuga_content/groups.json
-data/example/kasuga_content/items.json
+data/example/lattice/data_driven/index.json
+data/example/lattice_content/groups.json
+data/example/lattice_content/items.json
 assets/example/lang/en_us.json
 pack.mcmeta
 ```
@@ -445,8 +445,8 @@ pack.mcmeta
 ```json
 {
   "on_register": [
-    "kasuga_content/groups.json",
-    "kasuga_content/items.json"
+    "lattice_content/groups.json",
+    "lattice_content/items.json"
   ]
 }
 ```

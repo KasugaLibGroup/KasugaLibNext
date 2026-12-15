@@ -2,8 +2,8 @@
 
 The item-side entry of the model system: maps an `Item` to a pipeline model and provides a `BlockEntityWithoutLevelRenderer` (BEWLR) so the GUI, hand and dropped items use this project's renderer.
 
-Package: `lib.kasuga.rendering.models.mc.api.item`
-Source: `modules/modelling/src/main/java/lib/kasuga/rendering/models/mc/api/item/`
+Package: `cn.kycraft.lattice.rendering.models.mc.api.item`
+Source: `modules/modelling/src/main/java/cn/kycraft/lattice/rendering/models/mc/api/item/`
 
 Integration steps and JSON forms: [Content Integration: Block and Item Model Resources](../guides/model-content.md).
 
@@ -40,7 +40,7 @@ The two-argument constructor remains compatible and defaults `guiScale` to `1.0`
 
 Details:
 
-- **Instance identity**: `kasuga_lib:item/<namespace>/<path>`, one per `Item`, not per `ItemStack`.
+- **Instance identity**: `lattice:item/<namespace>/<path>`, one per `Item`, not per `ItemStack`.
 - **Scheduling**: the instance stays `VANILLA_RENDERER`; it is widened to `ALWAYS` for the draw and restored afterwards. This keeps the world pass from drawing it at the origin.
 - **Sampling**: the sample mark is released on every draw, so GUI + hand + ground draws in the same frame each sample with the current `partialTick`.
 - **Transform**: `ItemRenderer` already applied `translate(-0.5)` (vanilla `[0,1]` model space); the BEWLR cancels it with `translate(0.5)` and then applies the `block/block.json` display table (see guide section 5).
@@ -60,5 +60,5 @@ The caller builds the `MCBackendContext`: with `camera` and `frustum` null the d
 | Symptom | Where | Meaning |
 | --- | --- | --- |
 | Item invisible | no log | the item model is not `builtin/entity`, or `registerItem` was never called |
-| Model appears late | `[KasugaModelPipelines] bound ...` | the resource just got published; normal lazy binding |
+| Model appears late | `[LatticeModelPipelines] bound ...` | the resource just got published; normal lazy binding |
 | Item permanently invisible | no log | check whether `ItemModelRenderers.binding(item)` is `null` |

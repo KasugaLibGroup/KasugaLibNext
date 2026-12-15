@@ -1,6 +1,6 @@
 # 多转向架车厢原理
 
-KasugaLibNext 在 Create 的车站装配路径上扩展出"一节车厢使用两个以上转向架"的能力，不改写 Create 的方法：装配路径上只做三处最小干预，其余部分是内部转向架的运动、朝向、弯道贴轨与出轨判定。使用方式与开关见[使用指南](../../guides/create/multi-bogey-carriage.md)。车体相对转向架的垂直姿态是独立系统，见[车厢垂直姿态原理](carriage-posture.md)。
+Lattice 在 Create 的车站装配路径上扩展出"一节车厢使用两个以上转向架"的能力，不改写 Create 的方法：装配路径上只做三处最小干预，其余部分是内部转向架的运动、朝向、弯道贴轨与出轨判定。使用方式与开关见[使用指南](../../guides/create/multi-bogey-carriage.md)。车体相对转向架的垂直姿态是独立系统，见[车厢垂直姿态原理](carriage-posture.md)。
 
 ## 原版限制
 
@@ -48,7 +48,7 @@ Create 按"一节车厢 = 前转向架 + 后转向架"建模，多转向架结�
 `CarriageMixin` 在 `Carriage#write` 返回时追加一个列表：
 
 ```text
-KasugaRedundantBogeys: [
+LatticeRedundantBogeys: [
   { BogeyData: { Type, Points, UpsideDown, BogeyData }, Position: [x, y, z] },
   ...
 ]
@@ -119,4 +119,4 @@ offset(t) = −sign(θ) · (sqrt(R² − u²) − R · cos(|θ|/2))
 - NBT 不写、不读；
 - 客户端丢弃收到的数据包，渲染和角度计算跳过。
 
-默认值通过 `ModConfigSpec.Builder#define(path, Supplier<Boolean>)` 延迟求值，其他模组可在配置加载前用 `KasugaLibCreateApi.setMultiBogeyCarriageDefault`、`setDerailedOnBogeyOffsetDefault` 覆盖；配置文件中显式写入的值优先级最高。
+默认值通过 `ModConfigSpec.Builder#define(path, Supplier<Boolean>)` 延迟求值，其他模组可在配置加载前用 `LatticeCreateApi.setMultiBogeyCarriageDefault`、`setDerailedOnBogeyOffsetDefault` 覆盖；配置文件中显式写入的值优先级最高。

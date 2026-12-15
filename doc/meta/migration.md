@@ -1,6 +1,15 @@
 # 迁移指南
 
-本页整理 `KasugaLibNext` 在数据驱动注册、模块化打包、渲染后端与物理/模型子系统演进过程中涉及的破坏性变更与对应迁移路径。
+本页整理 `Lattice` 在数据驱动注册、模块化打包、渲染后端与物理/模型子系统演进过程中涉及的破坏性变更与对应迁移路径。
+
+## 切换到 Lattice
+
+本次直接切换，不提供旧模组 ID 的别名或存档转换。请重新构建下游模组、移除旧开发版 JAR，测试前备份已有存档。
+
+- NeoForge 依赖 ID 改为 `lattice`，库资源使用 `lattice:`，Java 包改为 `cn.kycraft.lattice`。下游模组保留自己的命名空间。
+- Gradle 插件 ID 改为 `builder.lattice.*`。复合构建将 `cn.kycraft.lattice:lattice` 替换为 `:modules:library`；整合包文件名为 `lattice-library-<version>-all.jar`。本地仓库目录无需改名。
+- 库资源和数据迁到 `assets/lattice/` 与 `data/lattice/`，下游索引迁到 `data/<namespace>/lattice/data_driven/`。同步更新启动参数和 TestKit 的 `lattice.*` 属性。
+- 保留 Blockbench [Model Components v1](../reference/mc-model-components.md) 的 JSON 字段 `kasuga_lib`。实时预览仍使用 `resourcepacks/kasuga_live/`、`.kasuga-sync.json` 和 `/kasuga_models live`，以兼容现有编辑器插件。
 
 ## 1. 数据驱动：从 v1 (`JsonTreeBuilder`) 迁移到 v2 (`DataDrivenBuildPipeline`)
 
@@ -8,7 +17,7 @@
 
 | 变更点 | 旧写法（已废弃 / 兼容受限） | 现行写法（v2） |
 | --- | --- | --- |
-| 索引清单路径 | `data/<modid>/kasugalib/*.json`（旧目录当前不再读取） | `data/<namespace>/kasuga_lib/data_driven/<name>.json` |
+| 索引清单路径 | `data/<modid>/kasugalib/*.json`（旧目录当前不再读取） | `data/<namespace>/lattice/data_driven/<name>.json` |
 | 清单顶层字段 | `"sources": [...]` | `"on_register": [...]`（注册期）与 `"on_reload": [...]`（reload 期），路径相对 `data/<namespace>/` 且互不重叠 |
 | 重载文件发现 | 依赖单一路径清单或隐式扫描 | `state_machines/` 支持目录 glob 发现；`animation_clips/` 必须在 `"on_reload"` 显式列出 |
 | 注册期宿主接入 | 默认单一来源 `JsonTreeBuilder` 自动扫描 | 通过 `DataDrivenRegistrationProviders.install(modId, ...)` 接管宿主，使用 `DataDrivenBuildPipeline`（推荐 `BuildOptions.STRICT`） |
@@ -23,15 +32,15 @@
 近期 `master` 架构整理引入了以下工程与类加载边界调整：
 
 - **统一生成唯一的子项目 JAR 名称**（根 `build.gradle`）：
-  - 所有子项目统一设置 `base { archivesName = "kasuga-${project.name}" }`，移除了各子模块把 JAR 改名为 `kasuga_lib` 的配置，避免 ModDev 运行时 JPMS 模块层把多个同名 JAR 合并而导致 `NoClassDefFoundError`。
-- **单包所有者约束（`kasuga-library` 与 `kasuga-utils`）**：
-  - `modules/library` 的 `shadowJar`（`-all`）内嵌了 `modules/utils` 与重定位后的 `lib.kasuga.vendors.*`（Micronaut / Jakarta / `inject`）。
-  - 外部模组同时依赖 `lib.kasuga:kasuga_lib`（`Bundling.SHADOWED`）与 `lib.kasuga:inject` 时，需要在 `runtimeClasspath*` / `additionalRuntimeClasspath` 中排除独立的 `lib.kasuga:utils`，否则 FML 启动阶段会因 `lib.kasuga.utils` 双重导出抛出 `ResolutionException`（参考 [使用方](users.md)）。
+  - 所有子项目统一设置 `base { archivesName = "lattice-${project.name}" }`，移除了各子模块把 JAR 改名为 `lattice` 的配置，避免 ModDev 运行时 JPMS 模块层把多个同名 JAR 合并而导致 `NoClassDefFoundError`。
+- **单包所有者约束（`lattice-library` 与 `lattice-utils`）**：
+  - `modules/library` 的 `shadowJar`（`-all`）内嵌了 `modules/utils` 与重定位后的 `cn.kycraft.lattice.vendors.*`（Micronaut / Jakarta / `inject`）。
+  - 外部模组同时依赖 `cn.kycraft.lattice:lattice`（`Bundling.SHADOWED`）与 `cn.kycraft.lattice:inject` 时，需要在 `runtimeClasspath*` / `additionalRuntimeClasspath` 中排除独立的 `cn.kycraft.lattice:utils`，否则 FML 启动阶段会因 `cn.kycraft.lattice.utils` 双重导出抛出 `ResolutionException`（参考 [使用方](users.md)）。
 - **Iris 兼容层隔离到 `:modules:iris-compat`（提交 `c39864f4`）**：
-  - 原先位于 `modules/modelling` 内的 Iris/Sodium Mixin（`WorldViewIris*`）、`IrisVertexBuffer`、`CameraIrisSession` 等已移入 `modules/iris-compat`（`kasuga_lib_iris.mixins.json`、`IrisCameraMixinPlugin`、`IrisRenderingIntegration`）；旧 `IrisConstants` 已在 `c39864f4` 中删除，并由 `IrisModelFormats`、`IrisRenderingIntegration` 与 `IrisWorldFramebuffer` 接管隔离适配。
+  - 原先位于 `modules/modelling` 内的 Iris/Sodium Mixin（`WorldViewIris*`）、`IrisVertexBuffer`、`CameraIrisSession` 等已移入 `modules/iris-compat`（`lattice_iris.mixins.json`、`IrisCameraMixinPlugin`、`IrisRenderingIntegration`）；旧 `IrisConstants` 已在 `c39864f4` 中删除，并由 `IrisModelFormats`、`IrisRenderingIntegration` 与 `IrisWorldFramebuffer` 接管隔离适配。
   - `modelling` 核心仅保留 `IrisIntegration` 接口与 `CompatCapability` 探测桥接；发布 JAR 会打包 `iris-compat` 编译产物并继续排除 `libs:iris` / `libs:sodium`。
 - **历史建模 UI 移出默认构建（提交 `293ac7b5`）**：
-  - 原 `modules/modelling/old` 已整体迁移至 `:modules:old`，默认 `settings.gradle` 不再包含它；仅浏览历史原型源码时可通过 `-PkasugaIncludeOld=true` 临时挂入 Gradle。
+  - 原 `modules/modelling/old` 已整体迁移至 `:modules:old`，默认 `settings.gradle` 不再包含它；仅浏览历史原型源码时可通过 `-PlatticeIncludeOld=true` 临时挂入 Gradle。
 - **全局 Lombok 启用（提交 `050cf87d`）**：
   - 根 `build.gradle` 为所有 Java 子项目统一注入 `org.projectlombok:lombok:1.18.42`，子模块无需各自重复声明。
 - **渲染内核与 OpenGL 后端拆分**（[渲染后端接入参考](../reference/rendering-backends.md)）：
@@ -41,7 +50,7 @@
 
 - **物理与 IK 统一入口**（[PMX 与 glTF 布娃娃配置](../reference/mmd-ragdoll.md)）：
   - 物理刚体、IK 与菱形闭环配置统一收拢到 `Skeleton.getDynamics()` 下。
-  - Box3D C17（`kasuga_box3d`）替代旧的物理/流体实验路径成为唯一求解器：旧自研流体浮力模型已移除；`simulation.solver_iterations`、`max_angular_speed`、`limit_stiffness`、`sleeping.delay_seconds` 在 JSON 中仅保留读取兼容，不再生效；建议从旧欧拉盒限位 `rotation_min_degrees` / `rotation_max_degrees` 迁移至 `max_swing_degrees` + `min_twist_degrees` / `max_twist_degrees`。
+  - Box3D C17（`lattice_box3d`）替代旧的物理/流体实验路径成为唯一求解器：旧自研流体浮力模型已移除；`simulation.solver_iterations`、`max_angular_speed`、`limit_stiffness`、`sleeping.delay_seconds` 在 JSON 中仅保留读取兼容，不再生效；建议从旧欧拉盒限位 `rotation_min_degrees` / `rotation_max_degrees` 迁移至 `max_swing_degrees` + `min_twist_degrees` / `max_twist_degrees`。
 - **大坐标浮动原点**：
   - 启用布娃娃或远距离场景显示时，不要把大世界坐标直接塞进单精度 `Transform` / `Matrix4f`；改用带 double `Vector3d worldOrigin` 的 `MinecraftRagdollDeployments.Request`、`*World(...)` 物理交互接口以及 `SceneModels.Entry.position(Vec3)`（[世界显示](../guides/world-display.md)）。
 - **Proxy 方块与 Blockbench loader 边界**（[Modelling 模块](../reference/modelling/README.md)）：

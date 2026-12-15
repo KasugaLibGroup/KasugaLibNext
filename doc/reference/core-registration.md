@@ -1,6 +1,6 @@
 # Core 模组入口与注册系统（modules/core）
 
-`modules/core` 的 `lib.kasuga` 与 `lib.kasuga.registration` 提供模组引导入口、分层声明式注册树（`Reg` / `RegistryGroup` / `Registry`）、基于事件的阶段分发机制，以及面向 Minecraft 与 KasugaLib 自定义注册表的 DSL 注册器。
+`modules/core` 的 `cn.kycraft.lattice` 与 `cn.kycraft.lattice.registration` 提供模组引导入口、分层声明式注册树（`Reg` / `RegistryGroup` / `Registry`）、基于事件的阶段分发机制，以及面向 Minecraft 与 Lattice 自定义注册表的 DSL 注册器。
 
 - 依赖注入上下文与 `@BeanOnlyIn` 见 [Inject 依赖注入与环境装配](inject.md)
 - 生命周期阶段边界与侧边约束见 [生命周期与初始化顺序](lifecycle.md)、[侧边模型](sidedness.md)
@@ -9,25 +9,25 @@
 
 ---
 
-## 1. 模组入口与启动上下文（`lib.kasuga`）
+## 1. 模组入口与启动上下文（`cn.kycraft.lattice`）
 
 | 类 | 职责与核心 API |
 |---|---|
-| `KasugaLib` | `@Mod("kasuga_lib")` 主入口；持静态 `public static final String MODID = "kasuga_lib"` 与 `public static final ApplicationContext context = ModApplicationContext.create(KasugaLib.class)`。构造器调用 `ModApplicationContext.init(context, modEventBus, modContainer)` 后在 mod 总线发布 `KasugaLibStartupEvent` |
-| `KasugaLib.getContext()` | 返回 KasugaLib 共享 Micronaut `ApplicationContext` |
-| `KasugaLib.getBean(Class<T> beanType)` | 返回指定类型的 Bean；若 `!context.isRunning()` 则抛出 `IllegalStateException` |
-| `KasugaLib.afterRunning(IEventBus eventBus, Runnable hook)` | 若上下文已运行则立即执行 `hook`，否则在 `eventBus` 上监听 `KasugaLibStartupEvent` 后执行 |
-| `KasugaLib.isRunning()` | 返回 `context.isRunning()` |
-| `KasugaLibStartupEvent` | `extends Event implements IModBusEvent`，标志 KasugaLib 容器已启动完成 |
-| `KasugaLibApplication` | `@Context` 单例；持有 `public static final Registry REGISTRY = KasugaLibRegistry.getRegistryOf(KasugaLib.MODID)`，在 `@PostConstruct init()` 中调用 `REGISTRY.register(modEventBus)` |
-| `KasugaLibClientApplication` | `@Context`、`@BeanOnlyIn.Client`；在客户端 `@PostConstruct init()` 中调用 `KasugaLibApplication.REGISTRY.registerClient(modEventBus)` |
-| `KasugaLibRegistry` | 提供工厂方法 `public static Registry getRegistryOf(String modId)`（返回 `new Registry(modId)`） |
+| `Lattice` | `@Mod("lattice")` 主入口；持静态 `public static final String MODID = "lattice"` 与 `public static final ApplicationContext context = ModApplicationContext.create(Lattice.class)`。构造器调用 `ModApplicationContext.init(context, modEventBus, modContainer)` 后在 mod 总线发布 `LatticeStartupEvent` |
+| `Lattice.getContext()` | 返回 Lattice 共享 Micronaut `ApplicationContext` |
+| `Lattice.getBean(Class<T> beanType)` | 返回指定类型的 Bean；若 `!context.isRunning()` 则抛出 `IllegalStateException` |
+| `Lattice.afterRunning(IEventBus eventBus, Runnable hook)` | 若上下文已运行则立即执行 `hook`，否则在 `eventBus` 上监听 `LatticeStartupEvent` 后执行 |
+| `Lattice.isRunning()` | 返回 `context.isRunning()` |
+| `LatticeStartupEvent` | `extends Event implements IModBusEvent`，标志 Lattice 容器已启动完成 |
+| `LatticeApplication` | `@Context` 单例；持有 `public static final Registry REGISTRY = LatticeRegistry.getRegistryOf(Lattice.MODID)`，在 `@PostConstruct init()` 中调用 `REGISTRY.register(modEventBus)` |
+| `LatticeClientApplication` | `@Context`、`@BeanOnlyIn.Client`；在客户端 `@PostConstruct init()` 中调用 `LatticeApplication.REGISTRY.registerClient(modEventBus)` |
+| `LatticeRegistry` | 提供工厂方法 `public static Registry getRegistryOf(String modId)`（返回 `new Registry(modId)`） |
 
-外部模组可以创建自己的 `Registry`（通过 `KasugaLibRegistry.getRegistryOf("your_modid")`），然后在模组初始化时调用 `registry.register(modEventBus)`（并在客户端条件调用 `registry.registerClient(modEventBus)`）。
+外部模组可以创建自己的 `Registry`（通过 `LatticeRegistry.getRegistryOf("your_modid")`），然后在模组初始化时调用 `registry.register(modEventBus)`（并在客户端条件调用 `registry.registerClient(modEventBus)`）。
 
 ---
 
-## 2. 注册树架构（`lib.kasuga.registration`）
+## 2. 注册树架构（`cn.kycraft.lattice.registration`）
 
 所有注册条目均构成以 `Registry` 为根的树形结构，通过**祖先优先修饰符变换**共享命名空间、creative tab 与条件分发能力。
 
@@ -53,11 +53,11 @@
 - **`Registry`**（`public final class Registry extends RegistryGroup`）：
   - 构造器自动配置 `ResourceLocationModifiers.withNamespace(modId)`。
   - `getModId()` 返回模组 ID。
-  - `register(IEventBus modEventBus)` 与 `@OnlyIn(Dist.CLIENT) registerClient(IEventBus modEventBus)`：通过 `KasugaLib.afterRunning(modEventBus, ...)` 注册到 `RegisterContextRegistry` 的 `Side.COMMON` / `Side.CLIENT`。
+  - `register(IEventBus modEventBus)` 与 `@OnlyIn(Dist.CLIENT) registerClient(IEventBus modEventBus)`：通过 `Lattice.afterRunning(modEventBus, ...)` 注册到 `RegisterContextRegistry` 的 `Side.COMMON` / `Side.CLIENT`。
   - **类型键附件存储**（基于 `ConcurrentHashMap`）：`getOrCreateAttachment(Class<T>, Supplier<? extends T>)`、`getAttachment(Class<T>)`、`setAttachment(Class<T>, T)`、`removeAttachment(Class<?>)`。
 - **`CompositeReg<S extends CompositeReg<?>>`**：复合注册节点基类，其 `getEntry()` 返回 `Map<Class<? extends Registry>, Registry>`（需由代码生成子类覆写，未生成时抛出 `IllegalStateException`）。
 
-### 2.3 核心工具类（`lib.kasuga.registration.core`）
+### 2.3 核心工具类（`cn.kycraft.lattice.registration.core`）
 
 | 类型 | 关键成员 | 说明 |
 |---|---|---|
@@ -73,7 +73,7 @@
 
 ---
 
-## 3. 注册阶段与事件映射（`lib.kasuga.registration.stages`）
+## 3. 注册阶段与事件映射（`cn.kycraft.lattice.registration.stages`）
 
 `DefaultRegisterContextDispatchers`（通用端）与 `DefaultClientRegisterContextDispatchers`（`@BeanOnlyIn.Client`）在 Micronaut `@PostConstruct` 阶段向 `RegisterContextRegistry` 挂载如下监听器：
 
@@ -101,9 +101,9 @@
 
 ---
 
-## 4. Minecraft 注册器（`lib.kasuga.registration.minecraft`）
+## 4. Minecraft 注册器（`cn.kycraft.lattice.registration.minecraft`）
 
-本节包下的大多数类由 `modules/core/src/codeTemplate` 经 `:modules:generator` 生成到 `lib.kasuga.registration.minecraft.*`，并配套生成 `*Configurations` 接口与 `*Modifiers` 类。
+本节包下的大多数类由 `modules/core/src/codeTemplate` 经 `:modules:generator` 生成到 `cn.kycraft.lattice.registration.minecraft.*`，并配套生成 `*Configurations` 接口与 `*Modifiers` 类。
 
 ### 4.1 基类：`MinecraftDeferRegistryReg` 与 `DeferredFillHolder`
 
@@ -134,7 +134,7 @@
 #### `PayloadReg` 命名空间与端侧保护
 
 - **命名空间守卫**：`PayloadReg` 在 `ensureEntry()` 时若解析结果为 `"minecraft"` 命名空间（例如忘记调用 `setParent(registry)`），将立即抛出 `IllegalStateException`，防止误占用原版命名空间（由 `PayloadRegNamespaceTest` 覆盖）。
-- **专用服务端防护**：若配置了 `client(...)` 处理器且当前处于专用服务端（`lib.kasuga.inject.class_loader.Envs.isDedicatedServer()`），`PayloadReg` 会自动以空 lambda 占位替换客户端处理器而不求值 `clientHandlerSupplier`，避免加载客户端类。
+- **专用服务端防护**：若配置了 `client(...)` 处理器且当前处于专用服务端（`cn.kycraft.lattice.inject.class_loader.Envs.isDedicatedServer()`），`PayloadReg` 会自动以空 lambda 占位替换客户端处理器而不求值 `clientHandlerSupplier`，避免加载客户端类。
 
 #### 流体注册套件：`FluidReg`、`FluidTypeReg`、`FluidBlockReg`
 
@@ -155,7 +155,7 @@
 
 ```java
 // 1. 方块与物品（出自 BlockRegistryTest / ItemRegistryTest）
-public static final Registry REGISTRY = KasugaLibRegistry.getRegistryOf(KasugaLib.MODID);
+public static final Registry REGISTRY = LatticeRegistry.getRegistryOf(Lattice.MODID);
 
 public static final BlockReg<TestBlock> TEST_BLOCK = BlockReg.of("test_block", TestBlock::new)
         .configure(BlockRegModifiers.BlockProperties.of("destroyTime", p -> { p.destroyTime(10); return p; }))
@@ -184,16 +184,16 @@ public static final PayloadReg<TestMyClass> TEST_PAYLOAD = new PayloadReg<>("tes
 
 ---
 
-## 5. 端侧渲染注册、Kasuga 自定义注册器与工厂表
+## 5. 端侧渲染注册、Lattice 自定义注册器与工厂表
 
-### 5.1 `RenderingRegistry`（`lib.kasuga.registration.beans.rendering`）
+### 5.1 `RenderingRegistry`（`cn.kycraft.lattice.registration.beans.rendering`）
 
 `RenderingRegistry` Bean 为渲染器注册提供端侧多态实现：
 
 - `DefaultRenderingRegistry`（`@Singleton`）：服务端默认实现，调用 `registerBlockEntityRenderer` / `registerEntityRenderer` / `registerDocumentComponentRenderer` 时仅打 DEBUG 日志并安全忽略。
 - `ClientRenderingRegistry`（`@Singleton`、`@Replaces(DefaultRenderingRegistry.class)`、`@BeanOnlyIn.Client`、`implements RenderingRegistry, Configurable`）：在客户端注册到 `BlockEntityRenderers`、`EntityRenderers` 与 `DocumentItemRenderer`，并暴露客户端配置项 `ignore_block_entity_renderer`（默认 `false`）。
 
-### 5.2 Kasuga 自定义注册器（`lib.kasuga.registration.kasuga`）
+### 5.2 Lattice 自定义注册器（`cn.kycraft.lattice.registration.lattice`）
 
 | 类 | 说明 |
 |---|---|
@@ -203,7 +203,7 @@ public static final PayloadReg<TestMyClass> TEST_PAYLOAD = new PayloadReg<>("tes
 | `DocumentComponentRendererReg<T>` | 在 `BAKING_COMPLETE` 阶段向 `RenderingRegistry` 绑定 `DocumentComponentRendererSupplier<T>`，通过 `withComponent(DocumentComponentReg<?>)` 关联组件类型 |
 | `DocumentComponentTypes` | 内置组件类型：`DocumentString`、`DocumentBoolean`、`DocumentInt` |
 
-### 5.3 数据驱动工厂表：`FactoryRegistry`（`lib.kasuga.registration.factory`）
+### 5.3 数据驱动工厂表：`FactoryRegistry`（`cn.kycraft.lattice.registration.factory`）
 
 `FactoryRegistry` 维护由 `ConcurrentHashMap` 支持的静态工厂注册表，供 data-driven 内容装配查找 `type` 键（详见 [数据驱动扩展 API](data-driven/api-extension.md)）：
 

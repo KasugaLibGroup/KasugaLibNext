@@ -1,6 +1,0 @@
-{
-  "parent": "block/cube_all",
-  "textures": {
-    "all": "kasuga_lib:block/cola_still"
-  }
-}

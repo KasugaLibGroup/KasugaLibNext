@@ -4,20 +4,20 @@ plugins {
     id 'net.neoforged.moddev' version '2.0.107'
     id("com.gradleup.shadow") version '9.0.2'
     id 'idea'
-    id 'builder.kasuga.monorepo'
+    id 'builder.lattice.monorepo'
 }
 
 version = mod_version
 group = mod_group_id
 
-def rendererMods = providers.gradleProperty('kasugaRendererMods').getOrElse('true').toBoolean()
-def kasugaTestModel = providers.gradleProperty('kasugaTestModel')
+def rendererMods = providers.gradleProperty('latticeRendererMods').getOrElse('true').toBoolean()
+def latticeTestModel = providers.gradleProperty('latticeTestModel')
 // These untracked local fixtures otherwise allocate full PBR atlases in every demo.
-def includePmxFixtures = providers.gradleProperty('kasugaIncludePmxFixtures').map { it.toBoolean() }
-        .getOrElse(kasugaTestModel.getOrElse('').toLowerCase(Locale.ROOT) in ['mmd', 'pmx', 'ling', 'ling_singer'] ||
-                providers.gradleProperty('kasugaTestSkeletonRelaxation').getOrElse('false').toBoolean())
-def kasugaTestBbmodel = providers.gradleProperty('kasugaTestBbmodel')
-def kasugaTestFmtModel = providers.gradleProperty('kasugaTestFmtModel')
+def includePmxFixtures = providers.gradleProperty('latticeIncludePmxFixtures').map { it.toBoolean() }
+        .getOrElse(latticeTestModel.getOrElse('').toLowerCase(Locale.ROOT) in ['mmd', 'pmx', 'ling', 'ling_singer'] ||
+                providers.gradleProperty('latticeTestSkeletonRelaxation').getOrElse('false').toBoolean())
+def latticeTestBbmodel = providers.gradleProperty('latticeTestBbmodel')
+def latticeTestFmtModel = providers.gradleProperty('latticeTestFmtModel')
 
 repositories {
     // Add here additional repositories if required by some of the dependencies below.
@@ -34,7 +34,7 @@ useModProject(project(':modules:render-core'))
 useModProject(project(':modules:render-opengl'))
 // Keep data-driven's classes and resources in the same union mod layer as modelling and core, but do
 // not put its GAMELIBRARY jar on the runtime module path: that would export the same packages from
-// both kasuga.data.driven and kasuga_lib and fail Java module resolution before Minecraft starts.
+// both lattice.data.driven and lattice and fail Java module resolution before Minecraft starts.
 useModProject(project(':modules:data-driven'), false)
 
 
@@ -72,7 +72,7 @@ sourceSets {
             srcDir 'src/contentTesting/resources'
             if (!includePmxFixtures) {
                 for (String fixture : ['test', 'test2', 'test3', 'ling_singer']) {
-                    exclude "assets/kasuga_lib/models/pmx/${fixture}.mmd.zip"
+                    exclude "assets/lattice/models/pmx/${fixture}.mmd.zip"
                 }
             }
         }
@@ -154,9 +154,9 @@ neoForge {
     runs {
         client {
             client()
-            gameDirectory = file(providers.gradleProperty('kasugaClientDirectory').getOrElse('run/client'))
+            gameDirectory = file(providers.gradleProperty('latticeClientDirectory').getOrElse('run/client'))
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
-            def quickPlayWorld = providers.gradleProperty('kasugaQuickPlayWorld')
+            def quickPlayWorld = providers.gradleProperty('latticeQuickPlayWorld')
             if (quickPlayWorld.isPresent()) {
                 programArguments.addAll '--quickPlaySingleplayer', quickPlayWorld.get()
             }
@@ -164,17 +164,17 @@ neoForge {
 
         clientHeadless {
             client()
-            gameDirectory = file(providers.gradleProperty('kasugaClientDirectory').getOrElse('run/headless-client'))
-            systemProperty 'kasuga.headless', providers.gradleProperty('kasugaHeadlessBackend').getOrElse(
+            gameDirectory = file(providers.gradleProperty('latticeClientDirectory').getOrElse('run/headless-client'))
+            systemProperty 'lattice.headless', providers.gradleProperty('latticeHeadlessBackend').getOrElse(
                     System.getProperty('os.name').toLowerCase().contains('linux') ? 'egl' : 'hidden')
-            systemProperty 'kasuga.headless.fps', providers.gradleProperty('kasugaHeadlessFps').getOrElse('60')
-            systemProperty 'kasuga.headless.maxLifetimeSeconds', providers.gradleProperty('kasugaHeadlessMaxLifetimeSeconds').getOrElse('0')
+            systemProperty 'lattice.headless.fps', providers.gradleProperty('latticeHeadlessFps').getOrElse('60')
+            systemProperty 'lattice.headless.maxLifetimeSeconds', providers.gradleProperty('latticeHeadlessMaxLifetimeSeconds').getOrElse('0')
             systemProperty 'java.awt.headless', 'true'
-            def glfwLibrary = providers.gradleProperty('kasugaHeadlessGlfwLibrary')
+            def glfwLibrary = providers.gradleProperty('latticeHeadlessGlfwLibrary')
             if (glfwLibrary.isPresent()) systemProperty 'org.lwjgl.glfw.libname', file(glfwLibrary.get()).absolutePath
-            def quickPlayWorld = providers.gradleProperty('kasugaQuickPlayWorld')
+            def quickPlayWorld = providers.gradleProperty('latticeQuickPlayWorld')
             if (quickPlayWorld.isPresent()) programArguments.addAll '--quickPlaySingleplayer', quickPlayWorld.get()
-            def serverAddress = providers.gradleProperty('kasugaHeadlessServer')
+            def serverAddress = providers.gradleProperty('latticeHeadlessServer')
             if (serverAddress.isPresent()) programArguments.addAll '--quickPlayMultiplayer', serverAddress.get()
         }
 
@@ -182,15 +182,15 @@ neoForge {
             client()
             gameDirectory = file('run/clientProfile')
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
-            systemProperty 'kasuga.profileModel', 'true'
-            systemProperty 'kasuga.profileModel.intervalMs', '1000'
-            systemProperty 'kasuga.profileModel.animateTestBone', 'true'
-            systemProperty 'kasuga.profileModel.animateStress', 'true'
-            systemProperty 'kasuga.profileModel.animateSelection', 'small'
-            systemProperty 'kasuga.profileModel.animateBoneCount', '32'
-            systemProperty 'kasuga.profileModel.animateTranslation', '0.2'
-            systemProperty 'kasuga.modelGpuSkinning', 'true'
-            def quickPlayWorld = providers.gradleProperty('kasugaQuickPlayWorld')
+            systemProperty 'lattice.profileModel', 'true'
+            systemProperty 'lattice.profileModel.intervalMs', '1000'
+            systemProperty 'lattice.profileModel.animateTestBone', 'true'
+            systemProperty 'lattice.profileModel.animateStress', 'true'
+            systemProperty 'lattice.profileModel.animateSelection', 'small'
+            systemProperty 'lattice.profileModel.animateBoneCount', '32'
+            systemProperty 'lattice.profileModel.animateTranslation', '0.2'
+            systemProperty 'lattice.modelGpuSkinning', 'true'
+            def quickPlayWorld = providers.gradleProperty('latticeQuickPlayWorld')
             if (quickPlayWorld.isPresent()) {
                 programArguments.addAll '--quickPlaySingleplayer', quickPlayWorld.get()
             }
@@ -219,176 +219,176 @@ neoForge {
         // applies to all the run configs above
         configureEach {
             systemProperty 'forge.logging.markers', 'REGISTRIES'
-            if (providers.gradleProperty('kasugaQjDemo').getOrElse('false').toBoolean())
-                systemProperty 'kasuga.qjDemo', 'true'
-            if (providers.gradleProperty('kasugaTestModelEmitters').isPresent())
-                systemProperty 'kasuga.testModelEmitters', providers.gradleProperty('kasugaTestModelEmitters').get()
-            if (providers.gradleProperty('kasugaTestModelDepthBias').isPresent())
-                systemProperty 'kasuga.testModelDepthBias', providers.gradleProperty('kasugaTestModelDepthBias').get()
-            if (providers.gradleProperty('kasugaTestHalfVolume').isPresent())
-                systemProperty 'kasuga.testHalfVolume', providers.gradleProperty('kasugaTestHalfVolume').get()
-            if (providers.gradleProperty('kasugaTestWorldLights').isPresent())
-                systemProperty 'kasuga.testWorldLights', providers.gradleProperty('kasugaTestWorldLights').get()
-            def film = providers.gradleProperty('kasugaFilm')
+            if (providers.gradleProperty('latticeQjDemo').getOrElse('false').toBoolean())
+                systemProperty 'lattice.qjDemo', 'true'
+            if (providers.gradleProperty('latticeTestModelEmitters').isPresent())
+                systemProperty 'lattice.testModelEmitters', providers.gradleProperty('latticeTestModelEmitters').get()
+            if (providers.gradleProperty('latticeTestModelDepthBias').isPresent())
+                systemProperty 'lattice.testModelDepthBias', providers.gradleProperty('latticeTestModelDepthBias').get()
+            if (providers.gradleProperty('latticeTestHalfVolume').isPresent())
+                systemProperty 'lattice.testHalfVolume', providers.gradleProperty('latticeTestHalfVolume').get()
+            if (providers.gradleProperty('latticeTestWorldLights').isPresent())
+                systemProperty 'lattice.testWorldLights', providers.gradleProperty('latticeTestWorldLights').get()
+            def film = providers.gradleProperty('latticeFilm')
             if (film.isPresent()) {
-                systemProperty 'kasuga.film', film.get()
-                systemProperty 'kasuga.film.preview', providers.gradleProperty('kasugaFilmPreview').getOrElse('false')
-                systemProperty 'kasuga.film.ffmpeg', providers.gradleProperty('kasugaFilmFfmpeg').getOrElse('ffmpeg')
-                systemProperty 'kasuga.film.quit', providers.gradleProperty('kasugaFilmQuit').getOrElse('true')
-                systemProperty 'kasuga.film.world', providers.gradleProperty('kasugaFilmWorld').getOrElse('film-stage')
-                def shaderpack = providers.gradleProperty('kasugaFilmShaderpack')
-                if (shaderpack.isPresent()) systemProperty 'kasuga.film.shaderpack', shaderpack.get()
+                systemProperty 'lattice.film', film.get()
+                systemProperty 'lattice.film.preview', providers.gradleProperty('latticeFilmPreview').getOrElse('false')
+                systemProperty 'lattice.film.ffmpeg', providers.gradleProperty('latticeFilmFfmpeg').getOrElse('ffmpeg')
+                systemProperty 'lattice.film.quit', providers.gradleProperty('latticeFilmQuit').getOrElse('true')
+                systemProperty 'lattice.film.world', providers.gradleProperty('latticeFilmWorld').getOrElse('film-stage')
+                def shaderpack = providers.gradleProperty('latticeFilmShaderpack')
+                if (shaderpack.isPresent()) systemProperty 'lattice.film.shaderpack', shaderpack.get()
             }
-            if (providers.gradleProperty('kasugaTestModelLifecycle').isPresent())
-                systemProperty 'kasuga.testModelLifecycle', providers.gradleProperty('kasugaTestModelLifecycle').get()
-            if (providers.gradleProperty('kasugaTestModelLiveSync').isPresent())
-                systemProperty 'kasuga.testModelLiveSync', providers.gradleProperty('kasugaTestModelLiveSync').get()
+            if (providers.gradleProperty('latticeTestModelLifecycle').isPresent())
+                systemProperty 'lattice.testModelLifecycle', providers.gradleProperty('latticeTestModelLifecycle').get()
+            if (providers.gradleProperty('latticeTestModelLiveSync').isPresent())
+                systemProperty 'lattice.testModelLiveSync', providers.gradleProperty('latticeTestModelLiveSync').get()
 
-            if (providers.gradleProperty('kasugaNebulaAuto').getOrElse('false').toBoolean()) {
-                systemProperty 'kasuga.nebula.auto', 'true'
+            if (providers.gradleProperty('latticeNebulaAuto').getOrElse('false').toBoolean()) {
+                systemProperty 'lattice.nebula.auto', 'true'
             }
-            if (providers.gradleProperty('kasugaNebulaCinematic').getOrElse('false').toBoolean()) {
-                systemProperty 'kasuga.nebula.cinematic', 'true'
+            if (providers.gradleProperty('latticeNebulaCinematic').getOrElse('false').toBoolean()) {
+                systemProperty 'lattice.nebula.cinematic', 'true'
             }
-            if (providers.gradleProperty('kasugaNebulaFreshWorld').getOrElse('false').toBoolean()) {
-                systemProperty 'kasuga.nebula.freshWorld', 'true'
+            if (providers.gradleProperty('latticeNebulaFreshWorld').getOrElse('false').toBoolean()) {
+                systemProperty 'lattice.nebula.freshWorld', 'true'
             }
-            if (providers.gradleProperty('kasugaCobaltAuto').getOrElse('false').toBoolean()) {
-                systemProperty 'kasuga.cobalt.auto', 'true'
+            if (providers.gradleProperty('latticeCobaltAuto').getOrElse('false').toBoolean()) {
+                systemProperty 'lattice.cobalt.auto', 'true'
             }
-            if (providers.gradleProperty('kasugaPhysicsAuto').getOrElse('false').toBoolean()) {
-                systemProperty 'kasuga.physics.auto', 'true'
+            if (providers.gradleProperty('latticePhysicsAuto').getOrElse('false').toBoolean()) {
+                systemProperty 'lattice.physics.auto', 'true'
             }
-            if (providers.gradleProperty('kasugaNebulaRecordFrames').isPresent()) {
-                systemProperty 'kasuga.nebula.auto', 'true'
-                if (providers.gradleProperty('kasugaQuickPlayWorld').getOrElse('') == 'nebula-sim') {
-                    systemProperty 'kasuga.nebula.copiedWorld', 'true'
+            if (providers.gradleProperty('latticeNebulaRecordFrames').isPresent()) {
+                systemProperty 'lattice.nebula.auto', 'true'
+                if (providers.gradleProperty('latticeQuickPlayWorld').getOrElse('') == 'nebula-sim') {
+                    systemProperty 'lattice.nebula.copiedWorld', 'true'
                 }
-                systemProperty 'kasuga.nebula.output', rootProject.file(
-                        providers.gradleProperty('kasugaNebulaOutput').getOrElse('build/nebula-sim')).absolutePath
-                systemProperty 'kasuga.nebula.recordFrames', providers.gradleProperty('kasugaNebulaRecordFrames').get()
-                systemProperty 'kasuga.nebula.captureWidth', providers.gradleProperty('kasugaNebulaCaptureWidth').getOrElse('0')
-                systemProperty 'kasuga.nebula.captureHeight', providers.gradleProperty('kasugaNebulaCaptureHeight').getOrElse('0')
-                systemProperty 'kasuga.nebula.firstFrame', providers.gradleProperty('kasugaNebulaFirstFrame').getOrElse('0')
-                systemProperty 'kasuga.nebula.captureFps', providers.gradleProperty('kasugaNebulaCaptureFps').getOrElse('30')
-                systemProperty 'kasuga.nebula.filmSamples', providers.gradleProperty('kasugaNebulaFilmSamples').getOrElse('1')
-                systemProperty 'kasuga.nebula.timeoutSeconds', providers.gradleProperty('kasugaNebulaTimeoutSeconds').getOrElse('600')
+                systemProperty 'lattice.nebula.output', rootProject.file(
+                        providers.gradleProperty('latticeNebulaOutput').getOrElse('build/nebula-sim')).absolutePath
+                systemProperty 'lattice.nebula.recordFrames', providers.gradleProperty('latticeNebulaRecordFrames').get()
+                systemProperty 'lattice.nebula.captureWidth', providers.gradleProperty('latticeNebulaCaptureWidth').getOrElse('0')
+                systemProperty 'lattice.nebula.captureHeight', providers.gradleProperty('latticeNebulaCaptureHeight').getOrElse('0')
+                systemProperty 'lattice.nebula.firstFrame', providers.gradleProperty('latticeNebulaFirstFrame').getOrElse('0')
+                systemProperty 'lattice.nebula.captureFps', providers.gradleProperty('latticeNebulaCaptureFps').getOrElse('30')
+                systemProperty 'lattice.nebula.filmSamples', providers.gradleProperty('latticeNebulaFilmSamples').getOrElse('1')
+                systemProperty 'lattice.nebula.timeoutSeconds', providers.gradleProperty('latticeNebulaTimeoutSeconds').getOrElse('600')
             }
 
-            if (kasugaTestModel.isPresent()) {
-                systemProperty 'kasuga.testModel', kasugaTestModel.get()
+            if (latticeTestModel.isPresent()) {
+                systemProperty 'lattice.testModel', latticeTestModel.get()
             }
-            if (kasugaTestBbmodel.isPresent()) {
-                systemProperty 'kasuga.testBbmodel', kasugaTestBbmodel.get()
+            if (latticeTestBbmodel.isPresent()) {
+                systemProperty 'lattice.testBbmodel', latticeTestBbmodel.get()
             }
-            if (kasugaTestFmtModel.isPresent()) {
-                systemProperty 'kasuga.testFmtModel', kasugaTestFmtModel.get()
+            if (latticeTestFmtModel.isPresent()) {
+                systemProperty 'lattice.testFmtModel', latticeTestFmtModel.get()
             }
-            def frameOutputSmoke = providers.gradleProperty('kasugaTestFrameOutput')
+            def frameOutputSmoke = providers.gradleProperty('latticeTestFrameOutput')
             if (frameOutputSmoke.isPresent()) {
-                systemProperty 'kasuga.testFrameOutput', frameOutputSmoke.get()
+                systemProperty 'lattice.testFrameOutput', frameOutputSmoke.get()
             }
-            def worldUiInputSmoke = providers.gradleProperty('kasugaTestWorldUiInput')
-            if (worldUiInputSmoke.isPresent()) systemProperty 'kasuga.testWorldUiInput', worldUiInputSmoke.get()
-            def minecraftPreviewSmoke = providers.gradleProperty('kasugaTestMinecraftPreview')
-            if (minecraftPreviewSmoke.isPresent()) systemProperty 'kasuga.testMinecraftPreview', minecraftPreviewSmoke.get()
-            def worldDisplaySmoke = providers.gradleProperty('kasugaTestWorldDisplay')
-            if (worldDisplaySmoke.isPresent()) systemProperty 'kasuga.testWorldDisplay', worldDisplaySmoke.get()
-            def worldDisplayOutput = providers.gradleProperty('kasugaWorldDisplayOutput')
-            if (worldDisplayOutput.isPresent()) systemProperty 'kasuga.worldDisplay.output', rootProject.file(worldDisplayOutput.get()).absolutePath
-            def minecraftPreviewInteractive = providers.gradleProperty('kasugaMinecraftPreviewInteractive')
-            if (minecraftPreviewInteractive.isPresent()) systemProperty 'kasuga.minecraftPreview.interactive', minecraftPreviewInteractive.get()
-            def minecraftPreviewOutput = providers.gradleProperty('kasugaMinecraftPreviewOutput')
-            if (minecraftPreviewOutput.isPresent()) systemProperty 'kasuga.minecraftPreview.output', rootProject.file(minecraftPreviewOutput.get()).absolutePath
-            def cameraPerformance = providers.gradleProperty('kasugaTestCameraPerformance')
-            if (cameraPerformance.isPresent()) systemProperty 'kasuga.testCameraPerformance', cameraPerformance.get()
-            if (providers.gradleProperty('kasugaTestCameraFps').isPresent())
-                systemProperty 'kasuga.testCameraFps', providers.gradleProperty('kasugaTestCameraFps').get()
-            def cameraMotion = providers.gradleProperty('kasugaTestCameraMotion')
-            if (cameraMotion.isPresent()) systemProperty 'kasuga.testCameraMotion', cameraMotion.get()
-            def cameraAnimation = providers.gradleProperty('kasugaTestCameraAnimation')
-            if (cameraAnimation.isPresent()) systemProperty 'kasuga.testCameraAnimation', cameraAnimation.get()
-            def cameraTypes = providers.gradleProperty('kasugaTestCameraTypes')
-            if (cameraTypes.isPresent()) systemProperty 'kasuga.testCameraTypes', cameraTypes.get()
-            def cameraFilter = providers.gradleProperty('kasugaTestCameraFilter')
-            if (cameraFilter.isPresent()) systemProperty 'kasuga.testCameraFilter', cameraFilter.get()
-            def anchorEquipment = providers.gradleProperty('kasugaTestAnchorEquipment')
-            if (anchorEquipment.isPresent()) systemProperty 'kasuga.testAnchorEquipment', anchorEquipment.get()
-            def wardrobeDemo = providers.gradleProperty('kasugaWardrobeDemo')
-            if (wardrobeDemo.isPresent()) systemProperty 'kasuga.wardrobeDemo', wardrobeDemo.get()
-            def wardrobeCapture = providers.gradleProperty('kasugaWardrobeCapture')
-            if (wardrobeCapture.isPresent()) systemProperty 'kasuga.wardrobeCapture', wardrobeCapture.get()
-            def wardrobeShaderPack = providers.gradleProperty('kasugaWardrobeShaderPack')
-            if (wardrobeShaderPack.isPresent()) systemProperty 'kasuga.wardrobeShaderPack', rootProject.file(wardrobeShaderPack.get()).absolutePath
-            def wardrobeShaderSmoke = providers.gradleProperty('kasugaWardrobeShaderSmoke')
-            if (wardrobeShaderSmoke.isPresent()) systemProperty 'kasuga.wardrobeShaderSmoke', wardrobeShaderSmoke.get()
-            def wardrobeShaderPreview = providers.gradleProperty('kasugaWardrobeShaderPreview')
-            if (wardrobeShaderPreview.isPresent()) systemProperty 'kasuga.wardrobeShaderPreview', wardrobeShaderPreview.get()
-            def cloudSmoke = providers.gradleProperty('kasugaTestCloud')
-            if (cloudSmoke.isPresent()) systemProperty 'kasuga.testCloud', cloudSmoke.get()
-            def skyCloudSmoke = providers.gradleProperty('kasugaTestSkyCloud')
-            if (skyCloudSmoke.isPresent()) systemProperty 'kasuga.testSkyCloud', skyCloudSmoke.get()
-            def dualCameraDebug = providers.gradleProperty('kasugaDebugDualCamera')
-            if (dualCameraDebug.isPresent()) systemProperty 'kasuga.debugDualCamera', dualCameraDebug.get()
-            def multiWindowDebug = providers.gradleProperty('kasugaDebugMultiWindow')
-            if (multiWindowDebug.isPresent()) systemProperty 'kasuga.debugMultiWindow', multiWindowDebug.get()
-            def windowSmoke = providers.gradleProperty('kasugaTestFrameWindows')
-            if (windowSmoke.isPresent()) systemProperty 'kasuga.testFrameWindows', windowSmoke.get()
-            def headlessSmoke = providers.gradleProperty('kasugaTestHeadless')
-            if (headlessSmoke.isPresent()) systemProperty 'kasuga.testHeadless', headlessSmoke.get()
-            def resourceSmoke = providers.gradleProperty('kasugaTestResources')
-            if (resourceSmoke.isPresent()) systemProperty 'kasuga.testResources', resourceSmoke.get()
-            def skeletonRelaxationSmoke = providers.gradleProperty('kasugaTestSkeletonRelaxation')
-            if (skeletonRelaxationSmoke.isPresent()) systemProperty 'kasuga.smokeSkeletonRelaxation', skeletonRelaxationSmoke.get()
-            def graalShaderSmoke = providers.gradleProperty('kasugaTestGraalShader')
+            def worldUiInputSmoke = providers.gradleProperty('latticeTestWorldUiInput')
+            if (worldUiInputSmoke.isPresent()) systemProperty 'lattice.testWorldUiInput', worldUiInputSmoke.get()
+            def minecraftPreviewSmoke = providers.gradleProperty('latticeTestMinecraftPreview')
+            if (minecraftPreviewSmoke.isPresent()) systemProperty 'lattice.testMinecraftPreview', minecraftPreviewSmoke.get()
+            def worldDisplaySmoke = providers.gradleProperty('latticeTestWorldDisplay')
+            if (worldDisplaySmoke.isPresent()) systemProperty 'lattice.testWorldDisplay', worldDisplaySmoke.get()
+            def worldDisplayOutput = providers.gradleProperty('latticeWorldDisplayOutput')
+            if (worldDisplayOutput.isPresent()) systemProperty 'lattice.worldDisplay.output', rootProject.file(worldDisplayOutput.get()).absolutePath
+            def minecraftPreviewInteractive = providers.gradleProperty('latticeMinecraftPreviewInteractive')
+            if (minecraftPreviewInteractive.isPresent()) systemProperty 'lattice.minecraftPreview.interactive', minecraftPreviewInteractive.get()
+            def minecraftPreviewOutput = providers.gradleProperty('latticeMinecraftPreviewOutput')
+            if (minecraftPreviewOutput.isPresent()) systemProperty 'lattice.minecraftPreview.output', rootProject.file(minecraftPreviewOutput.get()).absolutePath
+            def cameraPerformance = providers.gradleProperty('latticeTestCameraPerformance')
+            if (cameraPerformance.isPresent()) systemProperty 'lattice.testCameraPerformance', cameraPerformance.get()
+            if (providers.gradleProperty('latticeTestCameraFps').isPresent())
+                systemProperty 'lattice.testCameraFps', providers.gradleProperty('latticeTestCameraFps').get()
+            def cameraMotion = providers.gradleProperty('latticeTestCameraMotion')
+            if (cameraMotion.isPresent()) systemProperty 'lattice.testCameraMotion', cameraMotion.get()
+            def cameraAnimation = providers.gradleProperty('latticeTestCameraAnimation')
+            if (cameraAnimation.isPresent()) systemProperty 'lattice.testCameraAnimation', cameraAnimation.get()
+            def cameraTypes = providers.gradleProperty('latticeTestCameraTypes')
+            if (cameraTypes.isPresent()) systemProperty 'lattice.testCameraTypes', cameraTypes.get()
+            def cameraFilter = providers.gradleProperty('latticeTestCameraFilter')
+            if (cameraFilter.isPresent()) systemProperty 'lattice.testCameraFilter', cameraFilter.get()
+            def anchorEquipment = providers.gradleProperty('latticeTestAnchorEquipment')
+            if (anchorEquipment.isPresent()) systemProperty 'lattice.testAnchorEquipment', anchorEquipment.get()
+            def wardrobeDemo = providers.gradleProperty('latticeWardrobeDemo')
+            if (wardrobeDemo.isPresent()) systemProperty 'lattice.wardrobeDemo', wardrobeDemo.get()
+            def wardrobeCapture = providers.gradleProperty('latticeWardrobeCapture')
+            if (wardrobeCapture.isPresent()) systemProperty 'lattice.wardrobeCapture', wardrobeCapture.get()
+            def wardrobeShaderPack = providers.gradleProperty('latticeWardrobeShaderPack')
+            if (wardrobeShaderPack.isPresent()) systemProperty 'lattice.wardrobeShaderPack', rootProject.file(wardrobeShaderPack.get()).absolutePath
+            def wardrobeShaderSmoke = providers.gradleProperty('latticeWardrobeShaderSmoke')
+            if (wardrobeShaderSmoke.isPresent()) systemProperty 'lattice.wardrobeShaderSmoke', wardrobeShaderSmoke.get()
+            def wardrobeShaderPreview = providers.gradleProperty('latticeWardrobeShaderPreview')
+            if (wardrobeShaderPreview.isPresent()) systemProperty 'lattice.wardrobeShaderPreview', wardrobeShaderPreview.get()
+            def cloudSmoke = providers.gradleProperty('latticeTestCloud')
+            if (cloudSmoke.isPresent()) systemProperty 'lattice.testCloud', cloudSmoke.get()
+            def skyCloudSmoke = providers.gradleProperty('latticeTestSkyCloud')
+            if (skyCloudSmoke.isPresent()) systemProperty 'lattice.testSkyCloud', skyCloudSmoke.get()
+            def dualCameraDebug = providers.gradleProperty('latticeDebugDualCamera')
+            if (dualCameraDebug.isPresent()) systemProperty 'lattice.debugDualCamera', dualCameraDebug.get()
+            def multiWindowDebug = providers.gradleProperty('latticeDebugMultiWindow')
+            if (multiWindowDebug.isPresent()) systemProperty 'lattice.debugMultiWindow', multiWindowDebug.get()
+            def windowSmoke = providers.gradleProperty('latticeTestFrameWindows')
+            if (windowSmoke.isPresent()) systemProperty 'lattice.testFrameWindows', windowSmoke.get()
+            def headlessSmoke = providers.gradleProperty('latticeTestHeadless')
+            if (headlessSmoke.isPresent()) systemProperty 'lattice.testHeadless', headlessSmoke.get()
+            def resourceSmoke = providers.gradleProperty('latticeTestResources')
+            if (resourceSmoke.isPresent()) systemProperty 'lattice.testResources', resourceSmoke.get()
+            def skeletonRelaxationSmoke = providers.gradleProperty('latticeTestSkeletonRelaxation')
+            if (skeletonRelaxationSmoke.isPresent()) systemProperty 'lattice.smokeSkeletonRelaxation', skeletonRelaxationSmoke.get()
+            def graalShaderSmoke = providers.gradleProperty('latticeTestGraalShader')
             if (graalShaderSmoke.isPresent()) {
-                systemProperty 'kasuga.testGraalShader', graalShaderSmoke.get()
-                systemProperty 'kasuga.testGraalShader.script', rootProject.file(
+                systemProperty 'lattice.testGraalShader', graalShaderSmoke.get()
+                systemProperty 'lattice.testGraalShader.script', rootProject.file(
                         'modules/shader-graal/src/test/resources/shaders/screen-tint.js').absolutePath
             }
-            if (providers.gradleProperty('kasugaShaderShowcase').map { it.toBoolean() }.getOrElse(false)) {
-                systemProperty 'kasuga.shaderShowcase', 'true'
-                systemProperty 'kasuga.shaderShowcase.script', rootProject.file('examples/shader-dsl/prism-scan.js').absolutePath
-                systemProperty 'kasuga.shaderShowcase.output', rootProject.file(
-                        providers.gradleProperty('kasugaShowcaseOutput').getOrElse('build/shader-showcase')).absolutePath
-                systemProperty 'kasuga.shaderShowcase.frames', providers.gradleProperty('kasugaShowcaseFrames').getOrElse('720')
-                systemProperty 'kasuga.shaderShowcase.fps', providers.gradleProperty('kasugaShowcaseFps').getOrElse('30')
-                systemProperty 'kasuga.shaderShowcase.ffmpeg', providers.gradleProperty('kasugaShowcaseFfmpeg').getOrElse('ffmpeg')
+            if (providers.gradleProperty('latticeShaderShowcase').map { it.toBoolean() }.getOrElse(false)) {
+                systemProperty 'lattice.shaderShowcase', 'true'
+                systemProperty 'lattice.shaderShowcase.script', rootProject.file('examples/shader-dsl/prism-scan.js').absolutePath
+                systemProperty 'lattice.shaderShowcase.output', rootProject.file(
+                        providers.gradleProperty('latticeShowcaseOutput').getOrElse('build/shader-showcase')).absolutePath
+                systemProperty 'lattice.shaderShowcase.frames', providers.gradleProperty('latticeShowcaseFrames').getOrElse('720')
+                systemProperty 'lattice.shaderShowcase.fps', providers.gradleProperty('latticeShowcaseFps').getOrElse('30')
+                systemProperty 'lattice.shaderShowcase.ffmpeg', providers.gradleProperty('latticeShowcaseFfmpeg').getOrElse('ffmpeg')
             }
-            def dualCameraCapture = providers.gradleProperty('kasugaDebugDualCameraCaptureFrames')
-            if (dualCameraCapture.isPresent()) systemProperty 'kasuga.debugDualCamera.captureFrames', dualCameraCapture.get()
-            def cameraIrisSmoke = providers.gradleProperty('kasugaTestCameraIris')
-            if (cameraIrisSmoke.isPresent()) systemProperty 'kasuga.testCameraIris', cameraIrisSmoke.get()
-            def worldViewSmoke = providers.gradleProperty('kasugaTestWorldViews')
+            def dualCameraCapture = providers.gradleProperty('latticeDebugDualCameraCaptureFrames')
+            if (dualCameraCapture.isPresent()) systemProperty 'lattice.debugDualCamera.captureFrames', dualCameraCapture.get()
+            def cameraIrisSmoke = providers.gradleProperty('latticeTestCameraIris')
+            if (cameraIrisSmoke.isPresent()) systemProperty 'lattice.testCameraIris', cameraIrisSmoke.get()
+            def worldViewSmoke = providers.gradleProperty('latticeTestWorldViews')
             if (worldViewSmoke.isPresent()) {
-                systemProperty 'kasuga.testWorldViews', worldViewSmoke.get()
+                systemProperty 'lattice.testWorldViews', worldViewSmoke.get()
             }
-            def transparencyProfile = providers.gradleProperty('kasugaProfileTransparency')
+            def transparencyProfile = providers.gradleProperty('latticeProfileTransparency')
             if (transparencyProfile.isPresent()) {
-                systemProperty 'kasuga.profileTransparency', transparencyProfile.get()
+                systemProperty 'lattice.profileTransparency', transparencyProfile.get()
             }
-            def transparencyDebug = providers.gradleProperty('kasugaDebugTransparency')
+            def transparencyDebug = providers.gradleProperty('latticeDebugTransparency')
             if (transparencyDebug.isPresent()) {
-                systemProperty 'kasuga.debugTransparency', transparencyDebug.get()
+                systemProperty 'lattice.debugTransparency', transparencyDebug.get()
             }
-            def stopAfterCapture = providers.gradleProperty('kasugaStopAfterCapture')
+            def stopAfterCapture = providers.gradleProperty('latticeStopAfterCapture')
             if (stopAfterCapture.isPresent()) {
-                systemProperty 'kasuga.debugTransparency.stopAfterCapture', stopAfterCapture.get()
+                systemProperty 'lattice.debugTransparency.stopAfterCapture', stopAfterCapture.get()
             }
-            def captureFrame = providers.gradleProperty('kasugaCaptureFrame')
+            def captureFrame = providers.gradleProperty('latticeCaptureFrame')
             if (captureFrame.isPresent()) {
-                systemProperty 'kasuga.debugTransparency.frame', captureFrame.get()
+                systemProperty 'lattice.debugTransparency.frame', captureFrame.get()
             }
-            def cloudCapture = providers.gradleProperty('kasugaCloudCapture')
+            def cloudCapture = providers.gradleProperty('latticeCloudCapture')
             if (cloudCapture.isPresent()) {
-                systemProperty 'kasuga.debugCloudCapture', cloudCapture.get()
+                systemProperty 'lattice.debugCloudCapture', cloudCapture.get()
             }
-            def modelCaptureFrame = providers.gradleProperty('kasugaModelCaptureFrame')
+            def modelCaptureFrame = providers.gradleProperty('latticeModelCaptureFrame')
             if (modelCaptureFrame.isPresent()) {
-                systemProperty 'kasuga.captureModelFrame', modelCaptureFrame.get()
+                systemProperty 'lattice.captureModelFrame', modelCaptureFrame.get()
             }
-            systemProperty 'kasuga.testBlockShapes',
-                    providers.gradleProperty('kasugaTestBlockShapes').getOrElse('false')
+            systemProperty 'lattice.testBlockShapes',
+                    providers.gradleProperty('latticeTestBlockShapes').getOrElse('false')
 
             logLevel = org.slf4j.event.Level.DEBUG
         }
@@ -418,9 +418,9 @@ if (rendererMods) {
         String stageToken = java.util.UUID.randomUUID().toString()
         def gameDir = neoForge.runs.named(runName).get().gameDirectory
         File mods = gameDir.dir('mods').get().asFile
-        File marker = layout.buildDirectory.file("tmp/kasuga-sodium/${runName}-${stageToken}.owned").get().asFile
+        File marker = layout.buildDirectory.file("tmp/lattice-sodium/${runName}-${stageToken}.owned").get().asFile
         def stagedFile = {
-            new File(mods, "kasuga-userdev-${ProcessHandle.current().pid()}-${stageToken}-${runName}-${sodium.name}")
+            new File(mods, "lattice-userdev-${ProcessHandle.current().pid()}-${stageToken}-${runName}-${sodium.name}")
         }
         def cleanup = tasks.register("cleanup${runName.capitalize()}Sodium") {
             doLast {
@@ -451,7 +451,7 @@ if (rendererMods) {
 
 // NeoForge's splash window starts before game mixins. Disable it before launching, not after GLFW initialization.
 tasks.register('prepareHeadlessClient') {
-    def headlessDirectory = file(providers.gradleProperty('kasugaClientDirectory').getOrElse('run/headless-client'))
+    def headlessDirectory = file(providers.gradleProperty('latticeClientDirectory').getOrElse('run/headless-client'))
     doLast {
         def config = new File(headlessDirectory, 'config/fml.toml')
         config.parentFile.mkdirs()
@@ -472,8 +472,8 @@ configurations {
 
 dependencies {
     contentTestingImplementation project(':modules:shader-graal')
-    if (providers.gradleProperty('kasugaTestGraalShader').map { it.toBoolean() }.getOrElse(false)
-            || providers.gradleProperty('kasugaShaderShowcase').map { it.toBoolean() }.getOrElse(false)) {
+    if (providers.gradleProperty('latticeTestGraalShader').map { it.toBoolean() }.getOrElse(false)
+            || providers.gradleProperty('latticeShaderShowcase').map { it.toBoolean() }.getOrElse(false)) {
         additionalRuntimeClasspath project(':modules:shader-graal')
     }
 
@@ -555,11 +555,11 @@ dependencies {
 }
 
 // Bundle the adapter without adding it to modelling's main compile classpath.
-tasks.named('jar', Jar).configure {
-    from(irisMain.output)
-}
-tasks.named('shadowJar').configure {
-    from(irisMain.output)
+tasks.withType(Jar).matching { it.name in ['jar', 'shadowJar'] }.configureEach {
+    from(irisMain.output) {
+        // The modelling resources already supply the same project license.
+        exclude 'META-INF/licenses/lattice-LICENSE.txt'
+    }
 }
 
 // The gameTest source set re-declares its resource dir (srcDir 'src/gameTest/resources') on top of Gradle's
@@ -623,27 +623,27 @@ dependencies {
     tasks.register(taskName, JavaExec) {
         group = mode == 'preview' ? 'application' : 'verification'
         description = "Runs standalone ${mode} rendering with the shared production GL core, without Minecraft."
-        mainClass = 'lib.kasuga.rendering.models.mc.backend.StandaloneRenderHarness'
+        mainClass = 'cn.kycraft.lattice.rendering.models.mc.backend.StandaloneRenderHarness'
         javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
         classpath = sourceSets.renderHarness.runtimeClasspath
-        systemProperty 'kasuga.render.commit', providers.exec {
+        systemProperty 'lattice.render.commit', providers.exec {
             workingDir rootProject.projectDir
             commandLine 'git', 'rev-parse', 'HEAD'
         }.standardOutput.asText.map { it.trim() }.get()
-        systemProperty 'kasuga.render.dirty', providers.exec {
+        systemProperty 'lattice.render.dirty', providers.exec {
             workingDir rootProject.projectDir
             commandLine 'git', 'status', '--porcelain'
         }.standardOutput.asText.map { !it.trim().isEmpty() }.get()
-        systemProperty 'kasuga.render.scene', providers.gradleProperty('kasugaRenderScene').getOrElse('model')
-        def assemblyFixtures = providers.gradleProperty('kasugaAssemblyFixtures')
-        if (assemblyFixtures.isPresent()) systemProperty 'kasuga.assembly.fixtures', rootProject.file(assemblyFixtures.get()).absolutePath
+        systemProperty 'lattice.render.scene', providers.gradleProperty('latticeRenderScene').getOrElse('model')
+        def assemblyFixtures = providers.gradleProperty('latticeAssemblyFixtures')
+        if (assemblyFixtures.isPresent()) systemProperty 'lattice.assembly.fixtures', rootProject.file(assemblyFixtures.get()).absolutePath
         if (box3dOs == 'macos') jvmArgs '-XstartOnFirstThread'
         args '--mode', mode,
                 '--report', layout.buildDirectory.file("reports/renderHarness/${mode}/report.json").get().asFile.absolutePath,
-                '--width', providers.gradleProperty('kasugaRenderWidth').getOrElse(mode == 'test' ? '64' : '1280'),
-                '--height', providers.gradleProperty('kasugaRenderHeight').getOrElse(mode == 'test' ? '64' : '720'),
-                '--frames', providers.gradleProperty('kasugaRenderFrames').getOrElse(mode == 'preview' ? '0' : '120'),
-                '--warmup', providers.gradleProperty('kasugaRenderWarmup').getOrElse('30')
+                '--width', providers.gradleProperty('latticeRenderWidth').getOrElse(mode == 'test' ? '64' : '1280'),
+                '--height', providers.gradleProperty('latticeRenderHeight').getOrElse(mode == 'test' ? '64' : '720'),
+                '--frames', providers.gradleProperty('latticeRenderFrames').getOrElse(mode == 'preview' ? '0' : '120'),
+                '--warmup', providers.gradleProperty('latticeRenderWarmup').getOrElse('30')
         // GPU execution must never be considered up-to-date based only on source files.
         outputs.upToDateWhen { false }
     }
@@ -656,10 +656,10 @@ tasks.register('modelBench', JavaExec) {
     javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
     classpath = sourceSets.jmh.runtimeClasspath
     def resultFile = layout.buildDirectory.file('reports/jmh/results.json').get().asFile
-    args providers.gradleProperty('kasugaBenchmark').getOrElse('.*(StateMachine|Multiplexer|RenderPreparation)Benchmark.*'),
+    args providers.gradleProperty('latticeBenchmark').getOrElse('.*(StateMachine|Multiplexer|RenderPreparation)Benchmark.*'),
             '-rf', 'json', '-rff', resultFile.absolutePath,
-            '-wi', providers.gradleProperty('kasugaBenchmarkWarmup').getOrElse('3'),
-            '-i', providers.gradleProperty('kasugaBenchmarkIterations').getOrElse('5'),
+            '-wi', providers.gradleProperty('latticeBenchmarkWarmup').getOrElse('3'),
+            '-i', providers.gradleProperty('latticeBenchmarkIterations').getOrElse('5'),
             '-w', '1s', '-r', '1s', '-f', '1', '-prof', 'gc', '-foe', 'true'
     doFirst { resultFile.parentFile.mkdirs() }
 }
@@ -667,19 +667,19 @@ tasks.register('modelBench', JavaExec) {
 tasks.register('modelAssemblyProbe', JavaExec) {
     group = 'verification'
     description = 'Loads optional local PMX clothing fixtures and measures common model assembly; writes a geometry-only report.'
-    mainClass = 'lib.kasuga.rendering.models.uml.loaders.assembly.ModelAssemblyProbe'
+    mainClass = 'cn.kycraft.lattice.rendering.models.uml.loaders.assembly.ModelAssemblyProbe'
     javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
     classpath = sourceSets.renderHarness.runtimeClasspath
     maxHeapSize = '4g'
-    args rootProject.file(providers.gradleProperty('kasugaAssemblyFixtures').getOrElse('missing-local-fixtures')).absolutePath,
-            providers.gradleProperty('kasugaAssemblyReport').map { rootProject.file(it).absolutePath }
+    args rootProject.file(providers.gradleProperty('latticeAssemblyFixtures').getOrElse('missing-local-fixtures')).absolutePath,
+            providers.gradleProperty('latticeAssemblyReport').map { rootProject.file(it).absolutePath }
                     .getOrElse(layout.buildDirectory.file('reports/modelAssemblyProbe/report.json').get().asFile.absolutePath),
-            providers.gradleProperty('kasugaAssemblyOrder').getOrElse('uncached-first')
+            providers.gradleProperty('latticeAssemblyOrder').getOrElse('uncached-first')
 }
 def box3dSourceDirectory = layout.projectDirectory.dir('src/main/native')
 def box3dBuildDirectory = layout.buildDirectory.dir('native/box3d')
 def box3dResourceDirectory = box3dBuildDirectory.map { it.dir('resources') }
-def box3dResourceOverlay = providers.gradleProperty('kasugaBox3DNativeResources')
+def box3dResourceOverlay = providers.gradleProperty('latticeBox3DNativeResources')
 def box3dCmakeExecutable = {
     def path = System.getenv('PATH')
     if (path == null || path.isBlank()) return null
@@ -760,7 +760,7 @@ tasks.register('configureBox3D', Exec) {
                 '-S', box3dSourceDirectory.asFile.absolutePath,
                 '-B', box3dBuildDirectory.get().asFile.absolutePath,
                 '-DCMAKE_BUILD_TYPE=Release',
-                "-DKASUGA_NATIVE_CLASSIFIER=${box3dClassifier}",
+                "-DLATTICE_NATIVE_CLASSIFIER=${box3dClassifier}",
                 "-DJAVA_HOME=${box3dJavaHome.get()}"
         // CMake persists the previous architecture across Rosetta/native builds.
         if (box3dOs == 'macos') args "-DCMAKE_OSX_ARCHITECTURES=${box3dArch == 'aarch64' ? 'arm64' : box3dArch}"
@@ -786,7 +786,7 @@ tasks.register('buildBox3D', Exec) {
         def outputDir = box3dResourceDirectory.get().file("native/${box3dClassifier}").asFile
         outputDir.mkdirs()
         commandLine box3dCmakeExecutable, '--build', box3dBuildDirectory.get().asFile.absolutePath,
-                '--config', 'Release', '--target', 'kasuga_box3d'
+                '--config', 'Release', '--target', 'lattice_box3d'
     }
 }
 
@@ -813,9 +813,9 @@ tasks.named('processResources') {
 tasks.withType(Test).configureEach {
     dependsOn tasks.named('buildBox3D')
     if (box3dCanBuild) {
-        def mappedName = System.mapLibraryName('kasuga_box3d')
+        def mappedName = System.mapLibraryName('lattice_box3d')
         def library = box3dResourceDirectory.get().file("native/${box3dClassifier}/${mappedName}").asFile
-        jvmArgumentProviders.add({ ["-Dkasuga.box3d.library=${library.absolutePath}"] } as CommandLineArgumentProvider)
+        jvmArgumentProviders.add({ ["-Dlattice.box3d.library=${library.absolutePath}"] } as CommandLineArgumentProvider)
     } else {
         useJUnitPlatform {
             excludeTags 'box3d'

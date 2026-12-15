@@ -10,7 +10,7 @@
 
 动画状态机（FSM，finite state machine）是 Mecanim 风格的分层状态机：多个 layer（状态层）并行运行，每 tick 合成各 layer 的 pose 写进模型。FSM 与它播放的动画剪辑（animation clip，一段按时间轴采样的骨骼 / morph / 材质帧轨道）都以 JSON 定义。
 
-reload 期（`/reload` 触发的资源重读）只有**一个编排者**：`ReloadOrchestrator`（data-driven 模块，包 `lib.kasuga.registration.data_driven.reload`）。它读**包栈**（pack stack，而非 jar），所以数据包可以覆盖这些文件。类型不是它硬编码的：每个已注册 `ReloadHandler` 的 `typeName()` 是一个合法顶层键；modelling 侧注册了两个 handler，对应两个顶层键：
+reload 期（`/reload` 触发的资源重读）只有**一个编排者**：`ReloadOrchestrator`（data-driven 模块，包 `cn.kycraft.lattice.registration.data_driven.reload`）。它读**包栈**（pack stack，而非 jar），所以数据包可以覆盖这些文件。类型不是它硬编码的：每个已注册 `ReloadHandler` 的 `typeName()` 是一个合法顶层键；modelling 侧注册了两个 handler，对应两个顶层键：
 
 | 顶层键 | handler（modelling） | 转调的解码器 | 内容 |
 |--------|-------------------|--------------|------|
@@ -441,12 +441,12 @@ Part 实例内的骨骼。每个 `(part, bone)` 组合在剪辑内唯一。
 
 | 层 | 位置 | 计费对象 |
 |----|------|----------|
-| 逐 handler（清桶） | `runClear` `:250-261` | 库 mod（`KasugaLib.MODID`） |
+| 逐 handler（清桶） | `runClear` `:250-261` | 库 mod（`Lattice.MODID`） |
 | 逐文件（读 / 解码） | `readAndDispatch` `:405-415` | 文件所在命名空间 |
 | 逐命名空间（发现机制） | `collectNamespace` `:266-288` | 该命名空间 |
 | 逐条目（注册） | `register` `:507-526` | 条目所在命名空间 |
 | 逐 handler（收尾复核） | `runAfterReload` `:530-538` | 库 mod（无更细归属时） |
-| 兜底（无归属可计） | `reload()` `:186-193` | 库 mod（`KasugaLib.MODID`） |
+| 兜底（无归属可计） | `reload()` `:186-193` | 库 mod（`Lattice.MODID`） |
 
 测试 `ReloadOrchestratorExceptionBoundaryTest`：`uppercaseIndexPathIsRejectedAndTheCycleContinues`、`throwingFileIsIsolatedAndTheNextFileStillLoads`、`wholeCycleFailureIsCaughtAndRecordedAgainstTheLibraryMod`。整轮全部失败时桶保持空——空是真实结果，错误留在桶里（类 Javadoc `:106-114`）。
 
@@ -464,7 +464,7 @@ Part 实例内的骨骼。每个 `(part, bone)` 组合在剪辑内唯一。
 
 ### 8.6 诊断走域/源键维（`Domain.RELOAD_DATA`）
 
-`ReloadOrchestrator.reportError`（`:566-573`）与两个 handler 的 `reportError` / `reportWarning` 都调 `Diagnostics.report(Diagnostics.Domain.RELOAD_DATA, namespace, ...)`，`namespace` = 出错文件所在的命名空间。reload 期的诊断走**域/源键维**（`Domain.RELOAD_DATA`，键 = 命名空间），与注册期的 mod 维分开；`runCycle` 开头按轮清空该维，不累积（`Diagnostics.clear(Domain.RELOAD_DATA)`，`:208`）。读取用 `/kasuga_data errors [mod]`（同时列出两维）；细节见 [`data-driven/README.md`](data-driven/README.md) 第 6、13 节。
+`ReloadOrchestrator.reportError`（`:566-573`）与两个 handler 的 `reportError` / `reportWarning` 都调 `Diagnostics.report(Diagnostics.Domain.RELOAD_DATA, namespace, ...)`，`namespace` = 出错文件所在的命名空间。reload 期的诊断走**域/源键维**（`Domain.RELOAD_DATA`，键 = 命名空间），与注册期的 mod 维分开；`runCycle` 开头按轮清空该维，不累积（`Diagnostics.clear(Domain.RELOAD_DATA)`，`:208`）。读取用 `/lattice_data errors [mod]`（同时列出两维）；细节见 [`data-driven/README.md`](data-driven/README.md) 第 6、13 节。
 
 > reload 期还会对**未知顶层键**给出反向提示：若这些字段其实是注册内容（如 `blocks` / `items` / `registry_groups`），把文件改列到 `on_register`（`dispatch`，`:439-446`）。提示里的注册类型示例运行时从 `TypeHandlerRegistry` 派生。
 

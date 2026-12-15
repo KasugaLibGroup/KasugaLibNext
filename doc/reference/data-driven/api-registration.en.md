@@ -1,13 +1,13 @@
 # Data-driven registration-phase API (JsonTreeBuilder, index, and content dispatch)
 
-> This page is a reference (for looking things up). Its subject is the KasugaLibNext data-driven Java API: classes, methods, signatures, call timing, and failure behavior.
+> This page is a reference (for looking things up). Its subject is the Lattice data-driven Java API: classes, methods, signatures, call timing, and failure behavior.
 > Applies to: Minecraft 1.21.1 / NeoForge 21.1.203 / Parchment 2024.11.17 / Java 21. Signatures and line numbers refer to the current working tree (`modules/data-driven`, `modules/core`, and `modules/modelling`), covering both the v2 multi-source build pipeline (`DataDrivenRegistrationProviders`, `ContentSourceFactory.snapshot`, `DataDrivenBuildPipeline`) and the legacy single-mod entry point (`JsonTreeBuilder`).
 > Boundary: which key a JSON field is written under, what type it has, and whether it is required all belong to [schema.md](schema.md); the getting-started tutorial belongs to [intro.md](../../guides/data-driven/intro.md), and the steps for content authors and extension authors belong to [guide-content.md](../../guides/data-driven/guide-content.md) / [guide-extension.md](../../guides/data-driven/guide-extension.md).
 > Terminology: a **domain** is one of the two arrays in the index manifest, `on_register` (registration domain) and `on_reload` (reload domain); a **bucket** holds legacy registration diagnostics (mod dimension, keyed by mod id) or reload diagnostics (`RELOAD_DATA[<namespace>]`), whereas the v2 multi-source pipeline produces structured `BuildDiagnostic` values instead of writing to `Diagnostics`.
 
 ## 1. Module and package structure
 
-Code root: `modules/data-driven/src/main/java/lib/kasuga/registration/data_driven/`.
+Code root: `modules/data-driven/src/main/java/cn/kycraft/lattice/registration/data_driven/`.
 
 ```text
 data_driven/
@@ -27,7 +27,7 @@ data_driven/
 │   └── EffectiveId.java                  # id normalization (of / ofLegacy)
 ├── diagnostics/
 │   ├── Diagnostics.java                  # diagnostic facade (mod dimension + domain/source-key dimension)
-│   └── DataDiagnosticsCommands.java      # /kasuga_data errors [mod]
+│   └── DataDiagnosticsCommands.java      # /lattice_data errors [mod]
 ├── handler/
 │   ├── MetaTypeHandler.java              # marker base class
 │   ├── RegistryGroupDef.java / RegistryGroupHandler.java    # registry_groups, PHASE_GROUPS
@@ -77,9 +77,9 @@ data_driven/
 
 Related external modules:
 
-- `modules/core/src/main/java/lib/kasuga/core/resource/`: `ResourceSource`, `ResourceSnapshot`, `FixedResourceSource`, `ResourceSources`, `ResourceSourceDescriptor`, `InputPolicy`, `StrictResourceJson`, `ApprovedResourcePacks`, `MappedPackResources`; plus `lib.kasuga.registration.RegistryGroup` (`dispatchWhen`) and `lib.kasuga.registration.factory.FactoryRegistry`.
-- `modules/modelling/src/main/java/lib/kasuga/rendering/models/mc/dynamic/fsm/`: `FsmReloadHandler`, `FsmClipsReloadHandler`, `FsmReloadHandlerRegistrar`, `FsmBlockEntityFactories`, `StateMachineDefinitionLoader`, `AnimationClipLoader`.
-- `modules/modelling/src/main/java/lib/kasuga/rendering/models/mc/proxies/`: `ProxyModelBlockFactories` (`proxy_model` / `proxy_model_be`), `ProxyModelBlock`, `ProxyModelBlockEntity`, `ProxyModelSelection`, `CompiledModelGroup`, `CompiledModelPart`, `ProxyCommands` (`/kasuga_proxy list`).
+- `modules/core/src/main/java/cn/kycraft/lattice/core/resource/`: `ResourceSource`, `ResourceSnapshot`, `FixedResourceSource`, `ResourceSources`, `ResourceSourceDescriptor`, `InputPolicy`, `StrictResourceJson`, `ApprovedResourcePacks`, `MappedPackResources`; plus `cn.kycraft.lattice.registration.RegistryGroup` (`dispatchWhen`) and `cn.kycraft.lattice.registration.factory.FactoryRegistry`.
+- `modules/modelling/src/main/java/cn/kycraft/lattice/rendering/models/mc/dynamic/fsm/`: `FsmReloadHandler`, `FsmClipsReloadHandler`, `FsmReloadHandlerRegistrar`, `FsmBlockEntityFactories`, `StateMachineDefinitionLoader`, `AnimationClipLoader`.
+- `modules/modelling/src/main/java/cn/kycraft/lattice/rendering/models/mc/proxies/`: `ProxyModelBlockFactories` (`proxy_model` / `proxy_model_be`), `ProxyModelBlock`, `ProxyModelBlockEntity`, `ProxyModelSelection`, `CompiledModelGroup`, `CompiledModelPart`, `ProxyCommands` (`/lattice_proxy list`).
 
 Dependency direction: `modelling → data-driven → core`. `data-driven` does not depend on `modelling`.
 
@@ -101,7 +101,7 @@ Execution order (one call):
 
 1. `ensureHandlersRegistered()` (`:57`), idempotent, registers `DataDrivenBlockFactory` and the four built-in `TypeHandler`s once.
 2. `clearLoadingErrors(modId)` (`:69`), clears only that mod's bucket.
-3. Locate the index directory `data/<modId>/kasuga_lib/data_driven/` (`findIndexDir`, `:797`).
+3. Locate the index directory `data/<modId>/lattice/data_driven/` (`findIndexDir`, `:797`).
 4. Read the index manifests one by one (`listIndexFiles` scans the directory, `readIndexManifest` parses), then aggregate them (`resolveIndexManifests`).
 5. Parse only the content files `on_register` points at; `on_reload` is recognized and validated here, but not parsed (`:106-117`).
 6. Resolve duplicate ids before any apply side effect (`:125`).
@@ -148,7 +148,7 @@ Within the same phase in `JsonTreeBuilder`, order follows `TypeHandlerRegistry` 
 
 ## 3. Index API
 
-Index directory: `data/<modId>/kasuga_lib/data_driven/`. Every `.json` under it is a manifest, and a manifest declares only content-file paths, never types.
+Index directory: `data/<modId>/lattice/data_driven/`. Every `.json` under it is a manifest, and a manifest declares only content-file paths, never types.
 
 ### 3.1 IndexManifest
 
@@ -230,7 +230,7 @@ public static String[] indexDirectorySegments(String modId)       // JsonTreeBui
 
 `validateSourcePath`: returns `null` when legal (non-empty, relative without leading `/`, ends in `.json`, no empty segment, no `.` or `..`), otherwise a reason string. Pure JVM function.
 
-`indexDirectorySegments`: returns a fresh array `{"data", modId, "kasuga_lib", "data_driven"}`. `ReloadOrchestrator.indexResourcePath` drops the first two segments to yield `kasuga_lib/data_driven`.
+`indexDirectorySegments`: returns a fresh array `{"data", modId, "lattice", "data_driven"}`. `ReloadOrchestrator.indexResourcePath` drops the first two segments to yield `lattice/data_driven`.
 
 ## 4. Content dispatch and apply
 
@@ -350,12 +350,12 @@ public static final class Attachment implements AutoCloseable {
 
 v2 production wiring separates physical capture from registration-time reading across `modules/core` and `modules/data-driven`:
 
-1. **Platform capture layer (`modules/core`, `lib.kasuga.core.resource.source`)**:
+1. **Platform capture layer (`modules/core`, `cn.kycraft.lattice.core.resource.source`)**:
    - `ResourceSourceDescriptor(String ownerId, String sourceId, String rootId, int rank, Origin origin)` (`ResourceSourceDescriptor.java:6-16`): unique platform identity; IDs forbid colons (`ResourcePaths.id`), `rank >= 0`, `origin` is `EXTERNAL`, `MC_MANAGED`, or `DERIVED`.
    - `ResourceSource` (`ResourceSource.java:5-9`): constructed via `ResourceSources.mod`, `directory`, `readOnlyDirectory`, `archive`, or `vfs`. `ResourceSources.fixed(descriptor, source, policy)` (`ResourceSources.java:94-118`) immediately captures an immutable `baseline` snapshot and closes the underlying live source, returning a `FixedResourceSource` whose subsequent `capture()` calls emit independent `ResourceSnapshot`s.
    - `ResourceSnapshot` (`ResourceSnapshot.java:17-187`): immutable captured bytes (stored in memory up to `InputPolicy.memoryThresholdBytes`, or spooled to private temp files above that); reference-counted `open()` / `lease()` lets in-flight streams finish after `snapshot.close()` while rejecting new leases (`STALE_REFERENCE`).
    - `InputPolicy.DEFAULT` (`InputPolicy.java:6`): 8 MiB max JSON file, 256 MiB max regular file, 1 GiB max total per snapshot, 50,000 max files, max JSON depth 64, 1 MiB memory threshold.
-2. **Registration view layer (`modules/data-driven`, `lib.kasuga.registration.data_driven.source`)**: `ContentSource` exposes a single captured root to `DataDrivenBuildPipeline`.
+2. **Registration view layer (`modules/data-driven`, `cn.kycraft.lattice.registration.data_driven.source`)**: `ContentSource` exposes a single captured root to `DataDrivenBuildPipeline`.
 
 ### 17.2 ContentSource and supporting value types
 
@@ -367,7 +367,7 @@ public interface ContentSource extends AutoCloseable {
     Optional<InputStream> open(LogicalPath path) throws IOException;  // :24
     boolean exists(LogicalPath path);                             // :26
     List<LocatedFile> files();                                    // :31 immutable, path-sorted
-    default List<LocatedFile> indexes()                           // :37 data/<ns>/kasuga_lib/data_driven/*.json
+    default List<LocatedFile> indexes()                           // :37 data/<ns>/lattice/data_driven/*.json
     default InputStream requireOpen(LogicalPath path) throws IOException; // :44 throws NOT_FOUND if absent
     @Override default void close() throws IOException
 }
@@ -407,7 +407,7 @@ Supporting types:
   - duplicate `logicalPath` values are rejected (`:43-47`);
   - files are sorted by `path` and retain `uri`, `revision`, `tags`, and `size`.
 - **`declaredIndexes` semantics** (`:40, 121-129`):
-  - `null`: falls back to `ContentSource.super.indexes()`, discovering `data/<declared-ns>/kasuga_lib/data_driven/*.json`;
+  - `null`: falls back to `ContentSource.super.indexes()`, discovering `data/<declared-ns>/lattice/data_driven/*.json`;
   - non-null collection: filters `indexes()` to files whose path is in `declaredIndexes` (an empty collection explicitly yields zero manifests for pure asset/data roots). Does **not** prune `files()` or `open()`, and does not validate that declared paths exist.
 - **Ownership & close semantics**: `SnapshotContentSource` owns the supplied `ResourceSnapshot` and calls `snapshot.close()` on `close()` (`:132-137`). Calling `open`, `exists`, or `files` after close throws `IllegalStateException` (`:139-144`). Never pass the same `ResourceSnapshot` to two owners; capture separate snapshots from a `FixedResourceSource` when sharing bytes across consumers.
 
@@ -566,10 +566,10 @@ Registers session-end `BuildFinalizer`s keyed by `hostModId` (`ConcurrentHashMap
 |---|---|---|
 | Registration hook | `JsonTreeIntegration` falls back to `buildForMod(modId)` | `DataDrivenRegistrationProviders.install(modId, provider)` |
 | Source & snapshot | Scans mod JAR files directly | `ResourceSources.fixed` → `ResourceSnapshot` → `ContentSourceFactory.snapshot` |
-| Index selection | Scans all `data/<mod>/kasuga_lib/data_driven/*.json` | Default scan, or exact `declaredIndexes` (Scene indexing) |
+| Index selection | Scans all `data/<mod>/lattice/data_driven/*.json` | Default scan, or exact `declaredIndexes` (Scene indexing) |
 | JSON decoding | Tolerant Gson | `BuildOptions.STRICT` uses `StrictResourceJson` (rejects duplicate keys, comments, trailing commas, malformed UTF-8) |
 | `minecraft:` ids | `EffectiveId.ofLegacy` rewrites to `<hostModId>:path` | `STRICT` uses `EffectiveId.of` preserving `minecraft:` and rejects bare ids |
-| Diagnostics | `JsonTreeBuilder.getLoadingErrors` / `Diagnostics` / `/kasuga_data errors` | `PreparedContent.diagnostics()` / `BuildResult.diagnostics()` (`BuildDiagnostic`) |
+| Diagnostics | `JsonTreeBuilder.getLoadingErrors` / `Diagnostics` / `/lattice_data errors` | `PreparedContent.diagnostics()` / `BuildResult.diagnostics()` (`BuildDiagnostic`) |
 
 
 > Other pages in the data-driven section: [Registration-phase API](api-registration.md) · [Extension API](api-extension.md) · [Diagnostics API](api-diagnostics.md) · [Reload API](api-reload.md) · [Section index](README.md)

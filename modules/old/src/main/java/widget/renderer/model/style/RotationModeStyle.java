@@ -1,9 +1,9 @@
-package lib.kasuga.widget.renderer.model.style;
+package cn.kycraft.lattice.widget.renderer.model.style;
 
-import lib.kasuga.widget.dom.DomElement;
-import lib.kasuga.widget.dom.style.StyleMap;
-import lib.kasuga.widget.renderer.model.ModelElementRenderer;
-import lib.kasuga.widget.renderer.model.RotationMode;
+import cn.kycraft.lattice.widget.dom.DomElement;
+import cn.kycraft.lattice.widget.dom.style.StyleMap;
+import cn.kycraft.lattice.widget.renderer.model.ModelElementRenderer;
+import cn.kycraft.lattice.widget.renderer.model.RotationMode;
 import net.minecraft.world.phys.Vec3;
 
 public class RotationModeStyle extends Style3D<RotationMode> {

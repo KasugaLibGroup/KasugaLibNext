@@ -43,7 +43,7 @@ handle.hide() / show() / markRenderedThisFrame();
 
 ```java
 // ① 本地数据驱动：按定义 id 构建，逻辑端拿绑定对象 tick
-var binding = handle.attachLocalStateMachine(Id.of("kasuga_lib", "door"));
+var binding = handle.attachLocalStateMachine(Id.of("lattice", "door"));
 if (binding != null) {
     binding.machine().mutableVars().set(OPEN, true);  // 逻辑端触发转移
     binding.tick();                                   // BE/Entity 的 game tick 里调
@@ -105,7 +105,7 @@ public class MyEntityRenderer extends UmlModelEntityRenderer<MyEntity> {
     public MyEntityRenderer(EntityRendererProvider.Context ctx) { super(ctx); }
 
     @Override protected ModelInstance resolveModel(MyEntity entity) {
-        return entity.getKasugaModel();   // 宿主持有的实例
+        return entity.getLatticeModel();   // 宿主持有的实例
     }
 
     @Override protected ResourceLocation modelTexture(MyEntity entity) {
@@ -126,7 +126,7 @@ public class MyEntityRenderer extends UmlModelEntityRenderer<MyEntity> {
 ```java
 BlockEntityRenderers.register(MY_BE_TYPE,
         context -> new UmlBlockEntityRenderer<>(context,
-                be -> be.getKasugaRender().getModelInstance("main")));
+                be -> be.getLatticeRender().getModelInstance("main")));
 ```
 
 同样配合 `VANILLA_RENDERER` 模式挂载。`getViewDistance` 可在构造时调整。
@@ -156,7 +156,7 @@ BlockEntityRenderers.register(MY_BE_TYPE,
 vanilla pass: entities + block entities
   └─ EntityRenderer.render / BER.render
        └─ ModelRenderScheduler.markRenderedThisFrame(instance)
-kasuga pipelines:
+lattice pipelines:
   └─ AFTER_ENTITIES (priority 0 → 1)
        ├─ OPAQUE: no blend + depth write
        └─ MASK: alpha discard + depth write
@@ -187,4 +187,4 @@ instance.setAnimationLod(new AnimationLod(32, 0.05f, 3));
 多个视图共享采样，后出现的近景机位会让下一帧恢复采样。物理、根变换驱动和独立动画渲染接口保留原采样方式。
 逻辑 tick 的频率保持不变。默认值为 `AnimationLod.EVERY_FRAME`。
 
-运行 `./gradlew :modules:modelling:modelBench -PkasugaBenchmark=FlatModelBenchmark` 可测量 64 根骨骼、6,144 个顶点的模型初始化、CPU 蒙皮和 GPU 矩阵准备。`RenderPreparationBenchmark` 包含 64 和 512 根骨骼的 tick 测试。两组都不含实际绘制时间。
+运行 `./gradlew :modules:modelling:modelBench -PlatticeBenchmark=FlatModelBenchmark` 可测量 64 根骨骼、6,144 个顶点的模型初始化、CPU 蒙皮和 GPU 矩阵准备。`RenderPreparationBenchmark` 包含 64 和 512 根骨骼的 tick 测试。两组都不含实际绘制时间。

@@ -16,7 +16,7 @@ import zlib
 
 
 ROOT = Path(__file__).resolve().parents[1]
-ASSET_DIR = ROOT / "modules/modelling/src/contentTesting/resources/assets/kasuga_demo/models"
+ASSET_DIR = ROOT / "modules/modelling/src/contentTesting/resources/assets/lattice_demo/models"
 OBJ_PATH = ASSET_DIR / "constitution_starship.obj"
 MTL_PATH = ASSET_DIR / "constitution_starship.mtl"
 SHUTTLE_PATH = ASSET_DIR / "shuttle_seven.obj"

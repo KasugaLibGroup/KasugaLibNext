@@ -45,7 +45,7 @@
 | 主题 | 原理文档 |
 | --- | --- |
 | 内容树、属性转换、工厂与注册分派概览 | [数据驱动注册](data-driven-registration.md) |
-| v2 固定来源、双注册入口、四数据域与关键不变量总览 | [KasugaLib 数据驱动系统](data-driven/README.md) |
+| v2 固定来源、双注册入口、四数据域与关键不变量总览 | [Lattice 数据驱动系统](data-driven/README.md) |
 | 固定来源、注册域、reload 域、`prepare`/`build` 与启动时序 | [概念与生命周期](data-driven/01-concepts-lifecycle.md) |
 | 标准布局、Scene indexing、main/parcel roots、manifest 与严格 JSON | [索引与 JSON 格式](data-driven/02-index-and-content-format.md) |
 | `TypeHandler` 生命周期、identity、依赖可见性、校验与 registry claims | [TypeHandler 与预检](data-driven/03-handlers-and-preflight.md) |

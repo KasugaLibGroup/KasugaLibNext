@@ -1,7 +1,7 @@
 # Anchor 与 Minecraft 装备挂接
 
 原理见 [模型子系统](../explanation/model-subsystems.md)。核心 Anchor 只依赖通用骨骼和 Transform，
-Minecraft 物品接入位于 `lib.kasuga.rendering.models.mc.api.McModelEquipment`。
+Minecraft 物品接入位于 `cn.kycraft.lattice.rendering.models.mc.api.McModelEquipment`。
 
 ## 两类附件
 
@@ -127,7 +127,7 @@ close 释放绑定和实体供应器，不关闭模型、物品 renderer 或 buf
 
 ```sh
 ./gradlew :modules:modelling:modelUnitTest
-./gradlew :modules:modelling:runClientHeadless -PkasugaClientDirectory=/absolute/path/to/isolated-client -PkasugaQuickPlayWorld=fixture -PkasugaTestAnchorEquipment=true
+./gradlew :modules:modelling:runClientHeadless -PlatticeClientDirectory=/absolute/path/to/isolated-client -PlatticeQuickPlayWorld=fixture -PlatticeTestAnchorEquipment=true
 ```
 
 成功标识为 `ANCHOR_EQUIPMENT_SMOKE_PASS`，报告在 `debug/anchor-equipment.json`。

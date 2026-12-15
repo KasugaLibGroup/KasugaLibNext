@@ -137,17 +137,17 @@ Target publication 一起提交。内容模组只需要提供输入、控制器�
 ## 当前边界
 
 Scope 不调度 Minecraft 渲染、不拥有世界对象、不加载资源，也不直接执行 OpenGL 或 GPU 上传。
-摄像机通过 `ScopedCameraPosePlayback` 的私有 Scope 和 `kasuga:camera_pose` Target 接入；
+摄像机通过 `ScopedCameraPosePlayback` 的私有 Scope 和 `lattice:camera_pose` Target 接入；
 共享 timeline 只负责产生时间快照，最终相机通道仍由相机层消费，详见
 [Camera Animation](../camera-animation.md)。FSM 的层、动作和姿态混合规则见 [FSM](../fsm.md)；
 模型格式与姿态通道见 [Model 子系统](../model-subsystems.md)。
 
 相关实现：
 
-- [`AnimationScope.java`](../../../modules/render-core/src/main/java/lib/kasuga/rendering/models/uml/dynamic/animation/scope/AnimationScope.java)
-- [`ManagedAnimationScope.java`](../../../modules/render-core/src/main/java/lib/kasuga/rendering/models/uml/dynamic/animation/scope/ManagedAnimationScope.java)
-- [`RootTimeline.java`](../../../modules/render-core/src/main/java/lib/kasuga/rendering/models/uml/dynamic/animation/scope/RootTimeline.java)
-- [`TargetRegistry.java`](../../../modules/render-core/src/main/java/lib/kasuga/rendering/models/uml/dynamic/animation/scope/TargetRegistry.java)
-- [`ScopedPlayerPosePlayback.java`](../../../modules/render-core/src/main/java/lib/kasuga/rendering/models/uml/dynamic/animation/ScopedPlayerPosePlayback.java)
-- [`ScopedCameraPosePlayback.java`](../../../modules/render-core/src/main/java/lib/kasuga/rendering/output/camera/ScopedCameraPosePlayback.java)
-- [`ModelInstance.java`](../../../modules/render-core/src/main/java/lib/kasuga/rendering/models/uml/dynamic/ModelInstance.java)
+- [`AnimationScope.java`](../../../modules/render-core/src/main/java/cn/kycraft/lattice/rendering/models/uml/dynamic/animation/scope/AnimationScope.java)
+- [`ManagedAnimationScope.java`](../../../modules/render-core/src/main/java/cn/kycraft/lattice/rendering/models/uml/dynamic/animation/scope/ManagedAnimationScope.java)
+- [`RootTimeline.java`](../../../modules/render-core/src/main/java/cn/kycraft/lattice/rendering/models/uml/dynamic/animation/scope/RootTimeline.java)
+- [`TargetRegistry.java`](../../../modules/render-core/src/main/java/cn/kycraft/lattice/rendering/models/uml/dynamic/animation/scope/TargetRegistry.java)
+- [`ScopedPlayerPosePlayback.java`](../../../modules/render-core/src/main/java/cn/kycraft/lattice/rendering/models/uml/dynamic/animation/ScopedPlayerPosePlayback.java)
+- [`ScopedCameraPosePlayback.java`](../../../modules/render-core/src/main/java/cn/kycraft/lattice/rendering/output/camera/ScopedCameraPosePlayback.java)
+- [`ModelInstance.java`](../../../modules/render-core/src/main/java/cn/kycraft/lattice/rendering/models/uml/dynamic/ModelInstance.java)

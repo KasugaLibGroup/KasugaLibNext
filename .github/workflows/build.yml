@@ -82,8 +82,8 @@ jobs:
         if: runner.os == 'Linux'
         uses: actions/upload-artifact@v4
         with:
-          name: kasuga-modelling-base
-          path: modules/modelling/build/libs/kasuga-modelling-*.jar
+          name: lattice-modelling-base
+          path: modules/modelling/build/libs/lattice-modelling-*.jar
           if-no-files-found: error
 
   # Package a single jar containing the box3d native libraries for all
@@ -101,7 +101,7 @@ jobs:
       - name: Download modelling jar
         uses: actions/download-artifact@v4
         with:
-          name: kasuga-modelling-base
+          name: lattice-modelling-base
           path: build/modelling-base
 
       - name: Download all Box3D native libraries
@@ -118,7 +118,7 @@ jobs:
           # Only the shaded jar includes the rendering modules. The base artifact
           # also contains the thin, sources and Javadoc jars.
           shopt -s nullglob
-          jars=(build/modelling-base/kasuga-modelling-*-all.jar)
+          jars=(build/modelling-base/lattice-modelling-*-all.jar)
           if (( ${#jars[@]} != 1 )); then
             echo "Expected one shaded modelling jar, found ${#jars[@]}" >&2
             exit 1
@@ -129,26 +129,26 @@ jobs:
           # and the runtime looks them up at /native/<os>-<arch>/<lib>, so the "native"
           # directory itself must be kept as the top-level entry inside the jar.
           jar uf "${jar_file}" -C build/box3d-universal .
-          mv "${jar_file}" build/kasuga-modelling-universal.jar
+          mv "${jar_file}" build/lattice-modelling-universal.jar
 
       - name: Verify rendering code, shader and native libraries in the universal jar
         shell: bash
         run: |
           set -euo pipefail
           entries=build/universal-entries.txt
-          jar tf build/kasuga-modelling-universal.jar > "$entries"
+          jar tf build/lattice-modelling-universal.jar > "$entries"
           grep -Fx 'META-INF/neoforge.mods.toml' "$entries"
-          grep -Fx 'lib/kasuga/rendering/effect/builtin/light/WorldLightRenderer.class' "$entries"
-          grep -Fx 'lib/kasuga/rendering/lighting/LightTiles.class' "$entries"
-          grep -Fx 'lib/kasuga/rendering/models/uml/backend/gpu/buf/tbo/TBOBuffer.class' "$entries"
-          grep -Fx 'assets/kasuga_lib/shaders/core/lighting/world_lights.fsh' "$entries"
-          grep -Ex 'native/linux-[^/]+/libkasuga_box3d\.so' "$entries"
-          grep -Ex 'native/macos-[^/]+/libkasuga_box3d\.dylib' "$entries"
-          grep -Ex 'native/windows-[^/]+/kasuga_box3d\.dll' "$entries"
+          grep -Fx 'cn/kycraft/lattice/rendering/effect/builtin/light/WorldLightRenderer.class' "$entries"
+          grep -Fx 'cn/kycraft/lattice/rendering/lighting/LightTiles.class' "$entries"
+          grep -Fx 'cn/kycraft/lattice/rendering/models/uml/backend/gpu/buf/tbo/TBOBuffer.class' "$entries"
+          grep -Fx 'assets/lattice/shaders/core/lighting/world_lights.fsh' "$entries"
+          grep -Ex 'native/linux-[^/]+/liblattice_box3d\.so' "$entries"
+          grep -Ex 'native/macos-[^/]+/liblattice_box3d\.dylib' "$entries"
+          grep -Ex 'native/windows-[^/]+/lattice_box3d\.dll' "$entries"
 
       - name: Upload universal modelling jar
         uses: actions/upload-artifact@v4
         with:
-          name: kasuga-modelling-universal
-          path: build/kasuga-modelling-universal.jar
+          name: lattice-modelling-universal
+          path: build/lattice-modelling-universal.jar
           if-no-files-found: error

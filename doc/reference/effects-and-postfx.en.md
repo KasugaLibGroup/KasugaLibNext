@@ -26,7 +26,7 @@ Particles and managed effects use different lifecycle models:
 
 - `ParticleBatchRenderer` receives a reusable `ParticleInstanceBuffer` for each call. Matrix, position, velocity, and color getters can write to a destination parameter. This parameter prevents temporary-object allocation. A callback renderer can expand instances into a Minecraft vertex buffer. `ParticleInstancedBatchRenderer` submits instances with hardware instancing.
 
-- Kasuga clears groups and placed sources when the client changes or unloads a world. If an instance has no controller and no behavior, the runtime does not move the instance.
+- Lattice clears groups and placed sources when the client changes or unloads a world. If an instance has no controller and no behavior, the runtime does not move the instance.
 
 The following example registers a batch pipeline:
 
@@ -108,7 +108,7 @@ ParticleBatchRenderer renderer = new ParticleInstancedBatchRenderer(
 
 - The current `OpenGlParticleInstanceBackend` owns all OpenGL resources, attributes, and `glDrawArraysInstanced` calls. The base mesh uses one static VBO. The packed instance buffer uses one stream VBO. The stream VBO expands when necessary and updates each frame. One instance group uses one draw submission.
 
-- Kasuga Shader IR describes the matrix and color semantics of an instance. The particle API does not contain GLSL. A Vulkan backend can reuse the mesh, packed layout, simulation, and Shader IR. The Vulkan backend replaces the `ParticleInstanceRenderBackend` implementation and its shader compiler.
+- Lattice Shader IR describes the matrix and color semantics of an instance. The particle API does not contain GLSL. A Vulkan backend can reuse the mesh, packed layout, simulation, and Shader IR. The Vulkan backend replaces the `ParticleInstanceRenderBackend` implementation and its shader compiler.
 
 - The current standard layout uses 144 bytes for each instance. The layout exposes the four columns of a `mat4` and color to the GPU. Velocity and attributes stay in the packed buffer for simulation. The standard shader does not read velocity or attributes.
 
@@ -175,14 +175,14 @@ The following commands control particle presets in the development client:
 
 | Command | Result |
 | --- | --- |
-| `/kasuga_particle_preset smoke` | Starts the smoke preset. |
-| `/kasuga_particle_preset cube_smoke` | Starts the cube-smoke preset. |
-| `/kasuga_particle_preset liquid` | Starts the liquid preset. |
-| `/kasuga_particle_preset rain` | Starts the rain preset. |
-| `/kasuga_particle_preset boids` | Starts the Boids preset. |
-| `/kasuga_particle_preset all` | Starts all presets. |
-| `/kasuga_particle_preset clear` | Stops and clears all presets. |
-| `/kasuga_particle_preset status` | Shows the instance count for each group. |
+| `/lattice_particle_preset smoke` | Starts the smoke preset. |
+| `/lattice_particle_preset cube_smoke` | Starts the cube-smoke preset. |
+| `/lattice_particle_preset liquid` | Starts the liquid preset. |
+| `/lattice_particle_preset rain` | Starts the rain preset. |
+| `/lattice_particle_preset boids` | Starts the Boids preset. |
+| `/lattice_particle_preset all` | Starts all presets. |
+| `/lattice_particle_preset clear` | Stops and clears all presets. |
+| `/lattice_particle_preset status` | Shows the instance count for each group. |
 
 Normal smoke ray-marches a turbulent three-dimensional density field inside each instanced cube and integrates opacity along the view ray. The cube is only a volume bound; the fragment shader discards empty samples, so no billboard or solid cube surface is visible. Cube smoke enables back-face culling. Cube smoke also adds stable variation to the position, velocity, and color of each particle. These settings prevent repeated blending of transparent front and back faces.
 
@@ -190,21 +190,21 @@ Normal smoke ray-marches a turbulent three-dimensional density field inside each
 
 - `EffectRenderPipeline` controls effect-instance ticks, lifetime checks, frustum culling, optional far-to-near sorting, and renderer calls.
 
-- When the client is not paused and a world is present, Kasuga updates each active effect one time in each client tick.
+- When the client is not paused and a world is present, Lattice updates each active effect one time in each client tick.
 
-- Kasuga removes an effect that is not alive before or after the effect tick. If the tick throws a runtime exception, Kasuga removes only the related instance. Kasuga also records the exception.
+- Lattice removes an effect that is not alive before or after the effect tick. If the tick throws a runtime exception, Lattice removes only the related instance. Lattice also records the exception.
 
-- Render traversal uses interpolated bounds for frustum culling. When sorting is enabled, Kasuga sorts effects from far to near. The sort uses the distance between the interpolated position and the camera. Kasuga calculates this distance one time for each visible effect in one frame. An effect can override `distanceToSqr(partialTick, observer)` to prevent allocation of a temporary position object.
+- Render traversal uses interpolated bounds for frustum culling. When sorting is enabled, Lattice sorts effects from far to near. The sort uses the distance between the interpolated position and the camera. Lattice calculates this distance one time for each visible effect in one frame. An effect can override `distanceToSqr(partialTick, observer)` to prevent allocation of a temporary position object.
 
 - The renderer calls `begin` and `end` only if at least one instance is visible. The renderer calls each method one time for each pipeline in one frame.
 
-- If one instance throws a render exception, Kasuga records the exception and continues with the other instances. Kasuga does not remove the failed instance automatically.
+- If one instance throws a render exception, Lattice records the exception and continues with the other instances. Lattice does not remove the failed instance automatically.
 
-- `spawn()`, `clear()`, and `EffectHandle.remove()` accept calls from different threads. Kasuga applies list changes during the next client tick or render traversal.
+- `spawn()`, `clear()`, and `EffectHandle.remove()` accept calls from different threads. Lattice applies list changes during the next client tick or render traversal.
 
 - `EffectHandle.remove()` returns `true` only for the first successful removal.
 
-- When the client changes or unloads a world, Kasuga clears all instances from all effect pipelines. Kasuga also clears the post-process target pool. Kasuga does not tick effects while the client is paused.
+- When the client changes or unloads a world, Lattice clears all instances from all effect pipelines. Lattice also clears the post-process target pool. Lattice does not tick effects while the client is paused.
 
 - After an effect pipeline closes, the pipeline rejects new instances. The closed pipeline does not participate in tick or render operations.
 
@@ -230,7 +230,7 @@ spark.remove();
 
 - A post-process pass must use the semantic `RenderPhase.POST_PROCESS`. Registration rejects all other placements.
 
-- A pass always runs on the render thread. Kasuga binds the main render target after the pass ends or throws an exception.
+- A pass always runs on the render thread. Lattice binds the main render target after the pass ends or throws an exception.
 
 - A target descriptor supports a size relative to the screen or a fixed size. The descriptor also supports an optional depth attachment, nearest or linear filtering, and a clear color. The resolved width and height are a minimum of one pixel.
 
@@ -246,25 +246,25 @@ spark.remove();
 
 - A graph ID must match the ID of the related pipeline descriptor.
 
-- During graph construction, Kasuga rejects duplicate targets, duplicate passes, and undeclared targets. Kasuga rejects a managed-target read without a producer and multiple writers to a managed target. Kasuga also rejects missing explicit dependencies and dependency cycles.
+- During graph construction, Lattice rejects duplicate targets, duplicate passes, and undeclared targets. Lattice rejects a managed-target read without a producer and multiple writers to a managed target. Lattice also rejects missing explicit dependencies and dependency cycles.
 
 - Each pass must declare at least one output. One pass must not read and write the same target.
 
 - The main target is external. Multiple passes can write to the main target. All other targets are graph-managed targets.
 
-- Pass order first satisfies explicit `after` dependencies. Pass order also satisfies dependencies from read and write relations. Of all available passes, a pass with a lower priority value runs first. If priority values are equal, Kasuga sorts the passes by pass ID.
+- Pass order first satisfies explicit `after` dependencies. Pass order also satisfies dependencies from read and write relations. Of all available passes, a pass with a lower priority value runs first. If priority values are equal, Lattice sorts the passes by pass ID.
 
-- `prepare` runs before managed-target allocation and pass execution. If `prepare` returns `false`, Kasuga does not allocate targets or run passes in that frame.
+- `prepare` runs before managed-target allocation and pass execution. If `prepare` returns `false`, Lattice does not allocate targets or run passes in that frame.
 
 - Each graph execution creates a new `PostProcessGraphFrame`. The current `prepare` call and subsequent passes share the frame data. A read uses the declared type. The read throws an exception if data is missing or has a different type.
 
 - A pass context can read or write only the targets that the pass declares. Access to an undeclared target fails at runtime.
 
-- Kasuga converts each logical graph target to a physical ID that contains the graph ID. Therefore, equal logical names in different graphs do not conflict. Kasuga calculates physical IDs and substituted target descriptors during graph construction. Graph execution reuses these values.
+- Lattice converts each logical graph target to a physical ID that contains the graph ID. Therefore, equal logical names in different graphs do not conflict. Lattice calculates physical IDs and substituted target descriptors during graph construction. Graph execution reuses these values.
 
-- Managed targets use reference counts for each graph registration. When the last graph registration closes, Kasuga releases the target on the render thread.
+- Managed targets use reference counts for each graph registration. When the last graph registration closes, Lattice releases the target on the render thread.
 
-- If `prepare` throws an exception, Kasuga adds the graph ID and throws the exception again. For a pass exception, Kasuga adds the pass ID. The world-pipeline dispatcher records the exception. Later pipelines continue to run.
+- If `prepare` throws an exception, Lattice adds the graph ID and throws the exception again. For a pass exception, Lattice adds the pass ID. The world-pipeline dispatcher records the exception. Later pipelines continue to run.
 
 - `raw()` bypasses graph resource-access limits. After a `raw()` call, the caller is responsible for resource declarations and feedback safety.
 
@@ -315,7 +315,7 @@ PostProcessTargetDescriptor gbuffer = PostProcessTargetDescriptor.builder(scene.
         .build();
 ```
 
-Formats are `RGBA8`, `RGBA16F` and `RGBA32F`, with 1–8 attachments per descriptor, subject to driver limits. One default `RGBA8` attachment retains the original `TextureTarget` path. Other layouts use a pool-owned `MultiAttachmentRenderTarget` backed by Kasuga `FrameBuffer`, with a sampleable depth texture when requested. Graph ID scoping and resize preserve the attachment formats.
+Formats are `RGBA8`, `RGBA16F` and `RGBA32F`, with 1–8 attachments per descriptor, subject to driver limits. One default `RGBA8` attachment retains the original `TextureTarget` path. Other layouts use a pool-owned `MultiAttachmentRenderTarget` backed by Lattice `FrameBuffer`, with a sampleable depth texture when requested. Graph ID scoping and resize preserve the attachment formats.
 
 Within a pass that declares a read, `fullscreen(...).colorSampler("NormalSampler", context.read(scene), 1)` selects the second attachment. Omitting the index selects attachment zero. Invalid indices fail; sampling any attachment of the output target still fails feedback validation. Use `depthSampler` for depth.
 
@@ -327,11 +327,11 @@ See the [Nebula demo](../guides/nebula-demo.md) for a complete geometry/volume/p
 
 ## World-Space Weather Filters (Indoor Rain / Snow Occlusion)
 
-- `WeatherFilters` provides 3D spatial weather occlusion for hollow bodies (such as Create train carriages, Sable/Aeronautics physics hulls, and `SceneModels` scene models): during `LevelRenderer#renderSnowAndRain`, it generates an on-demand camera-centered top-down orthographic depth map and discards rain/snow fragments beneath roofs or inside explicit OBB filter volumes in the `kasuga_lib:weather/rain_filter` fragment shader; when an Iris shader pack is enabled, it automatically falls back to CPU column-height clamping.
+- `WeatherFilters` provides 3D spatial weather occlusion for hollow bodies (such as Create train carriages, Sable/Aeronautics physics hulls, and `SceneModels` scene models): during `LevelRenderer#renderSnowAndRain`, it generates an on-demand camera-centered top-down orthographic depth map and discards rain/snow fragments beneath roofs or inside explicit OBB filter volumes in the `lattice:weather/rain_filter` fragment shader; when an Iris shader pack is enabled, it automatically falls back to CPU column-height clamping.
 - `WeatherFilterVolume` describes a rotatable/tiltable local OBB filter volume with `strength` (`0.0–1.0` filtering ratio) and `feather` edge transition; volumes can be spawned directly via `WeatherFilters.spawn(clientLevel, volume)` or mounted into a `WorldDisplayScene` through `WorldWeatherFilterTarget`, inheriting the parent `SceneModels` / `SceneHost` pose and lifecycle.
 - `SceneModels.occludeWeather(boolean)` enables automatic rain occlusion by default; the Create module integrates `AbstractContraptionEntity` and optional Sable `ClientSubLevelAccess` sublevels automatically.
-- Create carriage glass blocks precipitation along its collision shape while windows and skylights stay transparent in the main frame. `config/kasuga_lib-common.toml` exposes `enable_contraption_weather_filter` (enabled by default; integrating mods can set the default during construction via `KasugaLibCreateApi.setContraptionWeatherFilterDefault(boolean)`, with existing config file values taking precedence) and `enable_sable_weather_filter` (default `true`, controlling automatic precipitation occlusion inside Sable / Aeronautics physics sublevels).
-- Optional entity-type filtering is available through `WeatherFilters.includeEntityTypes(...)`, `WeatherFilters.excludeEntityTypes(...)`, `WeatherFilters.registerEntityFilter(...)`, `WeatherFilters.setOptionalEntityTypeFilter(...)`, the `#kasuga_lib:occludes_weather` entity tag, and client config `WeatherFilterConfig` (`enable_weather_filter`, `included_entity_types`, `excluded_entity_types`).
+- Create carriage glass blocks precipitation along its collision shape while windows and skylights stay transparent in the main frame. `config/lattice-common.toml` exposes `enable_contraption_weather_filter` (enabled by default; integrating mods can set the default during construction via `LatticeCreateApi.setContraptionWeatherFilterDefault(boolean)`, with existing config file values taking precedence) and `enable_sable_weather_filter` (default `true`, controlling automatic precipitation occlusion inside Sable / Aeronautics physics sublevels).
+- Optional entity-type filtering is available through `WeatherFilters.includeEntityTypes(...)`, `WeatherFilters.excludeEntityTypes(...)`, `WeatherFilters.registerEntityFilter(...)`, `WeatherFilters.setOptionalEntityTypeFilter(...)`, the `#lattice:occludes_weather` entity tag, and client config `WeatherFilterConfig` (`enable_weather_filter`, `included_entity_types`, `excluded_entity_types`).
 - `LevelRenderer#tickRain` shares the same zero-readback CPU height query: it suppresses vanilla rain splashes under dynamic roof occlusion and inside high-strength explicit filter volumes, and switches rain audio to muffled `WEATHER_RAIN_ABOVE` when the camera is sheltered.
 
 ## Ready-to-Run PostFX Presets
@@ -340,16 +340,16 @@ See the [Nebula demo](../guides/nebula-demo.md) for a complete geometry/volume/p
 
 | Preset | Development-client command |
 | --- | --- |
-| Cinematic color | `/kasuga_postfx cinematic` |
-| High-contrast monochrome | `/kasuga_postfx noir` |
-| High-saturation vivid color | `/kasuga_postfx vivid` |
-| Off | `/kasuga_postfx off` |
+| Cinematic color | `/lattice_postfx cinematic` |
+| High-contrast monochrome | `/lattice_postfx noir` |
+| High-saturation vivid color | `/lattice_postfx vivid` |
+| Off | `/lattice_postfx off` |
 
-`/kasuga_effects` shows the graph, shader state, and adjustable parameters.
+`/lattice_effects` shows the graph, shader state, and adjustable parameters.
 
 ## Diagnostics and Parameter Interface
 
-- `/kasuga_effects` opens the client diagnostics and parameter interface. The interface does not pause the game.
+- `/lattice_effects` opens the client diagnostics and parameter interface. The interface does not pause the game.
 
 - The Effects page shows the owner, pipeline ID, effect type, active count, visible count, and most recent render time.
 

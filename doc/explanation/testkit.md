@@ -20,7 +20,7 @@ testkit 要回答的不是「怎么在 JVM 里跑个断言」，而是「一个�
 |---|---|---|
 | 拓扑 | 一个客户端 JVM，内置集成服务端与其同进程 | 一个 dedicated server 加 N 个客户端 JVM |
 | 入口 | `TestkitMod` 在 `FMLLoadCompleteEvent` 调用 `TestProcessHost.arm()` | `MultiplayerMod` 在 `FMLLoadCompleteEvent` 调用 `MultiplayerRuntime.arm()` |
-| 触发条件 | 系统属性 `kasuga.test.*` 存在 | 系统属性 `kasuga.mp.topologyRunId` 存在 |
+| 触发条件 | 系统属性 `lattice.test.*` 存在 | 系统属性 `lattice.mp.topologyRunId` 存在 |
 | 连接 | 内存连接，无真实登录 | 真实 TCP，`127.0.0.1:port`，`online-mode=false` |
 | 报告 | `report.json`（execution）+ `summary.json`（aggregate） | 每参与者 `report.json` + `topology-report.json` + `summary.json` |
 | 编排者 | `GradleTestTask` | `MultiplayerExecution` |
@@ -29,7 +29,7 @@ testkit 要回答的不是「怎么在 JVM 里跑个断言」，而是「一个�
 
 `TestProcessHost` 是客户端事件的唯一所有者。它先由系统属性构造 `TestLaunchConfig`，再在每次客户端 tick 后检查就绪条件：
 客户端世界和玩家存在、集成服务端存在、服务端侧已有对应 `ServerPlayer`、两侧世界非空、没有界面与 overlay。
-就绪后它先完成 fixture 校验，再在独立线程 `kasuga-test-runner` 上启动 `TestRunner`，并在同一时刻为这个线程装上 `TestLifecycleWatchdog`。
+就绪后它先完成 fixture 校验，再在独立线程 `lattice-test-runner` 上启动 `TestRunner`，并在同一时刻为这个线程装上 `TestLifecycleWatchdog`。
 进程退出码就是测试结论：`TestRunner` 写报告，宿主 `System.exit(exit)`。
 
 有三个容易被忽略但必须存在的动作：
@@ -46,7 +46,7 @@ testkit 要回答的不是「怎么在 JVM 里跑个断言」，而是「一个�
 多人形态里没有「测试进程」这一层：每个参与者就是一个被正常启动的游戏 JVM。
 `runInGameTests` 在发现 `-Ptopology=dedicated` 时把控制权交给 `MultiplayerExecution`，后者先通过子构建 `exportTestkitMultiplayerLaunch` 导出 ModDevGradle 生成的启动脚本，启动 `server:0`；
 服务器就绪后把真实端口回填进各客户端的 `--quickPlayMultiplayer 127.0.0.1:PORT` 参数文件，再启动客户端。
-每个 JVM 从 `kasuga.mp.*` 系统属性读出 `ParticipantLaunchConfig`，加载并校验 `META-INF/kasuga/test-manifest-v2.json`，然后等自己的世界就绪。
+每个 JVM 从 `lattice.mp.*` 系统属性读出 `ParticipantLaunchConfig`，加载并校验 `META-INF/lattice/test-manifest-v2.json`，然后等自己的世界就绪。
 
 服务端在就绪前要额外确认：世界路径与 `DataVersion` 匹配、维度集合匹配、出生点所在区块已加载、监听地址是回环地址、连续两个 tick 保持稳定。
 客户端则要确认：不是集成服务端、连接不是内存连接、远端端口等于约定端口、`ClientLevel` 里确实有本玩家且所在区块已加载。
@@ -211,9 +211,9 @@ launcher 从不代写参与者的步骤或判定。它做三件事：用自己�
 - **不做寻路。** `moveToward` 只把方向换算成前进/后退/左右按键的状态，实际位移由原版移动逻辑决定。测试需要精确位置时用 `teleport`（并等待位置确认），不是让测试自己算路径。
 - **客户端观察只读自己的世界。** `TestClientWorld` 读 `client.level`，不向服务端发查询；服务端侧的 `DedicatedPlayerBackend` 也无法观测任何客户端状态。想比较「客户端看到什么」和「服务端是什么」，必须在两侧各取一份并显式比对。
 - **服务端直调会丢掉客户端侧校验。** `useItemOn`、`useItem`、`attack`、`interactEntity` 这类操作若直接在服务端执行，就绕过了客户端预测、真实操作系统输入与真实包序列，`omittedCoverage` 会记下 `CLIENT_BLOCK_PREDICTION`、`CLIENT_OS_INPUT`、`REAL_USE_ITEM_ON_PACKET_SEQUENCE` 等项。它验证的是服务端规则，不是完整玩家链路。
-- **渲染模组在测试运行里默认关闭。** `library` 的 `localRuntime` 只有在没有 testkit 选择器（`kasuga.test.id` 等）或显式 `-PkasugaRendererMods=true` 时才把 Iris/Sodium 放进运行时；关闭时合成 note 记为 `RENDERER_MODS_DISABLED`，宿主侧再按实际加载情况补一条 `RENDERER_MODS_ENABLED`/`_DISABLED`。这意味着 `PASS` 不代表生产 Sodium/Iris 渲染链路已验证；需要覆盖那条链路时得显式打开并接受它自身的不稳定性。
+- **渲染模组在测试运行里默认关闭。** `library` 的 `localRuntime` 只有在没有 testkit 选择器（`lattice.test.id` 等）或显式 `-PlatticeRendererMods=true` 时才把 Iris/Sodium 放进运行时；关闭时合成 note 记为 `RENDERER_MODS_DISABLED`，宿主侧再按实际加载情况补一条 `RENDERER_MODS_ENABLED`/`_DISABLED`。这意味着 `PASS` 不代表生产 Sodium/Iris 渲染链路已验证；需要覆盖那条链路时得显式打开并接受它自身的不稳定性。
 - **N ≥ 3 与并行组的资源约束是物理的。** 每个参与者 JVM 默认 `-Xmx2G`，Gradle launcher 还要常驻；拓扑之间是**串行**执行（`MultiplayerExecution` 一次只跑一个 group），参与者之间才并行。N 增大时内存、CPU 和端口/世界目录的争用同步增长，所以 N 的实际上限由机器决定，而不是协议决定；协议本身只要求 roster 恰好是 `server:0` 加 `client:0..N-1`。
-- **窗口模式与无头模式共用同一条宿主路径。** 差别只在 ModDevGradle 启动参数（`kasuga.headless=hidden` 等），报告里的 `backend`/`selectedBackend` 会如实记录；这也意味着「无头通过」不能自动推广到「有窗口通过」。
+- **窗口模式与无头模式共用同一条宿主路径。** 差别只在 ModDevGradle 启动参数（`lattice.headless=hidden` 等），报告里的 `backend`/`selectedBackend` 会如实记录；这也意味着「无头通过」不能自动推广到「有窗口通过」。
 
 ## 实现未覆盖
 

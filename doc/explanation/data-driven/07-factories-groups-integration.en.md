@@ -13,7 +13,7 @@ FactoryRegistry.registerBlockEntity("panel_be", blockEntityFactory);
 FactoryRegistry.registerGeneric("custom_type", genericFactory);
 ```
 
-Source: [FactoryRegistry.java](../../../modules/core/src/main/java/lib/kasuga/registration/factory/FactoryRegistry.java).
+Source: [FactoryRegistry.java](../../../modules/core/src/main/java/cn/kycraft/lattice/registration/factory/FactoryRegistry.java).
 
 | Category | Registration | Query |
 | --- | --- | --- |
@@ -131,7 +131,7 @@ Built-in factories in the current source tree:
 - `fsm_be`: FSM block entity factory reading `state_machine`, `model`, and `model_name`.
 - `contentTesting` fixtures such as `simple_block`, `simple_item`, and `test_be`, which are not shipped for downstream consumption.
 
-`fsm_block` and `fsm_be` are registered by [`FsmBlockEntityFactories.registerBuiltin()`](../../../modules/modelling/src/main/java/lib/kasuga/rendering/models/mc/dynamic/fsm/FsmBlockEntityFactories.java). Production code does not invoke that initializer automatically; tests and game tests call it explicitly. Any host using those two types in a real registration flow must invoke it before `prepare`. Third-party mods should register their own factories and never depend on `contentTesting` types as a stable API.
+`fsm_block` and `fsm_be` are registered by [`FsmBlockEntityFactories.registerBuiltin()`](../../../modules/modelling/src/main/java/cn/kycraft/lattice/rendering/models/mc/dynamic/fsm/FsmBlockEntityFactories.java). Production code does not invoke that initializer automatically; tests and game tests call it explicitly. Any host using those two types in a real registration flow must invoke it before `prepare`. Third-party mods should register their own factories and never depend on `contentTesting` types as a stable API.
 
 ## `RegistryGroup` Property Inheritance
 
@@ -305,4 +305,4 @@ Consider persisting the following in reports or `SavedData`:
 - Build status;
 - Key diagnostic codes.
 
-If a world restarts with a different enabled pack set, previously saved registry entries may be missing, causing old block or item data in the world to be lost or fall back. Hosts should compare historical snapshots against the new snapshot before server start and reject incompatible worlds. KasugaLib's data-driven layer supplies the build and claim data; the host defines world compatibility policy.
+If a world restarts with a different enabled pack set, previously saved registry entries may be missing, causing old block or item data in the world to be lost or fall back. Hosts should compare historical snapshots against the new snapshot before server start and reject incompatible worlds. Lattice's data-driven layer supplies the build and claim data; the host defines world compatibility policy.

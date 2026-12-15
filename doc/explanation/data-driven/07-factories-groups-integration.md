@@ -13,7 +13,7 @@ FactoryRegistry.registerBlockEntity("panel_be", blockEntityFactory);
 FactoryRegistry.registerGeneric("custom_type", genericFactory);
 ```
 
-源码：[FactoryRegistry.java](../../../modules/core/src/main/java/lib/kasuga/registration/factory/FactoryRegistry.java)。
+源码：[FactoryRegistry.java](../../../modules/core/src/main/java/cn/kycraft/lattice/registration/factory/FactoryRegistry.java)。
 
 | 类别 | 注册 | 查询 |
 | --- | --- | --- |
@@ -131,7 +131,7 @@ FactoryRegistry.register(
 - `fsm_be`：读取 `state_machine`、`model`、`model_name` 的 FSM 方块实体工厂。
 - contentTesting 中的 `simple_block`、`simple_item`、`test_be` 等 fixture，不随发布内容提供给下游。
 
-`fsm_block` 和 `fsm_be` 由 [`FsmBlockEntityFactories.registerBuiltin()`](../../../modules/modelling/src/main/java/lib/kasuga/rendering/models/mc/dynamic/fsm/FsmBlockEntityFactories.java) 注册；当前 production 源码没有自动调用该注册器，tests/game tests 会显式调用。宿主若要在正式注册流程中使用这两个类型，必须自己完成初始化。第三方 mod 也应注册自己的 factory，不要把 `contentTesting` 类型当成稳定 API。
+`fsm_block` 和 `fsm_be` 由 [`FsmBlockEntityFactories.registerBuiltin()`](../../../modules/modelling/src/main/java/cn/kycraft/lattice/rendering/models/mc/dynamic/fsm/FsmBlockEntityFactories.java) 注册；当前 production 源码没有自动调用该注册器，tests/game tests 会显式调用。宿主若要在正式注册流程中使用这两个类型，必须自己完成初始化。第三方 mod 也应注册自己的 factory，不要把 `contentTesting` 类型当成稳定 API。
 
 ## RegistryGroup 属性继承
 
@@ -305,4 +305,4 @@ reload(scopedResourceManager.getResourceManager());
 - build status；
 - 关键 diagnostic code。
 
-同一世界若在重启后得到不同 enabled pack set，旧 registry entry 可能不存在，旧 world block/item 数据便会丢失或回退。宿主应在 server start 前比较历史快照与新快照，并拒绝不兼容世界。KasugaLib 的数据驱动层提供构建与 claim 信息，历史兼容策略由宿主定义。
+同一世界若在重启后得到不同 enabled pack set，旧 registry entry 可能不存在，旧 world block/item 数据便会丢失或回退。宿主应在 server start 前比较历史快照与新快照，并拒绝不兼容世界。Lattice 的数据驱动层提供构建与 claim 信息，历史兼容策略由宿主定义。

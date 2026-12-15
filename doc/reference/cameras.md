@@ -1,7 +1,7 @@
 # Player / Free / Fixed Camera
 
-通用数据位于 `lib.kasuga.rendering.output.camera`，Minecraft 接入位于
-`lib.kasuga.rendering.output.mc`。原理见 [多机位与输出](../explanation/offline-rendering-and-multi-cam.md)。
+通用数据位于 `cn.kycraft.lattice.rendering.output.camera`，Minecraft 接入位于
+`cn.kycraft.lattice.rendering.output.mc`。原理见 [多机位与输出](../explanation/offline-rendering-and-multi-cam.md)。
 所有创建、控制和关闭操作在渲染线程执行。
 
 ## 类型与创建
@@ -126,14 +126,14 @@ free.updateRenderSettings(current.withFrameRate(30));
 单独的 `FrameOutputRouter.Registration` 可以调用 `setReceiving(false)`，窗口最小化时也会暂停接收。
 最后一个订阅暂停后，独立世界视图停止渲染。传入 `true` 恢复接收。
 
-用 `-PkasugaTestCameraPerformance=true` 运行相机测试，加入 `-PkasugaTestCameraFps=30` 可以对照限帧效果。
+用 `-PlatticeTestCameraPerformance=true` 运行相机测试，加入 `-PlatticeTestCameraFps=30` 可以对照限帧效果。
 测试依次启用 0、1、2、4、0 路 1280×720 相机，每阶段预热 8 秒、记录 12 秒。结果保存在 `debug/camera-performance`。
 
 ## 渲染过滤
 
 自由相机和跟随相机各自拥有一份 `CameraRenderFilter`。方块规则接收整数世界坐标和
 `BlockState`，实体规则接收插值后的世界坐标和实体，粒子规则接收粒子在世界中的位置。
-规则返回 `true` 时保留该对象。粒子规则涵盖 Minecraft 粒子、KasugaLib 模型发射器、
+规则返回 `true` 时保留该对象。粒子规则涵盖 Minecraft 粒子、Lattice 模型发射器、
 实例化粒子和公告板效果。
 
 ```java
@@ -222,7 +222,7 @@ Player `ViewProvider.sample(float partialTick)` 提供原生摄像机快照；�
 
 ```sh
 ./gradlew :modules:modelling:modelUnitTest
-./gradlew :modules:modelling:runClientHeadless -PkasugaClientDirectory=/absolute/path/to/isolated-client -PkasugaQuickPlayWorld=camera-types -PkasugaTestCameraTypes=true
+./gradlew :modules:modelling:runClientHeadless -PlatticeClientDirectory=/absolute/path/to/isolated-client -PlatticeQuickPlayWorld=camera-types -PlatticeTestCameraTypes=true
 ```
 
 在隔离目录预备测试世界副本。客户端成功标识为 `CAMERA_TYPES_SMOKE_PASS`，报告在

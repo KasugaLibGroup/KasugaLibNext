@@ -4,7 +4,7 @@
 
 ## 1. 工作方式
 
-PMX 原始材质主要提供基础纹理、漫反射色、高光色和高光强度，并不直接包含完整的 PBR 纹理。KasugaLib 在客户端资源加载阶段执行一次预烘焙：
+PMX 原始材质主要提供基础纹理、漫反射色、高光色和高光强度，并不直接包含完整的 PBR 纹理。Lattice 在客户端资源加载阶段执行一次预烘焙：
 
 1. 读取 PMX 材质的数值属性，生成自动转换参数。
 2. 依次应用 Java 注册规则和玩家 JSON 规则。
@@ -57,7 +57,7 @@ atlas 标识由“源纹理 + 最终 PBR 参数”共同决定：
 
 - 首选在渲染线程通过离屏 framebuffer 和 MRT 一次生成法线、specular 两个输出。
 - GPU shader 不可用时，本次会话自动切换到确定性的 CPU reference baker。
-- GPU baker 的 GLSL 位于 `assets/kasuga_lib/shaders/pbr/stylized_bake.vsh` 和 `stylized_bake.fsh`。
+- GPU baker 的 GLSL 位于 `assets/lattice/shaders/pbr/stylized_bake.vsh` 和 `stylized_bake.fsh`。
 - GPU baker 会显式保存、清零并恢复 `GL_PIXEL_PACK_BUFFER`、`GL_PIXEL_UNPACK_BUFFER` 以及 pack/unpack 的 row-length/skip 状态。
 
 ### 加载性能
@@ -68,6 +68,6 @@ atlas 标识由“源纹理 + 最终 PBR 参数”共同决定：
 - 同一源图和 profile 的内容哈希会在一次加载中复用。
 - `BufferedImage` 直接转换为 `NativeImage`，不再先编码为内存 PNG 再解码。
 - CPU fallback 同时最多执行两个 bake，避免占满所有资源加载线程。
-- 世界内资源重载采用分代发布：新模型先在后台构建，atlas 和 sprite 映射全部 ready 后再在游戏线程原子替换；重载期间暂停 Kasuga 模型绘制，并清理被替换模型的旧 backend instance。
+- 世界内资源重载采用分代发布：新模型先在后台构建，atlas 和 sprite 映射全部 ready 后再在游戏线程原子替换；重载期间暂停 Lattice 模型绘制，并清理被替换模型的旧 backend instance。
 
 烘焙发生在加载/重载阶段，不在每帧执行。通道的实际视觉效果取决于宿主与 shaderpack；多参数变体会增加 atlas 面积。算法或通道语义变化必须使旧缓存失效。

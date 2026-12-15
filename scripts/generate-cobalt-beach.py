@@ -11,8 +11,8 @@ from PIL import Image
 
 
 ROOT = Path(__file__).resolve().parents[1]
-ASSET_DIR = ROOT / "modules/modelling/src/contentTesting/resources/assets/kasuga_demo/models/cobalt"
-TEXTURE_DIR = ROOT / "modules/modelling/src/contentTesting/resources/assets/kasuga_demo/textures/cobalt"
+ASSET_DIR = ROOT / "modules/modelling/src/contentTesting/resources/assets/lattice_demo/models/cobalt"
+TEXTURE_DIR = ROOT / "modules/modelling/src/contentTesting/resources/assets/lattice_demo/textures/cobalt"
 
 X_MIN, X_MAX, X_STEP = -48.0, 48.0, 1.0
 Z_MIN, Z_MAX, Z_STEP = -36.0, 240.0, 0.5
@@ -91,9 +91,9 @@ def write_obj() -> None:
         "usemtl coast",
     ]
     for x in xs[::max(1, len(xs) // 13)]:
-        lines.append(f"# kasuga_shore_profile {x:.6f} {shore_z(x):.6f}")
+        lines.append(f"# lattice_shore_profile {x:.6f} {shore_z(x):.6f}")
         line = waterline_z(x)
-        lines.append(f"# kasuga_waterline_profile {x:.6f} {line:.6f} {height(x, line):.6f}")
+        lines.append(f"# lattice_waterline_profile {x:.6f} {line:.6f} {height(x, line):.6f}")
     for z in zs:
         for x in xs:
             lines.append(f"v {x:.6f} {height(x, z):.6f} {z:.6f}")
@@ -137,7 +137,7 @@ def write_mtl() -> None:
         "Ns 8.0",
         "Pr 0.92",
         "d 1.0",
-        "map_Kd kasuga_demo:cobalt/coast",
+        "map_Kd lattice_demo:cobalt/coast",
         "",
     ]
     target = ASSET_DIR / "beach.mtl"

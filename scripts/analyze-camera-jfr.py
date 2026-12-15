@@ -8,7 +8,7 @@ import subprocess
 
 
 def analyze(path):
-    kinds = 'jdk.ThreadAllocationStatistics,jdk.ExecutionSample,jdk.ObjectAllocationSample,kasuga.CameraRenderPass,kasuga.CameraChunkSnapshot'
+    kinds = 'jdk.ThreadAllocationStatistics,jdk.ExecutionSample,jdk.ObjectAllocationSample,lattice.CameraRenderPass,lattice.CameraChunkSnapshot'
     result = subprocess.run(['jfr', 'print', '--json', '--stack-depth', '48', '--events', kinds, path],
                             check=True, capture_output=True, text=True)
     allocation = collections.defaultdict(list)
@@ -20,9 +20,9 @@ def analyze(path):
         if kind == 'jdk.ThreadAllocationStatistics':
             time = datetime.datetime.fromisoformat(values['startTime'].replace('Z', '+00:00'))
             allocation[values['thread']['javaName']].append((time, values['allocated']))
-        elif kind == 'kasuga.CameraRenderPass':
+        elif kind == 'lattice.CameraRenderPass':
             passes[values['viewId']].append(float(values['duration'][2:-1]) * 1000)
-        elif kind == 'kasuga.CameraChunkSnapshot':
+        elif kind == 'lattice.CameraChunkSnapshot':
             chunks += 1
         frames = (values.get('stackTrace') or {}).get('frames', [])
         names = [f['method']['type']['name'] + '.' + f['method']['name'] for f in frames]

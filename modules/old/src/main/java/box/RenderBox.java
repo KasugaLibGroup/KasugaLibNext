@@ -1,6 +1,6 @@
-package lib.kasuga.widget.renderer.ui.box;
+package cn.kycraft.lattice.widget.renderer.ui.box;
 
-import lib.kasuga.rendering.RenderContext;
+import cn.kycraft.lattice.rendering.RenderContext;
 import lombok.Setter;
 import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;

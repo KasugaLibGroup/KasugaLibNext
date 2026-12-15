@@ -2,7 +2,7 @@
 
 > 类型：Tutorial（学习向，跟着做一遍）。
 > 适用版本：Minecraft 1.21.1 · NeoForge 21.1.203 · Parchment 2024.11.17 · Java 21。本页的路径与行为只在这组版本下成立。
-> 代码基准：`KasugaLibNext` 分支 `model-loader`（2026-10-04，基准 commit `ec864a1`）。文中行号对应当前工作树（未提交的 data-driven 重实现）。
+> 代码基准：`Lattice` 分支 `model-loader`（2026-10-04，基准 commit `ec864a1`）。文中行号对应当前工作树（未提交的 data-driven 重实现）。
 > 本文只负责把你带起来。字段的完整清单看 [schema.md](../../reference/data-driven/schema.md)，Java 类与方法的签名看 [数据驱动 API 参考](../../reference/data-driven/README.md)，具体任务（加方块、配创造栏、继承）看 [guide-content.md](guide-content.md)，写自定义 TypeHandler 看 [guide-extension.md](guide-extension.md)。
 
 ## 1. 数据驱动解决什么问题
@@ -37,7 +37,7 @@
 
 数据驱动的全部输入是三样文件。
 
-索引文件是唯一入口，只回答「要读哪些文件」，自身不含任何对象。位置固定：`data/<namespace>/kasuga_lib/data_driven/<名字>.json`。
+索引文件是唯一入口，只回答「要读哪些文件」，自身不含任何对象。位置固定：`data/<namespace>/lattice/data_driven/<名字>.json`。
 
 内容文件放对象定义。路径相对 `data/<namespace>/`，顶层字段名（`blocks`、`registry_groups`……）决定交给哪个 handler。
 
@@ -63,31 +63,31 @@ JSON 里的 `type` 是一个**工厂注册键**。照抄下面的例子前，先
 假设你的命名空间是 `mymod`：
 
 ```
-src/main/resources/data/mymod/kasuga_lib/data_driven/content.json   ← 索引
-src/main/resources/data/mymod/kasuga_lib_content/groups.json        ← 内容：分组
-src/main/resources/data/mymod/kasuga_lib_content/blocks.json        ← 内容：方块
+src/main/resources/data/mymod/lattice/data_driven/content.json   ← 索引
+src/main/resources/data/mymod/lattice_content/groups.json        ← 内容：分组
+src/main/resources/data/mymod/lattice_content/blocks.json        ← 内容：方块
 ```
 
-`kasuga_lib_content/` 只是库内的惯例目录名，不强制；内容文件放在 `data/mymod/` 下任何相对路径都合法。
+`lattice_content/` 只是库内的惯例目录名，不强制；内容文件放在 `data/mymod/` 下任何相对路径都合法。
 
 ### 4.3 写索引
 
-`data/mymod/kasuga_lib/data_driven/content.json`：
+`data/mymod/lattice/data_driven/content.json`：
 
 ```json
 {
   "on_register": [
-    "kasuga_lib_content/groups.json",
-    "kasuga_lib_content/blocks.json"
+    "lattice_content/groups.json",
+    "lattice_content/blocks.json"
   ]
 }
 ```
 
-只有 `on_register`，因为下面两个文件都在注册期消费。条目路径**相对 `data/mymod/`**，且要带 `.json`（是 `kasuga_lib_content/blocks.json`，不是 `data/mymod/...`，也不是 `blocks`）。
+只有 `on_register`，因为下面两个文件都在注册期消费。条目路径**相对 `data/mymod/`**，且要带 `.json`（是 `lattice_content/blocks.json`，不是 `data/mymod/...`，也不是 `blocks`）。
 
 ### 4.4 写分组
 
-`data/mymod/kasuga_lib_content/groups.json`：
+`data/mymod/lattice_content/groups.json`：
 
 ```json
 {
@@ -106,7 +106,7 @@ src/main/resources/data/mymod/kasuga_lib_content/blocks.json        ← 内容�
 
 ### 4.5 写方块
 
-`data/mymod/kasuga_lib_content/blocks.json`：
+`data/mymod/lattice_content/blocks.json`：
 
 ```json
 {
@@ -125,13 +125,13 @@ src/main/resources/data/mymod/kasuga_lib_content/blocks.json        ← 内容�
 
 `registry_group` 指向 4.4 的分组。不写它方块照样注册，只是不继承分组属性、物品也不会进创造栏。`blocks` 的字段全表见 [schema.md](../../reference/data-driven/schema.md) 的「2.3 `blocks` 条目」。
 
-示例里的字段名与形状照抄自本仓夹具 `contentTesting/resources/data/kasuga_lib/kasuga_lib_content/`，只换了命名空间；这类形状能被解析、加载无错，由 `JsonTreeBuilderIndexPathTest.contentTestingIndexLoadsWithoutErrors` 覆盖。
+示例里的字段名与形状照抄自本仓夹具 `contentTesting/resources/data/lattice/lattice_content/`，只换了命名空间；这类形状能被解析、加载无错，由 `JsonTreeBuilderIndexPathTest.contentTestingIndexLoadsWithoutErrors` 覆盖。
 
 ### 4.6 路径规则
 
 三条，违反任一条都会得到一条 error 并跳过该条（其余条目继续）：
 
-1. 索引目录必须正好是 `data/<namespace>/kasuga_lib/data_driven/`，**四段**。`kasuga_lib` 是固定拼写，`data_driven` 用下划线；写成 `kasuga-lib` 或漏掉 `kasuga_lib` 这一层，结果是**静默加载 0 条**。出处：`JsonTreeBuilder.indexDirectorySegments`，由测试 `JsonTreeBuilderIndexPathTest.indexDirectorySegmentsMatchCanonicalLayout` 锁死。
+1. 索引目录必须正好是 `data/<namespace>/lattice/data_driven/`，**四段**。`lattice` 是固定拼写，`data_driven` 用下划线；写成 `kasuga-lib` 或漏掉 `lattice` 这一层，结果是**静默加载 0 条**。出处：`JsonTreeBuilder.indexDirectorySegments`，由测试 `JsonTreeBuilderIndexPathTest.indexDirectorySegmentsMatchCanonicalLayout` 锁死。
 2. 索引条目相对 `data/<namespace>/` 解析，必须以 `.json` 结尾，不能以 `/` 开头，不能含空段或 `.`/`..` 段。出处：`JsonTreeBuilder.validateSourcePath`，测试 `JsonTreeBuilderSourcePathTest`。
 3. 条目不能跨命名空间。这由实现保证：加载时路径永远被拼在 `data/<modId>/` 之下（`JsonTreeBuilder.parseSource`）。
 
@@ -139,17 +139,17 @@ src/main/resources/data/mymod/kasuga_lib_content/blocks.json        ← 内容�
 
 注册期只让方块存在。要让它动起来，也就是接上状态机与动画剪辑，就得进 reload 期。这一节用本仓 modelling 模块的真实夹具走一遍，它是这份文档里唯一一个端到端跑通、且有测试覆盖的完整实例。
 
-夹具在 `modules/modelling/src/contentTesting/resources/data/kasuga_lib/`，命名空间是 `kasuga_lib`。
+夹具在 `modules/modelling/src/contentTesting/resources/data/lattice/`，命名空间是 `lattice`。
 
 ### 5.1 索引（同时声明两个域）
 
-`data/kasuga_lib/kasuga_lib/data_driven/modelling.json`：
+`data/lattice/lattice/data_driven/modelling.json`：
 
 ```json
 {
   "on_register": [
-    "kasuga_lib_content/fan_formula_data_driven.json",
-    "kasuga_lib_content/fsm_blocks.json"
+    "lattice_content/fan_formula_data_driven.json",
+    "lattice_content/fsm_blocks.json"
   ],
   "on_reload": [
     "animation_clips/fan_fsm_data_driven.json"
@@ -161,19 +161,19 @@ src/main/resources/data/mymod/kasuga_lib_content/blocks.json        ← 内容�
 
 ### 5.2 注册期：方块加内嵌方块实体
 
-`kasuga_lib_content/fan_formula_data_driven.json`：
+`lattice_content/fan_formula_data_driven.json`：
 
 ```json
 {
   "blocks": [
     {
-      "id": "kasuga_lib:test_fan_formula_data_driven",
+      "id": "lattice:test_fan_formula_data_driven",
       "type": "fan_block",
       "block_entity": {
         "type": "fan_be",
         "params": {
-          "model": "kasuga_lib:models/be/test_fan_be.bbmodel",
-          "state_machine": "kasuga_lib:fan_machine_data_driven"
+          "model": "lattice:models/be/test_fan_be.bbmodel",
+          "state_machine": "lattice:fan_machine_data_driven"
         }
       }
     }
@@ -183,7 +183,7 @@ src/main/resources/data/mymod/kasuga_lib_content/blocks.json        ← 内容�
 
 方块通过内嵌的 `block_entity` 绑定一个方块实体，`params` 把模型路径和状态机 id 交给 BE 工厂。`fan_block` / `fan_be` 是 Java 侧 `FanDataDrivenFactories` 注册的工厂。内嵌类型只能写在父对象的键里；写成顶层字段会得到一条带提示的 error。
 
-这个方块没有 `registry_group`，物品不会自动进创造栏，可用 `/give kasuga_lib:test_fan_formula_data_driven` 取得。
+这个方块没有 `registry_group`，物品不会自动进创造栏，可用 `/give lattice:test_fan_formula_data_driven` 取得。
 
 ### 5.3 reload 期：状态机（目录 glob 发现）
 
@@ -193,11 +193,11 @@ src/main/resources/data/mymod/kasuga_lib_content/blocks.json        ← 内容�
 {
   "state_machines": [
     {
-      "id": "kasuga_lib:fan_machine_data_driven",
+      "id": "lattice:fan_machine_data_driven",
       "state_vars": [
-        { "name": "cycle", "type": "bool", "default": false, "ephemeral": true, "reference": "kasuga_lib:fan/cycle" },
-        { "name": "kasuga_lib:fan/current_speed", "reference": "kasuga_lib:fan/current_speed" },
-        { "name": "kasuga_lib:fan/angle", "reference": "kasuga_lib:fan/angle" }
+        { "name": "cycle", "type": "bool", "default": false, "ephemeral": true, "reference": "lattice:fan/cycle" },
+        { "name": "lattice:fan/current_speed", "reference": "lattice:fan/current_speed" },
+        { "name": "lattice:fan/angle", "reference": "lattice:fan/angle" }
       ],
       "layers": [
         {
@@ -205,10 +205,10 @@ src/main/resources/data/mymod/kasuga_lib_content/blocks.json        ← 内容�
           "mode": "base",
           "initial_state": "off",
           "states": [
-            { "id": "off", "clip": { "id": "kasuga_lib:fan_fsm_data_driven", "loop": true } },
-            { "id": "g1", "clip": { "id": "kasuga_lib:fan_fsm_data_driven", "loop": true } },
-            { "id": "g2", "clip": { "id": "kasuga_lib:fan_fsm_data_driven", "loop": true } },
-            { "id": "g3", "clip": { "id": "kasuga_lib:fan_fsm_data_driven", "loop": true } }
+            { "id": "off", "clip": { "id": "lattice:fan_fsm_data_driven", "loop": true } },
+            { "id": "g1", "clip": { "id": "lattice:fan_fsm_data_driven", "loop": true } },
+            { "id": "g2", "clip": { "id": "lattice:fan_fsm_data_driven", "loop": true } },
+            { "id": "g3", "clip": { "id": "lattice:fan_fsm_data_driven", "loop": true } }
           ],
           "transitions": [
             { "id": "off_to_g1", "from": "off", "to": "g1", "trigger_on": "cycle", "cross_fade_seconds": 0.25 },
@@ -233,7 +233,7 @@ src/main/resources/data/mymod/kasuga_lib_content/blocks.json        ← 内容�
 {
   "animation_clips": [
     {
-      "id": "kasuga_lib:fan_fsm_data_driven",
+      "id": "lattice:fan_fsm_data_driven",
       "duration_seconds": 12.0,
       "formula_transforms": [
         {
@@ -254,7 +254,7 @@ src/main/resources/data/mymod/kasuga_lib_content/blocks.json        ← 内容�
 }
 ```
 
-这个文件**必须**出现在 `on_reload` 里（5.1 已列），因为 `animation_clips/` 没有 glob。状态机里 `states[].clip` 引用的 `kasuga_lib:fan_fsm_data_driven` 就是这里的 id。元素格式见 [schema.md](../../reference/data-driven/schema.md) 的「4.3 `animation_clips` wrapper」。
+这个文件**必须**出现在 `on_reload` 里（5.1 已列），因为 `animation_clips/` 没有 glob。状态机里 `states[].clip` 引用的 `lattice:fan_fsm_data_driven` 就是这里的 id。元素格式见 [schema.md](../../reference/data-driven/schema.md) 的「4.3 `animation_clips` wrapper」。
 
 ### 5.5 热更
 
@@ -270,10 +270,10 @@ src/main/resources/data/mymod/kasuga_lib_content/blocks.json        ← 内容�
 Loaded N JSON entries across M types for mod '<mod id>'
 ```
 
-本仓 contentTesting 夹具的真实输出（出处：`modules/data-driven/build/test-results/test/TEST-lib.kasuga.test.registration.data_driven.JsonTreeBuilderIndexPathTest.xml` 的 `system-out`）：
+本仓 contentTesting 夹具的真实输出（出处：`modules/data-driven/build/test-results/test/TEST-cn.kycraft.lattice.test.registration.data_driven.JsonTreeBuilderIndexPathTest.xml` 的 `system-out`）：
 
 ```
-Loaded 23 JSON entries across 4 types for mod 'kasuga_lib'
+Loaded 23 JSON entries across 4 types for mod 'lattice'
 ```
 
 每个被应用的顶层类型另有一行 DEBUG 级 `Applying ...`。下游 KuaYue 运行时的真实实例：
@@ -286,19 +286,19 @@ Applying 166 entries for type 'blocks'
 
 `N` 是 0、或者根本没有这一行，说明索引没被找到、或没声明出任何条目。
 
-reload 期每次 `/reload` 打的是逐条 INFO。真实输出（出处：`modules/modelling/build/test-results/test/TEST-lib.kasuga.rendering.models.mc.dynamic.fsm.FanDataDrivenReloadTest.xml` 的 `system-out`）：
+reload 期每次 `/reload` 打的是逐条 INFO。真实输出（出处：`modules/modelling/build/test-results/test/TEST-cn.kycraft.lattice.rendering.models.mc.dynamic.fsm.FanDataDrivenReloadTest.xml` 的 `system-out`）：
 
 ```
-Loaded state machine definition 'kasuga_lib:fan_machine_data_driven' from 'data/kasuga_lib/state_machines/fan_machine_data_driven.json' (reload domain, mod 'kasuga_lib')
-Loaded animation clip 'kasuga_lib:fan_fsm_data_driven' from 'data/kasuga_lib/animation_clips/fan_fsm_data_driven.json' (reload domain, mod 'kasuga_lib')
+Loaded state machine definition 'lattice:fan_machine_data_driven' from 'data/lattice/state_machines/fan_machine_data_driven.json' (reload domain, mod 'lattice')
+Loaded animation clip 'lattice:fan_fsm_data_driven' from 'data/lattice/animation_clips/fan_fsm_data_driven.json' (reload domain, mod 'lattice')
 ```
 
 ### 6.2 用命令查
 
 游戏内（需要权限等级 2）：
 
-- `/kasuga_data errors`：每个有错误的桶一行——mod 维形如 `<mod>: N error(s)`，reload 维形如 `RELOAD_DATA[<命名空间>]: N error(s)`；全干净时输出 `Kasuga data: no loading errors recorded`。
-- `/kasuga_data errors <mod>`：该 mod 的两维逐条错误——注册期形如 `[<mod>] <错误>`，reload 期形如 `[RELOAD_DATA[<命名空间>]] <错误>`。
+- `/lattice_data errors`：每个有错误的桶一行——mod 维形如 `<mod>: N error(s)`，reload 维形如 `RELOAD_DATA[<命名空间>]: N error(s)`；全干净时输出 `Lattice data: no loading errors recorded`。
+- `/lattice_data errors <mod>`：该 mod 的两维逐条错误——注册期形如 `[<mod>] <错误>`，reload 期形如 `[RELOAD_DATA[<命名空间>]] <错误>`。
 
 比翻日志快，且覆盖注册期与 reload 期两边的桶。出处：`DataDiagnosticsCommands`，测试 `DataDiagnosticsCommandsTest`。
 
@@ -309,7 +309,7 @@ Loaded animation clip 'kasuga_lib:fan_fsm_data_driven' from 'data/kasuga_lib/ani
 `sources` 是旧字段，现在是**非法字段**。写成：
 
 ```json
-{ "sources": ["kasuga_lib_content/blocks.json"] }
+{ "sources": ["lattice_content/blocks.json"] }
 ```
 
 会同时拿到两条 error：`contains unsupported field 'sources'`，加上 `declares neither 'on_register' nor 'on_reload'`，结果一条都不加载。改法就是把 `sources` 换成 `on_register`（reload 域内容换成 `on_reload`）。

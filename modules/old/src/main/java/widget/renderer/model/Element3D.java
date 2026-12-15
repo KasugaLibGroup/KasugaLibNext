@@ -1,9 +1,9 @@
-package lib.kasuga.widget.renderer.model;
+package cn.kycraft.lattice.widget.renderer.model;
 
-import lib.kasuga.rendering.RenderContext;
-import lib.kasuga.widget.dom.DomElement;
-import lib.kasuga.widget.dom.DomSchema;
-import lib.kasuga.widget.renderer.ElementRenderer;
+import cn.kycraft.lattice.rendering.RenderContext;
+import cn.kycraft.lattice.widget.dom.DomElement;
+import cn.kycraft.lattice.widget.dom.DomSchema;
+import cn.kycraft.lattice.widget.renderer.ElementRenderer;
 
 public class Element3D extends DomElement {
     public Element3D(DomSchema schema) {

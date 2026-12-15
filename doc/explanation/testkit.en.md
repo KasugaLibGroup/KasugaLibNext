@@ -20,7 +20,7 @@ Both shapes share the same thread bridge and tick-budget semantics, but their ev
 |---|---|---|
 | Topology | One client JVM; the integrated server lives in the same process | One dedicated server plus N client JVMs |
 | Entry point | `TestkitMod` calls `TestProcessHost.arm()` on `FMLLoadCompleteEvent` | `MultiplayerMod` calls `MultiplayerRuntime.arm()` on `FMLLoadCompleteEvent` |
-| Activation | System properties `kasuga.test.*` are present | System property `kasuga.mp.topologyRunId` is present |
+| Activation | System properties `lattice.test.*` are present | System property `lattice.mp.topologyRunId` is present |
 | Connection | In-memory connection, no real login | Real TCP to `127.0.0.1:port` with `online-mode=false` |
 | Reports | `report.json` (execution) plus `summary.json` (aggregate) | Per-participant `report.json`, `topology-report.json`, `summary.json` |
 | Orchestrator | `GradleTestTask` | `MultiplayerExecution` |
@@ -29,7 +29,7 @@ Both shapes share the same thread bridge and tick-budget semantics, but their ev
 
 `TestProcessHost` is the single owner of client-side events. It first builds a `TestLaunchConfig` from system properties, then checks readiness after every client tick:
 the client world and player exist, the integrated server exists, the server side already has the matching `ServerPlayer`, both worlds are non-null, and no screen or overlay is open.
-Once ready it verifies the fixture, then starts `TestRunner` on a dedicated `kasuga-test-runner` thread and installs a `TestLifecycleWatchdog` for that thread at the same moment.
+Once ready it verifies the fixture, then starts `TestRunner` on a dedicated `lattice-test-runner` thread and installs a `TestLifecycleWatchdog` for that thread at the same moment.
 The process exit code is the test verdict: `TestRunner` writes the report and the host calls `System.exit(exit)`.
 
 Three easily overlooked actions are mandatory:
@@ -46,7 +46,7 @@ The integrated server shares the process and class loader with the client, so se
 There is no separate "test process" here: every participant is an ordinary game JVM.
 When `runInGameTests` sees `-Ptopology=dedicated` it hands control to `MultiplayerExecution`, which exports ModDevGradle-generated launch scripts through the child build task `exportTestkitMultiplayerLaunch` and then starts `server:0`.
 After the server is ready it substitutes the real port into each client's `--quickPlayMultiplayer 127.0.0.1:PORT` argument file and starts the clients.
-Each JVM reads `kasuga.mp.*` system properties into `ParticipantLaunchConfig`, loads and verifies `META-INF/kasuga/test-manifest-v2.json`, and waits for its own world to become ready.
+Each JVM reads `lattice.mp.*` system properties into `ParticipantLaunchConfig`, loads and verifies `META-INF/lattice/test-manifest-v2.json`, and waits for its own world to become ready.
 
 Before declaring readiness the server additionally checks: world path and `DataVersion` match, the dimension set matches, the spawn chunk is loaded, the listening address is a loopback address, and two consecutive ticks stay stable.
 A client checks: it is not an integrated server, the connection is not an in-memory one, the remote port equals the agreed port, and the `ClientLevel` really contains this player with its chunk loaded.
@@ -211,9 +211,9 @@ The single-instance counterparts are `host_report_missing` (non-zero exit with n
 - **No pathfinding.** `moveToward` only maps a direction to the forward/back/left/right key states; the actual displacement comes from vanilla movement. When a test needs an exact position it uses `teleport` and waits for the position acknowledgement instead of computing a route.
 - **Client observation reads only its own world.** `TestClientWorld` reads `client.level` and never queries the server; `DedicatedPlayerBackend` on the server side cannot observe any client state either. Comparing "what the client sees" with "what the server has" requires sampling both sides and comparing explicitly.
 - **Server-side direct calls drop client-side validation.** When `useItemOn`, `useItem`, `attack`, or `interactEntity` run directly on the server, they bypass client prediction, real OS input, and the real packet sequence; `omittedCoverage` records `CLIENT_BLOCK_PREDICTION`, `CLIENT_OS_INPUT`, `REAL_USE_ITEM_ON_PACKET_SEQUENCE` and similar items. Such a step validates server rules, not the full player path.
-- **Renderer mods are off by default in test runs.** `library`'s `localRuntime` puts Iris/Sodium on the runtime classpath only when no testkit selector (`kasuga.test.id` and friends) is present, or when `-PkasugaRendererMods=true` is explicit; when they are off, the synthetic note records `RENDERER_MODS_DISABLED` and the host adds a `RENDERER_MODS_ENABLED`/`_DISABLED` note based on what actually loaded. A PASS therefore says nothing about the production Sodium/Iris chain; covering that chain means enabling them explicitly and accepting their own instability.
+- **Renderer mods are off by default in test runs.** `library`'s `localRuntime` puts Iris/Sodium on the runtime classpath only when no testkit selector (`lattice.test.id` and friends) is present, or when `-PlatticeRendererMods=true` is explicit; when they are off, the synthetic note records `RENDERER_MODS_DISABLED` and the host adds a `RENDERER_MODS_ENABLED`/`_DISABLED` note based on what actually loaded. A PASS therefore says nothing about the production Sodium/Iris chain; covering that chain means enabling them explicitly and accepting their own instability.
 - **N ≥ 3 and parallel groups are constrained by resources, physically.** Each participant JVM defaults to `-Xmx2G` and the Gradle launcher stays resident as well; topologies run **serially** (`MultiplayerExecution` runs one group at a time) while participants within a group run concurrently. Raising N increases memory, CPU, port, and world-directory contention together, so the practical ceiling comes from the machine, not the protocol; the protocol only requires the roster to be exactly `server:0` plus `client:0..N-1`.
-- **Windowed and headless modes share the same host path.** They differ only in ModDevGradle launch arguments (`kasuga.headless=hidden` and friends), and the report's `backend`/`selectedBackend` records the truth; consequently a headless PASS does not automatically generalise to a windowed PASS.
+- **Windowed and headless modes share the same host path.** They differ only in ModDevGradle launch arguments (`lattice.headless=hidden` and friends), and the report's `backend`/`selectedBackend` records the truth; consequently a headless PASS does not automatically generalise to a windowed PASS.
 
 ## Not implemented
 

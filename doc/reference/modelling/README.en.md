@@ -1,6 +1,6 @@
 # Modelling Module
 
-`modules/modelling` provides KasugaLib's client-side model loading, model-instance lifecycle, Minecraft renderer backend, texture atlas integration, and related animation/physics features.
+`modules/modelling` provides Lattice's client-side model loading, model-instance lifecycle, Minecraft renderer backend, texture atlas integration, and related animation/physics features.
 
 For block entities that drive models through Proxy Sessions, start with
 [Proxy principles](../../explanation/proxy/README.md) and the
@@ -12,7 +12,7 @@ This document describes the standard integration path for a mod that ships model
 
 - Java 21. The module's Gradle toolchain is pinned to Java 21.
 - A client resource reload must complete before a scanned model can be instantiated. In a development client, restart the game or press `F3 + T` after changing model assets or `model_proxy.json`.
-- The module is initialized by `lib.kasuga.rendering.models.mc.Constants`; it registers the built-in pipelines and the resource reload listener.
+- The module is initialized by `cn.kycraft.lattice.rendering.models.mc.Constants`; it registers the built-in pipelines and the resource reload listener.
 
 ## Loading A Model From Resources
 
@@ -83,10 +83,10 @@ The built-in router (`PipelineRegistry.BUILTIN_ROUTES`) chooses a pipeline by fi
 After the resource reload has published the model, resolve its pipeline, create an instance, then add that instance to the Minecraft bridge/backend. The built-in names are `mc_bridge` and `mc_backend`.
 
 ```java
-import lib.kasuga.rendering.models.mc.registry.PipelineRegistry;
-import lib.kasuga.rendering.models.uml.dynamic.ModelInstance;
-import lib.kasuga.rendering.models.uml.dynamic.ModelPipeLine;
-import lib.kasuga.rendering.models.uml.math.Transform;
+import cn.kycraft.lattice.rendering.models.mc.registry.PipelineRegistry;
+import cn.kycraft.lattice.rendering.models.uml.dynamic.ModelInstance;
+import cn.kycraft.lattice.rendering.models.uml.dynamic.ModelPipeLine;
+import cn.kycraft.lattice.rendering.models.uml.math.Transform;
 import net.minecraft.resources.ResourceLocation;
 
 ResourceLocation modelKey = ResourceLocation.fromNamespaceAndPath(
@@ -137,23 +137,23 @@ Element, group and animation rotations are used exactly as stored (no sign flips
 The repository has runnable content-testing examples in:
 
 ```text
-modules/modelling/src/contentTesting/resources/assets/kasuga_lib/models/block/test/blockbench/
+modules/modelling/src/contentTesting/resources/assets/lattice/models/block/test/blockbench/
 ```
 
 ## Lighting Modes, Global Batching, Assemblies, and Live Sync
 
 ### Lighting Modes (`ModelLightingMode` / `ModelLighting` / `ModelLightingDefaults`)
 
-- `ModelLightingMode` (`lib.kasuga.rendering.models.uml.backend.ModelLightingMode`) defines the per-instance lighting intent: `PBR` (default) and `BLOCK` (vanilla block/item shading).
-- `ModelLightingDefaults.register(ResourceLocation model, ModelLightingMode mode)` registers content-owned default lighting modes per model resource ID; defaults survive resource reloads, and `KasugaModelPipelines.createAndBind` applies `ModelLightingDefaults.resolve(modelLoc)` automatically when creating instances (defaulting to `ModelLightingMode.PBR` when unregistered).
+- `ModelLightingMode` (`cn.kycraft.lattice.rendering.models.uml.backend.ModelLightingMode`) defines the per-instance lighting intent: `PBR` (default) and `BLOCK` (vanilla block/item shading).
+- `ModelLightingDefaults.register(ResourceLocation model, ModelLightingMode mode)` registers content-owned default lighting modes per model resource ID; defaults survive resource reloads, and `LatticeModelPipelines.createAndBind` applies `ModelLightingDefaults.resolve(modelLoc)` automatically when creating instances (defaulting to `ModelLightingMode.PBR` when unregistered).
 - Hosts can override an instance or handle via `ModelInstance.setLightingMode(mode)` or `McModelHandle.setLightingMode(mode)` (buffered until mount and reapplied after resource replacement); data-driven `proxy_model_be` block entities expose `"pbr"` or `"vanilla_block"` under `params.lighting_mode`.
-- `ModelLighting` (`lib.kasuga.rendering.models.mc.backend.ModelLighting`) packages the mode, item flag, and directional shade factors (`downShade`, `upShade`, `zShade`, `xShade`) as an immutable record constructed via `ModelLighting.world(mode, level)` (sampling `level.getShade(...)`) or `ModelLighting.item(mode)`. It forms part of `GlobalModelBatcher`'s batch key and drives `ksg_LightingMode` (`0` = PBR, `1` = world block shading, `2` = vanilla item diffuse lighting) and `ksg_BlockShade` on `KasugaShaderInstance` / `KasugaGlobalBatchShaderInstance`.
+- `ModelLighting` (`cn.kycraft.lattice.rendering.models.mc.backend.ModelLighting`) packages the mode, item flag, and directional shade factors (`downShade`, `upShade`, `zShade`, `xShade`) as an immutable record constructed via `ModelLighting.world(mode, level)` (sampling `level.getShade(...)`) or `ModelLighting.item(mode)`. It forms part of `GlobalModelBatcher`'s batch key and drives `ksg_LightingMode` (`0` = PBR, `1` = world block shading, `2` = vanilla item diffuse lighting) and `ksg_BlockShade` on `LatticeShaderInstance` / `LatticeGlobalBatchShaderInstance`.
 
-### Global Batching and Automatic Instancing (`GlobalModelBatcher` / `FlatModelData` / `KasugaGlobalBatchShaderInstance`)
+### Global Batching and Automatic Instancing (`GlobalModelBatcher` / `FlatModelData` / `LatticeGlobalBatchShaderInstance`)
 
 - On the non-Iris `OPAQUE` and `MASK` passes, `MCBackend.renderObjectsInternal` collects eligible instances into `GlobalModelBatcher`; `TRANSLUCENT` is excluded from global batching so WBOIT and sorted translucent ordering remain intact.
-- `GlobalModelBatcher` groups draws by `BatchKey` (pass, `VertexFormat.Mode`, emissive strength, ambient light enhancement, `DepthBias`, and `ModelLighting`), packs per-object transforms, normal matrices, brightness, bone offset, GPU-skinning flag, lightmap, and overlay into the `ksg_InstanceData` TBO (`9` texels / `36` floats per object, texture unit `10`), and packs bone matrices into the `ksg_BoneTransforms` TBO (`36` floats per bone, texture unit `11`), uploaded via `TextureUploadRing` and rendered with `KasugaGlobalBatchShaderInstance` (`kasuga_lib:ksglib_global_batch`).
-- **Automatic instancing**: When `KasugaGlobalBatchShaderInstance` exposes `ksg_Instanced`, contiguous GPU-skinned (`!usesCpuSkinning()`) runs in a batch share the same `Model`, and `FlatModelData.shareBatchGeometry(...)` confirms identical vertex payloads (ignoring per-instance packed `UV1`/`UV2` lightmap and overlay shorts that are fetched from `ksg_InstanceData`), `GlobalModelBatcher` issues a shared-VBO instanced draw (`GL31.glDrawElementsInstanced` with `ksg_Instanced = 1` reading `gl_InstanceID`, instead of merging vertices and patching `UV1.x`) whenever `shouldInstance(...)` holds (at least `2` objects and either the whole batch is one run or `(count - 1) * meshBytes >= 16 KiB`). Chunks split at `MAX_OBJECTS_PER_BATCH` (`Short.MAX_VALUE`) and the hardware `GL_MAX_TEXTURE_BUFFER_SIZE` limit.
+- `GlobalModelBatcher` groups draws by `BatchKey` (pass, `VertexFormat.Mode`, emissive strength, ambient light enhancement, `DepthBias`, and `ModelLighting`), packs per-object transforms, normal matrices, brightness, bone offset, GPU-skinning flag, lightmap, and overlay into the `ksg_InstanceData` TBO (`9` texels / `36` floats per object, texture unit `10`), and packs bone matrices into the `ksg_BoneTransforms` TBO (`36` floats per bone, texture unit `11`), uploaded via `TextureUploadRing` and rendered with `LatticeGlobalBatchShaderInstance` (`lattice:lattice_global_batch`).
+- **Automatic instancing**: When `LatticeGlobalBatchShaderInstance` exposes `ksg_Instanced`, contiguous GPU-skinned (`!usesCpuSkinning()`) runs in a batch share the same `Model`, and `FlatModelData.shareBatchGeometry(...)` confirms identical vertex payloads (ignoring per-instance packed `UV1`/`UV2` lightmap and overlay shorts that are fetched from `ksg_InstanceData`), `GlobalModelBatcher` issues a shared-VBO instanced draw (`GL31.glDrawElementsInstanced` with `ksg_Instanced = 1` reading `gl_InstanceID`, instead of merging vertices and patching `UV1.x`) whenever `shouldInstance(...)` holds (at least `2` objects and either the whole batch is one run or `(count - 1) * meshBytes >= 16 KiB`). Chunks split at `MAX_OBJECTS_PER_BATCH` (`Short.MAX_VALUE`) and the hardware `GL_MAX_TEXTURE_BUFFER_SIZE` limit.
 
 ### Model Assemblies and Dummy Transform Groups (`McModelAssemblies` / `McDummyModels`)
 
@@ -162,7 +162,7 @@ modules/modelling/src/contentTesting/resources/assets/kasuga_lib/models/block/te
 
 ### Live Local Model Sync (`LiveModelSync`)
 
-- `LiveModelSync` (`lib.kasuga.rendering.models.mc.component.LiveModelSync`) provides an opt-in local development bridge: it opens `resourcepacks/kasuga_live` as a `DirectoryVfs`, mounts it via `ResourceSystem.mountClientScoped(...)`, ensures `pack.mcmeta` (`pack_format: 34`) and the `file/kasuga_live` pack selection, and polls `.kasuga-sync.json` (`version: 1`, `generation`, up to 8 KiB) every `100 ms` on `ClientTickEvent.Post` while no loading overlay is active.
+- `LiveModelSync` (`cn.kycraft.lattice.rendering.models.mc.component.LiveModelSync`) provides an opt-in local development bridge: it opens `resourcepacks/kasuga_live` as a `DirectoryVfs`, mounts it via `ResourceSystem.mountClientScoped(...)`, ensures `pack.mcmeta` (`pack_format: 34`) and the `file/kasuga_live` pack selection, and polls `.kasuga-sync.json` (`version: 1`, `generation`, up to 8 KiB) every `100 ms` on `ClientTickEvent.Post` while no loading overlay is active.
 - `LiveModelSyncState` applies a `350 ms` debounce and single-flight gate before calling `Minecraft#reloadResourcePacks()`, logging `KASUGA_LIVE_MODEL_RELOAD_COMPLETE` on completion.
 - Client commands: `/kasuga_models live start`, `/kasuga_models live stop`, `/kasuga_models live status`.
 
@@ -181,7 +181,7 @@ Run commands from the repository root. On Windows use `gradlew.bat`; on macOS/Li
 To run only the Blockbench loader tests:
 
 ```powershell
-.\gradlew.bat :modules:modelling:test --tests lib.kasuga.rendering.models.mc.typo.bbmodel.BbModelDefinitionTest
+.\gradlew.bat :modules:modelling:test --tests cn.kycraft.lattice.rendering.models.mc.typo.bbmodel.BbModelDefinitionTest
 ```
 
 `modelUnitTest` is the module's pure-Java test task. The regular `test` task uses the configured NeoForge test runtime.
@@ -192,11 +192,11 @@ The `contentTesting` development client displays model smoke tests by default; p
 
 ```powershell
 .\gradlew.bat :modules:modelling:runClient `
-  '-PkasugaTestModel=bbmodel' `
-  '-PkasugaTestBbmodel=qj_bogey_main.bbmodel'
+  '-PlatticeTestModel=bbmodel' `
+  '-PlatticeTestBbmodel=qj_bogey_main.bbmodel'
 ```
 
-The short `kasugaTestBbmodel` value is resolved under:
+The short `latticeTestBbmodel` value is resolved under:
 
 ```text
 models/block/test/blockbench/
@@ -207,10 +207,10 @@ Alternatively pass `models/vehicles/engine.bbmodel`. The selected resource must 
 Other built-in smoke selections are `obj`, `be`, and `je`; any other value takes the MMD test path:
 
 ```powershell
-.\gradlew.bat :modules:modelling:runClient '-PkasugaTestModel=obj'
+.\gradlew.bat :modules:modelling:runClient '-PlatticeTestModel=obj'
 ```
 
-Set `-Dkasuga.renderTestModels=false` on the JVM to suppress all hardcoded smoke models when investigating unrelated rendering behavior.
+Set `-Dlattice.renderTestModels=false` on the JVM to suppress all hardcoded smoke models when investigating unrelated rendering behavior.
 
 ### Logs And Failure Triage
 
@@ -225,7 +225,7 @@ Inspect `logs/latest.log` after a resource reload or client run.
 | Symptom | Checks |
 | --- | --- |
 | Model is absent | Confirm the exact `ResourceLocation`, make sure `model_proxy.json` matches it, then restart/reload resources. Look for the warning `Test bbmodel ... is unavailable after resource reload`. |
-| Wrong model appears | Ensure the `kasugaTestModel` and `kasugaTestBbmodel` Gradle properties are both set. A short bbmodel name always resolves under the test Blockbench directory. |
+| Wrong model appears | Ensure the `latticeTestModel` and `latticeTestBbmodel` Gradle properties are both set. A short bbmodel name always resolves under the test Blockbench directory. |
 | Green/missing texture | Verify external texture namespace/path, check that the texture exists below `assets/<namespace>/textures`, and search the log for atlas/sprite errors. |
 | Texture appears tiled or granular | Check the texture's UV canvas, not just the image: the loader normalizes pixel UVs by `uv_width`/`uv_height` (falling back to the declared size and the project `resolution`), so a texture whose image is smaller than its canvas must still have all face UVs inside the canvas. Do not compensate by changing shared backend UV logic. |
 | Faces are mirrored, rotated, or lit from the wrong side | Face `uv` rectangles are mapped Blockbench-style (`u` = viewer's right, `v` = down, viewed from outside; `rotation` is clockwise) and emitted in outward-wound corner order. Compare against `KsgBbModelLoaderFaceUvTest`, and do not reorder a single face's corners without moving its UVs with them. |
@@ -237,11 +237,11 @@ Inspect `logs/latest.log` after a resource reload or client run.
 
 | Area | Source |
 | --- | --- |
-| Client initialization and smoke renderer | `modules/modelling/src/main/java/lib/kasuga/rendering/models/mc/Constants.java` |
-| Built-in pipelines and extension routes | `modules/modelling/src/main/java/lib/kasuga/rendering/models/mc/registry/PipelineRegistry.java` |
-| Model lifecycle API | `modules/modelling/src/main/java/lib/kasuga/rendering/models/uml/dynamic/ModelPipeLine.java` |
-| Blockbench loader | `modules/modelling/src/main/java/lib/kasuga/rendering/models/mc/typo/bbmodel/KsgBbModelLoader.java` |
-| FMT archive / binary / MTB loaders | `modules/modelling/src/main/java/lib/kasuga/rendering/models/mc/typo/fmt/FmtArchiveLoader.java`, `FmtBinaryLoader.java`, `mtb/KsgMtbLoader.java` |
+| Client initialization and smoke renderer | `modules/modelling/src/main/java/cn/kycraft/lattice/rendering/models/mc/Constants.java` |
+| Built-in pipelines and extension routes | `modules/modelling/src/main/java/cn/kycraft/lattice/rendering/models/mc/registry/PipelineRegistry.java` |
+| Model lifecycle API | `modules/modelling/src/main/java/cn/kycraft/lattice/rendering/models/uml/dynamic/ModelPipeLine.java` |
+| Blockbench loader | `modules/modelling/src/main/java/cn/kycraft/lattice/rendering/models/mc/typo/bbmodel/KsgBbModelLoader.java` |
+| FMT archive / binary / MTB loaders | `modules/modelling/src/main/java/cn/kycraft/lattice/rendering/models/mc/typo/fmt/FmtArchiveLoader.java`, `FmtBinaryLoader.java`, `mtb/KsgMtbLoader.java` |
 | Lighting, batching, assemblies, dummies, and live sync | `ModelLightingDefaults.java`, `ModelLighting.java`, `GlobalModelBatcher.java`, `McModelAssemblies.java`, `McDummyModels.java`, `LiveModelSync.java` |
-| Resource-proxy matcher | `modules/modelling/src/main/java/lib/kasuga/rendering/models/mc/source/model/ModelProxyConfig.java` |
+| Resource-proxy matcher | `modules/modelling/src/main/java/cn/kycraft/lattice/rendering/models/mc/source/model/ModelProxyConfig.java` |
 | Iris compatibility and built-in effects/audio | [Iris Compatibility Layer](../iris-compat.md), [Built-in Effects and Spatial Audio](../builtin-effects-and-audio.md) |

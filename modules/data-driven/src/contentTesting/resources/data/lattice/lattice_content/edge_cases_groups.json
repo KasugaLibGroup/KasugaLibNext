@@ -1,0 +1,15 @@
+{
+  "registry_groups": [
+    {
+      "id": "lattice:orphan_group"
+    },
+    {
+      "id": "lattice:circular_a",
+      "parent": "lattice:circular_b"
+    },
+    {
+      "id": "lattice:circular_b",
+      "parent": "lattice:circular_a"
+    }
+  ]
+}

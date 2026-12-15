@@ -18,9 +18,9 @@ WHITE, MUTED, CYAN, GREEN = "#e7eff9", "#96a9c2", "#74e9ff", "#88efb4"
 
 
 def font_file(mono=False):
-    candidates = ([os.environ.get("KASUGA_SHOWCASE_MONO", ""), "/System/Library/Fonts/SFNSMono.ttf",
+    candidates = ([os.environ.get("LATTICE_SHOWCASE_MONO", ""), "/System/Library/Fonts/SFNSMono.ttf",
                    "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"] if mono else
-                  [os.environ.get("KASUGA_SHOWCASE_FONT", ""),
+                  [os.environ.get("LATTICE_SHOWCASE_FONT", ""),
                    "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
                    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"])
     return next((p for p in candidates if p and Path(p).is_file()), None)
@@ -70,7 +70,7 @@ def code_lines(path, first, last, width=70):
 def code_card(heading, subtitle, filename, lines, badges):
     image = Image.new("RGBA", (W, H), BG)
     d = ImageDraw.Draw(image)
-    text(d, (48, 28), "KASUGALIB NEXT  /  SHADER DSL", 24, CYAN)
+    text(d, (48, 28), "LATTICE  /  SHADER DSL", 24, CYAN)
     text(d, (48, 78), heading, 48)
     text(d, (50, 147), subtitle, 25, MUTED)
     d.rounded_rectangle((48, 212, 944, 932), radius=20, fill=PANEL, outline=BORDER, width=2)
@@ -102,7 +102,7 @@ def code_card(heading, subtitle, filename, lines, badges):
 def intro_overlay():
     image = Image.new("RGBA", (W, H), (5, 11, 23, 170))
     d = ImageDraw.Draw(image)
-    text(d, (96, 100), "KASUGALIB NEXT", 28, CYAN)
+    text(d, (96, 100), "LATTICE", 28, CYAN)
     text(d, (96, 290), "One effect. Three languages.", 76)
     text(d, (100, 402), "JavaScript  /  Kotlin  /  Python", 48, CYAN)
     text(d, (100, 504), "从脚本代码，到真实游戏画面", 40)

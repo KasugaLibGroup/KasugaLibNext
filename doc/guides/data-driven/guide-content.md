@@ -22,7 +22,7 @@
 
 ```mermaid
 flowchart LR
-    IDX["索引清单<br>kasuga_lib/data_driven/*.json<br>{ on_register: [...], on_reload: [...] }"]
+    IDX["索引清单<br>lattice/data_driven/*.json<br>{ on_register: [...], on_reload: [...] }"]
     IDX -->|on_register| REG["注册期内容文件<br>{ blocks, items, registry_groups }"]
     IDX -->|on_reload| REL["reload 期内容文件<br>{ state_machines, animation_clips }"]
     GLOB["目录 glob<br>data/&lt;ns&gt;/state_machines/*.json"]
@@ -43,11 +43,11 @@ flowchart LR
 把清单放进这个四段路径，拼写必须逐字一致：
 
 ```
-data/<你的 mod id>/kasuga_lib/data_driven/
+data/<你的 mod id>/lattice/data_driven/
 ```
 
-路径由 `JsonTreeBuilder.indexDirectorySegments(modId)` 锁死为 `{"data", modId, "kasuga_lib", "data_driven"}`（`JsonTreeBuilder.java:745-747`）。
-`kasuga_lib` 用下划线，`data_driven` 也用下划线；写成 `kasuga-lib` 或漏掉 `kasuga_lib` 这一层，
+路径由 `JsonTreeBuilder.indexDirectorySegments(modId)` 锁死为 `{"data", modId, "lattice", "data_driven"}`（`JsonTreeBuilder.java:745-747`）。
+`lattice` 是固定拼写，`data_driven` 使用下划线；写成 `kasuga-lib` 或漏掉 `lattice` 这一层，
 系统会认为你没有索引目录，然后**什么都不做**（只在日志留一条 DEBUG）。目录下**所有** `.json` 文件都被当作清单，
 按文件名升序读取；`index.json` 只是惯例名，不是必须（`JsonTreeBuilder.listIndexFiles`，`:762-774`）。
 
@@ -60,7 +60,7 @@ data/<你的 mod id>/kasuga_lib/data_driven/
 
 取舍：
 
-- 拆分的好处是**每个功能单元可以自带一份清单片段**。KuaYue 每节车厢一个 `data/kuayue/kasuga_lib/data_driven/cXX.json`，编译后这些片段合并进同一个 jar 目录，由系统当同一个 mod 的多份清单聚合（见第 9 节）。
+- 拆分的好处是**每个功能单元可以自带一份清单片段**。KuaYue 每节车厢一个 `data/kuayue/lattice/data_driven/cXX.json`，编译后这些片段合并进同一个 jar 目录，由系统当同一个 mod 的多份清单聚合（见第 9 节）。
 - 拆分的代价是**文件名要唯一**。多份清单合并后同名会互相覆盖不了（它们是并列追加，不是覆盖），但你得保证每份清单只列自己的文件，否则会重复解析（同一路径在同一 mod 内被多处列出会**静默去重**，不报错，`parseSource` 的 `parsedSources`，`:400-402`）。
 
 ### 1.3 `on_register` 与 `on_reload` 各列什么
@@ -80,8 +80,8 @@ data/<你的 mod id>/kasuga_lib/data_driven/
 ```json
 {
   "on_register": [
-    "kasuga_lib_content/groups.json",
-    "kasuga_lib_content/blocks.json"
+    "lattice_content/groups.json",
+    "lattice_content/blocks.json"
   ],
   "on_reload": [
     "animation_clips/fan_fsm_data_driven.json"
@@ -118,7 +118,7 @@ reload 侧的规则不同：`state_machines/` 有一个目录 glob，`animation_
 **按类型切**（组、方块各一个大文件）：
 
 ```text
-data/mymod/kasuga_lib/data_driven/index.json
+data/mymod/lattice/data_driven/index.json
 data/mymod/content/groups.json        # 所有 registry_groups
 data/mymod/content/blocks.json        # 所有 blocks
 data/mymod/content/items.json         # 所有独立 items
@@ -127,8 +127,8 @@ data/mymod/content/items.json         # 所有独立 items
 **按功能切**（每个功能目录自带类型文件）：
 
 ```text
-data/mymod/kasuga_lib/data_driven/panels.json     # on_register: content/panels/*
-data/mymod/kasuga_lib/data_driven/lighting.json   # on_register: content/lighting/*
+data/mymod/lattice/data_driven/panels.json     # on_register: content/panels/*
+data/mymod/lattice/data_driven/lighting.json   # on_register: content/lighting/*
 data/mymod/content/panels/groups.json
 data/mymod/content/panels/blocks.json
 data/mymod/content/lighting/groups.json
@@ -193,7 +193,7 @@ data/mymod/content/lighting/blocks.json
 }
 ```
 
-这段话照抄自真实夹具 `modules/data-driven/src/contentTesting/resources/data/kasuga_lib/kasuga_lib_content/groups.json` 与 `blocks.json`。
+这段话照抄自真实夹具 `modules/data-driven/src/contentTesting/resources/data/lattice/lattice_content/groups.json` 与 `blocks.json`。
 
 ### 3.2 继承链：方块级 > 子组 > 父组 > 根
 
@@ -326,7 +326,7 @@ data/mymod/content/lighting/blocks.json
 }
 ```
 
-（来自 `kasuga_lib_content/block_entities.json`。）`block_entity` 认 `type`（BE 工厂）与 `params`；
+（来自 `lattice_content/block_entities.json`。）`block_entity` 认 `type`（BE 工厂）与 `params`；
 系统在宿主方块注册后自动创建 BE、挂为它的子节点，BE 的 id 自动取 `<方块 path>_be`。
 所以**一个方块最多内嵌一个 BE**（`BlockEntityTypeHandler.apply`，`:88-95`）。
 
@@ -416,7 +416,7 @@ reload 域有两类内容，顶层字段名就是它们各自唯一的合法键�
 }
 ```
 
-（真实夹具 `modules/modelling/src/contentTesting/resources/data/kasuga_lib/state_machines/fan_machine_data_driven.json` 的完整版有 4 个状态、4 条转移，这里为篇幅取了子集，字段一字未改。）
+（真实夹具 `modules/modelling/src/contentTesting/resources/data/lattice/state_machines/fan_machine_data_driven.json` 的完整版有 4 个状态、4 条转移，这里为篇幅取了子集，字段一字未改。）
 
 状态机有**两条入口**，二选一或并用：
 
@@ -491,8 +491,8 @@ reload 域有两类内容，顶层字段名就是它们各自唯一的合法键�
 ```json
 {
   "on_register": [
-    "kasuga_lib_content/fan_formula_data_driven.json",
-    "kasuga_lib_content/fsm_blocks.json"
+    "lattice_content/fan_formula_data_driven.json",
+    "lattice_content/fsm_blocks.json"
   ],
   "on_reload": [
     "animation_clips/fan_fsm_data_driven.json"
@@ -563,8 +563,8 @@ Loaded N JSON entries across M types for mod '<你的 mod id>'
 游戏内（需要权限等级 2）：
 
 ```
-/kasuga_data errors
-/kasuga_data errors <你的 mod id>
+/lattice_data errors
+/lattice_data errors <你的 mod id>
 ```
 
 不带参数打印每个非空桶的一行摘要（**两维都在内**：mod 维与 reload 的 `RELOAD_DATA[<命名空间>]` 源维），带 mod id 打印该 mod 的两维逐条失败
@@ -612,7 +612,7 @@ KuaYue 的 11 节车厢（`22`/`25`/`25b`/`25g`/`25k`/`25t`/`25z`/`cr200j`/`frei
 carriages/22/
 ├── module.toml                                              # 模块根标记
 └── data/kuayue/
-    ├── kasuga_lib/data_driven/c22.json                      # 索引清单（每车厢一份）
+    ├── lattice/data_driven/c22.json                      # 索引清单（每车厢一份）
     └── carriages/c22/
         ├── groups.json                                      # 该车厢的分组
         └── blocks.json                                      # 该车厢的方块

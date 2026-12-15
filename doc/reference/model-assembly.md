@@ -1,6 +1,6 @@
 # Model 组装与穿搭缓存 API
 
-包：`lib.kasuga.rendering.models.uml.loaders.assembly`。本接口接收任意来源的公共 Model，
+包：`cn.kycraft.lattice.rendering.models.uml.loaders.assembly`。本接口接收任意来源的公共 Model，
 将几何、材质、骨架、morph、命名动画与动力学合成一个 Model。原理与所有权见
 [模型子系统](../explanation/model-subsystems.md)，姿态控制见 [ModelPosing](model-posing.md)。
 Minecraft 的资源定义、自动失效和实例换装入口见 [穿搭资源与切换](minecraft-model-assembly.md)。
@@ -11,9 +11,9 @@ Minecraft 的资源定义、自动失效和实例换装入口见 [穿搭资源�
 ## 最小调用
 
 ```java
-import lib.kasuga.rendering.models.uml.loaders.assembly.*;
-import lib.kasuga.rendering.models.uml.dynamic.ModelInstance;
-import lib.kasuga.rendering.models.uml.structure.material.MaterialSetInstance;
+import cn.kycraft.lattice.rendering.models.uml.loaders.assembly.*;
+import cn.kycraft.lattice.rendering.models.uml.dynamic.ModelInstance;
+import cn.kycraft.lattice.rendering.models.uml.structure.material.MaterialSetInstance;
 
 // 缓存由衣装/模型管理服务持有；不要每帧新建。
 ModelAssemblyCache cache = new ModelAssemblyCache(32, 1_000_000);
@@ -207,8 +207,8 @@ remapper 只在组装/扩展复制阶段使用，播放时使用结果的不可�
 ## 本地真实素材探针与缓存基准
 
 ```sh
-./gradlew :modules:modelling:modelAssemblyProbe -PkasugaAssemblyFixtures=/absolute/path/to/extracted-fixtures
-./gradlew :modules:modelling:renderGlTest -PkasugaAssemblyFixtures=/absolute/path/to/extracted-fixtures
+./gradlew :modules:modelling:modelAssemblyProbe -PlatticeAssemblyFixtures=/absolute/path/to/extracted-fixtures
+./gradlew :modules:modelling:renderGlTest -PlatticeAssemblyFixtures=/absolute/path/to/extracted-fixtures
 ```
 
 该可选探针用于当前九包测试素材：解包目录为 `pack_1` 到 `pack_9`，`pack_6/7` 是素体、
@@ -219,8 +219,8 @@ remapper 只在组装/扩展复制阶段使用，播放时使用结果的不可�
 存在 RibbonDress 短袖/长袖时也测量其与素体的独立绑定骨架组装；存在 `pack_8/**/13.pmx` 时加入头发。
 实际换纹理、换衣服、头发与 MC 武器渲染见 [真实素材示例](../guides/wardrobe-example.md)。
 
-默认报告在 `build/reports/modelAssemblyProbe/report.json`；`kasugaAssemblyReport` 可指定输出，
-`kasugaAssemblyOrder=cached-first` 或默认 `uncached-first` 控制测量顺序，便于新 JVM 交替顺序重复。
+默认报告在 `build/reports/modelAssemblyProbe/report.json`；`latticeAssemblyReport` 可指定输出，
+`latticeAssemblyOrder=cached-first` 或默认 `uncached-first` 控制测量顺序，便于新 JVM 交替顺序重复。
 记录首次组装、暖机后的重组装、已有 request 的缓存查找、构建 request 加缓存查找，以及当前线程分配。
 时间排除文件加载与贴图解码；批次平均值的 p50/p95 与逐调用延迟分布不同。分配不包含 GPU/原生内存。
 这些数值只验证 CPU 组装与缓存，不代表游戏 FPS 或每帧蒙皮/绘制提速。

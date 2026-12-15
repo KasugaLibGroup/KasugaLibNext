@@ -55,7 +55,7 @@
 
 ## McModelHandle
 
-包：`lib.kasuga.rendering.models.mc.api`。
+包：`cn.kycraft.lattice.rendering.models.mc.api`。
 
 ```java
 McModelHandle handle = McModelHandle.ofAssembly(
@@ -100,9 +100,9 @@ boolean switched = handle.switchAssembly(ResourceLocation.parse("example:summer"
 ## 程序注册与自定义服务
 
 ```java
-import lib.kasuga.rendering.models.uml.loaders.assembly.ModelAssemblyDefinition;
-import lib.kasuga.rendering.models.mc.api.McModelAssemblies;
-import lib.kasuga.rendering.models.mc.registry.PipelineRegistry;
+import cn.kycraft.lattice.rendering.models.uml.loaders.assembly.ModelAssemblyDefinition;
+import cn.kycraft.lattice.rendering.models.mc.api.McModelAssemblies;
+import cn.kycraft.lattice.rendering.models.mc.registry.PipelineRegistry;
 
 var definition = ModelAssemblyDefinition.builder("body",
         new McModelAssemblies.Reference(bodyLocation))
@@ -147,7 +147,7 @@ void close();
 `close` 幂等，回收派生实例、缓存引用和来源发布订阅，关闭后调用解析/注册接口会报错。
 服务操作与模型发布/渲染挂载须在 game thread 串行执行；基础缓存的独立同步语义仍见通用 API。
 
-默认来源适配复用 `KasugaModelPipelines.publishedSource(Reference)`；资源 reload 正在进行时不解析
+默认来源适配复用 `LatticeModelPipelines.publishedSource(Reference)`；资源 reload 正在进行时不解析
 旧发布代的资源。自定义来源函数可接入任意已发布 Model 管线，不限制其格式。
 
 ## 通用资源定义与发布生命周期

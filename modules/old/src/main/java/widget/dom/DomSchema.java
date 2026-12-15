@@ -1,8 +1,8 @@
-package lib.kasuga.widget.dom;
+package cn.kycraft.lattice.widget.dom;
 
-import lib.kasuga.widget.dom.tree.AttributeType;
-import lib.kasuga.widget.dom.tree.Document;
-import lib.kasuga.widget.renderer.ElementRenderer;
+import cn.kycraft.lattice.widget.dom.tree.AttributeType;
+import cn.kycraft.lattice.widget.dom.tree.Document;
+import cn.kycraft.lattice.widget.renderer.ElementRenderer;
 import net.minecraft.resources.ResourceLocation;
 
 public class DomSchema implements Document<DomElement, ResourceLocation> {

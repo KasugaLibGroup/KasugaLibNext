@@ -42,10 +42,10 @@ AnimationTargetRef
 
 | channel | Business output | Typical destination |
 |---|---|---|
-| `kasuga:model_pose` | Composed bones, morphs, material frames, IK, and related pose channels | Character, block model, robotic arm |
-| `kasuga:part_root` | Root transform of one rigid part | Vehicle wheel group, bogie, separate car part |
-| `kasuga:camera_pose` | Position, orientation, roll, and optical zoom for one camera | `CameraAnimationPlayer` |
-| `kasuga:property` | Numeric value, switch, or platform property | Effect strength, extension field, third-party object |
+| `lattice:model_pose` | Composed bones, morphs, material frames, IK, and related pose channels | Character, block model, robotic arm |
+| `lattice:part_root` | Root transform of one rigid part | Vehicle wheel group, bogie, separate car part |
+| `lattice:camera_pose` | Position, orientation, roll, and optical zoom for one camera | `CameraAnimationPlayer` |
+| `lattice:property` | Numeric value, switch, or platform property | Effect strength, extension field, third-party object |
 
 Channels are extensible, but a third party must also supply an immutable output type, evaluator, continuity rule, and write adapter. One `(channel, address)` can be registered only once in a Scope. A configuration reload or duplicate initialization must not create two root owners for one part.
 
@@ -146,10 +146,10 @@ Controllers and Scope own conditions and time. Playback owns timing and commands
 
 Implementation:
 
-- [`AnimationTarget.java`](../../../modules/render-core/src/main/java/lib/kasuga/rendering/models/uml/dynamic/animation/scope/AnimationTarget.java)
-- [`TargetRegistry.java`](../../../modules/render-core/src/main/java/lib/kasuga/rendering/models/uml/dynamic/animation/scope/TargetRegistry.java)
-- [`TargetPublication.java`](../../../modules/render-core/src/main/java/lib/kasuga/rendering/models/uml/dynamic/animation/scope/TargetPublication.java)
-- [`ModelPoseTarget.java`](../../../modules/render-core/src/main/java/lib/kasuga/rendering/models/uml/dynamic/animation/target/ModelPoseTarget.java)
-- [`ScopedPlayerPoseTarget.java`](../../../modules/render-core/src/main/java/lib/kasuga/rendering/models/uml/dynamic/animation/ScopedPlayerPoseTarget.java)
-- [`ScopedCameraPoseTarget.java`](../../../modules/render-core/src/main/java/lib/kasuga/rendering/output/camera/ScopedCameraPoseTarget.java)
-- [`RigidPartBinding.java`](../../../modules/modelling/src/main/java/lib/kasuga/rendering/models/mc/proxies/RigidPartBinding.java)
+- [`AnimationTarget.java`](../../../modules/render-core/src/main/java/cn/kycraft/lattice/rendering/models/uml/dynamic/animation/scope/AnimationTarget.java)
+- [`TargetRegistry.java`](../../../modules/render-core/src/main/java/cn/kycraft/lattice/rendering/models/uml/dynamic/animation/scope/TargetRegistry.java)
+- [`TargetPublication.java`](../../../modules/render-core/src/main/java/cn/kycraft/lattice/rendering/models/uml/dynamic/animation/scope/TargetPublication.java)
+- [`ModelPoseTarget.java`](../../../modules/render-core/src/main/java/cn/kycraft/lattice/rendering/models/uml/dynamic/animation/target/ModelPoseTarget.java)
+- [`ScopedPlayerPoseTarget.java`](../../../modules/render-core/src/main/java/cn/kycraft/lattice/rendering/models/uml/dynamic/animation/ScopedPlayerPoseTarget.java)
+- [`ScopedCameraPoseTarget.java`](../../../modules/render-core/src/main/java/cn/kycraft/lattice/rendering/output/camera/ScopedCameraPoseTarget.java)
+- [`RigidPartBinding.java`](../../../modules/modelling/src/main/java/cn/kycraft/lattice/rendering/models/mc/proxies/RigidPartBinding.java)

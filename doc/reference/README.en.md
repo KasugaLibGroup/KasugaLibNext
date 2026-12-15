@@ -8,7 +8,7 @@ References are organized against the current source; historical performance/clie
 
 | Document | Content |
 | --- | --- |
-| [Core Mod Entry and Registration System](core-registration.md) | `KasugaLib` entry, `Reg` / `RegistryGroup` / `Registry`, stage dispatch, and Minecraft/custom registration DSL |
+| [Core Mod Entry and Registration System](core-registration.md) | `Lattice` entry, `Reg` / `RegistryGroup` / `Registry`, stage dispatch, and Minecraft/custom registration DSL |
 | [Core Runtime Infrastructure and Content Subsystems](core-runtime.md) | Networking RPC, `SavedSystem`, `CompatCapability`, Codec/Holder, core rendering hooks, and device/document/graph/QR subsystems |
 | [Inject Dependency Injection and Environment Wiring](inject.md) | Micronaut 4.9.10 bootstrap, `@BeanOnlyIn`, `Configurable`, `Saved<T>`, and `ServiceMixinPlugin` |
 | [Utils Module](utils.md) | Conditional Mixins, codegen marker annotations, `LazyRecomputable`/`MapSet`/`Pair`, path/glob matchers, and `GsonBindings` |
@@ -16,9 +16,9 @@ References are organized against the current source; historical performance/clie
 | [Configuration Options](configuration.md) | `Configurable` / `ModConfigSpec` options, JSON/TOML runtime files, JVM system properties, and environment variables |
 | [Extension Point Catalog](extensions.md) | Public SPIs, registries, factories, handlers, and pipeline hooks across modules with ownership and cleanup contracts |
 | [Sidedness Model](sidedness.md) | Physical side (`Dist` / `@BeanOnlyIn`), logical side (`LogicalSide`), Mixin isolation, and subsystem sidedness matrix |
-| [Gradle Plugins, Codegen, and Resource Compiler Reference](gradle-and-codegen.md) | `builder.kasuga.*` plugins, `@RegGenerator`/`@CodeTemplate` codegen, and `compileResources` |
+| [Gradle Plugins, Codegen, and Resource Compiler Reference](gradle-and-codegen.md) | `builder.lattice.*` plugins, `@RegGenerator`/`@CodeTemplate` codegen, and `compileResources` |
 | [Library Packaging, Shade Relocation, and Multiversion Structure Reference](library-packaging.md) | Root build conventions, `:modules:library` Shadow relocation, `neoforge.mods.toml`, and multiversion boundaries |
-| [Testkit in-game test API](testkit.md) | `@KasugaTest` / `@KasugaMultiplayerTest`, `KasugaTestCase` lifecycle, player/input/world facades, client observation, report schemas v1/v2, and `runInGameTests` |
+| [Testkit in-game test API](testkit.md) | `@LatticeTest` / `@LatticeMultiplayerTest`, `LatticeTestCase` lifecycle, player/input/world facades, client observation, report schemas v1/v2, and `runInGameTests` |
 
 ## Models, Skeletons, and Animation
 
@@ -43,17 +43,17 @@ References are organized against the current source; historical performance/clie
 
 | Document | Content |
 | --- | --- |
-| [Kasuga Custom Rendering Specification](effect-rendering.md) | Owner scopes, world pipeline registration, shaders, and post-processing integration contract |
+| [Lattice Custom Rendering Specification](effect-rendering.md) | Owner scopes, world pipeline registration, shaders, and post-processing integration contract |
 | [Java Shader DSL Reference](shader-dsl.md) | Java/GraalJS Shader DSL, GLSL emission, Gradle integration, and runtime parameters |
 | [Managed Effects and Post-Processing](effects-and-postfx.md) | Managed effect pipelines, post-processing graphs, world-space weather filters, and diagnostic commands |
-| [Built-in Effects, Water Simulation, and Spatial Audio Reference](builtin-effects-and-audio.md) | Black-hole lensing, shallow-water simulation and optics, positional spatial audio, and `/kasuga_effects` |
+| [Built-in Effects, Water Simulation, and Spatial Audio Reference](builtin-effects-and-audio.md) | Black-hole lensing, shallow-water simulation and optics, positional spatial audio, and `/lattice_effects` |
 | [Sky Volumetric Clouds and Cumulonimbus Instances](volumetric-clouds.md) | Multi-layer sky configuration, single cloud instance, quality, preview, and verification entry |
 | [UML rendering framework and backend interfaces](uml-render-framework.md) | backend/context/factory, the public interfaces and lifecycle contracts for scheduling and buffers |
 | [Rendering backend integration reference](rendering-backends.md) | Standalone backend modules, host frame context, upload and output adaptation |
 | [Iris Compatibility Layer Reference](iris-compat.md) | `modules/iris-compat` isolation, `CompatCapability` probing, mixin gating, and framebuffer/vertex bridges |
 | [Model render scheduling (Render Scheduling)](render-scheduling.md) | McModelHandle, visibility, Entity/BlockEntity renderer integration |
 | [Model Material Alpha Rendering Reference](render-alpha-passes.md) | Material passes, Iris OIT fallback, debug scenes, commands, keybinds, and acceptance metrics |
-| [KasugaLib PMX → PBR Conversion](pbr.md) | Player JSON, Java conversion rules, context, priority, and diagnostic commands |
+| [Lattice PMX → PBR Conversion](pbr.md) | Player JSON, Java conversion rules, context, priority, and diagnostic commands |
 | [Model Depth Bias](model-depth-bias.md) | `DepthBias` policies, instance-level bias parameters, batching keys, and OpenGL backend behavior |
 | [ItemModelRenderers / ItemModelRenderer](item-model-renderers.md) | `ItemModelRenderers` mapping, the shared BEWLR, the `builtin/entity` precondition, display transforms, and scheduling |
 | [MC final frame offscreen output](frame-output.md) | Subscriptions, shared frames, MIRROR/OFFSCREEN_ONLY, exceptions, and closing |
@@ -73,7 +73,7 @@ References are organized against the current source; historical performance/clie
 | [Data-driven block-state properties](data-driven/block-state-properties.md) | Block-state declarations, vanilla properties, and custom factories |
 | [Data-driven registration-phase API](data-driven/api-registration.md) | v2 multi-source build pipeline, host providers, snapshot sources, and legacy `JsonTreeBuilder` |
 | [Data-driven extension API](data-driven/api-extension.md) | `TypeHandler`, `HandlerCapability`, `ValidationContext`, `FactoryRegistry`, and property parsers |
-| [Data-Driven Diagnostics API](data-driven/api-diagnostics.md) | The `Diagnostics` facade, `/kasuga_data`, `BuildDiagnostic`, `/kasuga_proxy list`, and error classification |
+| [Data-Driven Diagnostics API](data-driven/api-diagnostics.md) | The `Diagnostics` facade, `/lattice_data`, `BuildDiagnostic`, `/lattice_proxy list`, and error classification |
 | [Data-Driven Reload API](data-driven/api-reload.md) | `ReloadOrchestrator`, `ReloadHandler`, `ManagedReloadAllowlist`, and the assertable pure-function surface |
 | [Unified Resource Platform and Script Tickets](resource-platform.md) | Source identity, content signatures, routing, initial MC discovery, generations, and asynchronous script blocks |
 | [Virtual file systems](vfs.md) | `VirtualFileSystem`, `VfsPath`, directory/memory/ZIP backends, overlays, mounts, transactions, and MC pack bridges |

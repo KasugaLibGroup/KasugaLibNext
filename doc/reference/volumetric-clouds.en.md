@@ -10,8 +10,8 @@ Dimensions without a vanilla cloud layer do not draw the sky cloud field.
 ## Enabling the sky cloud field
 
 ```java
-import lib.kasuga.rendering.cloud.SkyCloudSettings;
-import lib.kasuga.rendering.effect.builtin.cloud.CloudEffects;
+import cn.kycraft.lattice.rendering.cloud.SkyCloudSettings;
+import cn.kycraft.lattice.rendering.effect.builtin.cloud.CloudEffects;
 
 CloudEffects.sky().settings(SkyCloudSettings.DEFAULT);
 CloudEffects.setSkyEnabled(true);
@@ -45,7 +45,7 @@ including the cumulonimbus embedded in it. The configuration can be replaced at 
 
 ```java
 import java.util.List;
-import lib.kasuga.rendering.cloud.SkyCloudLayer;
+import cn.kycraft.lattice.rendering.cloud.SkyCloudLayer;
 
 CloudEffects.sky().settings(SkyCloudSettings.CLOUDY.withLayers(List.of(
         new SkyCloudLayer(SkyCloudLayer.Type.CUMULUS, 900, 2100, 5200, 0, 2),
@@ -63,8 +63,8 @@ scattering, ambient light, sample counts, resolution, debug views, color space, 
 uses inverse world units; zero sampling or resolution values select the quality preset. Settings can change at runtime:
 
 ```java
-import lib.kasuga.rendering.cloud.SkyCloudRendering;
-import lib.kasuga.rendering.cloud.SkyCloudTemporal;
+import cn.kycraft.lattice.rendering.cloud.SkyCloudRendering;
+import cn.kycraft.lattice.rendering.cloud.SkyCloudTemporal;
 
 var rendering = SkyCloudRendering.DEFAULT
         .withDensityDetail(.009f, .12f, 4)
@@ -85,9 +85,9 @@ and relative depth tolerance .05; `OFF` disables history. `withDebug(...)` selec
 The single-cloud API is kept; it can be used together with the sky cloud field, or with the field turned off to observe a single cloud:
 
 ```java
-import lib.kasuga.rendering.cloud.CloudPose;
-import lib.kasuga.rendering.cloud.CloudSettings;
-import lib.kasuga.rendering.effect.builtin.cloud.CumulonimbusCloud;
+import cn.kycraft.lattice.rendering.cloud.CloudPose;
+import cn.kycraft.lattice.rendering.cloud.CloudSettings;
+import cn.kycraft.lattice.rendering.effect.builtin.cloud.CumulonimbusCloud;
 
 var cloud = new CumulonimbusCloud(CloudPose.at(100, 900, 1800).withYaw(20),
         CloudSettings.CUMULONIMBUS);
@@ -150,29 +150,29 @@ its compatibility.
 
 Development client:
 
-- `/ksglib debug cloud` enables the whole sky cloud field.
-- `/ksglib debug cloud sparse` switches to a sparse, multi-layer scattered-cloud state.
-- `/ksglib debug cloud dense` switches to a cloudy state with connected cloud clusters.
-- `/ksglib debug cloud overcast` switches to a continuous sheet.
-- `/ksglib debug cloud single` places a cumulonimbus in front and turns the sky cloud field off.
-- `/ksglib debug cloud stop` turns volumetric clouds off and restores the vanilla clouds.
+- `/lattice debug cloud` enables the whole sky cloud field.
+- `/lattice debug cloud sparse` switches to a sparse, multi-layer scattered-cloud state.
+- `/lattice debug cloud dense` switches to a cloudy state with connected cloud clusters.
+- `/lattice debug cloud overcast` switches to a continuous sheet.
+- `/lattice debug cloud single` places a cumulonimbus in front and turns the sky cloud field off.
+- `/lattice debug cloud stop` turns volumetric clouds off and restores the vanilla clouds.
 
 Standalone preview, without starting Minecraft:
 
 ```bash
-./gradlew :modules:modelling:renderPreview -PkasugaRenderScene=sky \
-  -PkasugaRenderWidth=1920 -PkasugaRenderHeight=1080 --offline --no-daemon
+./gradlew :modules:modelling:renderPreview -PlatticeRenderScene=sky \
+  -PlatticeRenderWidth=1920 -PlatticeRenderHeight=1080 --offline --no-daemon
 ```
 
-The arrow keys change the view direction, W/S fly, and Escape exits. `-PkasugaRenderFrames=60` ends automatically and
-saves the preview image; `-PkasugaRenderScene=cloud` keeps the original orbit preview of a single cumulonimbus.
+The arrow keys change the view direction, W/S fly, and Escape exits. `-PlatticeRenderFrames=60` ends automatically and
+saves the preview image; `-PlatticeRenderScene=cloud` keeps the original orbit preview of a single cumulonimbus.
 Images and reports are in `modules/modelling/build/reports/renderHarness/`.
 
 ```bash
 ./gradlew renderingReleaseCheck :modules:modelling:renderGlTest --offline --no-daemon
-./gradlew :modules:modelling:renderBench -PkasugaRenderScene=sky \
-  -PkasugaRenderWidth=1280 -PkasugaRenderHeight=720 \
-  -PkasugaRenderWarmup=20 -PkasugaRenderFrames=60 --offline --no-daemon
+./gradlew :modules:modelling:renderBench -PlatticeRenderScene=sky \
+  -PlatticeRenderWidth=1280 -PlatticeRenderHeight=720 \
+  -PlatticeRenderWarmup=20 -PlatticeRenderFrames=60 --offline --no-daemon
 ```
 
 The benchmark uses `GL_TIME_ELAPSED` and covers the depth copy, the complete cloud field, and compositing, across ground, scattered cloud, overcast,
@@ -198,7 +198,7 @@ wind and interpolation, world-border precision, and cache boundaries. The GPU re
 difference between scattered and overcast, the separate visibility of each layer, the budget error relative to double sampling, several
 directions, distant/inside/above viewpoints, occlusion, relocation continuity, state restoration, and caching, and keeps the single-cloud regression.
 
-Client acceptance in a temporary world uses `-PkasugaTestSkyCloud=true`, verifying a real camera near and 40000 units away, the
+Client acceptance in a temporary world uses `-PlatticeTestSkyCloud=true`, verifying a real camera near and 40000 units away, the
 main frame, the shared clock, and restoration of the vanilla cloud toggle. The success log is `SKY_CLOUD_SMOKE_PASS`, and the
-reports and screenshots are in `debug/sky-cloud/` under the game directory. `-PkasugaTestCloud=true` keeps the single-cloud acceptance.
+reports and screenshots are in `debug/sky-cloud/` under the game directory. `-PlatticeTestCloud=true` keeps the single-cloud acceptance.
 These switches are only for purpose-built temporary test worlds.

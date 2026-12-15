@@ -1,4 +1,4 @@
-package lib.kasuga.elementOld.attribute;
+package cn.kycraft.lattice.elementOld.attribute;
 
 import java.util.HashMap;
 import java.util.Map;

@@ -17,7 +17,7 @@ Multiplexer 是**无状态变体选择器**:一组 `Variant` 节点 + 带守卫�
 
 简单"有电/没电换模型"用 Multiplexer;需要状态时长、动作、多层混合用 FSM。
 
-## 核心 API(`lib.kasuga.rendering.models.uml.dynamic.multiplexer`)
+## 核心 API(`cn.kycraft.lattice.rendering.models.uml.dynamic.multiplexer`)
 
 ```java
 // 1. 定义(共享,每类型一份)

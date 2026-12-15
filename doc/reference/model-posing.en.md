@@ -8,9 +8,9 @@ For the principles see [model subsystem boundaries](../explanation/model-subsyst
 
 | Interface | Package | Behavior |
 | --- | --- | --- |
-| `AnimationLibrary Model.getAnimations()` | `lib.kasuga.rendering.models.uml.structure` | Named clip library shared by Model |
-| `ModelPosing ModelInstance.getPosing()` | `lib.kasuga.rendering.models.uml.dynamic` | Lazily creates this instance's generic pose controller; obtaining it does not itself install a driver |
-| `void ModelData.configureSkeleton(Skeleton)` | `lib.kasuga.rendering.models.uml.structure.data` | Converts skeleton capabilities when the Model is constructed; default is an empty implementation |
+| `AnimationLibrary Model.getAnimations()` | `cn.kycraft.lattice.rendering.models.uml.structure` | Named clip library shared by Model |
+| `ModelPosing ModelInstance.getPosing()` | `cn.kycraft.lattice.rendering.models.uml.dynamic` | Lazily creates this instance's generic pose controller; obtaining it does not itself install a driver |
+| `void ModelData.configureSkeleton(Skeleton)` | `cn.kycraft.lattice.rendering.models.uml.structure.data` | Converts skeleton capabilities when the Model is constructed; default is an empty implementation |
 | `void ModelData.configureModel(Model)` | same as above | Integrates the generic subsystems after the Model's public fields are initialized; default is an empty implementation |
 
 The glTF Converter registers the animations it loads into the clip library; tracks that were not loaded are not in the library.
@@ -27,7 +27,7 @@ Bone names, morph identities and material references must still match the target
 
 ## AnimationLibrary
 
-Package: `lib.kasuga.rendering.models.uml.dynamic.animation`.
+Package: `cn.kycraft.lattice.rendering.models.uml.dynamic.animation`.
 
 ```java
 new AnimationLibrary();
@@ -53,11 +53,11 @@ The FSM's formula Namespace is passed through to the original sampler; a named b
 `pose` produces an unnamed, zero-duration constant clip.
 
 ```java
-import lib.kasuga.rendering.models.uml.dynamic.ModelInstance;
-import lib.kasuga.rendering.models.uml.dynamic.fsm.Pose;
-import lib.kasuga.rendering.models.uml.math.Transform;
-import lib.kasuga.rendering.models.uml.typo.miku_miku_dance.vmd.VmdSampler;
-import lib.kasuga.rendering.models.uml.typo.miku_miku_dance.vpd.VpdSampler;
+import cn.kycraft.lattice.rendering.models.uml.dynamic.ModelInstance;
+import cn.kycraft.lattice.rendering.models.uml.dynamic.fsm.Pose;
+import cn.kycraft.lattice.rendering.models.uml.math.Transform;
+import cn.kycraft.lattice.rendering.models.uml.typo.miku_miku_dance.vmd.VmdSampler;
+import cn.kycraft.lattice.rendering.models.uml.typo.miku_miku_dance.vpd.VpdSampler;
 
 // model is a Model from any source; motion / vpd are data already read by the corresponding Reader.
 model.getAnimations().register("dance", new VmdSampler(), motion);
@@ -67,13 +67,13 @@ instance.getPosing().play("dance", true);
 
 // A static pose can also use the generic Pose directly.
 instance.getPosing().pose(new Pose.Builder()
-        .bone("head", new Transform(), lib.kasuga.rendering.models.uml.dynamic.fsm.ApplyMode.REPLACE)
+        .bone("head", new Transform(), cn.kycraft.lattice.rendering.models.uml.dynamic.fsm.ApplyMode.REPLACE)
         .ikEnabled("left-arm", false).build());
 ```
 
 ## ModelPosing
 
-Package: `lib.kasuga.rendering.models.uml.dynamic`; implements `PoseDriver`.
+Package: `cn.kycraft.lattice.rendering.models.uml.dynamic`; implements `PoseDriver`.
 
 | Method | Behavior |
 | --- | --- |
@@ -104,7 +104,7 @@ When animation layering is needed, use the FSM's `State.clip(AnimationLibrary.SA
 
 ## Pose IK channels
 
-Package: `lib.kasuga.rendering.models.uml.dynamic.fsm`.
+Package: `cn.kycraft.lattice.rendering.models.uml.dynamic.fsm`.
 
 ```java
 new Pose(Map<Object, Pose.Morph> morphs, Map<String, Pose.Bone> bones,
@@ -147,7 +147,7 @@ A clip switches at the keyframe time. A state cross-fade switches at its midpoin
 | Original interface | Current interface |
 | --- | --- |
 | `GltfAnimationPoseDriver` | `ModelInstance.getPosing()` / generic `ModelPosing` |
-| `MmdRagdoll` | `lib.kasuga.rendering.models.uml.dynamic.physics.SkeletonRagdoll` |
+| `MmdRagdoll` | `cn.kycraft.lattice.rendering.models.uml.dynamic.physics.SkeletonRagdoll` |
 | `MmdPhysicsScene` | `ModelPhysicsScene` in the same package |
 | `MmdPhysicsClusterManager` | `ModelPhysicsClusterManager` in the same package |
 | `SkeletonInstance.getPmxBones()` | Format Readers maintain their own file index mapping; the instance exposes only the generic Skeleton/Bone |

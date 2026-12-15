@@ -1,0 +1,6 @@
+{
+  "lattice.oit.fallback.title": "Lattice 模型透明渲染",
+  "lattice.oit.fallback.iris": "当前 Iris %s 已回退到排序透明渲染。半透明模型重叠处的效果可能不同，详情见游戏日志。",
+  "lattice.iris.models.unavailable.title": "Lattice 世界模型已暂停渲染",
+  "lattice.iris.models.unavailable.message": "Iris %s 的顶点格式不兼容。关闭光影可恢复 Lattice 世界模型渲染。"
+}

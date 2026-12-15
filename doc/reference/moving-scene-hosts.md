@@ -68,15 +68,15 @@ Valkyrien Skies 尚未适配；各适配器的验收范围分别记录。
 
 ## 开发演示与验证
 
-开发客户端执行 `/kasuga_create_mount`，会进入隔离演示维度，组装原生 Create 风车并附着
+开发客户端执行 `/lattice_create_mount`，会进入隔离演示维度，组装原生 Create 风车并附着
 蓝色场景面板、绿色独立面板和一个缩小的结构副本。两个面板可点击计数。
-`/kasuga_create_mount stop` 关闭展示并返回原位置。
+`/lattice_create_mount stop` 关闭展示并返回原位置。
 
 ```sh
 ./gradlew :modules:create:runClientHeadless \
-  -PkasugaClientDirectory=/absolute/path/to/isolated/game \
-  -PkasugaQuickPlayWorld=your-test-world \
-  -PkasugaTestCreateMounts=true --offline --console=plain
+  -PlatticeClientDirectory=/absolute/path/to/isolated/game \
+  -PlatticeQuickPlayWorld=your-test-world \
+  -PlatticeTestCreateMounts=true --offline --console=plain
 ```
 
 自动验收检查旋转和平移中的最终 framebuffer RGBA、两类面板点击、结构拾取，以及宿主

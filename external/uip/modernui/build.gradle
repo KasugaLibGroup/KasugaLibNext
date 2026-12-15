@@ -4,7 +4,7 @@ plugins {
 }
 
 version = '1.0.0'
-group = 'lib.kasuga.uip.modernui'
+group = 'cn.kycraft.lattice.uip.modernui'
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
 repositories {
@@ -30,17 +30,17 @@ neoForge {
             client()
             gameDirectory = file('run/model-demo')
             programArguments.addAll '--width', '1280', '--height', '900'
-            systemProperty 'kasuga.modernModelDemo', 'true'
-            def capture = providers.gradleProperty('kasugaModelCapture')
+            systemProperty 'lattice.modernModelDemo', 'true'
+            def capture = providers.gradleProperty('latticeModelCapture')
             if (capture.isPresent()) {
-                systemProperty 'kasuga.modelDemo.capture', file(capture.get()).absolutePath
-                systemProperty 'kasuga.headless', 'hidden'
+                systemProperty 'lattice.modelDemo.capture', file(capture.get()).absolutePath
+                systemProperty 'lattice.headless', 'hidden'
                 systemProperty 'java.awt.headless', 'true'
             }
         }
     }
     mods {
-        kasuga_lib_modernui {
+        lattice_modernui {
             sourceSet sourceSets.main
             sourceSet sourceSets.contentTesting
         }

@@ -1,13 +1,13 @@
 # Create Module Integration Reference
 
-`modules/create` provides KasugaLibNext's optional Create 6 integration, covering the track and
+`modules/create` provides Lattice's optional Create 6 integration, covering the track and
 bogey registration DSL, train device and custom signal segment extensions, bogey and contraption
 Proxy adapters, extended contraption interaction shapes, and moving-structure scene hosts. All
 Micronaut beans are gated on `@CreateModBeans` (`IfCreateModLoaded`) so they activate only when
 the `create` mod is loaded.
 
-Package root: `lib.kasuga.create`<br>
-Source tree: `modules/create/src/main/java/lib/kasuga/create/`
+Package root: `cn.kycraft.lattice.create`<br>
+Source tree: `modules/create/src/main/java/cn/kycraft/lattice/create/`
 
 Related guides and scene-host references:
 
@@ -18,7 +18,7 @@ Related guides and scene-host references:
 
 ## 1. Create Registration DSL and Lifecycle
 
-Packages: `lib.kasuga.create.registration`, `lib.kasuga.create.registration.{bogey,track,edge_data,edge_point}`, `lib.kasuga.create.client.registration`
+Packages: `cn.kycraft.lattice.create.registration`, `cn.kycraft.lattice.create.registration.{bogey,track,edge_data,edge_point}`, `cn.kycraft.lattice.create.client.registration`
 
 ### 1.1 Dispatching and Two-Phase Commit
 
@@ -78,9 +78,9 @@ Fluent methods on `TrackMaterialReg`:
 
 ### 1.4 Edge Data & Edge Point Registrations: `EdgeDataReg` and `TrackEdgePointReg`
 
-- `EdgeDataReg<T extends EdgeExtraPayload>` (`lib.kasuga.create.registration.edge_data`):
+- `EdgeDataReg<T extends EdgeExtraPayload>` (`cn.kycraft.lattice.create.registration.edge_data`):
   `new EdgeDataReg<>(registrationKey, supplier, reader)` builds an `EdgeExtraPayloadType<T>` and registers it into `EdgeExtraPayloadRegistry` during `RegistrationStage.REGISTER_EVENT`.
-- `TrackEdgePointReg<T extends TrackEdgePoint>` (`lib.kasuga.create.registration.edge_point`):
+- `TrackEdgePointReg<T extends TrackEdgePoint>` (`cn.kycraft.lattice.create.registration.edge_point`):
   `new TrackEdgePointReg<>(id, supplier)` calls `EdgePointType.register(...)` during `RegistrationStage.REGISTER_EVENT`; `getBlockItemFactory()` provides a `BiFunction<Block, Item.Properties, BlockItem>` via `TrackTargetingBlockItem.ofType`.
 - Edge-point helpers (`content.train.edge_point` and `client.rendering.edge_point`):
   - `BogeyObserverEdgePoint`: defines `void notifyBogey(Train train)`. Note that automatic dispatch of `BogeyObserverEdgePoint` inside `TrainMixin`'s `frontSignalListener` and `backSignalListener` is currently commented out in source.
@@ -143,7 +143,7 @@ renderers.register(
 
 ### 2.1 `TrainDeviceRegistry` and `TrainDeviceSystem`
 
-Package: `lib.kasuga.create.content.train.device`
+Package: `cn.kycraft.lattice.create.content.train.device`
 
 `TrainMixin` implements `TrainDeviceProvider`, attaching one `TrainDeviceManager` to each Create
 `Train` and forwarding NBT serialization, ticks, speed/distance hooks, and signal callbacks:
@@ -158,7 +158,7 @@ Package: `lib.kasuga.create.content.train.device`
 
 ### 2.2 `BoundarySegmentRegistry` and `CustomTrackSegment`
 
-Package: `lib.kasuga.create.content.train.signal`
+Package: `cn.kycraft.lattice.create.content.train.signal`
 
 Provides custom track-graph signal/circuit segments independent of Create's built-in block signals:
 
@@ -173,7 +173,7 @@ Provides custom track-graph signal/circuit segments independent of Create's buil
 
 ### 2.3 `EdgeExtraPayloadRegistry`, `RailwayData`, and `RailwayDataSyncManager`
 
-Packages: `lib.kasuga.create.content.train.graph`, `lib.kasuga.create.content.train.graph.sync`
+Packages: `cn.kycraft.lattice.create.content.train.graph`, `cn.kycraft.lattice.create.content.train.graph.sync`
 
 | Type | Core API | Notes |
 | --- | --- | --- |
@@ -181,16 +181,16 @@ Packages: `lib.kasuga.create.content.train.graph`, `lib.kasuga.create.content.tr
 | `EdgeExtraPayloadType<T>`, `EdgeExtraPayload` | `EdgeExtraPayloadType.Builder<>(supplier, reader).build()`, `write()`, `getType()` | Serialization contract for edge payloads. |
 | `EdgeExtraData` | `setBoundaryFeature`, `getBoundaryFeature`, `getEffectiveBoundaryFeature`, `setBoundaryFeaturePassive`, `setPayload`, `getPayload`, `getPayloadOptional` | Per-`TrackEdge` boundary group IDs (defaulting to `passiveBoundaryGroup`, the zero UUID) and lazily instantiated payload map. |
 | `GraphExtraData` | `withGraph`, `getEdgeData`, `getOrComputeEdgeData`, `createEdge`, `removeEdge`, `transfer`, `transferAll`, `syncWithExternal` | Kept synchronized across graph creation, removal, merging, transfers, and node edits by `TrackGraphMixin` and `GlobalRailwayManagerMixin`. |
-| `RailwayManager` / `RailwayData` | `RailwayManager.getData()`, `RailwayData.withGraph(TrackGraph)`, `addSegment` / `removeSegment` / `getSegment` / `hasSegment` | Persists all graph extra data and custom segment instances via `Saved<RailwayData>` (`Saved.Impl`) under `"kasuga_railway_data"`. |
+| `RailwayManager` / `RailwayData` | `RailwayManager.getData()`, `RailwayData.withGraph(TrackGraph)`, `addSegment` / `removeSegment` / `getSegment` / `hasSegment` | Persists all graph extra data and custom segment instances via `Saved<RailwayData>` (`Saved.Impl`) under `"lattice_railway_data"`. |
 | `RailwayDataSyncManager` | `edgeExtraDataChanged(TrackGraph, TrackNode, TrackNode, TrackEdge, TrackEdge)`, `nodeExtraDataChanged(TrackGraph, TrackNode)` | **Currently a no-op stub**: callers in `CustomTrackSegmentPropagator` are commented out and no network sync packets are implemented yet. |
 
 Additional graph utilities in `content.train.graph`: `TrackEdgeLocation`, `GraphWalker`, `GraphSimplifier` (collapsed topology & JSON export), and `TrainDistanceIntegrator`.
 
 ## 3. Bogey Proxy and Train Visual Integration
 
-Packages: `lib.kasuga.create.proxy`, `lib.kasuga.create.client.rendering`
+Packages: `cn.kycraft.lattice.create.proxy`, `cn.kycraft.lattice.create.client.rendering`
 
-KasugaLibNext shares one `BogeyModels` registry across placed bogey block entities and
+Lattice shares one `BogeyModels` registry across placed bogey block entities and
 contraption-mounted train bogeys, driving both through the `ProxySession` kernel.
 
 ```mermaid
@@ -225,14 +225,14 @@ flowchart LR
   - `ProxyBogeyVisual.NoopRenderer implements BogeyRenderer`: register alongside `ProxyBogeyVisual` in `ClientBogeyRendererRegistry` so Create's non-Flywheel fallback renderer does not draw a duplicate model.
 - `CreateBogeyProxyAdapter`:
   - `attach(ContraptionBogey element, ElementProxy<ContraptionBogey> template, ProxyIdentity identity, ProxyAttachToken token, @Nullable Level level)`:
-    - Registers a temporary `ProxyDefinition` under `ProxyKey.external("kasuga_lib", "contraption_bogey/" + identity.discriminator() + "/" + token)` in `ProxyRuntime.GLOBAL` and attaches `element`;
+    - Registers a temporary `ProxyDefinition` under `ProxyKey.external("lattice", "contraption_bogey/" + identity.discriminator() + "/" + token)` in `ProxyRuntime.GLOBAL` and attaches `element`;
     - Builds a `RigidPartVisualStage` (plus an optional `FsmAnimatedModel` via `ProxyConfig.machine()` wrapped in `ProxyMachineController`) using `LogicalStepPolicy.fixed(1.0 / 20.0, 5)`;
     - Forwards `isReady` / `bind` / `tick` / `publishFrame` / `suspend` / `resume` / `rebind` / `close` to `RigidPartVisualStage`;
     - Guarantees single-shot `template.onDetach(element)` and definition unregistration on `close()` and on every attach/configure failure path.
 
 ## 4. Contraption-Captured Proxy Models and Interaction Shapes
 
-Packages: `lib.kasuga.create.client.rendering`, `lib.kasuga.create.interaction`, `lib.kasuga.create.mixins.client`
+Packages: `cn.kycraft.lattice.create.client.rendering`, `cn.kycraft.lattice.create.interaction`, `cn.kycraft.lattice.create.mixins.client`
 
 ### 4.1 `ContraptionProxyModels`
 
@@ -242,7 +242,7 @@ renderer. `ContraptionProxyModels` drives their existing `ProxySession`s on the 
 
 - On `ClientTickEvent.Post`, scans `AbstractContraptionEntity` instances and creates an `Attachment` (backed by `CreateSceneHosts.contraption(entity)`) when `presentBlockEntities` contains any `ProxyModelBlockEntity`.
 - Calls `refreshState(model, contraption.getBlocks().get(localPos))` each tick to apply Create packet `BlockState` updates without detaching the session or advancing the animation clock.
-- Calls `model.bindVisualHost(instanceIdentity(entity.getUUID(), localPos), anchorTransform(pose, localPos))`, assigning stable identity `kasuga_lib:contraption_model/<entityUuid>/<x>/<y>/<z>` and host-local world anchor pose.
+- Calls `model.bindVisualHost(instanceIdentity(entity.getUUID(), localPos), anchorTransform(pose, localPos))`, assigning stable identity `lattice:contraption_model/<entityUuid>/<x>/<y>/<z>` and host-local world anchor pose.
 - Forwards `contraption.isHiddenInPortal(localPos)` to `session.suspend()` / `resume()`, and otherwise ticks the model via `ProxyTickers.tickClientBlockEntity(model)`.
 - On `RenderFrameEvent.Pre` (`EventPriority.HIGHEST`, before shared model sampling), refreshes `anchorTransform` and calls `session.publishFrame(null)`.
 - Calls `model.releaseVisualHost()` on `EntityLeaveLevelEvent`, contraption replacement, local block removal, or level change.
@@ -267,7 +267,7 @@ Moving Create trains lift settled snow from the track shoulders beside their bog
 
 ![Minecraft client screenshot of water mist on the roof and sides of a Create carriage in rain](images/contraption-water-mist.jpg)
 
-Subscribe to `lib.kasuga.create.content.contraption.event.ModifyContraptionWeatherEffectEvent` on the client-side `NeoForge.EVENT_BUS`. It fires each tick for nearby, render-ready contraptions, including in clear weather and at rest. Listeners can read the contraption and its translational speed through `getEntity()` and `getSpeed()`.
+Subscribe to `cn.kycraft.lattice.create.content.contraption.event.ModifyContraptionWeatherEffectEvent` on the client-side `NeoForge.EVENT_BUS`. It fires each tick for nearby, render-ready contraptions, including in clear weather and at rest. Listeners can read the contraption and its translational speed through `getEntity()` and `getSpeed()`.
 
 - `setMode(...)` selects `OFF`, `WATER_MIST`, `SNOW_MIST`, or `BLOWING_SAND`.
 - `setFogAmount(...)` controls the mist density. `setParticleAmount(...)` independently controls the vanilla snowflakes or dust. Both amounts range from `0` to `1`.
@@ -276,10 +276,10 @@ Subscribe to `lib.kasuga.create.content.contraption.event.ModifyContraptionWeath
 
 ## 6. Common Configuration and Default Overrides
 
-`CreateConfig` (`config/kasuga_lib-common.toml`) and `KasugaLibCreateApi` (call during mod
+`CreateConfig` (`config/lattice-common.toml`) and `LatticeCreateApi` (call during mod
 construction before configs load to override generated defaults):
 
-| Config Key | Default | `KasugaLibCreateApi` Default Setter | Effect |
+| Config Key | Default | `LatticeCreateApi` Default Setter | Effect |
 | --- | --- | --- | --- |
 | `enable_multi_bogey_carriage` | `false` | `setMultiBogeyCarriageDefault(boolean)` | Enables multi-bogey carriage assembly, sync, and rendering |
 | `max_bogey_offset` | `1.0` | — | Maximum lateral curve offset (in blocks) for interior bogeys |

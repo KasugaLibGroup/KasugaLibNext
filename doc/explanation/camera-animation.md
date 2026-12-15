@@ -31,7 +31,7 @@ tan(newFov / 2) = tan(baseFov / 2) / zoom
 模型姿态和摄像机姿态分别由 `ScopedPlayerPosePlayback` 与 `ScopedCameraPosePlayback`
 持有的私有 `ManagedAnimationScope` 驱动，共享的是 Scope、Playback 和结果型 Target 契约。
 两者跟随同一个 `AnimationTimeline` 时，时间线通过 observer 交付快照，不会产生第二个 tick owner。
-输出目标仍分别处理骨骼、morph、材质和 `kasuga:camera_pose` 通道。
+输出目标仍分别处理骨骼、morph、材质和 `lattice:camera_pose` 通道。
 
 动画源只在逻辑提交阶段采样；render sample 只插值已提交结果。跨越循环时，提交会同时包含
 end 与 start 两侧姿态，避免把上一轮终点和下一轮起点混成插值区间。逻辑镜头名与输出 view ID

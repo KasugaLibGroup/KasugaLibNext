@@ -1,6 +1,6 @@
-package lib.kasuga.elementOld.components;
+package cn.kycraft.lattice.elementOld.components;
 
-import lib.kasuga.rendering.RenderContext;
+import cn.kycraft.lattice.rendering.RenderContext;
 
 public class RenderElement2D extends RenderElement {
     RenderElement2D background;

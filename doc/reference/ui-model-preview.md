@@ -1,7 +1,7 @@
 # UI 模型预览
 
 Create 机器、ContraptionEntity、Create 蓝图、原版建筑 NBT 和 `.litematic` 使用同一个
-`GuiModelPreview(MinecraftModelSource)` 入口；逐层显示、爆炸图、混合 Kasuga 模型与后处理见
+`GuiModelPreview(MinecraftModelSource)` 入口；逐层显示、爆炸图、混合 Lattice 模型与后处理见
 [Minecraft 结构与 Create 模型预览](minecraft-model-preview.md)。
 
 `GuiModelPreview` 在 UI 内显示模型加载管线已发布的模型。模型资源地址和可选的 MMD 内部模型名沿用
@@ -10,7 +10,7 @@ Create 机器、ContraptionEntity、Create 蓝图、原版建筑 NBT 和 `.litem
 
 ```java
 var preview = new GuiModelPreview(
-        ResourceLocation.parse("kasuga_lib:models/gltf/maribel.glb"), null);
+        ResourceLocation.parse("lattice:models/gltf/maribel.glb"), null);
 preview.setView(-0.55f, 0.25f, 1f); // yaw / pitch：弧度，zoom：正数
 ```
 
@@ -40,17 +40,17 @@ LDLib2 和 ModernUI 的类与依赖分别位于 `external/uip/ldlib` 和 `extern
 
 ```sh
 # 原版 / LDLib2 二维预览
-./gradlew :external:uip:ldlib:runClientModelDemo -PkasugaModelToolkit=vanilla
-./gradlew :external:uip:ldlib:runClientModelDemo -PkasugaModelToolkit=ldlib
+./gradlew :external:uip:ldlib:runClientModelDemo -PlatticeModelToolkit=vanilla
+./gradlew :external:uip:ldlib:runClientModelDemo -PlatticeModelToolkit=ldlib
 
 # 世界面板：存档应位于该模块 run/model-demo/saves 下
-./gradlew :external:uip:ldlib:runClientModelDemo -PkasugaModelToolkit=world -PkasugaQuickPlayWorld=YourTestWorld
+./gradlew :external:uip:ldlib:runClientModelDemo -PlatticeModelToolkit=world -PlatticeQuickPlayWorld=YourTestWorld
 
 # ModernUI Fragment
 ./gradlew :external:uip:modernui:runClientModelDemo
 ```
 
-添加 `-PkasugaModelCapture=/absolute/path/model.png` 会运行自动交互/像素检查并退出，旁边的
+添加 `-PlatticeModelCapture=/absolute/path/model.png` 会运行自动交互/像素检查并退出，旁边的
 `model-report.json` 需检查 `passed`。原版/LDLib2 检查实际模型像素、旋转、反复 GUI 缩放、当前
 附件尺寸/完整性及关闭清理。`:modules:modelling:renderGlTest` 在缩放后立即检查颜色纹理、FBO 和
 深度附件退役，避免后续分配复用 OpenGL 编号后误报。延迟调用 `glIsTexture(oldId)` 无法辨认原对象。

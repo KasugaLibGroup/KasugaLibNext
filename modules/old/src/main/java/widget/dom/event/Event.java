@@ -1,6 +1,6 @@
-package lib.kasuga.widget.dom.event;
+package cn.kycraft.lattice.widget.dom.event;
 
-import lib.kasuga.widget.dom.DomElement;
+import cn.kycraft.lattice.widget.dom.DomElement;
 import lombok.Getter;
 
 import java.util.List;

@@ -22,7 +22,7 @@ How the three relate:
 
 ```mermaid
 flowchart LR
-    IDX["index manifest<br>kasuga_lib/data_driven/*.json<br>{ on_register: [...], on_reload: [...] }"]
+    IDX["index manifest<br>lattice/data_driven/*.json<br>{ on_register: [...], on_reload: [...] }"]
     IDX -->|on_register| REG["registration-phase content file<br>{ blocks, items, registry_groups }"]
     IDX -->|on_reload| REL["reload-phase content file<br>{ state_machines, animation_clips }"]
     GLOB["directory glob<br>data/&lt;ns&gt;/state_machines/*.json"]
@@ -42,11 +42,11 @@ The authoritative table of field names, types, requiredness, defaults, and rule 
 Put the manifest into this four-segment path; the spelling must match exactly:
 
 ```
-data/<your mod id>/kasuga_lib/data_driven/
+data/<your mod id>/lattice/data_driven/
 ```
 
-The path is locked down by `JsonTreeBuilder.indexDirectorySegments(modId)` to `{"data", modId, "kasuga_lib", "data_driven"}` (`JsonTreeBuilder.java:745-747`).
-`kasuga_lib` uses an underscore, and so does `data_driven`; write `kasuga-lib` instead, or drop the `kasuga_lib` level, and the
+The path is locked down by `JsonTreeBuilder.indexDirectorySegments(modId)` to `{"data", modId, "lattice", "data_driven"}` (`JsonTreeBuilder.java:745-747`).
+`lattice` is fixed, and an underscore is required in `data_driven`; write `kasuga-lib` instead, or drop the `lattice` level, and the
 system concludes you have no index directory and then **does nothing at all** (leaving a single DEBUG line in the log). **Every** `.json` file
 under the directory is treated as a manifest and read in ascending filename order; `index.json` is only a conventional name, not a requirement (`JsonTreeBuilder.listIndexFiles`, `:762-774`).
 
@@ -59,7 +59,7 @@ paths are joined in the order "ascending manifest filename → written order of 
 
 The trade-off:
 
-- Splitting has the benefit that **each feature unit can carry its own manifest fragment**. KuaYue has one `data/kuayue/kasuga_lib/data_driven/cXX.json` per carriage; after compilation these fragments merge into the same jar directory, and the system aggregates them as several manifests of the same mod (see section 9).
+- Splitting has the benefit that **each feature unit can carry its own manifest fragment**. KuaYue has one `data/kuayue/lattice/data_driven/cXX.json` per carriage; after compilation these fragments merge into the same jar directory, and the system aggregates them as several manifests of the same mod (see section 9).
 - The cost of splitting is that **filenames must be unique**. Once several manifests are merged, files with the same name cannot overwrite each other (they are appended side by side, not overwritten), but you have to make sure each manifest lists only its own files, or content is parsed twice (the same path listed in more than one place within one mod is **silently deduplicated**, with no error, `parseSource`'s `parsedSources`, `:400-402`).
 
 ### 1.3 What goes in `on_register` and `on_reload`
@@ -79,8 +79,8 @@ A minimal two-domain manifest:
 ```json
 {
   "on_register": [
-    "kasuga_lib_content/groups.json",
-    "kasuga_lib_content/blocks.json"
+    "lattice_content/groups.json",
+    "lattice_content/blocks.json"
   ],
   "on_reload": [
     "animation_clips/fan_fsm_data_driven.json"
@@ -117,7 +117,7 @@ Both hold up; the choice depends on whether the question you need to answer is "
 **Split by type** (one big file each for groups and blocks):
 
 ```text
-data/mymod/kasuga_lib/data_driven/index.json
+data/mymod/lattice/data_driven/index.json
 data/mymod/content/groups.json        # all registry_groups
 data/mymod/content/blocks.json        # all blocks
 data/mymod/content/items.json         # all standalone items
@@ -126,8 +126,8 @@ data/mymod/content/items.json         # all standalone items
 **Split by feature** (each feature directory carries its own type files):
 
 ```text
-data/mymod/kasuga_lib/data_driven/panels.json     # on_register: content/panels/*
-data/mymod/kasuga_lib/data_driven/lighting.json   # on_register: content/lighting/*
+data/mymod/lattice/data_driven/panels.json     # on_register: content/panels/*
+data/mymod/lattice/data_driven/lighting.json   # on_register: content/lighting/*
 data/mymod/content/panels/groups.json
 data/mymod/content/panels/blocks.json
 data/mymod/content/lighting/groups.json
@@ -192,7 +192,7 @@ A block names the group it attaches to with `registry_group`:
 }
 ```
 
-This passage is copied verbatim from the real fixtures `modules/data-driven/src/contentTesting/resources/data/kasuga_lib/kasuga_lib_content/groups.json` and `blocks.json`.
+This passage is copied verbatim from the real fixtures `modules/data-driven/src/contentTesting/resources/data/lattice/lattice_content/groups.json` and `blocks.json`.
 
 ### 3.2 Inheritance chain: block level > child group > parent group > root
 
@@ -323,7 +323,7 @@ A block entity (BE) does not get a top-level field of its own; it is written in 
 }
 ```
 
-(from `kasuga_lib_content/block_entities.json`.) `block_entity` accepts `type` (the BE factory) and `params`;
+(from `lattice_content/block_entities.json`.) `block_entity` accepts `type` (the BE factory) and `params`;
 after the host block is registered, the system creates the BE automatically and attaches it as its child node, and the BE id is automatically `<block path>_be`.
 So **a block can embed at most one BE** (`BlockEntityTypeHandler.apply`, `:88-95`).
 
@@ -413,7 +413,7 @@ A state machine file looks like this:
 }
 ```
 
-(the full version of the real fixture `modules/modelling/src/contentTesting/resources/data/kasuga_lib/state_machines/fan_machine_data_driven.json` has 4 states and 4 transitions; a subset is taken here for space, with no field changed.)
+(the full version of the real fixture `modules/modelling/src/contentTesting/resources/data/lattice/state_machines/fan_machine_data_driven.json` has 4 states and 4 transitions; a subset is taken here for space, with no field changed.)
 
 A state machine has **two entry points**; use either one or both:
 
@@ -489,8 +489,8 @@ Compare the real fixture `modelling.json`, which lists two entries under `on_reg
 ```json
 {
   "on_register": [
-    "kasuga_lib_content/fan_formula_data_driven.json",
-    "kasuga_lib_content/fsm_blocks.json"
+    "lattice_content/fan_formula_data_driven.json",
+    "lattice_content/fsm_blocks.json"
   ],
   "on_reload": [
     "animation_clips/fan_fsm_data_driven.json"
@@ -561,8 +561,8 @@ If the line is entirely absent, check the index directory path first (when the d
 In game (permission level 2 required):
 
 ```
-/kasuga_data errors
-/kasuga_data errors <your mod id>
+/lattice_data errors
+/lattice_data errors <your mod id>
 ```
 
 With no argument it prints a one-line summary for every non-empty bucket (**both dimensions included**: the mod dimension and the reload `RELOAD_DATA[<namespace>]` source dimension); with a mod id it prints that mod's per-entry failures in both dimensions
@@ -611,7 +611,7 @@ For the data-driven part there are three files per carriage (exception: `jy30` h
 carriages/22/
 ├── module.toml                                              # module root marker
 └── data/kuayue/
-    ├── kasuga_lib/data_driven/c22.json                      # index manifest (one per carriage)
+    ├── lattice/data_driven/c22.json                      # index manifest (one per carriage)
     └── carriages/c22/
         ├── groups.json                                      # this carriage's groups
         └── blocks.json                                      # this carriage's blocks

@@ -48,18 +48,18 @@ def main():
     # the dress texture; it preloads a second atlas sprite, never a second rendered mesh.
     models = {"body": (body, None), "short": (short, None), "short_rose": (short, rose),
               "long": (long, None), "ayuchan": (dress, None), "hair": (hair, None)}
-    assets = output / "assets/kasuga_wardrobe/models"
+    assets = output / "assets/lattice_wardrobe/models"
     assets.mkdir(parents=True, exist_ok=True)
     inventory = {}
     for name, (model, replacement) in models.items():
         (assets / f"{name}.mmd.zip").write_bytes(archive(model, replacement))
         (assets / f"{name}.mmd.json").write_text(json.dumps({"model_scale": 0.1}), encoding="utf-8")
         inventory[name] = str(model.relative_to(root))
-    (assets / "model_proxy.json").write_text(json.dumps({"kasuga_wardrobe": [
+    (assets / "model_proxy.json").write_text(json.dumps({"lattice_wardrobe": [
         f"models/{name}.mmd.zip" for name in models
     ]}, indent=2), encoding="utf-8")
     (output / "pack.mcmeta").write_text(json.dumps({"pack": {
-        "pack_format": 34, "description": "Kasuga wardrobe example - local user fixtures"
+        "pack_format": 34, "description": "Lattice wardrobe example - local user fixtures"
     }}, indent=2), encoding="utf-8")
     (output / "wardrobe-fixtures.json").write_text(json.dumps(inventory, indent=2), encoding="utf-8")
     if args.enable:

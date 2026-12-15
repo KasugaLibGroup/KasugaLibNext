@@ -7,7 +7,7 @@ This section records metadata about the project itself: version compatibility, m
 | [Version Compatibility Matrix](compatibility.md) | Library version ↔ MC / NeoForge / Java / Gradle versions and optional integration matrix |
 | [Migration Guide](migration.md) | Breaking changes and migration guides from older module layouts and APIs |
 | [Changelog and Version Policy](changelog.md) | `mod_version` policy, `master` commit milestones, and compatibility guardrails |
-| [License and Redistribution](licensing.md) | All Rights Reserved declarations, third-party MIT notices, JNI header note, and jarJar / repackaging boundaries |
+| [License and Redistribution](licensing.en.md) | Lattice MIT license, Box3D attribution and redistribution requirements |
 | [Contributor Documentation](contributing.md) | Branch conventions, coding style, module isolation, build/test tasks, and doc collaboration rules |
 | [Known Limitations](limitations.md) | Native library, GPU/macOS backend, platform compatibility, and subsystem boundaries |
 | [Consumers](users.md) | Downstream consumer verified in this workspace (`KuaYue`) and the subsystems it uses |

@@ -1,0 +1,14 @@
+{
+  "itemGroup.lattice.data_driven_test": "Lattice 数据驱动测试",
+
+  "block.lattice.simple_panel": "简单面板",
+  "block.lattice.detail_slab": "细节板",
+  "block.lattice.standalone_block": "独立方块",
+  "block.lattice.be_test_block": "BE 测试方块",
+  "block.lattice.occluding_by_params": "参数遮挡方块",
+  "block.lattice.simple_by_params": "参数简单方块",
+  "block.lattice.inherited_block": "继承方块",
+  "block.lattice.overridden_block": "覆盖方块",
+
+  "item.lattice.test_material": "测试材料"
+}

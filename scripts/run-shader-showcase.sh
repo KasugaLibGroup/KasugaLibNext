@@ -3,7 +3,7 @@ set -euo pipefail
 script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 repo_dir=$(cd -- "$script_dir/.." && pwd)
 cd "$repo_dir"
-python=${KASUGA_SHOWCASE_PYTHON:-python3}
+python=${LATTICE_SHOWCASE_PYTHON:-python3}
 venv="$repo_dir/build/shader-showcase-tools"
 if [[ ! -x "$venv/bin/python" ]]; then
     "$python" -m venv "$venv"

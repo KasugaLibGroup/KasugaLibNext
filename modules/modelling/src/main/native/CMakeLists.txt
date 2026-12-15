@@ -1,13 +1,13 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(kasuga_box3d_jni VERSION 0.1.0 LANGUAGES C)
+project(lattice_box3d_jni VERSION 0.1.0 LANGUAGES C)
 
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
-if(NOT KASUGA_NATIVE_CLASSIFIER)
-    set(KASUGA_NATIVE_CLASSIFIER "unknown")
+if(NOT LATTICE_NATIVE_CLASSIFIER)
+    set(LATTICE_NATIVE_CLASSIFIER "unknown")
 endif()
-set(KASUGA_NATIVE_OUTPUT "${CMAKE_BINARY_DIR}/resources/native/${KASUGA_NATIVE_CLASSIFIER}")
-file(MAKE_DIRECTORY "${KASUGA_NATIVE_OUTPUT}")
+set(LATTICE_NATIVE_OUTPUT "${CMAKE_BINARY_DIR}/resources/native/${LATTICE_NATIVE_CLASSIFIER}")
+file(MAKE_DIRECTORY "${LATTICE_NATIVE_OUTPUT}")
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "Build Box3D statically into the JNI bridge" FORCE)
 set(BOX3D_SAMPLES OFF CACHE BOOL "" FORCE)
 set(BOX3D_BENCHMARKS OFF CACHE BOOL "" FORCE)
@@ -26,32 +26,32 @@ endif()
 find_package(JNI REQUIRED)
 add_subdirectory(box3d)
 
-add_library(kasuga_box3d SHARED kasuga_box3d_jni.c)
-target_compile_features(kasuga_box3d PRIVATE c_std_17)
-target_include_directories(kasuga_box3d PRIVATE ${JNI_INCLUDE_DIRS})
+add_library(lattice_box3d SHARED lattice_box3d_jni.c)
+target_compile_features(lattice_box3d PRIVATE c_std_17)
+target_include_directories(lattice_box3d PRIVATE ${JNI_INCLUDE_DIRS})
 # All calls go through JNIEnv. Linking a cached JDK's libjvm/libjawt can
 # introduce a second VM into the host process when switching toolchains.
-target_link_libraries(kasuga_box3d PRIVATE box3d::box3d)
+target_link_libraries(lattice_box3d PRIVATE box3d::box3d)
 
 # Target-level output directories: the vendored box3d/CMakeLists.txt resets the
 # directory-scoped CMAKE_{LIBRARY,RUNTIME}_OUTPUT_DIRECTORY to its own bin/, so
 # pin the output location on the target itself (takes precedence) and guarantee
 # the directory exists before the linker runs.
-file(MAKE_DIRECTORY "${KASUGA_NATIVE_OUTPUT}")
+file(MAKE_DIRECTORY "${LATTICE_NATIVE_OUTPUT}")
 # The $<1:...> generator expression stops multi-config generators (Visual
 # Studio, Xcode, Ninja Multi-Config) from appending a per-config subdirectory,
 # so the library always lands directly under native/<classifier>/ where the
-# Gradle test wiring (-Dkasuga.box3d.library) and jar packaging expect it.
-set_target_properties(kasuga_box3d PROPERTIES
-    OUTPUT_NAME "kasuga_box3d"
-    LIBRARY_OUTPUT_DIRECTORY "$<1:${KASUGA_NATIVE_OUTPUT}>"
-    RUNTIME_OUTPUT_DIRECTORY "$<1:${KASUGA_NATIVE_OUTPUT}>"
+# Gradle test wiring (-Dlattice.box3d.library) and jar packaging expect it.
+set_target_properties(lattice_box3d PROPERTIES
+    OUTPUT_NAME "lattice_box3d"
+    LIBRARY_OUTPUT_DIRECTORY "$<1:${LATTICE_NATIVE_OUTPUT}>"
+    RUNTIME_OUTPUT_DIRECTORY "$<1:${LATTICE_NATIVE_OUTPUT}>"
     C_VISIBILITY_PRESET hidden
     VISIBILITY_INLINES_HIDDEN YES
 )
 
 if(APPLE)
-    set_target_properties(kasuga_box3d PROPERTIES INSTALL_RPATH "@loader_path")
+    set_target_properties(lattice_box3d PROPERTIES INSTALL_RPATH "@loader_path")
 elseif(UNIX)
-    set_target_properties(kasuga_box3d PROPERTIES INSTALL_RPATH "$ORIGIN")
+    set_target_properties(lattice_box3d PROPERTIES INSTALL_RPATH "$ORIGIN")
 endif()

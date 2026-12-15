@@ -1,6 +1,6 @@
-package lib.kasuga.widget.dom;
+package cn.kycraft.lattice.widget.dom;
 
-import lib.kasuga.widget.dom.style.StyleValue;
+import cn.kycraft.lattice.widget.dom.style.StyleValue;
 
 public class DomStyleValue<R> extends StyleValue<DomElement, R> {
     public DomStyleValue(R initialValue) {

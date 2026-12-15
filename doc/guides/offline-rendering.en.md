@@ -18,16 +18,16 @@ video encoder, so a caller can send frames to its own compositing, encoding and 
 ## Dual-Camera DEBUG Startup
 
 ```sh
-./gradlew :modules:modelling:runClient -PkasugaDebugDualCamera=true
+./gradlew :modules:modelling:runClient -PlatticeDebugDualCamera=true
 
 # Optional: enter an existing singleplayer world; omit it to enter normally from the menu.
 ./gradlew :modules:modelling:runClient \
-  -PkasugaDebugDualCamera=true \
-  -PkasugaQuickPlayWorld=world-view-test \
-  -PkasugaClientDirectory=/absolute/path/to/test-client
+  -PlatticeDebugDualCamera=true \
+  -PlatticeQuickPlayWorld=world-view-test \
+  -PlatticeClientDirectory=/absolute/path/to/test-client
 ```
 
-The equivalent JVM switch is `-Dkasuga.debugDualCamera=true`. It is off by default and creates no DEBUG
+The equivalent JVM switch is `-Dlattice.debugDualCamera=true`. It is off by default and creates no DEBUG
 camera view or preview target. On entering a world it creates `debug:first-person` and `debug:third-person`,
 with first person on the left and third person on the right, and the window title states the left-right order. The two have separate
 sessions, FOV follows the user setting, size follows the window, render distance 8 chunks, Fancy, shader pack off.
@@ -41,10 +41,10 @@ The automated check is for an isolated world copy only:
 
 ```sh
 ./gradlew :modules:modelling:runClient \
-  -PkasugaDebugDualCamera=true \
-  -PkasugaDebugDualCameraCaptureFrames=180 \
-  -PkasugaQuickPlayWorld=world-view-test \
-  -PkasugaClientDirectory=/absolute/path/to/test-client
+  -PlatticeDebugDualCamera=true \
+  -PlatticeDebugDualCameraCaptureFrames=180 \
+  -PlatticeQuickPlayWorld=world-view-test \
+  -PlatticeClientDirectory=/absolute/path/to/test-client
 ```
 
 After previewing 180 frames it writes `debug/dual-camera.png`, prints `DUAL_CAMERA_DEBUG_PASS`
@@ -53,17 +53,17 @@ and closes the client. The plain DEBUG switch keeps running and does not exit au
 ## Multi-Window
 
 ```sh
-./gradlew :modules:modelling:runClient -PkasugaDebugMultiWindow=true
+./gradlew :modules:modelling:runClient -PlatticeDebugMultiWindow=true
 ```
 
 After entering a world, first and third person each get their own window and the MC main window keeps displaying. It works with
-`kasugaQuickPlayWorld` / `kasugaClientDirectory`; for testing,
-`-PkasugaDebugDualCameraCaptureFrames=120` prints `MULTI_WINDOW_DEBUG_PASS` and exits after both paths have presented 120 frames. Off by default. DEBUG temporarily disables pause-on-lost-focus and
+`latticeQuickPlayWorld` / `latticeClientDirectory`; for testing,
+`-PlatticeDebugDualCameraCaptureFrames=120` prints `MULTI_WINDOW_DEBUG_PASS` and exits after both paths have presented 120 frames. Off by default. DEBUG temporarily disables pause-on-lost-focus and
 restores the previous setting afterwards; an ordinary API caller can set `mc.options.pauseOnLostFocus` itself.
 
 ```java
-import lib.kasuga.rendering.output.gl.FramePreviewWindow;
-import lib.kasuga.rendering.output.mc.MinecraftFrameWindows;
+import cn.kycraft.lattice.rendering.output.gl.FramePreviewWindow;
+import cn.kycraft.lattice.rendering.output.mc.MinecraftFrameWindows;
 
 // Owns both the camera and the window: closing either this view's native window releases the camera.
 var windowCamera = MinecraftFrameWindows.createCamera("monitor:wide", () ->
@@ -107,20 +107,20 @@ A single-player Quick Play world must already exist under that directory's `save
 
 ```sh
 ./scripts/run-headless-client.sh \
-  -PkasugaClientDirectory=/absolute/path/to/headless-client \
-  -PkasugaQuickPlayWorld=world-view-test \
-  -PkasugaHeadlessFps=60 \
-  -PkasugaHeadlessMaxLifetimeSeconds=120
+  -PlatticeClientDirectory=/absolute/path/to/headless-client \
+  -PlatticeQuickPlayWorld=world-view-test \
+  -PlatticeHeadlessFps=60 \
+  -PlatticeHeadlessMaxLifetimeSeconds=120
 
 # Or connect straight to a server; the client session's authentication requirements still apply.
-./scripts/run-headless-client.sh -PkasugaHeadlessServer=localhost:25565
+./scripts/run-headless-client.sh -PlatticeHeadlessServer=localhost:25565
 
 # Gradle direct entry point for a desktop machine.
-./gradlew :modules:modelling:runClientHeadless -PkasugaHeadlessBackend=hidden \
-  -PkasugaQuickPlayWorld=world-view-test
+./gradlew :modules:modelling:runClientHeadless -PlatticeHeadlessBackend=hidden \
+  -PlatticeQuickPlayWorld=world-view-test
 ```
 
-`kasugaHeadlessMaxLifetimeSeconds` counts whole seconds from GLFW initialization, including loading and menus. The client requests a normal shutdown on the first frame at or after expiry. Omit it or use `0` for no limit. A stalled render thread can delay shutdown.
+`latticeHeadlessMaxLifetimeSeconds` counts whole seconds from GLFW initialization, including loading and menus. The client requests a normal shutdown on the first frame at or after expiry. Omit it or use `0` for no limit. A stalled render thread can delay shutdown.
 
 This is the startup entry point for this repository's NeoForge development client; it keeps the Gradle mod/classpath configuration and
 does not handle account login or video encoding. Without a world/server specified it starts into an offscreen menu for a caller's
@@ -134,7 +134,7 @@ client extension to control; it does not create a new world automatically.
 Before startup, `prepareHeadlessClient` sets `earlyWindowControl = false` in the chosen client directory's
 `config/fml.toml`, so that NeoForge does not display a splash before the game mixins take effect.
 This setting is kept in that directory. MC does not go fullscreen, the context is not displayed, vsync is not enabled and
-pause-on-lost-focus is disabled; the render frame rate is controlled separately by `kasugaHeadlessFps` (default 60). The first-time accessibility
+pause-on-lost-focus is disabled; the render frame rate is controlled separately by `latticeHeadlessFps` (default 60). The first-time accessibility
 introduction screen is skipped, while game ticks, world loading, resource packs and the regular loading screens still run.
 
 Linux needs Java 21, a C compiler, CMake, `patch`, `curl` and an EGL driver that supports desktop OpenGL.
@@ -146,22 +146,22 @@ compiles a shared library with X11/Wayland disabled. The build output lands in
 
 ```sh
 # Linux: the script unsets DISPLAY / WAYLAND_DISPLAY and defaults EGL_PLATFORM=surfaceless.
-./scripts/run-headless-client.sh -PkasugaQuickPlayWorld=world-view-test
+./scripts/run-headless-client.sh -PlatticeQuickPlayWorld=world-view-test
 
 # Pre-build separately, or deploy a precompiled library for the same architecture.
 ./scripts/build-headless-glfw.sh
-KASUGA_HEADLESS_GLFW_LIBRARY=/opt/kasuga/libglfw.so \
-  ./scripts/run-headless-client.sh -PkasugaHeadlessServer=localhost:25565
+LATTICE_HEADLESS_GLFW_LIBRARY=/opt/lattice/libglfw.so \
+  ./scripts/run-headless-client.sh -PlatticeHeadlessServer=localhost:25565
 
 # Force software rendering; only for functional verification on a machine with no GPU.
 LIBGL_ALWAYS_SOFTWARE=1 ALSOFT_DRIVERS=null \
-  ./scripts/run-headless-client.sh -PkasugaQuickPlayWorld=world-view-test
+  ./scripts/run-headless-client.sh -PlatticeQuickPlayWorld=world-view-test
 ```
 
 The upstream GLFW 3.4 plain EGL path only selects a window surface; the patch selects a pbuffer config and calls `eglCreatePbufferSurface` on the Null platform only. Substituting the upstream GLFW library for
 this one is not equivalent. If you start Gradle's `egl` mode directly, you must unset the display environment variables yourself,
-set `EGL_PLATFORM=surfaceless` and pass `-PkasugaHeadlessGlfwLibrary=/absolute/libglfw.so`.
-The JVM equivalents are `-Dkasuga.headless=egl` and `-Dorg.lwjgl.glfw.libname=...`, and
+set `EGL_PLATFORM=surfaceless` and pass `-PlatticeHeadlessGlfwLibrary=/absolute/libglfw.so`.
+The JVM equivalents are `-Dlattice.headless=egl` and `-Dorg.lwjgl.glfw.libname=...`, and
 NeoForge's early window configuration must still be turned off before startup.
 
 No display service still means a GL driver is required. Hardware EGL depends on driver support and render node permissions;
@@ -177,15 +177,15 @@ fog and state restoration, resize, pause/resume, callback closure and failure re
 ```sh
 ./gradlew :modules:modelling:modelUnitTest :modules:modelling:renderGlTest
 ./gradlew :modules:modelling:runClient \
-  -PkasugaTestWorldViews=true -PkasugaTestCameraIris=true \
-  -PkasugaQuickPlayWorld=world-view-test \
-  -PkasugaClientDirectory=/absolute/path/to/test-client
+  -PlatticeTestWorldViews=true -PlatticeTestCameraIris=true \
+  -PlatticeQuickPlayWorld=world-view-test \
+  -PlatticeClientDirectory=/absolute/path/to/test-client
 
 # The path with Iris/Sodium not installed.
 ./gradlew :modules:modelling:runClient \
-  -PkasugaRendererMods=false -PkasugaTestWorldViews=true \
-  -PkasugaQuickPlayWorld=world-view-test \
-  -PkasugaClientDirectory=/absolute/path/to/vanilla-test-client
+  -PlatticeRendererMods=false -PlatticeTestWorldViews=true \
+  -PlatticeQuickPlayWorld=world-view-test \
+  -PlatticeClientDirectory=/absolute/path/to/vanilla-test-client
 ```
 
 The client artifacts are `debug/world-views/report.json` and PNGs, with the success marker
@@ -196,9 +196,9 @@ abnormal state recovery and resource release, and needs no full MC launch.
 
 ```sh
 ./gradlew :modules:modelling:runClient \
-  -PkasugaTestCameraPerformance=true \
-  -PkasugaQuickPlayWorld=world-view-test \
-  -PkasugaClientDirectory=/absolute/path/to/performance-test-client
+  -PlatticeTestCameraPerformance=true \
+  -PlatticeQuickPlayWorld=world-view-test \
+  -PlatticeClientDirectory=/absolute/path/to/performance-test-client
 python3 scripts/analyze-camera-jfr.py \
   /path/to/cameras-4.jfr --output /path/to/analysis.json
 ```
@@ -236,8 +236,8 @@ clear warm-up/world activity/environment variance. The two rounds are not a stat
 complex commercial shader packs, large entity scenes nor other GPUs.
 
 Host frame timing uses `RenderFrameEvent.Pre/Post` and does not wait for the GPU to finish, so it does not represent full
-swap/present, encoding or end-to-end latency. `kasuga.CameraRenderPass` records world + Iris
-final composition and excludes the output blit/consumers; `kasuga.CameraChunkSnapshot` records
+swap/present, encoding or end-to-end latency. `lattice.CameraRenderPass` records world + Iris
+final composition and excludes the output blit/consumers; `lattice.CameraChunkSnapshot` records
 server snapshot build/encoding. The allocation rate uses the `jdk.ThreadAllocationStatistics` delta divided by time;
 do not accumulate `ObjectAllocationSample.weight`, because the first sample may carry allocations from before recording started.
 The number of allocation samples is a pointer for locating hotspots, not an exact byte count.
@@ -260,9 +260,9 @@ A real-client regression has the player move/turn/change walking animation conti
 checks that the copy's position interpolation, rotation history and animation phase agree:
 
 ```sh
-./gradlew :modules:modelling:runClient -PkasugaTestCameraMotion=true \
-  -PkasugaQuickPlayWorld=world-view-test \
-  -PkasugaClientDirectory=/absolute/path/to/test-client
+./gradlew :modules:modelling:runClient -PlatticeTestCameraMotion=true \
+  -PlatticeQuickPlayWorld=world-view-test \
+  -PlatticeClientDirectory=/absolute/path/to/test-client
 ```
 
 This test deliberately modifies the player position inside the isolated world and restores it at the end. The success marker is

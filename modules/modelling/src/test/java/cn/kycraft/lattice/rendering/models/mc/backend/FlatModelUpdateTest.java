@@ -1,0 +1,306 @@
+package cn.kycraft.lattice.rendering.models.mc.backend;
+
+import cn.kycraft.lattice.rendering.models.mc.backend.transform.BoneTransformTBO;
+import cn.kycraft.lattice.rendering.models.uml.dynamic.ModelInstance;
+import cn.kycraft.lattice.rendering.models.uml.dynamic.morph.types.*;
+import cn.kycraft.lattice.rendering.models.uml.math.Transform;
+import cn.kycraft.lattice.rendering.models.uml.math.binding.BoneBindingFunc;
+import cn.kycraft.lattice.rendering.models.uml.structure.Model;
+import cn.kycraft.lattice.rendering.models.uml.structure.basic.*;
+import cn.kycraft.lattice.rendering.models.uml.structure.material.*;
+import cn.kycraft.lattice.rendering.models.uml.structure.skeleton.*;
+import cn.kycraft.lattice.rendering.models.uml.util.MeshMode;
+import org.joml.*;
+import org.junit.jupiter.api.Test;
+import java.util.BitSet;
+import java.util.List;
+import static org.junit.jupiter.api.Assertions.*;
+
+class FlatModelUpdateTest {
+    @Test void independentConsumersCatchUpAcrossSkippedFramesAndDeactivation() throws Exception {
+        Fixture f = fixture();
+        try (var first = data(f.model, false); var second = data(f.model, false)) {
+            first.getDirtyVertices().clear(); second.getDirtyVertices().clear();
+            f.model.getMorph().activateMorph("pos", 1f);
+            f.model.getMorph().activateMorph("uv", 1f);
+            assertTrue(first.updateModel());
+            assertEquals(2f, first.getBuffer().getFloat(first.getPosOffset()));
+            assertEquals(.75f, first.getBuffer().getFloat(first.getTextureUvOffset()));
+            f.model.getMorph().activateMorph("pos", .5f);
+            first.getDirtyVertices().clear(); first.updateModel();
+            assertTrue(second.updateModel());
+            assertEquals(1f, second.getBuffer().getFloat(second.getPosOffset()));
+            assertEquals(.75f, second.getBuffer().getFloat(second.getTextureUvOffset()));
+            first.getDirtyVertices().clear(); second.getDirtyVertices().clear();
+            f.model.getMorph().deactivateMorph("pos"); first.updateModel(); second.updateModel();
+            assertEquals(0f, second.getBuffer().getFloat(second.getPosOffset()));
+            assertEquals(.75f, second.getBuffer().getFloat(second.getTextureUvOffset()));
+            first.getDirtyVertices().clear(); assertFalse(first.updateModel());
+        }
+    }
+
+    @Test void materialMorphWritesColorInEveryConsumerAndBrightnessDoesNotBakeIntoVertexColor() throws Exception {
+        Fixture f = fixture();
+        try (var first = data(f.model, false); var second = data(f.model, false)) {
+            first.getDirtyVertices().clear(); second.getDirtyVertices().clear();
+            long skinningVersion = second.getSkinningSourceVersion();
+            f.model.getMorph().activateMorph("color", 1f);
+            first.updateModel(); second.updateModel();
+            assertEquals(128, Byte.toUnsignedInt(first.getBuffer().get(first.getColorOffset() + 3)));
+            assertEquals(128, Byte.toUnsignedInt(second.getBuffer().get(second.getColorOffset() + 3)));
+            second.getDirtyVertices().clear(); second.setBrightness(.25f); second.updateModel();
+            assertEquals(128, Byte.toUnsignedInt(second.getBuffer().get(second.getColorOffset() + 3)));
+            assertEquals(255, Byte.toUnsignedInt(second.getBuffer().get(second.getColorOffset())));
+            assertTrue(second.getDirtyVertices().isEmpty());
+            assertEquals(skinningVersion, second.getSkinningSourceVersion());
+        }
+    }
+
+    @Test void zeroBrightnessLeavesAuthoredVertexColorIntact() throws Exception {
+        Fixture f = fixture();
+        try (var data = data(f.model, false)) {
+            data.getDirtyVertices().clear();
+            data.setBrightness(0f);
+            data.updateModel();
+            assertEquals(255, Byte.toUnsignedInt(data.getBuffer().get(data.getColorOffset())));
+            assertEquals(255, Byte.toUnsignedInt(data.getBuffer().get(data.getColorOffset() + 1)));
+            assertEquals(255, Byte.toUnsignedInt(data.getBuffer().get(data.getColorOffset() + 2)));
+            assertEquals(255, Byte.toUnsignedInt(data.getBuffer().get(data.getColorOffset() + 3)));
+        }
+    }
+
+    @Test void batchGeometryIgnoresPackedLightingAndTracksVertexAndMaterialChanges() throws Exception {
+        ModelInstance first = fixture().model;
+        Model asset = first.getModel();
+        try (first;
+             ModelInstance second = new ModelInstance(asset, null, null, null, null, null);
+             FlatModelData reference = data(first, false);
+             FlatModelData instance = data(second, false)) {
+            reference.updateModel();
+            instance.updateModel();
+            reference.getDirtyVertices().clear();
+            instance.getDirtyVertices().clear();
+            assertTrue(instance.shareBatchGeometry(reference));
+            Object geometry = reference.getBatchGeometry();
+            instance.setLight(0x00f000f0);
+            instance.setOverlay(0x0003000a);
+            assertFalse(instance.updateModel(false, false));
+            assertSame(geometry, instance.getBatchGeometry());
+            assertTrue(instance.updateModel());
+            assertNotEquals(reference.getBuffer().getInt(reference.getOverlayOffset()),
+                    instance.getBuffer().getInt(instance.getOverlayOffset()));
+            assertTrue(instance.shareBatchGeometry(reference));
+            instance.getDirtyVertices().clear();
+
+            for (String name : List.of("pos", "uv", "color")) {
+                second.getMorph().activateMorph(name, 1f);
+                assertTrue(instance.updateModel(true, false));
+                assertFalse(instance.shareBatchGeometry(reference));
+                instance.getDirtyVertices().clear();
+                second.getMorph().deactivateMorph(name);
+                assertTrue(instance.updateModel(true, false));
+                assertTrue(instance.shareBatchGeometry(reference));
+                instance.getDirtyVertices().clear();
+            }
+        }
+    }
+
+    @Test void cpuMorphUpdatesWithoutSkeletonVersionChange() throws Exception {
+        Fixture f = fixture();
+        try (var data = data(f.model, true)) {
+            data.getDirtyVertices().clear();
+            f.model.getMorph().activateMorph("pos", 1f); data.updateModel();
+            assertEquals(2f, data.getBuffer().getFloat(data.getPosOffset()));
+        }
+    }
+
+    @Test void cpuSkinningConsumesChangedBoneMatricesAndMorphedPositions() throws Exception {
+        Fixture f = fixture();
+        Bone root = f.model.getModel().getBones()[0];
+        for (Vertex vertex : f.model.getModel().getVertices()) {
+            vertex.setBinding(new BoneBinding(new cn.kycraft.lattice.structure.Pair[]{cn.kycraft.lattice.structure.Pair.of(root,1f)},
+                    BoneBindingFunc.BDEF,null));
+        }
+        try (var data = data(f.model,true)) {
+            data.getDirtyVertices().clear();
+            f.model.getSkeletonInstance().transformRoot(new Transform().translate(1,2,3));
+            data.updateModel();
+            assertEquals(1f,data.getBuffer().getFloat(data.getPosOffset()));
+            assertEquals(2f,data.getBuffer().getFloat(data.getPosOffset()+4));
+            assertEquals(3f,data.getBuffer().getFloat(data.getPosOffset()+8));
+            data.getDirtyVertices().clear(); f.model.getMorph().activateMorph("pos",1f); data.updateModel();
+            assertEquals(3f,data.getBuffer().getFloat(data.getPosOffset()));
+        }
+    }
+
+    @Test void cpuReadersTrackSubtreesAndCatchUpAfterSkippedPoses() throws Exception {
+        try (ModelInstance model = branchedModel(); FlatModelData first = data(model, true);
+             FlatModelData delayed = data(model, true)) {
+            first.updateModel();
+            delayed.updateModel();
+            first.getDirtyVertices().clear();
+            delayed.getDirtyVertices().clear();
+            Bone[] bones = model.getModel().getBones();
+            BitSet subtree = new BitSet();
+            first.markBoneDirty(bones[1], subtree);
+            assertEquals(BitSet.valueOf(new long[]{0b011}), subtree);
+
+            model.getSkeletonInstance().transform(bones[2], new Transform().translate(2, 0, 0));
+            first.updateModel();
+            assertEquals(BitSet.valueOf(new long[]{0b001}), first.getDirtyVertices());
+            assertEquals(2f, first.getBuffer().getFloat(first.getPosOffset()));
+            first.getDirtyVertices().clear();
+
+            model.getSkeletonInstance().transform(bones[1], new Transform().translate(3, 0, 0));
+            first.updateModel();
+            assertEquals(subtree, first.getDirtyVertices());
+            assertEquals(5f, first.getBuffer().getFloat(first.getPosOffset()));
+            // No upload yet. Re-reading this frame must not skin vertices again.
+            long version = first.getContentVersion();
+            assertFalse(first.updateModel());
+            assertEquals(version, first.getContentVersion());
+            assertEquals(subtree, first.getDirtyVertices());
+
+            model.getSkeletonInstance().transform(bones[3], new Transform().translate(4, 0, 0));
+            first.updateForVersion();
+            assertEquals(4f, first.getBuffer().getFloat(2 * first.getVertexSize() + first.getPosOffset()));
+            assertEquals(3, first.getDirtyVertices().cardinality());
+            delayed.updateModel();
+            assertEquals(3, delayed.getDirtyVertices().cardinality());
+            assertEquals(-1, first.getBuffer().mismatch(delayed.getBuffer()));
+            delayed.getDirtyVertices().clear();
+            assertFalse(delayed.updateModel());
+        }
+    }
+
+    @Test void stagedGpuPaletteMatchesAFullRebuildAcrossSparseAndSkippedPoses() throws Exception {
+        try (ModelInstance model = branchedModel();
+             BoneTransformTBO current = new BoneTransformTBO(model.getSkeletonInstance());
+             BoneTransformTBO delayed = new BoneTransformTBO(model.getSkeletonInstance())) {
+            for (String bone : List.of("left", "right", "leaf", "root")) {
+                model.getSkeletonInstance().transform(bone, new Transform().translate(1, 2, 3).rotate(.2f, .4f, 0, false));
+                model.update();
+                current.updateForVersion();
+                try (BoneTransformTBO rebuilt = new BoneTransformTBO(model.getSkeletonInstance())) {
+                    assertEquals(0, current.getUploadCache().position());
+                    assertEquals(-1, rebuilt.getUploadCache().mismatch(current.getUploadCache()));
+                    if (bone.equals("leaf")) {
+                        delayed.updateForVersion();
+                        assertEquals(-1, rebuilt.getUploadCache().mismatch(delayed.getUploadCache()));
+                    }
+                }
+            }
+        }
+    }
+
+    @Test void morphAndBoneChangesUseTheSamePoseAndWriteOnce() throws Exception {
+        try (ModelInstance model = branchedModel(); FlatModelData data = data(model, true)) {
+            data.updateModel();
+            data.getDirtyVertices().clear();
+            long version = data.getContentVersion();
+            model.getMorph().activateMorph("pos", 1f);
+            model.getSkeletonInstance().transformRoot(new Transform().translate(3, 0, 0));
+            assertTrue(data.updateModel());
+            assertEquals(5f, data.getBuffer().getFloat(data.getPosOffset()));
+            assertEquals(version + 1, data.getContentVersion());
+            data.getDirtyVertices().clear();
+            model.getSkeletonInstance().transform("right", new Transform().translate(2, 0, 0));
+            data.updateModel();
+            assertEquals(BitSet.valueOf(new long[]{0b100}), data.getDirtyVertices());
+        }
+    }
+
+    private static ModelInstance branchedModel() {
+        Bone root = new Bone("root", new Transform(), null);
+        Bone left = new Bone("left", new Transform(), null);
+        Bone leaf = new Bone("leaf", new Transform(), null);
+        Bone right = new Bone("right", new Transform(), null);
+        root.setChildren(new Bone[]{left, right});
+        left.setChildren(new Bone[]{leaf});
+        leaf.setChildren(new Bone[0]);
+        right.setChildren(new Bone[0]);
+        left.setParent(root);
+        right.setParent(root);
+        leaf.setParent(left);
+        Bone[] bones = {root, left, leaf, right};
+        Skeleton skeleton = new Skeleton(bones, root, new Anchor[0], null, new Transform());
+        try (ModelInstance template = fixture().model) {
+            Model source = template.getModel();
+            Vertex[] vertices = source.getVertices();
+            Bone[] bindings = {leaf, left, right};
+            for (int i = 0; i < vertices.length; i++) {
+                vertices[i].setBinding(new BoneBinding(new cn.kycraft.lattice.structure.Pair[]{
+                        cn.kycraft.lattice.structure.Pair.of(bindings[i], 1f)}, BoneBindingFunc.BDEF, null));
+            }
+            Model model = new Model(vertices, source.getMeshes(), bones, skeleton, source.getMaterialSet(),
+                    MeshMode.TRIANGLES, null, null);
+            model.getMorph().addMorph("pos", new VertexPosMorph<>(vertices[0], "pos", new Vector3f(2, 0, 0)));
+            return new ModelInstance(model, null, null, null, null, null);
+        }
+    }
+
+    @Test void layeredMaterialOffsetsUseAllThreeComponents() throws Exception {
+        Fixture f = fixture(true);
+        try (var data = data(f.model,false)) {
+            int secondMaterial = 3 * data.getVertexSize() + data.getPosOffset();
+            assertEquals(0f,data.getBuffer().getFloat(secondMaterial));
+            assertEquals(0f,data.getBuffer().getFloat(secondMaterial+4));
+            assertEquals(.0001f,data.getBuffer().getFloat(secondMaterial+8),1e-7);
+        }
+    }
+
+    @Test void distinctAlphaPassesBothReceiveSharedVertexChanges() throws Exception {
+        Fixture f = fixture(true);
+        try (var opaque = data(f.model,false,ModelRenderPass.OPAQUE);
+             var mask = data(f.model,false,ModelRenderPass.MASK)) {
+            assertEquals(3,opaque.getVertexCount()); assertEquals(3,mask.getVertexCount());
+            opaque.getDirtyVertices().clear(); mask.getDirtyVertices().clear();
+            f.model.getMorph().activateMorph("pos",1f); f.model.getMorph().activateMorph("uv",1f);
+            opaque.updateModel(); mask.updateModel();
+            assertEquals(2f,opaque.getBuffer().getFloat(opaque.getPosOffset()));
+            assertEquals(2f,mask.getBuffer().getFloat(mask.getPosOffset()));
+            assertEquals(.75f,opaque.getBuffer().getFloat(opaque.getTextureUvOffset()));
+            assertEquals(0f,mask.getBuffer().getFloat(mask.getTextureUvOffset()));
+            opaque.getDirtyVertices().clear(); mask.getDirtyVertices().clear();
+            f.model.getMorph().activateMorph("color",1f); mask.updateModel(); opaque.updateModel();
+            assertEquals(128,Byte.toUnsignedInt(opaque.getBuffer().get(opaque.getColorOffset()+3)));
+            assertEquals(255,Byte.toUnsignedInt(mask.getBuffer().get(mask.getColorOffset()+3)));
+        }
+    }
+
+    private static FlatModelData data(ModelInstance instance, boolean cpu) {
+        return data(instance,cpu,null);
+    }
+    private static FlatModelData data(ModelInstance instance, boolean cpu, ModelRenderPass pass) {
+        return new FlatModelData(instance, RenderState.UML_VERTEX_FORMAT.getVertexSize(),
+                FlatModelData.genVertexFormat(RenderState.UML_VERTEX_FORMAT), null, 1, true, cpu, 0, 0, pass);
+    }
+
+    private static Fixture fixture() { return fixture(false); }
+    private static Fixture fixture(boolean mixed) {
+        Bone root = new Bone("root", new Transform(), null); root.setChildren(new Bone[0]);
+        Skeleton skeleton = new Skeleton(new Bone[]{root}, root, new Anchor[0], null, new Transform());
+        Material material = new Material(new Texture[0], null);
+        Sprite sprite = new Sprite(null, new Vector2f(0,0), new Vector2f(1,0), new Vector2f(1,1),
+                new Vector2f(0,1), null, null, null, null);
+        material.addSprite(new SpriteSet(null, sprite));
+        Material mask = new Material(new Texture[0],new cn.kycraft.lattice.rendering.models.uml.structure.material.data.MaterialData() {
+            @Override public cn.kycraft.lattice.rendering.models.uml.structure.material.data.MaterialAlphaMode alphaMode() {
+                return cn.kycraft.lattice.rendering.models.uml.structure.material.data.MaterialAlphaMode.MASK;
+            }
+        });
+        mask.addSprite(new SpriteSet(null,sprite));
+        Vertex[] vertices = {new Vertex(new Vector3f(), null), new Vertex(new Vector3f(1,0,0), null),
+                new Vertex(new Vector3f(0,1,0), null)};
+        for (Vertex v : vertices) v.setBinding(new BoneBinding(new cn.kycraft.lattice.structure.Pair[0], BoneBindingFunc.IDENTITY, null));
+        Mesh mesh = new Mesh(vertices, new Vector3f(0,0,1), new Transform(), mixed ? new Material[]{material,mask} : new Material[]{material}, null);
+        for (Vertex v : vertices) { v.getNormals().put(mesh,new Vector3f(0,0,1)); v.addUV(mesh,material,new Vector2f()); v.addUV(mesh,mask,new Vector2f()); }
+        MaterialSet materials = new MaterialSet(List.of(),mixed ? List.of(material,mask) : List.of(material));
+        Model model = new Model(vertices,new Mesh[]{mesh},new Bone[]{root},skeleton,materials,MeshMode.TRIANGLES,null,null);
+        model.getMorph().addMorph("pos", new VertexPosMorph<>(vertices[0],"pos",new Vector3f(2,0,0)));
+        model.getMorph().addMorph("uv", new VertexUvMorph<>(vertices[0],"uv",mesh,material,new Vector2f(.75f,.5f)));
+        model.getMorph().addMorph("color",new MaterialColorMorph<>(material,"color",new Vector4f(1,1,1,.5f)));
+        return new Fixture(new ModelInstance(model,null,null,null,new MaterialSetInstance(materials),null));
+    }
+    private record Fixture(ModelInstance model) {}
+}

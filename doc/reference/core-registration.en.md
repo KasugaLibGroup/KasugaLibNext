@@ -1,6 +1,6 @@
 # Core Mod Entry and Registration System (modules/core)
 
-`lib.kasuga` and `lib.kasuga.registration` in `modules/core` provide the mod bootstrap entry point, hierarchical declarative registration trees (`Reg` / `RegistryGroup` / `Registry`), stage-based event dispatching, and fluent registrars for Minecraft and KasugaLib registries.
+`cn.kycraft.lattice` and `cn.kycraft.lattice.registration` in `modules/core` provide the mod bootstrap entry point, hierarchical declarative registration trees (`Reg` / `RegistryGroup` / `Registry`), stage-based event dispatching, and fluent registrars for Minecraft and Lattice registries.
 
 - Dependency injection bootstrap and `@BeanOnlyIn`: [Inject Dependency Injection and Environment Wiring](inject.md)
 - Lifecycle phase boundaries and sidedness rules: [Lifecycle and Initialization Order](lifecycle.md), [Sidedness Model](sidedness.md)
@@ -9,25 +9,25 @@
 
 ---
 
-## 1. Mod Entry, Application Context, and Startup Event (`lib.kasuga`)
+## 1. Mod Entry, Application Context, and Startup Event (`cn.kycraft.lattice`)
 
 | Type / Method | Responsibility and Signature |
 |---|---|
-| `KasugaLib` | `@Mod("kasuga_lib")` main mod class; exposes `public static final String MODID = "kasuga_lib"` and `public static final ApplicationContext context = ModApplicationContext.create(KasugaLib.class)`. Its constructor calls `ModApplicationContext.init(context, modEventBus, modContainer)` and posts `KasugaLibStartupEvent` on `ModLoader` |
-| `KasugaLib.getContext()` | Returns KasugaLib's shared Micronaut `ApplicationContext` |
-| `KasugaLib.getBean(Class<T> beanType)` | Looks up a bean; throws `IllegalStateException` if `!context.isRunning()` |
-| `KasugaLib.afterRunning(IEventBus eventBus, Runnable hook)` | Runs `hook` immediately if `isRunning()`, otherwise subscribes to `KasugaLibStartupEvent` on `eventBus` |
-| `KasugaLib.isRunning()` | Returns `context.isRunning()` |
-| `KasugaLibStartupEvent` | `extends Event implements IModBusEvent`, fired on the mod event bus after Micronaut context initialization |
-| `KasugaLibApplication` | `@Context` singleton holding `public static final Registry REGISTRY = KasugaLibRegistry.getRegistryOf(KasugaLib.MODID)`; calls `REGISTRY.register(modEventBus)` in `@PostConstruct init()` |
-| `KasugaLibClientApplication` | `@Context`, `@BeanOnlyIn.Client`; calls `KasugaLibApplication.REGISTRY.registerClient(modEventBus)` in `@PostConstruct init()` |
-| `KasugaLibRegistry` | `public static Registry getRegistryOf(String modId)` returning `new Registry(modId)` |
+| `Lattice` | `@Mod("lattice")` main mod class; exposes `public static final String MODID = "lattice"` and `public static final ApplicationContext context = ModApplicationContext.create(Lattice.class)`. Its constructor calls `ModApplicationContext.init(context, modEventBus, modContainer)` and posts `LatticeStartupEvent` on `ModLoader` |
+| `Lattice.getContext()` | Returns Lattice's shared Micronaut `ApplicationContext` |
+| `Lattice.getBean(Class<T> beanType)` | Looks up a bean; throws `IllegalStateException` if `!context.isRunning()` |
+| `Lattice.afterRunning(IEventBus eventBus, Runnable hook)` | Runs `hook` immediately if `isRunning()`, otherwise subscribes to `LatticeStartupEvent` on `eventBus` |
+| `Lattice.isRunning()` | Returns `context.isRunning()` |
+| `LatticeStartupEvent` | `extends Event implements IModBusEvent`, fired on the mod event bus after Micronaut context initialization |
+| `LatticeApplication` | `@Context` singleton holding `public static final Registry REGISTRY = LatticeRegistry.getRegistryOf(Lattice.MODID)`; calls `REGISTRY.register(modEventBus)` in `@PostConstruct init()` |
+| `LatticeClientApplication` | `@Context`, `@BeanOnlyIn.Client`; calls `LatticeApplication.REGISTRY.registerClient(modEventBus)` in `@PostConstruct init()` |
+| `LatticeRegistry` | `public static Registry getRegistryOf(String modId)` returning `new Registry(modId)` |
 
-External mods can create their own `Registry` via `KasugaLibRegistry.getRegistryOf("your_modid")` and invoke `registry.register(modEventBus)` (plus `registry.registerClient(modEventBus)` on the client).
+External mods can create their own `Registry` via `LatticeRegistry.getRegistryOf("your_modid")` and invoke `registry.register(modEventBus)` (plus `registry.registerClient(modEventBus)` on the client).
 
 ---
 
-## 2. Registration Tree Architecture (`lib.kasuga.registration`)
+## 2. Registration Tree Architecture (`cn.kycraft.lattice.registration`)
 
 Registration entries form a tree rooted at a `Registry`, sharing namespaces, creative tabs, and conditional dispatch rules through **ancestor-first modifier transformation**.
 
@@ -53,11 +53,11 @@ Registration entries form a tree rooted at a `Registry`, sharing namespaces, cre
 - **`Registry`** (`public final class Registry extends RegistryGroup`):
   - Automatically configures `ResourceLocationModifiers.withNamespace(modId)` in its constructor.
   - `getModId()` returns the mod ID.
-  - `register(IEventBus modEventBus)` and `@OnlyIn(Dist.CLIENT) registerClient(IEventBus modEventBus)` defer binding via `KasugaLib.afterRunning(modEventBus, ...)` into `RegisterContextRegistry.configure(Side.COMMON / Side.CLIENT, this, modEventBus)`.
+  - `register(IEventBus modEventBus)` and `@OnlyIn(Dist.CLIENT) registerClient(IEventBus modEventBus)` defer binding via `Lattice.afterRunning(modEventBus, ...)` into `RegisterContextRegistry.configure(Side.COMMON / Side.CLIENT, this, modEventBus)`.
   - **Per-registry attachments** (backed by `ConcurrentHashMap`): `getOrCreateAttachment(Class<T>, Supplier<? extends T>)`, `getAttachment(Class<T>)`, `setAttachment(Class<T>, T)`, `removeAttachment(Class<?>)`.
 - **`CompositeReg<S extends CompositeReg<?>>`**: composite registration base whose `getEntry()` returns `Map<Class<? extends Registry>, Registry>` (must be overridden by codegen subclasses; otherwise throws `IllegalStateException`).
 
-### 2.3 Core Helpers (`lib.kasuga.registration.core`)
+### 2.3 Core Helpers (`cn.kycraft.lattice.registration.core`)
 
 | Type | Key Members | Description |
 |---|---|---|
@@ -73,7 +73,7 @@ Registration entries form a tree rooted at a `Registry`, sharing namespaces, cre
 
 ---
 
-## 3. Registration Stages and Event Mapping (`lib.kasuga.registration.stages`)
+## 3. Registration Stages and Event Mapping (`cn.kycraft.lattice.registration.stages`)
 
 `DefaultRegisterContextDispatchers` (common) and `DefaultClientRegisterContextDispatchers` (`@BeanOnlyIn.Client`) subscribe NeoForge mod bus listeners in `@PostConstruct`:
 
@@ -101,9 +101,9 @@ Key stage payload methods:
 
 ---
 
-## 4. Minecraft Registrars (`lib.kasuga.registration.minecraft`)
+## 4. Minecraft Registrars (`cn.kycraft.lattice.registration.minecraft`)
 
-Most classes in this package are generated from `modules/core/src/codeTemplate` by `:modules:generator` into `lib.kasuga.registration.minecraft.*`, along with `*Configurations` interfaces and `*Modifiers` classes.
+Most classes in this package are generated from `modules/core/src/codeTemplate` by `:modules:generator` into `cn.kycraft.lattice.registration.minecraft.*`, along with `*Configurations` interfaces and `*Modifiers` classes.
 
 ### 4.1 Base Class: `MinecraftDeferRegistryReg` and `DeferredFillHolder`
 
@@ -134,7 +134,7 @@ Most classes in this package are generated from `modules/core/src/codeTemplate` 
 #### `PayloadReg` Namespace and Sidedness Guards
 
 - **Namespace guard**: in `ensureEntry()`, if the resolved `ResourceLocation` still has namespace `"minecraft"` (for instance, when `setParent(registry)` was omitted), `PayloadReg` fails fast with `IllegalStateException` instead of claiming the vanilla namespace (verified by `PayloadRegNamespaceTest`).
-- **Dedicated server protection**: if `client(...)` is supplied and `lib.kasuga.inject.class_loader.Envs.isDedicatedServer()` is `true`, `PayloadReg` installs a no-op lambda instead of evaluating `clientHandlerSupplier`, preventing client class loading on dedicated servers.
+- **Dedicated server protection**: if `client(...)` is supplied and `cn.kycraft.lattice.inject.class_loader.Envs.isDedicatedServer()` is `true`, `PayloadReg` installs a no-op lambda instead of evaluating `clientHandlerSupplier`, preventing client class loading on dedicated servers.
 
 #### Fluid Registration Suite: `FluidReg`, `FluidTypeReg`, `FluidBlockReg`
 
@@ -155,7 +155,7 @@ The 2.0 fluid pipeline targets NeoForge 1.21.1 `BaseFlowingFluid`:
 
 ```java
 // 1. Block and BlockItem (from BlockRegistryTest)
-public static final Registry REGISTRY = KasugaLibRegistry.getRegistryOf(KasugaLib.MODID);
+public static final Registry REGISTRY = LatticeRegistry.getRegistryOf(Lattice.MODID);
 
 public static final BlockReg<TestBlock> TEST_BLOCK = BlockReg.of("test_block", TestBlock::new)
         .configure(BlockRegModifiers.BlockProperties.of("destroyTime", p -> { p.destroyTime(10); return p; }))
@@ -184,16 +184,16 @@ public static final PayloadReg<TestMyClass> TEST_PAYLOAD = new PayloadReg<>("tes
 
 ---
 
-## 5. Sided Rendering Registry, Kasuga Registrars, and `FactoryRegistry`
+## 5. Sided Rendering Registry, Lattice Registrars, and `FactoryRegistry`
 
-### 5.1 `RenderingRegistry` (`lib.kasuga.registration.beans.rendering`)
+### 5.1 `RenderingRegistry` (`cn.kycraft.lattice.registration.beans.rendering`)
 
 `RenderingRegistry` provides side-polymorphic renderer binding:
 
 - `DefaultRenderingRegistry` (`@Singleton`): server fallback that logs a debug message and ignores registration calls.
 - `ClientRenderingRegistry` (`@Singleton`, `@Replaces(DefaultRenderingRegistry.class)`, `@BeanOnlyIn.Client`, `implements RenderingRegistry, Configurable`): registers with `BlockEntityRenderers`, `EntityRenderers`, and `DocumentItemRenderer`, and exposes the client config option `ignore_block_entity_renderer` (default `false`).
 
-### 5.2 Kasuga Custom Registrars (`lib.kasuga.registration.kasuga`)
+### 5.2 Lattice Custom Registrars (`cn.kycraft.lattice.registration.lattice`)
 
 | Class | Description |
 |---|---|
@@ -203,7 +203,7 @@ public static final PayloadReg<TestMyClass> TEST_PAYLOAD = new PayloadReg<>("tes
 | `DocumentComponentRendererReg<T>` | Binds `DocumentComponentRendererSupplier<T>` through `RenderingRegistry` at `BAKING_COMPLETE`, associated via `withComponent(DocumentComponentReg<?>)` |
 | `DocumentComponentTypes` | Built-in component types: `DocumentString`, `DocumentBoolean`, and `DocumentInt` |
 
-### 5.3 Data-Driven Factory Table: `FactoryRegistry` (`lib.kasuga.registration.factory`)
+### 5.3 Data-Driven Factory Table: `FactoryRegistry` (`cn.kycraft.lattice.registration.factory`)
 
 `FactoryRegistry` maintains `ConcurrentHashMap`-backed static factory tables queried by data-driven content handlers for JSON `type` keys (see [Data-Driven Extension API](data-driven/api-extension.md)):
 

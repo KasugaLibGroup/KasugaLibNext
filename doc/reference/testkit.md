@@ -5,17 +5,17 @@
 单实例模式是一个客户端加它的集成服务器（`HEADLESS_CLIENT` / `WINDOWED_CLIENT`）；
 多人模式是一个 dedicated server 加固定数量的独立客户端进程，每个进程只驱动自己的参与者。
 
-包名：`lib.kasuga.testkit`（公开测试 API）、`lib.kasuga.testkit.report`（报告模型）、
-`lib.kasuga.testkit.processor`（编译期清单）。报告字段是闭集，多写、少写或未知枚举值都会被拒绝。
+包名：`cn.kycraft.lattice.testkit`（公开测试 API）、`cn.kycraft.lattice.testkit.report`（报告模型）、
+`cn.kycraft.lattice.testkit.processor`（编译期清单）。报告字段是闭集，多写、少写或未知枚举值都会被拒绝。
 
 ## 运行入口
 
-Gradle 插件 `builder.kasuga.testkit` 注册 `runInGameTests`（group `verification`）并声明 `inGameTest` source set。
+Gradle 插件 `builder.lattice.testkit` 注册 `runInGameTests`（group `verification`）并声明 `inGameTest` source set。
 测试清单由注解处理器生成，因此消费者必须把 `testkitProcessor` 配置接到 `inGameTestAnnotationProcessor`：
 
 ```groovy
 plugins {
-    id 'builder.kasuga.testkit'
+    id 'builder.lattice.testkit'
 }
 
 dependencies {
@@ -27,7 +27,7 @@ dependencies {
 
 | 属性 | 取值 | 作用 |
 | --- | --- | --- |
-| `-PtestId` | `@KasugaTest.id` / `@KasugaMultiplayerTest.id` | 按稳定 id 选中测试 |
+| `-PtestId` | `@LatticeTest.id` / `@LatticeMultiplayerTest.id` | 按稳定 id 选中测试 |
 | `-PtestClass` | 二进制类名 | 按测试类选中 |
 | `-PtestTag` | tag 字符串 | 选中包含该 tag 的测试 |
 | `-Pbackend` | `headless_client`、`windowed_client`、`gametest`、`all` | 单实例后端选择 |
@@ -43,12 +43,12 @@ dependencies {
 
 ## 注解
 
-### `@KasugaTest`
+### `@LatticeTest`
 
 ```java
 @Retention(RetentionPolicy.RUNTIME)
 @Target(ElementType.TYPE)
-public @interface KasugaTest {
+public @interface LatticeTest {
     String id();
     ExecutionEnvironment[] backends();
     TestCapability[] requires();
@@ -69,13 +69,13 @@ public @interface KasugaTest {
 `TestCapability` 取值为 `WORLD_TICK`、`SERVER_INTERACTION`、`PLAYER_STATE`、`PLAYER_MOVEMENT`、
 `SAVE_LOADING`、`SERVER_READ`、`CLIENT_RENDERING`、`CLIENT_INPUT`。
 
-被注解的类必须是 `public`、非抽象、无类型参数、直接或间接继承 `KasugaTestCase`，并具有可访问的无参构造；
+被注解的类必须是 `public`、非抽象、无类型参数、直接或间接继承 `LatticeTestCase`，并具有可访问的无参构造；
 嵌套类还必须是 `static`，外层类必须是 `public`。处理器把这些约束和全部字段写进
-`META-INF/kasuga/test-manifest-v1.json`，运行时再与注解逐字段比对，不一致报
+`META-INF/lattice/test-manifest-v1.json`，运行时再与注解逐字段比对，不一致报
 `TEST_MANIFEST_ANNOTATION_MISMATCH`。
 
 ```java
-@KasugaTest(
+@LatticeTest(
         id = "example-shovel-on-grass",
         backends = {ExecutionEnvironment.HEADLESS_CLIENT, ExecutionEnvironment.WINDOWED_CLIENT},
         requires = {TestCapability.WORLD_TICK, TestCapability.SERVER_READ,
@@ -83,7 +83,7 @@ public @interface KasugaTest {
                 TestCapability.CLIENT_INPUT, TestCapability.CLIENT_RENDERING},
         tags = {"example", "block-interaction"},
         fixtureId = "vanilla-flat-v1")
-public final class ExampleShovelOnGrassTest extends KasugaTestCase { /* ... */ }
+public final class ExampleShovelOnGrassTest extends LatticeTestCase { /* ... */ }
 ```
 
 ### `@RequiresCapability`
@@ -96,7 +96,7 @@ public @interface RequiresCapability {
 }
 ```
 
-标注门面方法的声明式能力前置条件，写法和 `@KasugaTest.requires` 一样接受一个或多个 `TestCapability`。
+标注门面方法的声明式能力前置条件，写法和 `@LatticeTest.requires` 一样接受一个或多个 `TestCapability`。
 它是元数据，运行时不通过反射读取；真正的检查在单实例门面方法体内调用
 `context.capabilityGuard().require(...)`（多人门面改用 `ParticipantContext.require`，见下文），
 两者必须保持同步。缺失能力时抛 `TestFailure`，代码为 `CAPABILITY_NOT_AVAILABLE`，
@@ -104,10 +104,10 @@ public @interface RequiresCapability {
 
 ## 生命周期与步骤
 
-### `KasugaTestCase`
+### `LatticeTestCase`
 
 ```java
-public abstract class KasugaTestCase {
+public abstract class LatticeTestCase {
     protected void prepare(TestContext context) throws Exception {}
     protected abstract void execute(TestContext context) throws Exception;
     protected void cleanup(TestContext context) throws Exception {}
@@ -165,11 +165,11 @@ public interface TestAction<T> {
 完整的最小测试：
 
 ```java
-@KasugaTest(
+@LatticeTest(
         id = "read-spawn-block",
         backends = {ExecutionEnvironment.HEADLESS_CLIENT},
         requires = {TestCapability.SERVER_READ})
-public final class ReadSpawnBlockTest extends KasugaTestCase {
+public final class ReadSpawnBlockTest extends LatticeTestCase {
     @Override
     protected void execute(TestContext context) throws Exception {
         step("read-spawn", 40, () -> {
@@ -308,7 +308,7 @@ fixture 目录位于消费者项目的 `src/inGameTest/fixtures/<fixtureId>/`，
 | 字段 | 类型 | 校验 |
 | --- | --- | --- |
 | `schemaVersion` | int | 必须为 1 |
-| `id` | string | 必须等于 `@KasugaTest.fixtureId` 和目录名 |
+| `id` | string | 必须等于 `@LatticeTest.fixtureId` 和目录名 |
 | `relativePath` | string | 指向目录内的 zip，不能是绝对路径、不能含 `\`、不能含 `.` 或 `..` 路径组件、不能经过符号链接 |
 | `sha256` | string | 64 位小写十六进制，且与实际文件一致 |
 | `minecraftVersion` | string | 必须等于构建使用的 Minecraft 版本 |
@@ -522,7 +522,7 @@ public final class TestClientPlayerObserver {
 
 ### `StableObservation`
 
-位于 `lib.kasuga.testkit.internal.multiplayer`：类型是 public，但属于内部包，正常测试通过
+位于 `cn.kycraft.lattice.testkit.internal.multiplayer`：类型是 public，但属于内部包，正常测试通过
 `TestClientWorld.await*` 间接使用它。
 
 ```java
@@ -566,7 +566,7 @@ budgetTicks=... stableTicks=... consecutive=... reason=... lastObserved=...`。
 ```java
 @Retention(RetentionPolicy.RUNTIME)
 @Target(ElementType.TYPE)
-public @interface KasugaMultiplayerTest {
+public @interface LatticeMultiplayerTest {
     String id();
     String fixtureId();
     int clients();
@@ -586,11 +586,11 @@ public @interface Participant {
 
 `clients` 至少为 1；`participants` 必须恰好是 `server:0` 加 `client:0` 到 `client:N-1`，不能重复；
 `barriers` 非空、无重复、无空白项；`fixtureId` 必填。测试类必须是 `public`、非抽象、可直接实例化，
-并继承 `KasugaMultiplayerTestCase`。编译器同时生成 `test-manifest-v2.json`，存在多人类时还生成
+并继承 `LatticeMultiplayerTestCase`。编译器同时生成 `test-manifest-v2.json`，存在多人类时还生成
 `topology-capabilities-v1.json`（角色能力策略）；运行时校验两个文件与注解逐字段一致。
 
 ```java
-public abstract class KasugaMultiplayerTestCase {
+public abstract class LatticeMultiplayerTestCase {
     protected void prepare(ParticipantContext context) throws Exception {}
     protected abstract void execute(ParticipantContext context) throws Exception;
     protected void cleanup(ParticipantContext context) throws Exception {}
@@ -684,7 +684,7 @@ public void require(ParticipantCapability... capabilities);
 `ParticipantContext` 的玩家门面、`session()` 与 `TestClientWorld` 操作。
 
 ```java
-@KasugaMultiplayerTest(
+@LatticeMultiplayerTest(
         id = "two-clients-see-block-change",
         fixtureId = "vanilla-flat-v1",
         clients = 2,
@@ -699,7 +699,7 @@ public void require(ParticipantCapability... capabilities);
                         requires = {ParticipantCapability.CLIENT_WORLD_READ, ParticipantCapability.WORLD_TICK})
         },
         barriers = {"block-placed", "observed", "check-cleanup"})
-public final class TwoClientsSeeBlockChangeTest extends KasugaMultiplayerTestCase {
+public final class TwoClientsSeeBlockChangeTest extends LatticeMultiplayerTestCase {
     protected void execute(ParticipantContext context) throws Exception {
         if (context.participant().role() == ParticipantRole.SERVER) {
             context.player().breakBlock(new BlockPos(0, 63, 0));
@@ -847,7 +847,7 @@ PASS 条件：`topologyReports` 非空、全部 topology PASS、`failure == null
 
 ```bash
 python3 modules/gradle-plugin/src/test/resources/verify-testkit-report.py \
-    build/reports/kasuga-test/<runId>/summary.json \
+    build/reports/lattice-test/<runId>/summary.json \
     --status PASS \
     --screenshot
 ```
@@ -871,20 +871,20 @@ schema v2 交给 `aggregate2` 逐层校验 topology 与 participant。
 单实例报告：
 
 ```text
-build/reports/kasuga-test/<runId>/summary.json
-build/reports/kasuga-test/<runId>/<testIdSlug>/<backendSlug>/report.json
-build/reports/kasuga-test/<runId>/<testIdSlug>/<backendSlug>/screenshots/
+build/reports/lattice-test/<runId>/summary.json
+build/reports/lattice-test/<runId>/<testIdSlug>/<backendSlug>/report.json
+build/reports/lattice-test/<runId>/<testIdSlug>/<backendSlug>/screenshots/
 ```
 
-隔离游戏目录是 `build/kasuga-test/runs/<runId>/<testIdSlug>/<backendSlug>/game`。
+隔离游戏目录是 `build/lattice-test/runs/<runId>/<testIdSlug>/<backendSlug>/game`。
 slug 规则：转小写，非 `[a-z0-9]` 连续段替换成 `_`，去掉首尾下划线，空结果记为 `unnamed`。
 
 多人报告：
 
 ```text
-build/reports/kasuga-test/<runId>/summary.json
-build/reports/kasuga-test/<runId>/<testIdSlug>/<topologyRunId>/topology-report.json
-build/reports/kasuga-test/<runId>/<testIdSlug>/<topologyRunId>/participants/<role>/report.json
+build/reports/lattice-test/<runId>/summary.json
+build/reports/lattice-test/<runId>/<testIdSlug>/<topologyRunId>/topology-report.json
+build/reports/lattice-test/<runId>/<testIdSlug>/<topologyRunId>/participants/<role>/report.json
 build/testkit-mp/<runId>/run.json
 ```
 

@@ -54,7 +54,7 @@ SableSceneHosts.contraption(entity).ifPresent(host -> {
 
 生产代码仅 `compileOnly` 依赖 Companion 1.6.0，运行时由 Sable 提供该 API。
 未安装 Companion 的普通 Create 环境可以加载可选入口并得到空结果。完整的 Sable、
-航空学与 Rapier 库都不打入 KasugaLib 的产物中。
+航空学与 Rapier 库都不打入 Lattice 的产物中。
 
 当前集成目标为官方 Sable 2.0.6、航空学 1.3.2、Companion 1.6.0。
 这些发布版要求 NeoForge 至少 21.1.228、Create 6.0.10、Flywheel 1.0.6。
@@ -67,12 +67,12 @@ SableSceneHosts.contraption(entity).ifPresent(host -> {
   -I scripts/sable-scene-smoke.init.gradle \
   -Pneo_version=21.1.228 -Pcreate_version=6.0.10-280 \
   -Pflywheel_version=1.0.6 -Pregistrate_version=MC1.21-1.3.0+67 \
-  -PkasugaSableSmokeJar=/absolute/path/sable-neoforge-1.21.1-2.0.6.jar \
-  -PkasugaClientDirectory=/absolute/path/to/isolated/game \
-  -PkasugaQuickPlayWorld=sable-scene -PkasugaTestSableScene=true --console=plain
+  -PlatticeSableSmokeJar=/absolute/path/sable-neoforge-1.21.1-2.0.6.jar \
+  -PlatticeClientDirectory=/absolute/path/to/isolated/game \
+  -PlatticeQuickPlayWorld=sable-scene -PlatticeTestSableScene=true --console=plain
 ```
 
-完整 Sable API 仅用于有 `kasugaSableSmokeJar` 时编译的开发验收源，不进入默认源码集。
+完整 Sable API 仅用于有 `latticeSableSmokeJar` 时编译的开发验收源，不进入默认源码集。
 测试用原服务端组装/物理 teleport API 驱动真实子世界，包含航空学 levitite 方块和
 船上的普通 Create 轴承。检查主 framebuffer RGBA、场景/独立/嵌套三类面板点击、
 结构拾取与卸载清理。轴承夹具设为停止时不放回方块，避免无动力时自动拆卸。

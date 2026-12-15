@@ -35,4 +35,4 @@ RUN apt-get update \
         xvfb \
     && rm -rf /var/lib/apt/lists/*
 
-ENV KASUGA_CI_GRADLE_VERSION=${GRADLE_VERSION}
+ENV LATTICE_CI_GRADLE_VERSION=${GRADLE_VERSION}

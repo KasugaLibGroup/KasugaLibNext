@@ -1,8 +1,8 @@
-package lib.kasuga.widget.dom;
+package cn.kycraft.lattice.widget.dom;
 
 import com.google.common.reflect.TypeToken;
-import lib.kasuga.elementOld.attribute.Attribute;
-import lib.kasuga.widget.dom.tree.AttributeType;
+import cn.kycraft.lattice.elementOld.attribute.Attribute;
+import cn.kycraft.lattice.widget.dom.tree.AttributeType;
 import org.jetbrains.annotations.Nullable;
 
 public interface DomAttributeType<T> extends AttributeType<T, DomElement> {

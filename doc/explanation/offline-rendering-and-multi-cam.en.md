@@ -86,7 +86,7 @@ FBOs after its terrain workers stop.
 
 ## Distant chunks and entities
 
-The server also needs KasugaLib installed with this feature; an integrated server in single player uses the
+The server also needs Lattice installed with this feature; an integrated server in single player uses the
 same protocol.
 A server that does not support the channel makes the camera view fail explicitly instead of pretending that a
 distant world was loaded.

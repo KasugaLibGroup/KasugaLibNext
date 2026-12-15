@@ -4,25 +4,25 @@ Testkit runs tests inside real Minecraft and writes strict reports. The single-i
 
 ## Shortest path
 
-Applying the `builder.kasuga.testkit` plugin to a module creates the `inGameTest` source set and the `runInGameTests` task. Test sources live under `src/inGameTest/java`, fixture saves under `src/inGameTest/fixtures/<fixtureId>/`. The in-repo wiring is in `modules/library/build.gradle`:
+Applying the `builder.lattice.testkit` plugin to a module creates the `inGameTest` source set and the `runInGameTests` task. Test sources live under `src/inGameTest/java`, fixture saves under `src/inGameTest/fixtures/<fixtureId>/`. The in-repo wiring is in `modules/library/build.gradle`:
 
 ```groovy
-plugins { id 'builder.kasuga.testkit' /* plus NeoForge / java and so on */ }
+plugins { id 'builder.lattice.testkit' /* plus NeoForge / java and so on */ }
 dependencies {
     inGameTestAnnotationProcessor project(path: ':modules:testkit', configuration: 'testkitProcessor')
 }
 ```
 
-A standalone composite consumer must substitute `lib.kasuga:testkit` to `:modules:testkit` in `settings.gradle`, supply `inGameTestCompileOnly 'lib.kasuga:testkit:1.0.0'` and the annotation processor dependency itself, and make testkit available at runtime in the test mod/classpath; there is currently no standalone processor Maven publication for non-composite consumption, so do not assume one exists. The annotation processor generates `META-INF/kasuga/test-manifest-v1.json` at compile time; a missing manifest or a mismatch against the annotation fails before launch.
+A standalone composite consumer must substitute `cn.kycraft.lattice:testkit` to `:modules:testkit` in `settings.gradle`, supply `inGameTestCompileOnly 'cn.kycraft.lattice:testkit:1.0.0'` and the annotation processor dependency itself, and make testkit available at runtime in the test mod/classpath; there is currently no standalone processor Maven publication for non-composite consumption, so do not assume one exists. The annotation processor generates `META-INF/lattice/test-manifest-v1.json` at compile time; a missing manifest or a mismatch against the annotation fails before launch.
 
-A test class extends `KasugaTestCase` and carries `@KasugaTest`:
+A test class extends `LatticeTestCase` and carries `@LatticeTest`:
 
 ```java
-package test.kasuga.modelling.testkit;
+package test.lattice.modelling.testkit;
 
-import lib.kasuga.testkit.*;
+import cn.kycraft.lattice.testkit.*;
 
-@KasugaTest(
+@LatticeTest(
         id = "my-shovel-on-grass",
         tags = {"vanilla", "interaction"},
         fixtureId = "vanilla-flat-v1",
@@ -32,7 +32,7 @@ import lib.kasuga.testkit.*;
                 TestCapability.PLAYER_STATE, TestCapability.CLIENT_INPUT, TestCapability.SERVER_INTERACTION,
                 TestCapability.SERVER_READ, TestCapability.CLIENT_RENDERING
         })
-public final class MyShovelTest extends KasugaTestCase {
+public final class MyShovelTest extends LatticeTestCase {
     private static final BlockPos GRASS = new BlockPos(0, -61, 0);
     private static final Vec3 ABOVE_GRASS = new Vec3(0.5, -60.0, 0.5);
 
@@ -88,7 +88,7 @@ A new id must be added to the fixture `fixture.json`'s `allowedTestIds`, and eve
 
 Exactly one of `-PtestId`, `-PtestClass`, and `-PtestTag` is required. When `-Pbackend` is omitted the first declared backend is selected; `-Pbackend=headless_client|windowed_client|all` overrides the backend or expands every declared backend; `gametest` is unavailable in the MVP. Multiplayer tests use `-Ptopology=dedicated` and must not combine it with `-Pbackend`.
 
-Authors do not annotate their own test methods with `@RequiresCapability`: it is placed on facade methods such as `world()` and `player()`, and the runtime capability guard checks both the `requires` declared by the test annotation and the capabilities supplied by the selected backend. Your job is to declare the full union used in `@KasugaTest(requires = ...)`; omitting one throws `CAPABILITY_NOT_AVAILABLE`. Every action and assertion must live inside `step(id, timeoutTicks, action)`. Nested steps are unsupported, `timeoutTicks` must be positive, and `id` must be non-blank.
+Authors do not annotate their own test methods with `@RequiresCapability`: it is placed on facade methods such as `world()` and `player()`, and the runtime capability guard checks both the `requires` declared by the test annotation and the capabilities supplied by the selected backend. Your job is to declare the full union used in `@LatticeTest(requires = ...)`; omitting one throws `CAPABILITY_NOT_AVAILABLE`. Every action and assertion must live inside `step(id, timeoutTicks, action)`. Nested steps are unsupported, `timeoutTicks` must be positive, and `id` must be non-blank.
 
 ## Preparing a save
 
@@ -116,7 +116,7 @@ modules/<module>/src/inGameTest/fixtures/<fixtureId>/
 | `experimentalSettings` | Boolean (required; only its type is checked) |
 | `source`, `license` | Non-empty provenance and license text |
 
-The archive must contain `level.dat` at its root. ZIP symlinks, absolute paths, `..` paths, backslashes, duplicate entries, and ZIP64 layout are rejected. **The master archive is read-only**: every execution copies it into an isolated directory and never modifies the source ZIP. The single-instance copy lives at `build/kasuga-test/runs/<runId>/<testIdSlug>/<backend>/game/saves/kasuga_<fixtureSlug>_<runId8>` and is opened through Quick Play; `world().loadFromSave(save)` only verifies that the current copy matches the supplied `SaveRef` and cannot switch saves (otherwise `FixtureSwitchNotSupported`). The multiplayer form puts the copy at `build/testkit-mp/<runId>/<topologyRunId>/server-0/game/worlds/fixture`; clients do not own a fixture (their report says `fixture.not_used`).
+The archive must contain `level.dat` at its root. ZIP symlinks, absolute paths, `..` paths, backslashes, duplicate entries, and ZIP64 layout are rejected. **The master archive is read-only**: every execution copies it into an isolated directory and never modifies the source ZIP. The single-instance copy lives at `build/lattice-test/runs/<runId>/<testIdSlug>/<backend>/game/saves/lattice_<fixtureSlug>_<runId8>` and is opened through Quick Play; `world().loadFromSave(save)` only verifies that the current copy matches the supplied `SaveRef` and cannot switch saves (otherwise `FixtureSwitchNotSupported`). The multiplayer form puts the copy at `build/testkit-mp/<runId>/<topologyRunId>/server-0/game/worlds/fixture`; clients do not own a fixture (their report says `fixture.not_used`).
 
 Practical pitfall: the repository's `vanilla-flat-v1` flat world surface is **y = -61** (grass at -61, player feet at -60), not the usual y = 64. Copying design-example coordinates places the player in mid-air and gets them kicked; check the surface height of any new fixture and use controlled coordinates. The fixture is shared by all tests, so do not rely on blocks or player state left in a copy by a previous run; create a new fixture or let the test prepare its own state when the initial state needs to differ.
 
@@ -135,17 +135,17 @@ Practical pitfall: the repository's `vanilla-flat-v1` flat world surface is **y 
 
 ### Multiplayer: declare topology → server places a block → clients observe → sneak sync
 
-Multiplayer tests extend `KasugaMultiplayerTestCase` and use `@KasugaMultiplayerTest` to declare a fixed roster (one dedicated server plus exactly `clients` clients), explicit capabilities per participant, and barrier names. `ParticipantId` values are `server:0`, `client:0`, `client:1`, and so on.
+Multiplayer tests extend `LatticeMultiplayerTestCase` and use `@LatticeMultiplayerTest` to declare a fixed roster (one dedicated server plus exactly `clients` clients), explicit capabilities per participant, and barrier names. `ParticipantId` values are `server:0`, `client:0`, `client:1`, and so on.
 
 ```java
-package test.kasuga.modelling;
+package test.lattice.modelling;
 
-import lib.kasuga.testkit.*;
+import cn.kycraft.lattice.testkit.*;
 import java.time.Duration;
-import static lib.kasuga.testkit.ParticipantRole.*;
-import static lib.kasuga.testkit.ParticipantCapability.*;
+import static cn.kycraft.lattice.testkit.ParticipantRole.*;
+import static cn.kycraft.lattice.testkit.ParticipantCapability.*;
 
-@KasugaMultiplayerTest(
+@LatticeMultiplayerTest(
         id = "my-mp-block-and-sneak",
         fixtureId = "vanilla-flat-v1",
         clients = 2,
@@ -159,7 +159,7 @@ import static lib.kasuga.testkit.ParticipantCapability.*;
                         requires = {WORLD_TICK, CLIENT_WORLD_READ, NETWORK_BARRIER})
         },
         barriers = {"setup", "baseline", "block-observed", "crouched", "restored"})
-public final class MyMultiplayerSyncTest extends KasugaMultiplayerTestCase {
+public final class MyMultiplayerSyncTest extends LatticeMultiplayerTestCase {
     private static final ParticipantId S = ParticipantId.server(0);
     private static final ParticipantId A = ParticipantId.client(0);
     private static final ParticipantId B = ParticipantId.client(1);
@@ -247,7 +247,7 @@ Why waits require consecutive stable ticks: `awaitBlock` / `player(...).await` t
 ```bash
 ./gradlew :modules:library:runInGameTests \
   -Ptopology=dedicated -PtestId=my-mp-block-and-sneak \
-  -Pclients=2 -PclientMode=headless_client -PkasugaRendererMods=false \
+  -Pclients=2 -PclientMode=headless_client -PlatticeRendererMods=false \
   --no-configuration-cache --no-daemon --console=plain
 ```
 
@@ -266,21 +266,21 @@ Why waits require consecutive stable ticks: `awaitBlock` / `player(...).await` t
 Single instance:
 
 ```text
-build/reports/kasuga-test/<runId>/summary.json                          # schema v1 aggregate
-build/reports/kasuga-test/<runId>/<testIdSlug>/<backend>/report.json   # schema v1 execution
-build/reports/kasuga-test/<runId>/<testIdSlug>/<backend>/screenshots/   # PNGs from capture
+build/reports/lattice-test/<runId>/summary.json                          # schema v1 aggregate
+build/reports/lattice-test/<runId>/<testIdSlug>/<backend>/report.json   # schema v1 execution
+build/reports/lattice-test/<runId>/<testIdSlug>/<backend>/screenshots/   # PNGs from capture
 ```
 
 Multiplayer:
 
 ```text
-build/reports/kasuga-test/<runId>/summary.json                                      # schema v2 aggregate
-build/reports/kasuga-test/<runId>/<testIdSlug>/<topologyRunId>/topology-report.json # schema v2 topology
-build/reports/kasuga-test/<runId>/<testIdSlug>/<topologyRunId>/participants/<role>-<index>/report.json
+build/reports/lattice-test/<runId>/summary.json                                      # schema v2 aggregate
+build/reports/lattice-test/<runId>/<testIdSlug>/<topologyRunId>/topology-report.json # schema v2 topology
+build/reports/lattice-test/<runId>/<testIdSlug>/<topologyRunId>/participants/<role>-<index>/report.json
 build/testkit-mp/<runId>/<topologyRunId>/                                          # raw stdout, launch specs, process observations
 ```
 
-The Gradle task exits 0 only when every planned item is a valid PASS; single-instance failure throws `GradleException` with the `summary.json` path, while multiplayer failure throws `GradleException` with the `build/testkit-mp/<runId>/run.json` path (and logs `TESTKIT_MP_RUN`; its `summary.json` lives under `build/reports/kasuga-test/<runId>/`). `summary.json` is the run-level aggregate; do not stop at its top-level `status`:
+The Gradle task exits 0 only when every planned item is a valid PASS; single-instance failure throws `GradleException` with the `summary.json` path, while multiplayer failure throws `GradleException` with the `build/testkit-mp/<runId>/run.json` path (and logs `TESTKIT_MP_RUN`; its `summary.json` lives under `build/reports/lattice-test/<runId>/`). `summary.json` is the run-level aggregate; do not stop at its top-level `status`:
 
 - In the single-instance `summary.json`, `executionReports[]` points at each `report.json` with `status`, `exitCode`, `processExitCode`, and `terminalState`; `totalCount`/`passedCount`/`failedCount`/`notRunCount` are recomputed from referenced reports, and `notRunCount` is a subset of failed items whose `processTermination` is `not_started`.
 - In the multiplayer `summary.json`, `topologyReports[]` points at `topology-report.json`; the topology report has `expectedCount`, `passedCount`, `failedCount`, `missingCount`, `notStartedCount`, `participantReports[]`, and `failure`. On failure, look at `failure.originParticipant` first for the root cause; other participants are often collateral `peer_aborted`.
@@ -298,7 +298,7 @@ Failure triage order:
 
 - **Missing save or hash mismatch**: fails before the game starts with `terminalState=preflight_rejected`, `result.failure.phase=fixture_preflight`, `code=fixture_preflight_failed`, `fixture.status=failed`, `processTermination=not_started`, and no steps. `failure.message` uses the stable template, for example `fixture=<id> stage=preflight expected=sha256:<hash> actual=sha256:<actual> cause=SHA-256 mismatch`. A missing directory or `fixture.json`, `allowedTestIds`/`allowedTags` not containing the current test, a `minecraftVersion` mismatch, a ZIP without root `level.dat`, or forbidden ZIP entries all end up here. Whenever `world.zip` changes, update `sha256`; never work around it by editing the master save.
 - **`BackupConfirmScreen` not auto-confirmed and timing out**: if the backup confirmation screen appears when the world opens, the host automatically finds the single `selectWorld.backupJoinConfirmButton` button and presses it, waiting up to 5 seconds for the screen to disappear. Zero or multiple matching buttons report `BACKUP_CONFIRM_BUTTON_INVALID`; still being on the screen 5 seconds after pressing reports `BACKUP_CONFIRM_NOT_DISMISSED`; not becoming ready within 360 seconds reports `WORLD_READY_TIMEOUT`. All are `phase=world_ready` startup failures (`terminalState=launch_failed`). Long stalls usually mean a locked window/screen, resource loading not finished, or a resource pack that changed the translation key; check the game log and whether it is really sitting on the welcome/backup screen, then check whether the fixture's `experimentalSettings` or version triggers the prompt. When the fixture world becomes ready the host also verifies the actual world directory, `level.dat`, `DataVersion`, and dimension set, reporting `FIXTURE_WORLD_PATH_MISMATCH`, `FIXTURE_LEVEL_DAT_MISSING`, `FIXTURE_DATA_VERSION_MISMATCH`, or `FIXTURE_DIMENSIONS_MISMATCH`.
-- **Iris/Sodium disabled in the submitted child build**: `modules/library/build.gradle` defaults `kasugaRendererMods` to `false` whenever `kasuga.test.id` or a test selector is present, so the child build started by `runInGameTests` does not load Iris/Sodium by default. An explicit `-PkasugaRendererMods=true` takes precedence and is forwarded by `runInGameTests`. Report `notes` record `RENDERER_MODS_DISABLED` or `RENDERER_MODS_ENABLED` with `omittedCoverage: ["Sodium/Iris 渲染链路未覆盖"]`; even when enabled, this MVP chain has not validated the production Sodium/Iris rendering combination. The generic testkit plugin does not know this property; it is the consumer's (library's) own switch. Do not assume renderer mods are loaded in rendering acceptance tests: enable them explicitly and provide compatible Iris/Sodium JARs when needed; keep them off for unrelated tests to reduce launch failure surface.
+- **Iris/Sodium disabled in the submitted child build**: `modules/library/build.gradle` defaults `latticeRendererMods` to `false` whenever `lattice.test.id` or a test selector is present, so the child build started by `runInGameTests` does not load Iris/Sodium by default. An explicit `-PlatticeRendererMods=true` takes precedence and is forwarded by `runInGameTests`. Report `notes` record `RENDERER_MODS_DISABLED` or `RENDERER_MODS_ENABLED` with `omittedCoverage: ["Sodium/Iris 渲染链路未覆盖"]`; even when enabled, this MVP chain has not validated the production Sodium/Iris rendering combination. The generic testkit plugin does not know this property; it is the consumer's (library's) own switch. Do not assume renderer mods are loaded in rendering acceptance tests: enable them explicitly and provide compatible Iris/Sodium JARs when needed; keep them off for unrelated tests to reduce launch failure surface.
 - **`walkTo` does not exist**: `TestPlayer` has no `walkTo` or pathfinding method. Position with `teleportTo(Vec3)`; drive test input with `moveToward(Vec3)` plus a `world().tick()` loop and `finally { player().stopMoving(); }`; aim with `lookAt(BlockPos)`. `moveToward` only holds movement keys in the current facing direction and does not avoid obstacles; player movement is reported as `movementMode=teleport` or `input`. A compile error saying `walkTo` does not exist is expected, not a missing dependency.
 - **Client and server state out of sync**: troubleshoot in this order and do not turn a client assertion green using a server snapshot:
   1. Find `failure.originParticipant` and `participantReports[]` in `topology-report.json`; inspect the root-cause participant's steps first, not the other members marked `peer_aborted`.

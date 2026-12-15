@@ -1,8 +1,8 @@
-package lib.kasuga.widget.dom.style;
+package cn.kycraft.lattice.widget.dom.style;
 
-import lib.kasuga.widget.dom.stylesheet.Stylesheet;
-import lib.kasuga.widget.dom.stylesheet.StylesheetContext;
-import lib.kasuga.widget.dom.tree.Element;
+import cn.kycraft.lattice.widget.dom.stylesheet.Stylesheet;
+import cn.kycraft.lattice.widget.dom.stylesheet.StylesheetContext;
+import cn.kycraft.lattice.widget.dom.tree.Element;
 
 import javax.annotation.Nullable;
 import java.util.HashSet;

@@ -42,7 +42,7 @@ PreparedContent.diagnostics()
 检查顺序：
 
 1. `SourceDescriptor.namespaces` 是否包含 `data/<ns>` 中的 namespace；
-2. `SnapshotContentSource` 的 `declaredIndexes` 是否包含实际 index，或普通来源是否把它放在标准 `data/<ns>/kasuga_lib/data_driven/` 直接子层；
+2. `SnapshotContentSource` 的 `declaredIndexes` 是否包含实际 index，或普通来源是否把它放在标准 `data/<ns>/lattice/data_driven/` 直接子层；
 3. manifest 是否声明 `on_register`，不是旧字段 `sources`；
 4. content 路径是否相对于 `data/<ns>/`；
 5. 内容文件是否真的存在于同一个 source/root snapshot；
@@ -306,7 +306,7 @@ assets/<ns>/lang/en_us.json
 
 ### 重启后旧世界缺 block/item
 
-注册集变化后，旧 world 中保存的 id 可能不存在。KasugaLib 提供 prepared claims 和构建结果，但 world compatibility policy 属于宿主。宿主应在世界加载前比较历史 pack set 和 claims，发现缺失或替换时拒绝启动。
+注册集变化后，旧 world 中保存的 id 可能不存在。Lattice 提供 prepared claims 和构建结果，但 world compatibility policy 属于宿主。宿主应在世界加载前比较历史 pack set 和 claims，发现缺失或替换时拒绝启动。
 
 ## 诊断出口
 
@@ -314,13 +314,13 @@ assets/<ns>/lang/en_us.json
 
 - `DataDrivenBuildPipeline`：结构化 `BuildDiagnostic`，只存在于 `PreparedContent` / `BuildResult`；
 - 旧入口：`JsonTreeBuilder.getLoadingErrors(modId)` / `Diagnostics.errors(modId)`；
-- 游戏命令：`/kasuga_data errors [mod]`。
+- 游戏命令：`/lattice_data errors [mod]`。
 
 ### reload
 
 - 日志中的 handler/file/namespace 上下文；
 - `Diagnostics.Domain.RELOAD_DATA`；
-- `/kasuga_data errors [namespace]` 会同时显示该 namespace 的 reload 条目。
+- `/lattice_data errors [namespace]` 会同时显示该 namespace 的 reload 条目。
 
 新管线的 build diagnostics 不会自动写入 `Diagnostics`。provider 应把它们写入宿主报告、日志或自己的诊断 outlet。
 
@@ -349,7 +349,7 @@ assets/<ns>/lang/en_us.json
 把旧平铺布局迁移到：
 
 ```text
-data/<ns>/kasuga_lib/data_driven/
+data/<ns>/lattice/data_driven/
 ```
 
 把 `sources` 改为 `on_register`。reload 内容移到 `on_reload`。所有路径相对 `data/<ns>/`。
@@ -358,13 +358,13 @@ data/<ns>/kasuga_lib/data_driven/
 
 ```text
 旧：data/example/kasugalib/blocks.json
-新：data/example/kasuga_lib/data_driven/main.json
-    data/example/kasuga_content/blocks.json
+新：data/example/lattice/data_driven/main.json
+    data/example/lattice_content/blocks.json
 ```
 
 ```json
 {
-  "on_register": ["kasuga_content/blocks.json"],
+  "on_register": ["lattice_content/blocks.json"],
   "on_reload": ["animation_clips/wheels.json"]
 }
 ```

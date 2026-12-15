@@ -1,25 +1,25 @@
 # Utils Module (modules/utils)
 
-`modules/utils` provides foundational annotations, lightweight data structures, path/glob matchers, and Gson binding policies with no dependencies on other KasugaLib modules. It sets `FMLModType: GAMELIBRARY` and is bundled into the `:modules:core` and `:modules:library` shadow JARs.
+`modules/utils` provides foundational annotations, lightweight data structures, path/glob matchers, and Gson binding policies with no dependencies on other Lattice modules. It sets `FMLModType: GAMELIBRARY` and is bundled into the `:modules:core` and `:modules:library` shadow JARs.
 
 ## 1. Module Coordinates and Dependencies
 
-- **Gradle subproject**: `:modules:utils` (group: `lib.kasuga`, Java 21)
+- **Gradle subproject**: `:modules:utils` (group: `cn.kycraft.lattice`, Java 21)
 - **Consumer dependency**: `implementation project(":modules:utils")`
 - **Gson runtime contract**: `modules/utils/build.gradle` declares `compileOnlyApi 'com.google.code.gson:gson:2.10.1'`. Because Minecraft supplies Gson at runtime, `:modules:core` and `:modules:library` do not bundle a duplicate copy in their shaded JARs. Pure JVM consumers outside Minecraft (such as `:modules:render-core` and `:modules:resource-compiler`) must provide Gson on their runtime classpath.
 
 | Package | Responsibility |
 |---|---|
-| `lib.kasuga.annotations` | Conditional Mixin and code-generation marker annotations |
-| `lib.kasuga.utils.json` | Shared `GsonBindings` and `JsonFieldPolicy` validation rules |
-| `lib.kasuga.structure` | Lazy cache `LazyRecomputable`, `MapSet`, and `Pair` |
-| `lib.kasuga.utils.glob` | Segment-tree glob matching (`GlobMatcher` / `GlobTreeNode`) |
-| `lib.kasuga.utils.path` | Extensible segment-filter tree and parallel matcher (`PathMatcher`) |
-| `lib.kasuga.utils` | `ValueInspectionUtils` and `VectorUtils` |
+| `cn.kycraft.lattice.annotations` | Conditional Mixin and code-generation marker annotations |
+| `cn.kycraft.lattice.utils.json` | Shared `GsonBindings` and `JsonFieldPolicy` validation rules |
+| `cn.kycraft.lattice.structure` | Lazy cache `LazyRecomputable`, `MapSet`, and `Pair` |
+| `cn.kycraft.lattice.utils.glob` | Segment-tree glob matching (`GlobMatcher` / `GlobTreeNode`) |
+| `cn.kycraft.lattice.utils.path` | Extensible segment-filter tree and parallel matcher (`PathMatcher`) |
+| `cn.kycraft.lattice.utils` | `ValueInspectionUtils` and `VectorUtils` |
 
 ---
 
-## 2. Annotations (`lib.kasuga.annotations`)
+## 2. Annotations (`cn.kycraft.lattice.annotations`)
 
 ### 2.1 `@ConditionalMixin` and `MixinCondition`
 
@@ -52,11 +52,11 @@ Container for marker annotations (`@RegistryGeneration.Modifier`, `@RegistryGene
 
 ---
 
-## 3. JSON Bindings and Field Policies (`lib.kasuga.utils.json`)
+## 3. JSON Bindings and Field Policies (`cn.kycraft.lattice.utils.json`)
 
 ### 3.1 `GsonBindings`
 
-`lib.kasuga.utils.json.GsonBindings` standardizes `snake_case` field naming (`FieldNamingPolicy.LOWER_CASE_WITH_UNDERSCORES`) and attaches `JsonFieldPolicy` across configuration and model/data-driven DTOs.
+`cn.kycraft.lattice.utils.json.GsonBindings` standardizes `snake_case` field naming (`FieldNamingPolicy.LOWER_CASE_WITH_UNDERSCORES`) and attaches `JsonFieldPolicy` across configuration and model/data-driven DTOs.
 
 | Member | Signature / Type | Behavior |
 |---|---|---|
@@ -103,7 +103,7 @@ public class ExampleDto {
 
 ---
 
-## 4. Data Structures (`lib.kasuga.structure`)
+## 4. Data Structures (`cn.kycraft.lattice.structure`)
 
 ### 4.1 `LazyRecomputable<T>`
 
@@ -137,7 +137,7 @@ Immutable pair and mutable subclass (with Lombok `@Getter`):
 
 ---
 
-## 5. Path and Glob Matching (`lib.kasuga.utils.glob`, `lib.kasuga.utils.path`)
+## 5. Path and Glob Matching (`cn.kycraft.lattice.utils.glob`, `cn.kycraft.lattice.utils.path`)
 
 > For VFS logical path normalization and mount-table routing, see [Virtual file systems](vfs.md). These two utility packages match path-segment lists against tree-structured pattern rules.
 
@@ -162,7 +162,7 @@ List<List<String>> matched = matcher.collect(Stream.of(
 
 ### 5.2 `PathMatcher`, `PathEntry`, and `PathFilter`
 
-`lib.kasuga.utils.path` provides a pluggable segment-filter tree supporting discovery-style traversal (`match`) and batch parallel matching (`matchParallel`).
+`cn.kycraft.lattice.utils.path` provides a pluggable segment-filter tree supporting discovery-style traversal (`match`) and batch parallel matching (`matchParallel`).
 
 | Type | Key Members | Description |
 |---|---|---|
@@ -186,7 +186,7 @@ Collection<PathEntry> matched = matcher.matchParallel(entries, root);
 
 ---
 
-## 6. Inspection and Vector Helpers (`lib.kasuga.utils`)
+## 6. Inspection and Vector Helpers (`cn.kycraft.lattice.utils`)
 
 ### 6.1 `ValueInspectionUtils`
 

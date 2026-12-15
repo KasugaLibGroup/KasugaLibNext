@@ -1,0 +1,12 @@
+{
+  "items": [
+    {
+      "id": "lattice:test_material",
+      "type": "simple_item",
+      "registry_group": "lattice:data_driven_group",
+      "properties": {
+        "stacks_to": 64
+      }
+    }
+  ]
+}

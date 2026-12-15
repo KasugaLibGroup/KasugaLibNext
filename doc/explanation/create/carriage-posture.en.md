@@ -1,6 +1,6 @@
 # How Carriage Posture Works
 
-KasugaLibNext keeps a server-authoritative vertical offset on `Carriage`, letting the body move up and down relative to the bogeys while bogey positions, wheel speed, and track geometry stay untouched. This is a system independent of the multi-bogey feature and works for a plain two-bogey carriage as well. For usage and the switches see the [guide](../../guides/create/carriage-posture.md); for the multi-bogey side see [How Multi-Bogey Carriages Work](multi-bogey-carriage.md).
+Lattice keeps a server-authoritative vertical offset on `Carriage`, letting the body move up and down relative to the bogeys while bogey positions, wheel speed, and track geometry stay untouched. This is a system independent of the multi-bogey feature and works for a plain two-bogey carriage as well. For usage and the switches see the [guide](../../guides/create/carriage-posture.md); for the multi-bogey side see [How Multi-Bogey Carriages Work](multi-bogey-carriage.md).
 
 ## State model
 
@@ -24,7 +24,7 @@ KasugaLibNext keeps a server-authoritative vertical offset on `Carriage`, lettin
 `CarriageMixin` writes one float when `Carriage#write` returns:
 
 ```text
-KasugaYOffset: <float>
+LatticeYOffset: <float>
 ```
 
 - written only while `enable_carriage_y_offset` is on and the value is non-zero;
@@ -65,4 +65,4 @@ The authoritative value (the smoothed value on the client) flows through:
 | `enable_carriage_y_offset` | Posture switch; when off, no event is posted, the offset is 0, and every consumer is a no-op. |
 | `max_carriage_y_offset` | Offset limit; both event results and restored save values are clamped to it. |
 
-Defaults are evaluated lazily via `ModConfigSpec.Builder#define(path, Supplier<Boolean>)`. Other mods can override them before configs are loaded with `KasugaLibCreateApi.setCarriageYOffsetDefault(boolean)`; an explicit value in the config file always wins.
+Defaults are evaluated lazily via `ModConfigSpec.Builder#define(path, Supplier<Boolean>)`. Other mods can override them before configs are loaded with `LatticeCreateApi.setCarriageYOffsetDefault(boolean)`; an explicit value in the config file always wins.

@@ -18,7 +18,7 @@ public interface ReloadHandler<T> {
 }
 ```
 
-源码：[ReloadHandler.java](../../../modules/data-driven/src/main/java/lib/kasuga/registration/data_driven/reload/ReloadHandler.java)。
+源码：[ReloadHandler.java](../../../modules/data-driven/src/main/java/cn/kycraft/lattice/registration/data_driven/reload/ReloadHandler.java)。
 
 ### 回调职责
 
@@ -86,7 +86,7 @@ flowchart TD
 - `Diagnostics.Domain.RELOAD_DATA` 在每轮开始清理，避免诊断跨轮累积。
 - 每个注册 handler 恰好调用一次 `clearBucket()`，无论本轮是否有文件。
 - namespace 按字母序处理。
-- 每个 namespace 先从包栈读取 `kasuga_lib/data_driven/` 下的 manifest，得到 `on_reload` 路径；随后 glob 发现未列出的目录文件（跳过受 `ManagedReloadAllowlist` 管理的来源）；最后读取索引文件。
+- 每个 namespace 先从包栈读取 `lattice/data_driven/` 下的 manifest，得到 `on_reload` 路径；随后 glob 发现未列出的目录文件（跳过受 `ManagedReloadAllowlist` 管理的来源）；最后读取索引文件。
 - reload candidate 在同一 handler 内是 glob 在前、index 在后；同一 id 的 index 条目胜出。
 - 一个文件同时被 glob 和索引命中时，只通过索引读取一次。
 - 所有 handler 的发现与 decode 完成后才开始第一个 register；每个 handler 在自己的 register 阶段先去重，再写入 winner。
@@ -105,7 +105,7 @@ flowchart TD
 reload index 的实际资源路径是：
 
 ```text
-data/<namespace>/kasuga_lib/data_driven/<index>.json
+data/<namespace>/lattice/data_driven/<index>.json
 ```
 
 内容路径仍相对于 `data/<namespace>/`。读取通过：
@@ -168,7 +168,7 @@ main/parcel 车包应让注册期从冻结的 `FixedResourceSource` 读取全部
 - 文件读取、未知顶层键、decode、register 和 after-phase 错误由编排器写入 `Diagnostics.Domain.RELOAD_DATA`；
 - 运行期 manifest 为了与注册期共享同一套解析规则，会调用 `JsonTreeBuilder.parseIndexManifest` / `resolveIndexManifests`，其 manifest schema 错误通过旧解析器写入 per-mod/namespace 兼容错误桶。该桶不会在本轮开始时清空。
 
-`/kasuga_data errors <namespace>` 会同时读取这两层，因此命令中可见不等于两个错误都落在 `RELOAD_DATA`。
+`/lattice_data errors <namespace>` 会同时读取这两层，因此命令中可见不等于两个错误都落在 `RELOAD_DATA`。
 
 ## 内建 FSM handler
 
@@ -192,7 +192,7 @@ main/parcel 车包应让注册期从冻结的 `FixedResourceSource` 读取全部
 - 不阻止状态机注册；
 - 对应运行态会退化为可用的静态姿态。
 
-`Diagnostics` 的 source bucket 不保存 severity，悬空引用虽然按 WARN 记录日志，仍会作为一条 “error” 出现在 `/kasuga_data errors` 的计数中。
+`Diagnostics` 的 source bucket 不保存 severity，悬空引用虽然按 WARN 记录日志，仍会作为一条 “error” 出现在 `/lattice_data errors` 的计数中。
 
 ### `animation_clips`
 
@@ -315,4 +315,4 @@ public final class DisplayRulesReloadHandler
 - afterReload：确认它在所有 register 之后、能看到另一类型 bucket；
 - resource override：通过 `ResourceManager` fixture 选择同名高层包。
 
-相关现有测试位于 [`modules/modelling/src/test/java/lib/kasuga/rendering/models/mc/dynamic/fsm/`](../../../modules/modelling/src/test/java/lib/kasuga/rendering/models/mc/dynamic/fsm/)，覆盖 mixed file、文件顺序、异常边界、script-wins 和跨类型引用。
+相关现有测试位于 [`modules/modelling/src/test/java/cn/kycraft/lattice/rendering/models/mc/dynamic/fsm/`](../../../modules/modelling/src/test/java/cn/kycraft/lattice/rendering/models/mc/dynamic/fsm/)，覆盖 mixed file、文件顺序、异常边界、script-wins 和跨类型引用。

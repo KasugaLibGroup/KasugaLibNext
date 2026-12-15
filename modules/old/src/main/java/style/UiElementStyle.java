@@ -1,9 +1,9 @@
-package lib.kasuga.widget.renderer.ui.style;
+package cn.kycraft.lattice.widget.renderer.ui.style;
 
-import lib.kasuga.widget.dom.DomElement;
-import lib.kasuga.widget.dom.DomStyleType;
-import lib.kasuga.widget.dom.style.StyleMap;
-import lib.kasuga.widget.renderer.ui.UiElementRenderer;
+import cn.kycraft.lattice.widget.dom.DomElement;
+import cn.kycraft.lattice.widget.dom.DomStyleType;
+import cn.kycraft.lattice.widget.dom.style.StyleMap;
+import cn.kycraft.lattice.widget.renderer.ui.UiElementRenderer;
 
 public class UiElementStyle<T> implements DomStyleType<T> {
     @Override

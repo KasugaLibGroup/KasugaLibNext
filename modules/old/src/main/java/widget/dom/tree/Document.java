@@ -1,4 +1,4 @@
-package lib.kasuga.widget.dom.tree;
+package cn.kycraft.lattice.widget.dom.tree;
 
 public interface Document<T extends Element<T>, I> {
     public T createElement(I elementIdentifier);

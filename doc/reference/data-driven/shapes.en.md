@@ -5,7 +5,7 @@ complete domain, then compiles it into an immutable `ShapeCatalog` for apply. Cl
 the JSON DSL during ticks or rendering.
 
 The formal JSON Schema is
-[`modules/data-driven/src/main/resources/schema/kasuga-data-driven-shapes.schema.json`](../../../modules/data-driven/src/main/resources/schema/kasuga-data-driven-shapes.schema.json).
+[`modules/data-driven/src/main/resources/schema/lattice-data-driven-shapes.schema.json`](../../../modules/data-driven/src/main/resources/schema/lattice-data-driven-shapes.schema.json).
 A content file may also contain `registry_groups`, `blocks`, and `items`. Shape entries do not use a
 `format_version` field.
 

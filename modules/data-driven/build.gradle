@@ -3,7 +3,7 @@ plugins {
     id 'maven-publish'
     id 'net.neoforged.moddev' version '2.0.107'
     id 'idea'
-    id 'builder.kasuga.monorepo'
+    id 'builder.lattice.monorepo'
 }
 
 version = mod_version
@@ -70,12 +70,12 @@ neoForge {
         client {
             client()
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
-            def clientDirectory = providers.gradleProperty('kasugaStatePropertyClientDirectory')
+            def clientDirectory = providers.gradleProperty('latticeStatePropertyClientDirectory')
             if (clientDirectory.isPresent()) gameDirectory = file(clientDirectory.get())
-            def quickPlayWorld = providers.gradleProperty('kasugaStatePropertyQuickPlayWorld')
+            def quickPlayWorld = providers.gradleProperty('latticeStatePropertyQuickPlayWorld')
             if (quickPlayWorld.isPresent()) programArguments.addAll '--quickPlaySingleplayer', quickPlayWorld.get()
-            if (providers.gradleProperty('kasugaStatePropertyClientSmoke').map { it.toBoolean() }.getOrElse(false)) {
-                systemProperty 'kasuga.testStatePropertyClient', 'true'
+            if (providers.gradleProperty('latticeStatePropertyClientSmoke').map { it.toBoolean() }.getOrElse(false)) {
+                systemProperty 'lattice.testStatePropertyClient', 'true'
             }
         }
 

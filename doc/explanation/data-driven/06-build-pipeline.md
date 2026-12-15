@@ -9,7 +9,7 @@ PreparedContent prepared =
 BuildResult result = pipeline.build(prepared);
 ```
 
-源码：[DataDrivenBuildPipeline.java](../../../modules/data-driven/src/main/java/lib/kasuga/registration/data_driven/pipeline/DataDrivenBuildPipeline.java)。
+源码：[DataDrivenBuildPipeline.java](../../../modules/data-driven/src/main/java/cn/kycraft/lattice/registration/data_driven/pipeline/DataDrivenBuildPipeline.java)。
 
 ## 构造
 
@@ -101,7 +101,7 @@ pass 顺序：
 
 source 处理被逐来源隔离。某个 source 的 manifest、文件枚举或读取抛出 `RuntimeException` 时，pipeline 记录 `SOURCE_READ_FAILED` 并继续下一个 source，但不会撤销该 source 已经追加的 paths 或 definitions。STRICT 随后会因 blocking diagnostic 拒绝 build；LEGACY 可能应用这部分结果。
 
-每个 source 的实际索引集合来自 `ContentSource.indexes()`。普通 `ContentSource` 发现标准 `data/<ns>/kasuga_lib/data_driven/` 直接子文件；`SnapshotContentSource` 若带 `declaredIndexes`，只暴露宿主点名的 index 路径。这个入口选择就是本目录所说的 Scene indexing。它不裁剪内容文件，所以 manifest 仍可读取同一个固定 root 中的内容。
+每个 source 的实际索引集合来自 `ContentSource.indexes()`。普通 `ContentSource` 发现标准 `data/<ns>/lattice/data_driven/` 直接子文件；`SnapshotContentSource` 若带 `declaredIndexes`，只暴露宿主点名的 index 路径。这个入口选择就是本目录所说的 Scene indexing。它不裁剪内容文件，所以 manifest 仍可读取同一个固定 root 中的内容。
 
 `PreparedContent` 保存：
 
@@ -331,7 +331,7 @@ FINALIZE
 
 `severity` 只有 `WARNING` 和 `ERROR`。`LEGACY` 不会自动把 error diagnostic 降为 warning；相反，一些结构错误在这两种模式下都始终是 error，只是 LEGACY build 不读取 diagnostic 来停止 apply。`STRICT` 的 `addIssue` 路径会把常规 issue 统一提升为 error。
 
-`BuildDiagnostic` 不会自动进入 `Diagnostics`，`/kasuga_data` 也不会自动显示新管线结果。provider 必须选择日志、命令、SavedData 或宿主自己的报告格式。
+`BuildDiagnostic` 不会自动进入 `Diagnostics`，`/lattice_data` 也不会自动显示新管线结果。provider 必须选择日志、命令、SavedData 或宿主自己的报告格式。
 
 诊断中的 `sourceId` 是具体平台 source，`ownerId` 是依赖/授权单位，逻辑路径是 root 内路径。raw `parcelId` 不在 `BuildDiagnostic` 的标准字段中；车包宿主需要从 `(sourceId, rootId)` 的冻结映射恢复 parcel 身份后写入自己的报告。不要把 `ownerId` 猜成 parcel 或 pack ID。
 
@@ -504,7 +504,7 @@ provider 的实现可以在 prepare 后关闭 source，因为标准 pipeline 已
 没有 provider 时：
 
 - `JsonTreeBuilder` 从 `ModList` 找 mod file；
-- 读取 mod JAR 的 `data/<mod>/kasuga_lib/data_driven/`；
+- 读取 mod JAR 的 `data/<mod>/lattice/data_driven/`；
 - 按索引文件路径、manifest 数组、content 数组顺序解析；
 - 使用 `DuplicateIdResolver` 在 apply 前做 last-wins；
 - 使用 `TypeHandlerRegistry` 的全局 handler；

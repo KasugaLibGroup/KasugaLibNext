@@ -4,25 +4,25 @@ Testkit 在真实 Minecraft 里跑测试并写出严格报告：单实例形态�
 
 ## 最短路径
 
-模块应用 `builder.kasuga.testkit` 插件后会得到 `inGameTest` 源集和 `runInGameTests` 任务。测试源码放在 `src/inGameTest/java`，存档夹具放在 `src/inGameTest/fixtures/<fixtureId>/`。仓库内的接线参考 `modules/library/build.gradle`：
+模块应用 `builder.lattice.testkit` 插件后会得到 `inGameTest` 源集和 `runInGameTests` 任务。测试源码放在 `src/inGameTest/java`，存档夹具放在 `src/inGameTest/fixtures/<fixtureId>/`。仓库内的接线参考 `modules/library/build.gradle`：
 
 ```groovy
-plugins { id 'builder.kasuga.testkit' /* 以及 NeoForge / java 等插件 */ }
+plugins { id 'builder.lattice.testkit' /* 以及 NeoForge / java 等插件 */ }
 dependencies {
     inGameTestAnnotationProcessor project(path: ':modules:testkit', configuration: 'testkitProcessor')
 }
 ```
 
-独立 composite 消费者需在 `settings.gradle` 把 `lib.kasuga:testkit` 替换到 `:modules:testkit`，并自行提供 `inGameTestCompileOnly 'lib.kasuga:testkit:1.0.0'`、处理器依赖，以及让 testkit 运行时进入测试 mod/classpath；非 composite 发布目前没有独立的 processor Maven 发布，别假定它自动存在。注解处理器在编译期生成 `META-INF/kasuga/test-manifest-v1.json`，清单缺失或与注解不一致会在启动前失败。
+独立 composite 消费者需在 `settings.gradle` 把 `cn.kycraft.lattice:testkit` 替换到 `:modules:testkit`，并自行提供 `inGameTestCompileOnly 'cn.kycraft.lattice:testkit:1.0.0'`、处理器依赖，以及让 testkit 运行时进入测试 mod/classpath；非 composite 发布目前没有独立的 processor Maven 发布，别假定它自动存在。注解处理器在编译期生成 `META-INF/lattice/test-manifest-v1.json`，清单缺失或与注解不一致会在启动前失败。
 
-一条测试类继承 `KasugaTestCase`，带 `@KasugaTest`：
+一条测试类继承 `LatticeTestCase`，带 `@LatticeTest`：
 
 ```java
-package test.kasuga.modelling.testkit;
+package test.lattice.modelling.testkit;
 
-import lib.kasuga.testkit.*;
+import cn.kycraft.lattice.testkit.*;
 
-@KasugaTest(
+@LatticeTest(
         id = "my-shovel-on-grass",
         tags = {"vanilla", "interaction"},
         fixtureId = "vanilla-flat-v1",
@@ -32,7 +32,7 @@ import lib.kasuga.testkit.*;
                 TestCapability.PLAYER_STATE, TestCapability.CLIENT_INPUT, TestCapability.SERVER_INTERACTION,
                 TestCapability.SERVER_READ, TestCapability.CLIENT_RENDERING
         })
-public final class MyShovelTest extends KasugaTestCase {
+public final class MyShovelTest extends LatticeTestCase {
     private static final BlockPos GRASS = new BlockPos(0, -61, 0);
     private static final Vec3 ABOVE_GRASS = new Vec3(0.5, -60.0, 0.5);
 
@@ -88,7 +88,7 @@ public final class MyShovelTest extends KasugaTestCase {
 
 `-PtestId`、`-PtestClass`、`-PtestTag` 必须恰好给一个。省略 `-Pbackend` 时选声明里的第一个后端；`-Pbackend=headless_client|windowed_client|all` 可显式指定或展开全部声明后端；`gametest` 在 MVP 中不可用。多人测试用 `-Ptopology=dedicated`，不要与 `-Pbackend` 混用。
 
-作者不用给测试方法加 `@RequiresCapability`：它标注在 `world()`、`player()` 等门面方法上，运行时能力守卫同时核对「测试注解声明的 `requires`」和「后端实际提供的 `capabilities`」。作者要做的就是在 `@KasugaTest(requires = ...)` 里写全用到的能力；漏声明会抛 `CAPABILITY_NOT_AVAILABLE`。每个动作和断言都必须放在 `step(id, timeoutTicks, action)` 里，不支持嵌套 step，`timeoutTicks` 必须为正，`id` 不能为空。
+作者不用给测试方法加 `@RequiresCapability`：它标注在 `world()`、`player()` 等门面方法上，运行时能力守卫同时核对「测试注解声明的 `requires`」和「后端实际提供的 `capabilities`」。作者要做的就是在 `@LatticeTest(requires = ...)` 里写全用到的能力；漏声明会抛 `CAPABILITY_NOT_AVAILABLE`。每个动作和断言都必须放在 `step(id, timeoutTicks, action)` 里，不支持嵌套 step，`timeoutTicks` 必须为正，`id` 不能为空。
 
 ## 准备存档
 
@@ -116,7 +116,7 @@ modules/<module>/src/inGameTest/fixtures/<fixtureId>/
 | `experimentalSettings` | 布尔值（必填，只校验类型） |
 | `source`、`license` | 非空来源和许可说明 |
 
-压缩包根目录必须有 `level.dat`，禁止 Zip 符号链接、绝对路径、`..` 路径、反斜杠、重复条目和 ZIP64 布局。**主档永远只读**：每次执行都会复制到独立目录，不修改源 ZIP。单实例副本位于 `build/kasuga-test/runs/<runId>/<testIdSlug>/<backend>/game/saves/kasuga_<fixtureSlug>_<runId8>`，并通过 Quick Play 打开；`world().loadFromSave(save)` 只校验当前副本和传入的 `SaveRef`，不能切换存档（否则 `FixtureSwitchNotSupported`）。多人形态把副本放在 `build/testkit-mp/<runId>/<topologyRunId>/server-0/game/worlds/fixture`，客户端不持有夹具（报告里 `fixture.not_used`）。
+压缩包根目录必须有 `level.dat`，禁止 Zip 符号链接、绝对路径、`..` 路径、反斜杠、重复条目和 ZIP64 布局。**主档永远只读**：每次执行都会复制到独立目录，不修改源 ZIP。单实例副本位于 `build/lattice-test/runs/<runId>/<testIdSlug>/<backend>/game/saves/lattice_<fixtureSlug>_<runId8>`，并通过 Quick Play 打开；`world().loadFromSave(save)` 只校验当前副本和传入的 `SaveRef`，不能切换存档（否则 `FixtureSwitchNotSupported`）。多人形态把副本放在 `build/testkit-mp/<runId>/<topologyRunId>/server-0/game/worlds/fixture`，客户端不持有夹具（报告里 `fixture.not_used`）。
 
 实际坑：仓库的 `vanilla-flat-v1` 平坦世界地表是 **y = -61**（草方块在 -61，玩家脚部在 -60），不是常见的 y = 64。照搬设计示例坐标会把玩家放到悬空位置并被服务器踢出；做新夹具时先确认自己的地表高度，并在测试里用受控坐标。夹具也被所有测试共享，不要依赖上一次运行在副本里留下的方块或玩家状态；需要不同初始状态就新建夹具或让测试自己准备。
 
@@ -135,17 +135,17 @@ modules/<module>/src/inGameTest/fixtures/<fixtureId>/
 
 ### 多人：声明拓扑 → 服务端放方块 → 客户端观察 → 潜行同步
 
-多人测试继承 `KasugaMultiplayerTestCase`，用 `@KasugaMultiplayerTest` 声明固定 roster（1 个 dedicated server + 恰好 `clients` 个客户端）、每个参与者的显式能力和屏障名。`participants` 中的 `ParticipantId` 为 `server:0`、`client:0`、`client:1`……。
+多人测试继承 `LatticeMultiplayerTestCase`，用 `@LatticeMultiplayerTest` 声明固定 roster（1 个 dedicated server + 恰好 `clients` 个客户端）、每个参与者的显式能力和屏障名。`participants` 中的 `ParticipantId` 为 `server:0`、`client:0`、`client:1`……。
 
 ```java
-package test.kasuga.modelling;
+package test.lattice.modelling;
 
-import lib.kasuga.testkit.*;
+import cn.kycraft.lattice.testkit.*;
 import java.time.Duration;
-import static lib.kasuga.testkit.ParticipantRole.*;
-import static lib.kasuga.testkit.ParticipantCapability.*;
+import static cn.kycraft.lattice.testkit.ParticipantRole.*;
+import static cn.kycraft.lattice.testkit.ParticipantCapability.*;
 
-@KasugaMultiplayerTest(
+@LatticeMultiplayerTest(
         id = "my-mp-block-and-sneak",
         fixtureId = "vanilla-flat-v1",
         clients = 2,
@@ -159,7 +159,7 @@ import static lib.kasuga.testkit.ParticipantCapability.*;
                         requires = {WORLD_TICK, CLIENT_WORLD_READ, NETWORK_BARRIER})
         },
         barriers = {"setup", "baseline", "block-observed", "crouched", "restored"})
-public final class MyMultiplayerSyncTest extends KasugaMultiplayerTestCase {
+public final class MyMultiplayerSyncTest extends LatticeMultiplayerTestCase {
     private static final ParticipantId S = ParticipantId.server(0);
     private static final ParticipantId A = ParticipantId.client(0);
     private static final ParticipantId B = ParticipantId.client(1);
@@ -247,7 +247,7 @@ public final class MyMultiplayerSyncTest extends KasugaMultiplayerTestCase {
 ```bash
 ./gradlew :modules:library:runInGameTests \
   -Ptopology=dedicated -PtestId=my-mp-block-and-sneak \
-  -Pclients=2 -PclientMode=headless_client -PkasugaRendererMods=false \
+  -Pclients=2 -PclientMode=headless_client -PlatticeRendererMods=false \
   --no-configuration-cache --no-daemon --console=plain
 ```
 
@@ -266,21 +266,21 @@ public final class MyMultiplayerSyncTest extends KasugaMultiplayerTestCase {
 单实例：
 
 ```text
-build/reports/kasuga-test/<runId>/summary.json                          # schema v1 aggregate
-build/reports/kasuga-test/<runId>/<testIdSlug>/<backend>/report.json   # schema v1 execution
-build/reports/kasuga-test/<runId>/<testIdSlug>/<backend>/screenshots/   # capture 的 PNG
+build/reports/lattice-test/<runId>/summary.json                          # schema v1 aggregate
+build/reports/lattice-test/<runId>/<testIdSlug>/<backend>/report.json   # schema v1 execution
+build/reports/lattice-test/<runId>/<testIdSlug>/<backend>/screenshots/   # capture 的 PNG
 ```
 
 多人：
 
 ```text
-build/reports/kasuga-test/<runId>/summary.json                                      # schema v2 aggregate
-build/reports/kasuga-test/<runId>/<testIdSlug>/<topologyRunId>/topology-report.json # schema v2 topology
-build/reports/kasuga-test/<runId>/<testIdSlug>/<topologyRunId>/participants/<role>-<index>/report.json
+build/reports/lattice-test/<runId>/summary.json                                      # schema v2 aggregate
+build/reports/lattice-test/<runId>/<testIdSlug>/<topologyRunId>/topology-report.json # schema v2 topology
+build/reports/lattice-test/<runId>/<testIdSlug>/<topologyRunId>/participants/<role>-<index>/report.json
 build/testkit-mp/<runId>/<topologyRunId>/                                          # 原始 stdout、launch、进程观察
 ```
 
-Gradle 任务只有在所有计划项都合法 PASS 时才退出 0；单实例失败抛 `GradleException` 并给出 `summary.json` 路径，多人失败抛 `GradleException` 并给出 `build/testkit-mp/<runId>/run.json` 路径（同时控制台打印 `TESTKIT_MP_RUN`，`summary.json` 在 `build/reports/kasuga-test/<runId>/`）。`summary.json` 是运行级汇总，不要只看顶层的 `status`：
+Gradle 任务只有在所有计划项都合法 PASS 时才退出 0；单实例失败抛 `GradleException` 并给出 `summary.json` 路径，多人失败抛 `GradleException` 并给出 `build/testkit-mp/<runId>/run.json` 路径（同时控制台打印 `TESTKIT_MP_RUN`，`summary.json` 在 `build/reports/lattice-test/<runId>/`）。`summary.json` 是运行级汇总，不要只看顶层的 `status`：
 
 - 单实例 `summary.json` 的 `executionReports[]` 指向每个 `report.json`，含 `status`、`exitCode`、`processExitCode`、`terminalState`；`totalCount`/`passedCount`/`failedCount`/`notRunCount` 由引用报告重算，`notRunCount` 是 `not_started` 失败项的子集。
 - 多人 `summary.json` 的 `topologyReports[]` 指向 `topology-report.json`；topology 里有 `expectedCount`、`passedCount`、`failedCount`、`missingCount`、`notStartedCount`、`participantReports[]` 和 `failure`。失败时先看 `failure.originParticipant` 找出根因参与者；其他参与者常是被连带取消的 `peer_aborted`。
@@ -298,7 +298,7 @@ Gradle 任务只有在所有计划项都合法 PASS 时才退出 0；单实例�
 
 - **存档缺失或 hash 不符**：在启动游戏前就失败，`terminalState=preflight_rejected`，`result.failure.phase=fixture_preflight`，`code=fixture_preflight_failed`，`fixture.status=failed`，`processTermination=not_started`，没有 step。`failure.message` 会给出统一模板，例如 `fixture=<id> stage=preflight expected=sha256:<hash> actual=sha256:<actual> cause=SHA-256 mismatch`；目录或 `fixture.json` 缺失、`allowedTestIds`/`allowedTags` 不含当前测试、`minecraftVersion` 不符、ZIP 缺根 `level.dat` 或含非法条目也走这里。改了 `world.zip` 必须同步更新 `sha256`；不要靠改主档绕过。
 - **`BackupConfirmScreen` 没自动确认导致超时**：世界启动时如果出现备份确认页，宿主会自动找唯一的 `selectWorld.backupJoinConfirmButton` 按钮并按下，等待最多 5 秒离开该页；按钮不是恰好一个报 `BACKUP_CONFIRM_BUTTON_INVALID`，按下后 5 秒还在该页报 `BACKUP_CONFIRM_NOT_DISMISSED`，360 秒内没就绪报 `WORLD_READY_TIMEOUT`，这些都属于 `phase=world_ready` 的启动失败（`terminalState=launch_failed`）。长时卡在这里常见原因是窗口/屏幕被锁、游戏还没完成资源加载、或资源包改了该翻译键；先看游戏日志和是否真的停在欢迎/备份界面，再查夹具 `experimentalSettings` 与版本是否触发确认页。夹具世界就绪时还会核对实际世界目录、`level.dat`、`DataVersion` 和维度集合，不符分别报 `FIXTURE_WORLD_PATH_MISMATCH`、`FIXTURE_LEVEL_DAT_MISSING`、`FIXTURE_DATA_VERSION_MISMATCH`、`FIXTURE_DIMENSIONS_MISMATCH`。
-- **提交子构建里 Iris/Sodium 被关闭**：`modules/library/build.gradle` 在存在 `kasuga.test.id` 或测试选择器时默认把 `kasugaRendererMods` 设为 `false`，所以 `runInGameTests` 启动的子构建默认不加载 Iris/Sodium；显式 `-PkasugaRendererMods=true` 优先并被 `runInGameTests` 转发。报告 `notes` 会写 `RENDERER_MODS_DISABLED` 或 `RENDERER_MODS_ENABLED`，并带 `omittedCoverage: ["Sodium/Iris 渲染链路未覆盖"]`；即使显示 enabled，这条 MVP 链路也没有验证生产 Sodium/Iris 渲染组合。通用 testkit 插件不认识这个属性，它是 consumer（library）自己的开关。做渲染相关验收时不要默认以为它们已加载，需要的话显式打开并准备兼容的 Iris/Sodium JAR；不相关测试保持关闭以减少启动失败面。
+- **提交子构建里 Iris/Sodium 被关闭**：`modules/library/build.gradle` 在存在 `lattice.test.id` 或测试选择器时默认把 `latticeRendererMods` 设为 `false`，所以 `runInGameTests` 启动的子构建默认不加载 Iris/Sodium；显式 `-PlatticeRendererMods=true` 优先并被 `runInGameTests` 转发。报告 `notes` 会写 `RENDERER_MODS_DISABLED` 或 `RENDERER_MODS_ENABLED`，并带 `omittedCoverage: ["Sodium/Iris 渲染链路未覆盖"]`；即使显示 enabled，这条 MVP 链路也没有验证生产 Sodium/Iris 渲染组合。通用 testkit 插件不认识这个属性，它是 consumer（library）自己的开关。做渲染相关验收时不要默认以为它们已加载，需要的话显式打开并准备兼容的 Iris/Sodium JAR；不相关测试保持关闭以减少启动失败面。
 - **`walkTo` 不存在**：`TestPlayer` 没有 `walkTo` 或寻路方法。定位用 `teleportTo(Vec3)`；测试输入移动用 `moveToward(Vec3)` + `world().tick()` 循环 + `finally { player().stopMoving(); }`，需要朝向时用 `lookAt(BlockPos)`。`moveToward` 只按当前朝向驱动移动键，不会绕障碍；玩家位置变化在报告中对应 `movementMode=teleport` 或 `input`。编译报 `walkTo` 不存在是预期行为，不是缺依赖。
 - **客户端与服务端状态不同步**：按这个顺序排查，不要用服务端快照把客户端断言改绿：
   1. 在 `topology-report.json` 找 `failure.originParticipant` 和 `participantReports[]`；先看根因 participant 的 step，别先看被 `peer_aborted` 的其他成员。
