@@ -24,7 +24,7 @@ public final class IkArmPoses {
             new Pose("forward", new Vector3f(0.00f, 2.00f, 3.00f), null),
             new Pose("left", new Vector3f(-1.80f, 2.00f, 1.00f), null),
             new Pose("right", new Vector3f(1.80f, 2.00f, 1.00f), null),
-            new Pose("raised", new Vector3f(0.00f, 3.40f, 0.40f), null),
+            new Pose("raised", new Vector3f(0.00f, 3.40f, 0.80f), null),
             new Pose("twist", new Vector3f(0.50f, 2.40f, 1.80f),
                     new Quaternionf().rotateY((float) Math.PI / 2f))
     );

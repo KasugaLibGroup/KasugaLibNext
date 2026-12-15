@@ -56,9 +56,7 @@ public class IkArmBlock extends Block implements EntityBlock {
     @SuppressWarnings("unchecked")
     public @Nullable <T extends BlockEntity> BlockEntityTicker<T> getTicker(
             Level level, BlockState state, BlockEntityType<T> type) {
-        return level.isClientSide()
-                ? (BlockEntityTicker<T>) IkArmBlockEntity.CLIENT_TICKER
-                : null;
+        return (BlockEntityTicker<T>) IkArmBlockEntity.TICKER;
     }
 
     @Override

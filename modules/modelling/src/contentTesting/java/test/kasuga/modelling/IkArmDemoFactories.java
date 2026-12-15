@@ -8,6 +8,9 @@ import lib.kasuga.registration.Reg;
 import lib.kasuga.registration.factory.FactoryRegistry;
 import lib.kasuga.registration.minecraft.block.BlockReg;
 import lib.kasuga.registration.minecraft.block_entity.BlockEntityReg;
+import lib.kasuga.rendering.models.uml.dynamic.fsm.FsmRegistries;
+import lib.kasuga.rendering.models.uml.dynamic.fsm.Id;
+import lib.kasuga.rendering.models.uml.dynamic.fsm.state.StateVar;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.Block;
@@ -35,9 +38,16 @@ public class IkArmDemoFactories {
 
     public static final String DEFAULT_MODEL = "kasuga_lib:models/components/ik_arm.bbmodel";
     public static final String DEFAULT_CHAIN = "arm";
+    public static final Id DEFAULT_STATE_MACHINE =
+            Id.fromNamespaceAndPath("kasuga_lib", "ik_arm_demo");
+
+    /** Tick-scoped trigger that advances the arm machine one pose along its cycle. */
+    public static final StateVar<Boolean> NEXT =
+            StateVar.trigger(Id.fromNamespaceAndPath("kasuga_lib", "ik_arm/next"));
 
     @PostConstruct
     public void init() {
+        FsmRegistries.GLOBAL.vars().register(NEXT);
         FactoryRegistry.register(BLOCK_TYPE, (id, params) -> blockWithItem(id,
                 props -> new IkArmBlock(props, () -> BuiltInRegistries.BLOCK_ENTITY_TYPE.get(BE_ID))), true);
         FactoryRegistry.registerBlockEntity(BE_TYPE, IkArmDemoFactories::createIkArmBeReg);
@@ -65,13 +75,31 @@ public class IkArmDemoFactories {
                 LOGGER.warn("[ik_arm_be] '{}' has an invalid 'chain' param; falling back to '{}'", id, DEFAULT_CHAIN);
             }
         }
+        Id stateMachine = readStateMachine(params, id);
         ResourceLocation finalModel = model;
         String finalChain = chain;
         BlockEntityReg<IkArmBlockEntity> reg = new BlockEntityReg<>(id,
-                r -> (pos, state) -> new IkArmBlockEntity(r.getEntry(), pos, state, finalModel, finalChain));
+                r -> (pos, state) -> new IkArmBlockEntity(
+                        r.getEntry(), pos, state, finalModel, finalChain, stateMachine));
         reg.withProperty(Collection.class,
                 col -> { col.addAll(Arrays.asList(validBlocks.get())); return col; });
         return reg;
+    }
+
+    private static Id readStateMachine(@Nullable JsonObject params, String id) {
+        String value = readString(params, "state_machine");
+        if (value == null) {
+            return DEFAULT_STATE_MACHINE;
+        }
+        Id parsed = Id.tryParse(value);
+        if (parsed == null) {
+            if (params != null && params.has("state_machine")) {
+                LOGGER.warn("[ik_arm_be] '{}' has an invalid 'state_machine' param; falling back to {}",
+                        id, DEFAULT_STATE_MACHINE);
+            }
+            return DEFAULT_STATE_MACHINE;
+        }
+        return parsed;
     }
 
     @Nullable

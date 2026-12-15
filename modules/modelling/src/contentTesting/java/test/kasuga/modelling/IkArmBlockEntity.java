@@ -5,6 +5,8 @@ import lib.kasuga.rendering.models.mc.dynamic.ClientBlockModelLifetime;
 import lib.kasuga.rendering.models.mc.dynamic.fsm.FsmAnimatedModel;
 import lib.kasuga.rendering.models.uml.dynamic.ModelInstance;
 import lib.kasuga.rendering.models.uml.dynamic.SkeletonInstance;
+import lib.kasuga.rendering.models.uml.dynamic.fsm.Id;
+import lib.kasuga.rendering.models.uml.dynamic.fsm.StateMachine;
 import lib.kasuga.rendering.models.uml.dynamic.ik.IkSolveResult;
 import lib.kasuga.rendering.models.uml.math.Transform;
 import net.minecraft.core.BlockPos;
@@ -19,18 +21,23 @@ import org.slf4j.Logger;
 
 
 /**
- * Client-side IK arm host. The model is bound through {@link FsmAnimatedModel} (no state machine: the
- * block state is the only input). Every client tick it mirrors {@code pose}/{@code ik} into the IK
- * runtime as a persistent target, evaluates the pose, and announces the solve result to the player
- * one tick after a click.
+ * IK arm host. The model and its data-driven state machine are bound through {@link FsmAnimatedModel}.
+ * The server drives the authoritative machine from the block's {@code pose} property: adjacent changes fire
+ * the {@code next} trigger (1 s linear cross-fade of the {@code arm_goal} bone), non-adjacent jumps align
+ * silently. The client puppet receives sync and publishes the interpolated FSM pose to the model, where the
+ * BONE IK target ({@code arm_goal}) follows it every frame.
  */
 public class IkArmBlockEntity extends BlockEntity {
 
     private static final Logger LOGGER = LogUtils.getLogger();
 
-    public static final BlockEntityTicker<IkArmBlockEntity> CLIENT_TICKER =
+    public static final String LAYER_ID = "arm";
+
+    public static final BlockEntityTicker<IkArmBlockEntity> TICKER =
             (level, pos, state, be) -> {
-                if (level.isClientSide() && ClientBlockModelLifetime.isLoadedHost(be, level)) {
+                if (!level.isClientSide()) {
+                    be.serverTick(level, state);
+                } else if (ClientBlockModelLifetime.isLoadedHost(be, level)) {
                     be.clientTick(level, state);
                 }
             };
@@ -43,21 +50,66 @@ public class IkArmBlockEntity extends BlockEntity {
     private boolean initialized;
     private int notifyDelay;
     private boolean warnedEnable;
-    private boolean warnedTarget;
     private boolean lastEnableOk = true;
     private boolean lastTargetOk = true;
+    @Nullable
+    private StateMachine<?> lastMachine;
 
     public IkArmBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state,
-                            @Nullable ResourceLocation model, String chain) {
+                            @Nullable ResourceLocation model, String chain, @Nullable Id stateMachineId) {
         super(type, pos, state);
         this.chain = chain == null || chain.isBlank() ? "arm" : chain;
         this.animated = new FsmAnimatedModel(this, pos.asLong(), this::rootTransform,
-                null, model, null, null, null);
+                stateMachineId, model, null, null, null);
     }
 
     private Transform rootTransform() {
         return new Transform()
                 .translate(worldPosition.getX() + 0.5f, worldPosition.getY(), worldPosition.getZ() + 0.5f);
+    }
+
+    private static String stateIdFor(int poseIndex) {
+        return "p" + Math.max(0, Math.min(poseIndex, IkArmBlock.POSE_COUNT - 1));
+    }
+
+    @Nullable
+    private static String nextStateId(@Nullable String activeId) {
+        if (activeId == null || !activeId.startsWith("p")) {
+            return null;
+        }
+        int index;
+        try {
+            index = Integer.parseInt(activeId.substring(1));
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
+        if (index < 0 || index >= IkArmBlock.POSE_COUNT) {
+            return null;
+        }
+        return stateIdFor((index + 1) % IkArmBlock.POSE_COUNT);
+    }
+
+    private void serverTick(Level level, BlockState state) {
+        StateMachine<?> machine = animated.machine(level);
+        if (machine != null) {
+            String targetStateId = stateIdFor(state.getValue(IkArmBlock.POSE));
+            if (machine != lastMachine) {
+                lastMachine = machine;
+                if (!targetStateId.equals(machine.activeStateId(LAYER_ID))) {
+                    machine.goTo(LAYER_ID, targetStateId);
+                }
+            } else if (machine.activeTransition(LAYER_ID) == null) {
+                String active = machine.activeStateId(LAYER_ID);
+                if (!targetStateId.equals(active)) {
+                    if (targetStateId.equals(nextStateId(active))) {
+                        machine.trigger(IkArmDemoFactories.NEXT);
+                    } else {
+                        machine.goTo(LAYER_ID, targetStateId);
+                    }
+                }
+            }
+        }
+        animated.tick(level, worldPosition);
     }
 
     private void clientTick(Level level, BlockState state) {
@@ -67,9 +119,6 @@ public class IkArmBlockEntity extends BlockEntity {
 
         int poseIndex = state.getValue(IkArmBlock.POSE);
         boolean ikOn = state.getValue(IkArmBlock.IK);
-        float originX = worldPosition.getX() + 0.5f;
-        float originY = worldPosition.getY();
-        float originZ = worldPosition.getZ() + 0.5f;
 
         SkeletonInstance skeleton = instance.getSkeletonInstance();
         lastEnableOk = skeleton.setIkEnabled(chain, ikOn);
@@ -77,15 +126,8 @@ public class IkArmBlockEntity extends BlockEntity {
             warnedEnable = true;
             LOGGER.warn("[ik_arm_demo] chain '{}' rejected setIkEnabled at {}", chain, worldPosition);
         }
+        // The IK target comes from the model's BONE target (arm_goal), whose pose is driven by the FSM.
         lastTargetOk = true;
-        if (ikOn) {
-            IkArmPoses.Pose pose = IkArmPoses.POSES.get(Math.max(0, Math.min(poseIndex, IkArmBlock.POSE_COUNT - 1)));
-            lastTargetOk = skeleton.setIkTarget(chain, pose.targetAt(originX, originY, originZ));
-            if (!lastTargetOk && !warnedTarget) {
-                warnedTarget = true;
-                LOGGER.warn("[ik_arm_demo] chain '{}' rejected IK target at {}", chain, worldPosition);
-            }
-        }
         skeleton.evaluatePoseTarget();
 
         if (initialized && (poseIndex != lastPose || ikOn != lastIk)) {
@@ -130,7 +172,7 @@ public class IkArmBlockEntity extends BlockEntity {
         return lastEnableOk;
     }
 
-    /** Exposed for tests/diagnostics: last tick's target acceptance. */
+    /** Exposed for tests/diagnostics: last tick's target acceptance (BONE target never rejects). */
     public boolean lastTargetAccepted() {
         return lastTargetOk;
     }

@@ -5,6 +5,8 @@ import lib.kasuga.registration.minecraft.creative_tab.CreativeTabReg;
 import lib.kasuga.registration.minecraft.creative_tab.CreativeTabRegModifiers;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
@@ -23,16 +25,17 @@ public class ModellingTestCreativeTab {
                 if (exampleFan != null) {
                     output.accept(exampleFan);
                 }
-                // data-driven fan: registered from JSON, so look it up by id
-                var dataDrivenFan = BuiltInRegistries.BLOCK.get(FanDataDrivenFactories.BLOCK_ID);
-                if (dataDrivenFan != Blocks.AIR) {
-                    output.accept(dataDrivenFan);
-                }
-                // data-driven IK arm demo block
-                var ikArm = BuiltInRegistries.BLOCK.get(IkArmDemoFactories.BLOCK_ID);
-                if (ikArm != Blocks.AIR) {
-                    output.accept(ikArm);
-                }
+                // data-driven blocks: registered from JSON, so look them up by id
+                acceptBlock(output, FanDataDrivenFactories.BLOCK_ID);
+                acceptBlock(output, IkArmDemoFactories.BLOCK_ID);
+                acceptBlock(output, ResourceLocation.fromNamespaceAndPath("kasuga_lib", "fsm_test_block"));
             })
             .setParent(ModellingTestApplication.registry);
+
+    private static void acceptBlock(CreativeModeTab.Output output, ResourceLocation id) {
+        var block = BuiltInRegistries.BLOCK.get(id);
+        if (block != null && block != Blocks.AIR) {
+            output.accept(block);
+        }
+    }
 }

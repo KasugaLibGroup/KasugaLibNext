@@ -7,7 +7,8 @@
         "type": "ik_arm_be",
         "params": {
           "model": "kasuga_lib:models/components/ik_arm.bbmodel",
-          "chain": "arm"
+          "chain": "arm",
+          "state_machine": "kasuga_lib:ik_arm_demo"
         }
       }
     }
