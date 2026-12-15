@@ -469,20 +469,25 @@ public final class IkRigBinder {
         return new ChainResolution(new ResolvedChain(bound, target, drivers), null);
     }
 
+    private static boolean isDrivenJoint(JointDefinition joint) {
+        return joint.resolveDof().kind() == DofKind.REVOLUTE || isSpherical(joint)
+                || joint.resolveDof().translationCount() > 0;
+    }
+
     private static boolean isSpherical(JointDefinition joint) {
-        return joint.resolveDof().kind() == DofKind.SPHERICAL
+        return joint.resolveDof().rotationCount() > 1
                 && joint.reference() == lib.kasuga.rendering.models.uml.dynamic.ik.JointReference.BIND;
     }
 
     /**
-     * BIND-reference REVOLUTE/SPHERICAL 的完整 rig/root/ancestor 帧必须有限、仿射、
+     * BIND-reference 旋转/平移关节的完整 rig/root/ancestor 帧必须有限、仿射、
      * 正统一 scale 且无 shear/reflection；保留 INPUT free/legacy Caliko 的既有接受范围。
      */
     private static IkDiagnostic checkHingeGeometry(Skeleton skeleton, ChainDefinition chain,
             Map<String, Bone> roleMap, String path) {
         boolean hasHinge = false;
         for (JointDefinition joint : chain.links()) {
-            if (joint.resolveDof().kind() == DofKind.REVOLUTE || isSpherical(joint)) {
+            if (isDrivenJoint(joint)) {
                 hasHinge = true;
                 break;
             }
@@ -492,13 +497,13 @@ public final class IkRigBinder {
         }
         if (!lib.kasuga.rendering.models.uml.dynamic.ik.solver.HingeJointModel
                 .supportsLocalTransform(skeleton.getTransform())) {
-            return unsupported(path, "HINGE rig Skeleton transform is not finite affine "
+            return unsupported(path, "IK rig Skeleton transform is not finite affine "
                     + "positive-uniform-scale geometry; shear, reflection and non-uniform scale "
                     + "are not supported");
         }
         Set<Bone> checked = identitySet();
         for (JointDefinition joint : chain.links()) {
-            if (joint.resolveDof().kind() != DofKind.REVOLUTE && !isSpherical(joint)) {
+            if (!isDrivenJoint(joint)) {
                 continue;
             }
             Bone bone = roleMap.get(joint.role());
@@ -508,7 +513,7 @@ public final class IkRigBinder {
                 }
                 if (!lib.kasuga.rendering.models.uml.dynamic.ik.solver.HingeJointModel
                         .supportsLocalTransform(current.getTransform())) {
-                    return unsupported(path, "HINGE ancestor frame '" + current.getName()
+                    return unsupported(path, "IK ancestor frame '" + current.getName()
                             + "' for role '" + joint.role() + "' is not finite affine "
                             + "positive-uniform-scale geometry; shear, reflection and non-uniform "
                             + "scale are not supported");
@@ -567,15 +572,17 @@ public final class IkRigBinder {
         }
         for (JointDefinition link : chain.links()) {
             if (link.dof() != null) {
-                if (link.dof().translation() != null) {
-                    return unsupported(path, "translation DOF is not supported on role '" + link.role() + "'");
+                if (link.resolveDof().translationAxes().stream().anyMatch(axis -> axis.state()
+                        == lib.kasuga.rendering.models.uml.dynamic.ik.DofState.FREE)) {
+                    return unsupported(path, "FREE translation is unsupported until finite reachability bounds are defined, role '"
+                            + link.role() + "'");
                 }
-                if (link.resolveDof().kind() != DofKind.REVOLUTE && !isSpherical(link)) {
+                if (!isDrivenJoint(link)) {
                     return unsupported(path, "joint type " + link.resolveDof().kind() + " on role '" + link.role()
                             + "' is not validated by the core runtime yet");
                 }
             }
-            if (link.resolveDof().kind() == DofKind.REVOLUTE || isSpherical(link)) {
+            if (isDrivenJoint(link)) {
                 if (link.reference() != lib.kasuga.rendering.models.uml.dynamic.ik.JointReference.BIND) {
                     return unsupported(path, "HINGE joint on role '" + link.role()
                             + "' requires BIND reference; INPUT is not supported");

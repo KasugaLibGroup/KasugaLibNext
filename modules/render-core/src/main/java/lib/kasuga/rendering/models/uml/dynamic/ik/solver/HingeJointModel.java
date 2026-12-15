@@ -58,11 +58,8 @@ public final class HingeJointModel {
     public static HingeJointModel from(Transform bindLocal, JointDefinition joint) {
         Objects.requireNonNull(bindLocal, "bindLocal");
         Objects.requireNonNull(joint, "joint");
-        if (joint.dof() != null && joint.dof().translation() != null) {
-            throw new IllegalArgumentException("translation DOF is not supported");
-        }
         var resolved = joint.resolveDof();
-        if (resolved.kind() != DofKind.REVOLUTE) {
+        if (resolved.rotationCount() != 1) {
             throw new IllegalArgumentException("joint kind must be REVOLUTE, was " + resolved.kind());
         }
         if (joint.reference() != JointReference.BIND) {

@@ -84,12 +84,12 @@ public final class IkCapabilityRequirements {
     private static void addJoint(EnumSet<IkCapability> required, JointDefinition joint) {
         if (joint.dof() != null) {
             required.add(IkCapability.PER_AXIS_DOF);
-            required.add(switch (joint.resolveDof().kind()) {
-                case REVOLUTE -> IkCapability.HINGE;
-                case SPHERICAL -> IkCapability.SPHERICAL;
-                case FIXED -> IkCapability.FIXED_JOINT;
-                default -> throw new IllegalArgumentException("unexpected explicit rotation DOF kind");
-            });
+            var dof = joint.resolveDof();
+            if (dof.rotationCount() > 0) {
+                required.add(dof.rotationCount() == 1 ? IkCapability.HINGE : IkCapability.SPHERICAL);
+            }
+            if (dof.translationCount() > 0) { required.add(IkCapability.TRANSLATION); }
+            if (dof.activeCount() == 0) { required.add(IkCapability.FIXED_JOINT); }
         } else {
             required.add(switch (joint.type()) {
                 case FREE_ROTATION -> IkCapability.FREE_ROTATION;
@@ -103,6 +103,7 @@ public final class IkCapabilityRequirements {
                 case PRISMATIC -> IkCapability.PRISMATIC;
             });
         }
+        if (joint.resolveDof().translationCount() > 0) { required.add(IkCapability.TRANSLATION); }
         if (joint.reference() != JointReference.INPUT) {
             required.add(IkCapability.BIND_REFERENCE);
         }

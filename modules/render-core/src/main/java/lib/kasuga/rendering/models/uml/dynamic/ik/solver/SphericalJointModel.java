@@ -25,10 +25,9 @@ public final class SphericalJointModel {
 
     public static SphericalJointModel from(Transform bindLocal, JointDefinition joint) {
         Objects.requireNonNull(joint, "joint");
-        if (joint.resolveDof().kind() != DofKind.SPHERICAL
-                || joint.reference() != JointReference.BIND
-                || (joint.dof() != null && joint.dof().translation() != null)) {
-            throw new IllegalArgumentException("SPHERICAL requires rotation-only BIND DOF");
+        if (joint.resolveDof().rotationCount() < 2
+                || joint.reference() != JointReference.BIND) {
+            throw new IllegalArgumentException("SPHERICAL requires two or three rotation BIND DOF");
         }
         if (!HingeJointModel.supportsLocalTransform(bindLocal)) {
             throw new IllegalArgumentException("SPHERICAL bind local must be finite affine positive-uniform-scale geometry");
@@ -36,7 +35,7 @@ public final class SphericalJointModel {
         return new SphericalJointModel(bindLocal, joint);
     }
 
-    public int activeCount() { return dof.activeCount(); }
+    public int activeCount() { return dof.rotationCount(); }
     public int frameAxis(int variable) { return dof.axes().get(variable).frameAxis(); }
 
     /** Dense XYZ radians; LOCKED components remain zero. */

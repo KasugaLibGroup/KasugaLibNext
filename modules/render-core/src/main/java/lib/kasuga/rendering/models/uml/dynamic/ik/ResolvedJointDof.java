@@ -5,20 +5,26 @@ import java.util.Objects;
 import org.joml.Vector3f;
 
 /** Definition-only compilation. Axes follow X/Y/Z order and exclude LOCKED axes. */
-public record ResolvedJointDof(DofKind kind, List<ResolvedAxis> axes) {
+public record ResolvedJointDof(DofKind kind, List<ResolvedAxis> axes, int rotationCount) {
     public ResolvedJointDof {
         Objects.requireNonNull(kind, "kind");
         axes = List.copyOf(axes);
+        if (rotationCount < 0 || rotationCount > axes.size()) {
+            throw new IllegalArgumentException("invalid rotation variable slice");
+        }
     }
 
     public int activeCount() { return axes.size(); }
 
-    /** Only rotation axes enter the current solver variable vector. */
-    public int rotationCount() {
-        return kind == DofKind.REVOLUTE || kind == DofKind.SPHERICAL ? axes.size() : 0;
+    public ResolvedJointDof(DofKind kind, List<ResolvedAxis> axes) {
+        this(kind, axes, kind == DofKind.REVOLUTE || kind == DofKind.SPHERICAL ? axes.size() : 0);
     }
 
-    public enum DofKind { REVOLUTE, SPHERICAL, PRISMATIC, FIXED, CONE_TWIST, LEGACY }
+    public int translationCount() { return axes.size() - rotationCount; }
+    public List<ResolvedAxis> rotationAxes() { return axes.subList(0, rotationCount); }
+    public List<ResolvedAxis> translationAxes() { return axes.subList(rotationCount, axes.size()); }
+
+    public enum DofKind { REVOLUTE, SPHERICAL, PRISMATIC, MIXED, FIXED, CONE_TWIST, LEGACY }
 
     /** frameAxis is 0/1/2 for X/Y/Z, or -1 for an arbitrary preset axis. */
     public record ResolvedAxis(int frameAxis, Vector3f boneLocalAxis, DofState state, float min, float max) {

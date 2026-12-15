@@ -109,8 +109,20 @@ public record JointDefinition(
                         || Math.abs(axis.dot(referenceDirection)) > 1.0e-4f) {
                     throw new IllegalArgumentException("reference_direction must be unit and orthogonal to axis");
                 }
+            } else if (type == JointType.PRISMATIC) {
+                int frameAxis = hingeFrameAxis(axis);
+                if (referenceDirection != null) {
+                    throw new IllegalArgumentException("PRISMATIC does not use reference_direction");
+                }
+                if (dof.translation() != null) {
+                    for (int index = 0; index < 3; index++) {
+                        if (dof.translation().axis(index).state() != DofState.LOCKED && index != frameAxis) {
+                            throw new IllegalArgumentException("axis does not match the unlocked translation DOF axis");
+                        }
+                    }
+                }
             } else if (axis != null || referenceDirection != null) {
-                throw new IllegalArgumentException("explicit dof uses joint-frame axes; preset axis fields require HINGE");
+                throw new IllegalArgumentException("explicit dof uses joint-frame axes; preset axis fields require HINGE or PRISMATIC");
             }
         }
     }
@@ -129,8 +141,21 @@ public record JointDefinition(
                     }
                 }
             }
-            return new ResolvedJointDof(axes.isEmpty() ? DofKind.FIXED
-                    : axes.size() == 1 ? DofKind.REVOLUTE : DofKind.SPHERICAL, axes);
+            int rotations = axes.size();
+            if (dof.translation() != null) {
+                for (int index = 0; index < 3; index++) {
+                    DofAxisLimit limit = dof.translation().axis(index);
+                    if (limit.state() != DofState.LOCKED) {
+                        Vector3f direction = new Vector3f().setComponent(index, 1f);
+                        frameOrientation.transform(direction).normalize();
+                        axes.add(new ResolvedAxis(index, direction, limit.state(), limit.min(), limit.max()));
+                    }
+                }
+            }
+            DofKind kind = axes.isEmpty() ? DofKind.FIXED : rotations == 0 ? DofKind.PRISMATIC
+                    : axes.size() > rotations ? DofKind.MIXED
+                    : rotations == 1 ? DofKind.REVOLUTE : DofKind.SPHERICAL;
+            return new ResolvedJointDof(kind, axes, rotations);
         }
         return switch (type) {
             case HINGE -> new ResolvedJointDof(DofKind.REVOLUTE, List.of(new ResolvedAxis(-1,
@@ -161,7 +186,7 @@ public record JointDefinition(
                 }
             }
         }
-        throw new IllegalArgumentException("axis must match a signed joint-frame X/Y/Z axis when dof is explicit");
+        throw new IllegalArgumentException("axis must match a signed joint-frame X/Y/Z axis");
     }
 
     @Override
@@ -194,6 +219,15 @@ public record JointDefinition(
      */
     private static void validateJointShape(JointType type, float min, float max, float[] eulerMin, float[] eulerMax,
             float cone, Float twistMin, Float twistMax, Vector3f axis, Vector3f referenceDirection) {
+        if (type == JointType.PRISMATIC) {
+            hingeFrameAxis(axis);
+            if (min > 0f || max < 0f || min >= max) {
+                throw new IllegalArgumentException("PRISMATIC limits must contain zero and min < max");
+            }
+            if (referenceDirection != null) {
+                throw new IllegalArgumentException("PRISMATIC does not use reference_direction");
+            }
+        }
         boolean scalar = type == JointType.HINGE || type == JointType.LEGACY_HINGE || type == JointType.PRISMATIC;
         boolean legacyComposite = type == JointType.LEGACY_HINGE || type == JointType.LEGACY_ROTOR;
         boolean coneType = type == JointType.ROTOR || type == JointType.SWING_TWIST || type == JointType.LEGACY_ROTOR;

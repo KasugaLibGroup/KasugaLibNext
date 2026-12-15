@@ -12,7 +12,7 @@ import lib.kasuga.rendering.models.uml.dynamic.ik.binding.BoundIkChain;
 /**
  * {@code kasuga:dls} 单链耦合位姿 provider。
  *
- * <p>支持一条串行 BIND-reference REVOLUTE/SPHERICAL 链：无 terminal、无 diamond、无 PRISMATIC/ROTOR。
+ * <p>支持一条串行 BIND-reference REVOLUTE/SPHERICAL/PRISMATIC/MIXED 链：无 terminal、无 diamond、无 ROTOR。
  * 它真实执行 position 与 orientation 的耦合 Jacobian 求解，因此同时声明 POSITION 与
  * COUPLED_POSE；一个完整或部分位置 mask、非零 effectorOffset、非 identity joint frame 都在
  * restore 的 FK/Jacobian 中处理，所以声明 PARTIAL_POSITION_MASK、EFFECTOR_OFFSET 与 JOINT_FRAME。
@@ -20,7 +20,7 @@ import lib.kasuga.rendering.models.uml.dynamic.ik.binding.BoundIkChain;
  *
  * <p>支持的 {@code seedStrategy}：</p>
  * <ul>
- *   <li>{@code current}（推荐）：从当前输入姿态（runtime 已提交的 correction）提取每个旋转变量，
+ *   <li>{@code current}（推荐）：从当前输入姿态（runtime 已提交的 correction）提取每个旋转与平移变量，
  *       投影进硬限位；</li>
  *   <li>{@code bind}：所有 q=0 并投影进硬限位；</li>
  *   <li>{@code previous}：兼容名称，与 {@code current} 同义。它不读私有失败尝试缓存；上次尝试若未
@@ -45,7 +45,7 @@ public final class DlsSolverProvider implements IkSolverProvider {
     public static final Set<String> SEED_STRATEGIES = Set.of(
             SEED_CURRENT, SEED_BIND, SEED_PREVIOUS);
 
-    /** 单位：个。单链活动旋转变量上限，用于给线性系统一个明确上界。 */
+    /** 单位：个。单链活动旋转与平移变量总数上限，用于给线性系统一个明确上界。 */
     public static final int MAX_DOF = 32;
     /** Source-compatible alias for callers of the original hinge-only provider. */
     @Deprecated
@@ -59,6 +59,8 @@ public final class DlsSolverProvider implements IkSolverProvider {
             IkCapability.SPHERICAL,
             IkCapability.FREE_ROTATION,
             IkCapability.PER_AXIS_DOF,
+            IkCapability.TRANSLATION,
+            IkCapability.PRISMATIC,
             IkCapability.BIND_REFERENCE,
             IkCapability.JOINT_FRAME,
             IkCapability.PARTIAL_POSITION_MASK,
@@ -82,16 +84,19 @@ public final class DlsSolverProvider implements IkSolverProvider {
         }
         int dofs = 0;
         for (JointDefinition link : chain.links()) {
-            if (link.dof() != null && link.dof().translation() != null) {
-                return "kasuga:dls translation DOF is not supported on role '" + link.role() + "'";
-            }
             var resolved = link.resolveDof();
-            if (resolved.kind() != DofKind.REVOLUTE && resolved.kind() != DofKind.SPHERICAL) {
-                return "kasuga:dls only drives REVOLUTE/SPHERICAL links, found " + resolved.kind()
+            if (resolved.translationAxes().stream().anyMatch(axis -> axis.state()
+                    == lib.kasuga.rendering.models.uml.dynamic.ik.DofState.FREE)) {
+                return "kasuga:dls FREE translation is unsupported until finite reachability bounds are defined, role '"
+                        + link.role() + "'";
+            }
+            if (resolved.kind() != DofKind.REVOLUTE && resolved.kind() != DofKind.SPHERICAL
+                    && resolved.kind() != DofKind.PRISMATIC && resolved.kind() != DofKind.MIXED) {
+                return "kasuga:dls only drives REVOLUTE/SPHERICAL/PRISMATIC/MIXED links, found " + resolved.kind()
                         + " on role '" + link.role() + "'";
             }
             if (link.reference() != JointReference.BIND) {
-                return "kasuga:dls requires BIND reference rotation joints, role '" + link.role()
+                return "kasuga:dls requires BIND reference joints, role '" + link.role()
                         + "' uses " + link.reference();
             }
             dofs += resolved.activeCount();

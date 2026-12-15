@@ -8,8 +8,8 @@ import lib.kasuga.rendering.models.uml.dynamic.ik.solver.HingeJointModel;
 import lib.kasuga.rendering.models.uml.math.Transform;
 
 /**
- * 候选/历史 IK correction 的合法性判断。correction 只允许是只读旋转增量：
- * 平移必须为零、基向量必须单位正交且无反射；authored 的平移/scale 始终由 baseLocal 拥有。
+ * 候选/历史 IK correction 的合法性判断。correction 必须是有限刚体变换：
+ * 基向量必须单位正交且无反射；平移通道由关节授权，authored 原点/scale 始终由 baseLocal 拥有。
  * LEGACY_EULER 额外检查硬限位。
  */
 final class IkCorrectionValidation {
@@ -22,6 +22,13 @@ final class IkCorrectionValidation {
 
     /** 单位：无。有限、仿射、平移为零、单位正交且无反射，normal 也有限。 */
     static boolean isRotationOnlyFinite(Transform correction) {
+        return isRigidFinite(correction) && Math.abs(correction.transform().m30()) <= MATRIX_EPSILON
+                && Math.abs(correction.transform().m31()) <= MATRIX_EPSILON
+                && Math.abs(correction.transform().m32()) <= MATRIX_EPSILON;
+    }
+
+    /** Finite proper rigid correction; translation is authorized separately by the joint model. */
+    static boolean isRigidFinite(Transform correction) {
         if (correction == null || !isFinite(correction)) {
             return false;
         }
@@ -30,11 +37,6 @@ final class IkCorrectionValidation {
                 || Math.abs(matrix.m13()) > MATRIX_EPSILON
                 || Math.abs(matrix.m23()) > MATRIX_EPSILON
                 || Math.abs(matrix.m33() - 1f) > MATRIX_EPSILON) {
-            return false;
-        }
-        if (Math.abs(matrix.m30()) > MATRIX_EPSILON
-                || Math.abs(matrix.m31()) > MATRIX_EPSILON
-                || Math.abs(matrix.m32()) > MATRIX_EPSILON) {
             return false;
         }
         Vector3f x = new Vector3f(matrix.m00(), matrix.m10(), matrix.m20());
@@ -53,7 +55,7 @@ final class IkCorrectionValidation {
         return x.dot(new Vector3f(y).cross(z)) > 0f;
     }
 
-    /** 单位：无。FIXED/非旋转 DOF 不接受 correction 写入。 */
+    /** 单位：无。FIXED 不接受 correction 写入。 */
     static boolean acceptsCorrection(JointDefinition joint) {
         return joint != null && joint.resolveDof().kind() != ResolvedJointDof.DofKind.FIXED;
     }
@@ -80,7 +82,7 @@ final class IkCorrectionValidation {
         return model != null && finalLocalRotation != null && model.isLegalLocalRotation(finalLocalRotation, seed);
     }
 
-    /** 单位：无。COMPOSE 下 baseLocal 与 correction 的旋转复合结果。平移/scale 由 base 保留。 */
+    /** 单位：无。COMPOSE 下 baseLocal 与 correction 的旋转复合结果。平移通道另行校验，scale 由 base 保留。 */
     static Quaternionf finalLocalRotation(Transform baseLocal, Transform correction) {
         return new Quaternionf(baseLocal.getRotation())
                 .mul(correction.getRotation())

@@ -235,7 +235,7 @@ class SphericalDofRuntimeTest {
         }
         for (JointType type : JointType.values()) {
             if (type == JointType.HINGE) { continue; }
-            var joint = new JointDefinition("j1", type, null, FRAME, null, null, 0f, 0f, null, null,
+            var joint = new JointDefinition("j1", type, null, FRAME, type == JointType.PRISMATIC ? new Vector3f(1, 0, 0) : null, null, 0f, 0f, null, null,
                     0f, null, null, new JointDofLimits(new RotationDofLimits(FREE, FREE, LOCKED), null));
             solve(List.of(joint), new float[] {0.35f, -0.3f});
         }

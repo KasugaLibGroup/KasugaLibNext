@@ -45,6 +45,39 @@ class PluginIkContractTest {
     private static final Set<String> ROLES = Set.of("j1", "j2", "j3", "j4", "j5", "j6", "tip", "goal");
 
     @Test
+    void nativeExportMatchesPreTranslationOutputBits() throws Exception {
+        JsonObject input = fixture();
+        Model model = load(input);
+        BoundIkRig rig = readRig(input, model);
+        IkPose goal = reachableGoal(rig, new float[]{.35f, -.45f, .55f, .25f, -.30f, .20f});
+        StringBuilder bits = new StringBuilder();
+        try (ModelInstance instance = ModelInstance.forSimulation(model, null)) {
+            SkeletonInstance pose = instance.getSkeletonInstance();
+            var target = rig.definition().targets().getFirst();
+            assertTrue(pose.setIkTarget(target.id(), IkTargetInput.fromTarget(goal, target)));
+            pose.evaluatePoseTarget();
+            IkSolveResult result = pose.ikRuntimeResults().get("arm");
+            assertEquals(IkSolveStatus.SATISFIED, result.status(), result.toString());
+            bits.append(result.status()).append(' ').append(result.iterationsUsed()).append(' ')
+                    .append(result.workUnitsReserved()).append(' ')
+                    .append(Long.toHexString(Double.doubleToRawLongBits(result.positionResidualBlocks().orElseThrow())))
+                    .append(' ').append(Long.toHexString(Double.doubleToRawLongBits(result.orientationResidualRadians().orElseThrow())))
+                    .append('\n');
+            for (String role : List.of("j1", "j2", "j3", "j4", "j5", "j6", "tip")) {
+                bits.append(role);
+                for (float value : pose.getAbsoluteTransforms().get(rig.roleBindings().get(role)).transform().get(new float[16])) {
+                    bits.append(' ').append(Integer.toHexString(Float.floatToRawIntBits(value)));
+                }
+                bits.append('\n');
+            }
+        }
+        try (var baseline = getClass().getResourceAsStream("/models/plugin-six-hinge-pre-translation.bits")) {
+            assertNotNull(baseline);
+            assertEquals(new String(baseline.readAllBytes(), StandardCharsets.UTF_8), bits.toString());
+        }
+    }
+
+    @Test
     void nativeExportDecodesBindsAndAttachesEveryRoleAndAuthoredField() throws Exception {
         JsonObject input = fixture();
         JsonObject ik = input.getAsJsonObject("kasuga_lib").getAsJsonObject("ik");

@@ -26,8 +26,10 @@ class IkAssetDofParserTest {
         JsonObject joint = joint(root);
         joint.addProperty("type", type.name());
         joint.add("dof", JsonParser.parseString(dof));
-        if (type == JointType.HINGE) {
+        if (type == JointType.HINGE || type == JointType.PRISMATIC) {
             joint.add("axis", JsonParser.parseString("[0,0,1]"));
+        }
+        if (type == JointType.HINGE) {
             joint.add("reference_direction", JsonParser.parseString("[1,0,0]"));
         }
         return root;
@@ -196,14 +198,57 @@ class IkAssetDofParserTest {
                  "y":{"state":"FREE"},"z":{"state":"LOCKED"}}
                 """).getAsJsonObject();
         joint(root).getAsJsonObject("dof").add("translation", translation);
+        root.getAsJsonArray("chains").get(0).getAsJsonObject().getAsJsonObject("solver")
+                .add("variable_scales", JsonParser.parseString("[1,1,1]"));
         JointDefinition parsed = parse(root);
         assertEquals(-2f, parsed.dof().translation().x().min());
         assertEquals(1f, parsed.dof().translation().x().max());
-        assertEquals(1, parsed.resolveDof().activeCount());
+        assertEquals(1, parsed.resolveDof().rotationCount());
+        assertEquals(2, parsed.resolveDof().translationCount());
+        assertEquals(3, parsed.resolveDof().activeCount());
         joint(root).getAsJsonObject("dof").remove("rotation");
         root.getAsJsonArray("chains").get(0).getAsJsonObject().getAsJsonObject("solver")
-                .add("variable_scales", JsonParser.parseString("[]"));
-        assertEquals(DofKind.FIXED, parse(root).resolveDof().kind());
+                .add("variable_scales", JsonParser.parseString("[1,1]"));
+        assertEquals(DofKind.PRISMATIC, parse(root).resolveDof().kind());
+    }
+
+    @Test void prismaticAndMixedScalesUseTranslationVariablesAndSignedFrameAxes() {
+        String slide = """
+                {"translation":{"x":{"state":"LOCKED"},"y":{"state":"LOCKED"},
+                 "z":{"state":"LIMITED","min":-32,"max":16}}}
+                """;
+        for (String axis : new String[] {"[0,0,1]", "[0,0,-1]"}) {
+            JsonObject root = input(JointType.PRISMATIC, slide, 1);
+            joint(root).add("axis", JsonParser.parseString(axis));
+            var dof = parse(root).resolveDof();
+            assertEquals(0, dof.rotationCount());
+            assertEquals(1, dof.translationCount());
+            assertEquals(-2f, dof.translationAxes().get(0).min());
+            assertEquals(1f, dof.translationAxes().get(0).max());
+            assertEquals(new org.joml.Vector3f(0, 0, 1), dof.translationAxes().get(0).boneLocalAxis());
+        }
+        for (String axis : new String[] {"[1,0,0]", "[0.6,0,0.8]"}) {
+            JsonObject root = input(JointType.PRISMATIC, slide, 1);
+            joint(root).add("axis", JsonParser.parseString(axis));
+            rejected(root, IkDiagnostic.Code.INVALID_VALUE, "$.chains[0].links[0].axis");
+        }
+        JsonObject root = input(JointType.PRISMATIC, slide, 2);
+        joint(root).getAsJsonObject("dof").add("rotation", JsonParser.parseString(SINGLE).getAsJsonObject().get("rotation"));
+        assertEquals(2, parse(root).resolveDof().activeCount());
+        var solver = root.getAsJsonArray("chains").get(0).getAsJsonObject().getAsJsonObject("solver");
+        for (String scales : new String[] {"[]", "[1]", "[1,1,1]"}) {
+            solver.add("variable_scales", JsonParser.parseString(scales));
+            rejected(root, IkDiagnostic.Code.INVALID_VALUE, "$.chains[0].solver.variable_scales");
+        }
+        for (String field : new String[] {"min", "max"}) {
+            root = input(JointType.PRISMATIC, slide, 1);
+            joint(root).remove("dof");
+            joint(root).addProperty("min", -32);
+            joint(root).addProperty("max", 16);
+            assertEquals(-2f, parse(root).min());
+            joint(root).remove(field);
+            rejected(root, IkDiagnostic.Code.INVALID_VALUE, "$.chains[0].links[0]." + field);
+        }
     }
 
     @Test void allLockedParsesAndScalesCountIsTheCompiledVariableCount() {

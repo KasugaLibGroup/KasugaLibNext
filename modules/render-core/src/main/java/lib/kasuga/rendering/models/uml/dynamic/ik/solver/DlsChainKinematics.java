@@ -12,10 +12,10 @@ import lib.kasuga.rendering.models.uml.math.Transform;
 import lib.kasuga.rendering.models.uml.structure.skeleton.Bone;
 
 /**
- * 单链 REVOLUTE/SPHERICAL 旋转 DOF 的 FK/Jacobian 数学边界。
+ * 单链 REVOLUTE/SPHERICAL/PRISMATIC/MIXED DOF 的 FK/Jacobian 数学边界。
  *
  * <pre>
- * L_i(q_i) = baseLocal_i * correction(q_i) = translation/scale_i * R_desired_i(q_i)
+ * L_i(q_i) = baseLocal_i * correction(q_i) = T(baseOrigin_i + R_bind_i R_frame_i q_translation_i) * S_base_i * R_desired_i(q_i)
  * A_i     = A_parent * L_i
  * axis_i  = Rot(A_i) * (R_frame_i * axis_i)
  * pivot_i = position(A_i)
@@ -52,7 +52,7 @@ public final class DlsChainKinematics {
     }
 
     /**
-     * 单位：无。从候选姿态冻结本步几何。全部 link 都是 BIND 参考的 REVOLUTE/SPHERICAL；
+     * 单位：无。从候选姿态冻结本步几何。全部 link 都是 BIND 参考的旋转/平移关节；
      * 不满足时抛出 {@link IllegalArgumentException}，由 runtime/provider 归类为无效输入。
      */
     public static DlsChainKinematics capture(BoundIkChain chain, IkPoseAccess pose) {
@@ -102,13 +102,24 @@ public final class DlsChainKinematics {
                 linkBones, rootParent, effectorRelative, offset);
     }
 
-    /** 单位：无。旧单轴 API 的兼容别名，返回活动旋转变量数。 */
+    /** 单位：无。旧单轴 API 的兼容别名，返回活动变量总数。 */
     @Deprecated
     public int hingeCount() {
         return dofCount;
     }
 
     public int dofCount() { return dofCount; }
+
+    public int translationCount() {
+        int count = 0;
+        for (JointDofModel model : models) { count += model.translationCount(); }
+        return count;
+    }
+
+    public boolean isTranslation(int variable) {
+        int joint = dofJoints[variable];
+        return models[joint].isTranslation(variable - jointOffsets[joint]);
+    }
 
     public int jointCount() { return models.length; }
 
@@ -124,14 +135,15 @@ public final class DlsChainKinematics {
         return destination.set(evaluate(angles, new Sample(dofCount)).frameRotation());
     }
 
-    /** 单位：block/radian。3×n 行主序位置 Jacobian：{@code axis_i × (effectorPosition - pivot_i)}。 */
+    /** 单位：block/radian。3×n 行主序位置 Jacobian：旋转列 {@code axis_i × (effectorPosition - pivot_i)}，平移列 axis_i。 */
     public float[] positionJacobian(float[] angles) {
         Sample sample = evaluate(angles, new Sample(dofCount));
         float[] jacobian = new float[3 * dofCount];
         Vector3f lever = new Vector3f();
         for (int index = 0; index < dofCount; index++) {
             lever.set(sample.framePosition(new Vector3f())).sub(sample.pivot(index));
-            Vector3f column = sample.axis(index).cross(lever, new Vector3f());
+            Vector3f column = isTranslation(index) ? new Vector3f(sample.axis(index))
+                    : sample.axis(index).cross(lever, new Vector3f());
             jacobian[index] = column.x;
             jacobian[dofCount + index] = column.y;
             jacobian[2 * dofCount + index] = column.z;
@@ -139,11 +151,12 @@ public final class DlsChainKinematics {
         return jacobian;
     }
 
-    /** 单位：无。3×n 行主序旋转 Jacobian，每列就是 solve-space 关节轴。 */
+    /** 单位：无。3×n 行主序旋转 Jacobian，旋转列就是 solve-space 关节轴，平移列为零。 */
     public float[] orientationJacobian(float[] angles) {
         Sample sample = evaluate(angles, new Sample(dofCount));
         float[] jacobian = new float[3 * dofCount];
         for (int index = 0; index < dofCount; index++) {
+            if (isTranslation(index)) { continue; }
             Vector3f axis = sample.axis(index);
             jacobian[index] = axis.x;
             jacobian[dofCount + index] = axis.y;
@@ -152,7 +165,7 @@ public final class DlsChainKinematics {
         return jacobian;
     }
 
-    /** 单位：radian。把每个角选择为最接近 seed 的等价分支并投影进硬限位。 */
+    /** 单位：radian/block。旋转把每个角选择为最接近 seed 的等价分支并投影进硬限位；平移直接夹紧区间。 */
     public float[] project(float[] angles, float[] seeds) {
         requireAngles(angles);
         Objects.requireNonNull(seeds, "seeds");
@@ -168,7 +181,7 @@ public final class DlsChainKinematics {
         return projected;
     }
 
-    /** 单位：radian。当前候选姿态的局部旋转对应的机械角，按 seed 选支并投影。 */
+    /** 单位：radian/block。当前候选姿态对应的旋转与平移变量，按 seed 选支并投影。 */
     float[] currentAngles(IkPoseAccess pose, float[] seeds) {
         float[] angles = new float[dofCount];
         float[] reference = new float[dofCount];
@@ -178,10 +191,13 @@ public final class DlsChainKinematics {
         for (int joint = 0; joint < jointCount(); joint++) {
             Bone bone = linkBones[joint];
             Transform baseLocal = baseLocals[joint].copy();
-            Quaternionf localRotation = new Quaternionf(baseLocal.getRotation())
-                    .mul(pose.readCorrection(bone, new Transform()).getRotation())
-                    .normalize();
+            Transform correction = pose.readCorrection(bone, new Transform());
+            Quaternionf localRotation = new Quaternionf(baseLocal.getRotation()).mul(correction.getRotation()).normalize();
             models[joint].currentAngles(localRotation, reference, angles, jointOffsets[joint]);
+            if (models[joint].translation != null) {
+                models[joint].translation.extract(baseLocal, correction, angles,
+                        jointOffsets[joint] + models[joint].rotationCount());
+            }
         }
         return angles;
     }
@@ -237,17 +253,21 @@ public final class DlsChainKinematics {
         requireAngles(angles);
         Transform absolute = rootParent.copy();
         for (int joint = 0; joint < jointCount(); joint++) {
+            Transform parent = models[joint].translation != null ? absolute.copy() : null;
             Quaternionf parentRotation = models[joint].hinge == null ? absolute.getRotation() : null;
             absolute.mul(local(joint, angles));
             for (int index = jointOffsets[joint]; index < jointOffsets[joint + 1]; index++) {
                 sample.pivot(index).set(absolute.getPosition());
-                if (models[joint].hinge != null) {
+                if (isTranslation(index)) {
+                    parent.applyDirection(sample.axis(index).set(models[joint].parentAxis(
+                            index - jointOffsets[joint], angles, jointOffsets[joint])));
+                } else if (models[joint].hinge != null) {
                     absolute.getRotation().transform(sample.axis(index).set(models[joint].hinge.localAxis()));
                 } else {
                     parentRotation.transform(sample.axis(index).set(models[joint].parentAxis(
                             index - jointOffsets[joint], angles, jointOffsets[joint])));
                 }
-                sample.axis(index).normalize();
+                if (!isTranslation(index)) { sample.axis(index).normalize(); }
             }
         }
         Transform effector = absolute.copy().mul(effectorRelative);
@@ -265,7 +285,8 @@ public final class DlsChainKinematics {
     double maxRotationIncrement(double[] delta) {
         double largest = 0d;
         for (int joint = 0; joint < jointCount(); joint++) {
-            int begin = jointOffsets[joint], end = jointOffsets[joint + 1];
+            int begin = jointOffsets[joint], end = begin + models[joint].rotationCount();
+            if (begin == end) { continue; }
             double length = Math.abs(delta[begin]);
             if (end - begin > 1) {
                 double squared = 0d;
@@ -276,6 +297,16 @@ public final class DlsChainKinematics {
             largest = Math.max(largest, length);
         }
         return largest;
+    }
+
+    /** Translation parameter L2 increment over the chain, in block, independent of rotations. */
+    double maxTranslationIncrement(double[] delta) {
+        double squared = 0d;
+        for (int joint = 0; joint < jointCount(); joint++) {
+            int begin = jointOffsets[joint] + models[joint].rotationCount(), end = jointOffsets[joint + 1];
+            for (int i = begin; i < end; i++) { squared += delta[i] * delta[i]; }
+        }
+        return Math.sqrt(squared);
     }
 
     private static Transform offsetTransform(lib.kasuga.rendering.models.uml.dynamic.ik.IkPose offset) {

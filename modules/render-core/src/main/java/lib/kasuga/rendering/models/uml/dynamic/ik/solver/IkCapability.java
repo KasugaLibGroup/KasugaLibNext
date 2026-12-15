@@ -30,6 +30,8 @@ public enum IkCapability {
     SWING_TWIST,
     /** 单轴位移关节。 */
     PRISMATIC,
+    /** Bounded BIND-frame translation variables, independently of rotation variables. */
+    TRANSLATION,
     /** 旧 Hinge adapter 字段。 */
     LEGACY_HINGE,
     /** 旧 Rotor adapter 字段。 */

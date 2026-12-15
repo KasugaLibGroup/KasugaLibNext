@@ -26,7 +26,7 @@ import lib.kasuga.rendering.models.uml.structure.skeleton.Bone;
  * <p>位置行按 block、朝向行乘以 characteristicLength 化为 block 量纲，任务 mask && weight&gt;0
  * 决定实际行；variableScales 缩放参数列。阻尼通过正规方程对角加载
  * {@code (damping * characteristicLength)^2} 实现，不做显式矩阵求逆。解出增量后统一按
- * maxRotationStep 限制每关节旋转变量增量的 L2 模长，并按 maxTranslationStep 限制 effector 步长，
+ * maxRotationStep 限制每关节旋转变量增量的 L2 模长；maxTranslationStep 独立限制平移变量的 L2 模长与 effector 步长，
  * 再做有界回溯线搜索，只在加权误差单调下降时接受。</p>
  *
  * <p>工作量单位：一次完整链 FK 为 1 个 work unit。每次 DLS 迭代的线性化预留 1 个，每个线搜索
@@ -87,7 +87,7 @@ final class DlsSolver implements IkSolver {
         if (settings.variableScales().length != dofCount) {
             return failure(IkSolveStatus.UNSUPPORTED, IkDiagnostic.Code.UNSUPPORTED_TASK,
                     "DLS variableScales count " + settings.variableScales().length
-                            + " does not match the " + dofCount + " compiled rotation DOF");
+                            + " does not match the " + dofCount + " compiled DOF");
         }
 
         float[] seeds = new float[dofCount];
@@ -281,13 +281,14 @@ final class DlsSolver implements IkSolver {
         for (int index = 0; index < count; index++) {
             Vector3f axis = sample.axis(index);
             lever.set(effector).sub(sample.pivot(index));
-            Vector3f column = axis.cross(lever, new Vector3f()).mul(scales[index]);
+            Vector3f column = (kinematics.isTranslation(index) ? new Vector3f(axis)
+                    : axis.cross(lever, new Vector3f())).mul(scales[index]);
             positionRows[index] = column.x;
             positionRows[count + index] = column.y;
             positionRows[2 * count + index] = column.z;
-            orientationRows[index] = axis.x * scales[index];
-            orientationRows[count + index] = axis.y * scales[index];
-            orientationRows[2 * count + index] = axis.z * scales[index];
+            orientationRows[index] = kinematics.isTranslation(index) ? 0f : axis.x * scales[index];
+            orientationRows[count + index] = kinematics.isTranslation(index) ? 0f : axis.y * scales[index];
+            orientationRows[2 * count + index] = kinematics.isTranslation(index) ? 0f : axis.z * scales[index];
         }
 
         Vector3f positionError = goal.position().sub(effector);
@@ -400,14 +401,25 @@ final class DlsSolver implements IkSolver {
         }
     }
 
-    /** Uniform scaling that enforces maxRotationStep and the predicted/actual maxTranslationStep bound. */
+    /** Independent rotation/translation caps followed by uniform predicted TCP displacement scaling. */
     private static double stepFactor(DlsChainKinematics kinematics, DlsChainKinematics.Sample sample,
             double[] delta, SolverSettings settings, boolean positionActive) {
         double factor = 1d;
         double largest = kinematics.maxRotationIncrement(delta);
-        // maxRotationStep == 0 means no joint may move, mirroring the Caliko per-step clamp.
-        if (largest > settings.maxRotationStep()) {
-            factor = settings.maxRotationStep() / largest;
+        if (kinematics.translationCount() == 0) {
+            // Preserve the original rotation-only arithmetic, including a zero step limit.
+            if (largest > settings.maxRotationStep()) {
+                factor = settings.maxRotationStep() / largest;
+            }
+        } else {
+            double rotationFactor = largest > settings.maxRotationStep() ? settings.maxRotationStep() / largest : 1d;
+            double translation = kinematics.maxTranslationIncrement(delta);
+            double translationFactor = translation > settings.maxTranslationStep()
+                    ? settings.maxTranslationStep() / translation : 1d;
+            for (int index = 0; index < delta.length; index++) {
+                double channelFactor = kinematics.isTranslation(index) ? translationFactor : rotationFactor;
+                if (channelFactor < 1d) { delta[index] *= channelFactor; }
+            }
         }
         if (positionActive && settings.maxTranslationStep() > 0f) {
             int count = kinematics.dofCount();
@@ -416,8 +428,8 @@ final class DlsSolver implements IkSolver {
             Vector3f lever = new Vector3f();
             for (int index = 0; index < count; index++) {
                 lever.set(effector).sub(sample.pivot(index));
-                Vector3f column = sample.axis(index).cross(lever, new Vector3f())
-                        .mul((float) delta[index]);
+                Vector3f column = (kinematics.isTranslation(index) ? new Vector3f(sample.axis(index))
+                        : sample.axis(index).cross(lever, new Vector3f())).mul((float) delta[index]);
                 predicted.add(column);
             }
             double length = predicted.length();

@@ -81,7 +81,7 @@ public record IkDiagnostic(
         UNKNOWN_ID,
         /** 后端写出了不属于该链的 Bone/DOF。 */
         FOREIGN_CORRECTION_BONE,
-        /** 候选 correction 非有限或不是纯旋转。 */
+        /** 候选 correction 非有限、非刚体或包含未授权通道。 */
         INVALID_CORRECTION,
         /** 候选 correction 超出 legacy Euler 硬限位。 */
         LIMIT_VIOLATION,

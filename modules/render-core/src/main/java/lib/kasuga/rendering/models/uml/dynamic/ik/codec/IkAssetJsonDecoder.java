@@ -531,10 +531,10 @@ final class IkAssetJsonDecoder {
                 : mapPose(raw.effectorOffset, path + ".effector_offset");
         SolverSettings solver = raw.solver == null ? null : mapSolver(raw.solver, path + ".solver");
         if (solver != null && solver.algorithm().equals("kasuga:dls")) {
-            int count = links.stream().mapToInt(link -> link.resolveDof().rotationCount()).sum();
+            int count = links.stream().mapToInt(link -> link.resolveDof().activeCount()).sum();
             if (solver.variableScales().length != count) {
                 throw ParseFailure.invalid(path + ".solver.variable_scales",
-                        "variable_scales length must equal compiled rotation DOF count " + count);
+                        "variable_scales length must equal compiled DOF count " + count);
             }
         }
         try {
@@ -561,7 +561,7 @@ final class IkAssetJsonDecoder {
             if (raw.reference == JointReference.INPUT) {
                 throw ParseFailure.invalid(path + ".reference", "dof limits are relative to BIND; INPUT is not supported");
             }
-        } else if (raw.type == JointType.HINGE) {
+        } else if (raw.type == JointType.HINGE || raw.type == JointType.PRISMATIC) {
             require(raw.min, path, "min");
             require(raw.max, path, "max");
         }

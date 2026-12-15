@@ -23,7 +23,7 @@ class DofRevoluteRuntimeTest {
     private static JointDefinition explicit(JointType type, RotationDofLimits rotation,
             TranslationDofLimits translation, boolean negative) {
         return new JointDefinition("j1", type, null, new Quaternionf(),
-                type == JointType.HINGE ? new Vector3f(0, 0, negative ? -1 : 1) : null,
+                type == JointType.HINGE || type == JointType.PRISMATIC ? new Vector3f(0, 0, negative ? -1 : 1) : null,
                 type == JointType.HINGE ? new Vector3f(1, 0, 0) : null,
                 0f, 0f, null, null, 0f, null, null, new JointDofLimits(rotation, translation));
     }
@@ -92,12 +92,12 @@ class DofRevoluteRuntimeTest {
         assertEquals(1.5f, limited.projectAngle(2f, 0f), 0f);
     }
 
-    @Test void lockedAndTranslationChannelsAreRejectedAtBindAndRuntimeCreation() {
+    @Test void lockedAndFreeTranslationChannelsAreRejectedAtBindAndRuntimeCreation() {
         var single = new RotationDofLimits(LOCKED, LOCKED, LIMITED);
         for (JointDefinition first : List.of(
                 explicit(JointType.FREE_ROTATION, new RotationDofLimits(LOCKED, LOCKED, LOCKED), null, false),
                 explicit(JointType.HINGE, new RotationDofLimits(LOCKED, LOCKED, LOCKED), null, false),
-                explicit(JointType.FREE_ROTATION, single, new TranslationDofLimits(LOCKED, LOCKED, LOCKED), false))) {
+                explicit(JointType.FREE_ROTATION, single, new TranslationDofLimits(FREE, LOCKED, LOCKED), false))) {
             var definition = asset(first);
             var rig = DlsFixtures.sixRig();
             var result = IkRigBinder.bind(definition, rig.skeleton(), rig.bindings());

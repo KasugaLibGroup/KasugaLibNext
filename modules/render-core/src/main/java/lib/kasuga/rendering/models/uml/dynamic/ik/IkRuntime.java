@@ -32,6 +32,7 @@ import lib.kasuga.rendering.models.uml.dynamic.ik.solver.IkSolver;
 import lib.kasuga.rendering.models.uml.dynamic.ik.solver.IkSolverProvider;
 import lib.kasuga.rendering.models.uml.dynamic.ik.solver.IkSolverRegistry;
 import lib.kasuga.rendering.models.uml.dynamic.ik.solver.SphericalJointModel;
+import lib.kasuga.rendering.models.uml.dynamic.ik.solver.JointDofModel;
 import lib.kasuga.rendering.models.uml.math.Transform;
 import lib.kasuga.rendering.models.uml.structure.skeleton.Bone;
 import lib.kasuga.rendering.models.uml.structure.skeleton.Skeleton;
@@ -67,6 +68,7 @@ public final class IkRuntime implements AutoCloseable {
     private final Map<Bone, Transform> stagedCorrections = new IdentityHashMap<>();
     private final Map<Bone, Float> committedHingeAngles = new IdentityHashMap<>();
     private final Map<Bone, Vector3f> committedSphericalAngles = new IdentityHashMap<>();
+    private final Map<Bone, float[]> committedJointVariables = new IdentityHashMap<>();
     private Map<String, IkSolveResult> lastResults = Map.of();
     private boolean closed;
 
@@ -104,15 +106,15 @@ public final class IkRuntime implements AutoCloseable {
                 }
                 for (JointDefinition link : chain.definition().links()) {
                     if (link.dof() != null) {
-                        if (link.dof().translation() != null) {
-                            throw new UnsupportedOperationException("translation DOF is not supported");
+                        if (hasFreeTranslation(link)) {
+                            throw new UnsupportedOperationException("FREE translation is unsupported until finite reachability bounds are defined");
                         }
-                        if (link.resolveDof().kind() != DofKind.REVOLUTE && !isSpherical(link)) {
+                        if (!isDrivenJoint(link)) {
                             throw new UnsupportedOperationException("joint type " + link.resolveDof().kind()
                                     + " is not validated by the core runtime yet");
                         }
                     }
-                    if (link.resolveDof().kind() == DofKind.REVOLUTE || isSpherical(link)) {
+                    if (isDrivenJoint(link)) {
                         if (link.reference() != JointReference.BIND) {
                             throw new UnsupportedOperationException(
                                     "HINGE requires a BIND reference; INPUT is not supported");
@@ -334,6 +336,7 @@ public final class IkRuntime implements AutoCloseable {
         committedCorrections.clear();
         committedHingeAngles.clear();
         committedSphericalAngles.clear();
+        committedJointVariables.clear();
         stagedCorrections.clear();
         for (Map.Entry<String, IkPose> entry : snapshot.lastCommittedCorrections().entrySet()) {
             stagedCorrections.put(roleBones.get(entry.getKey()), poseMatrix(entry.getValue()));
@@ -730,6 +733,7 @@ public final class IkRuntime implements AutoCloseable {
                 stagedCorrections.remove(bone);
                 committedHingeAngles.remove(bone);
                 committedSphericalAngles.remove(bone);
+                committedJointVariables.remove(bone);
             }
         } else {
             // SATISFIED 新候选与成功输出的 KEEP_LAST_VALID 历史都记录“实际提交的 correction”。
@@ -741,7 +745,7 @@ public final class IkRuntime implements AutoCloseable {
                 }
                 committedCorrections.put(bone, scratch.correctionCopy(bone));
                 stagedCorrections.remove(bone);
-                if (joint.resolveDof().kind() == DofKind.REVOLUTE || isSpherical(joint)) {
+                if (isDrivenJoint(joint)) {
                     rememberJointAngles(state, bone, scratch);
                 }
             }
@@ -869,12 +873,12 @@ public final class IkRuntime implements AutoCloseable {
                 continue;
             }
             Transform correction = scratch.correctionCopy(bone);
-            if (!IkCorrectionValidation.isRotationOnlyFinite(correction)) {
+            if (!validCorrectionShape(joint, correction)) {
                 return diagnostic(IkDiagnostic.Code.INVALID_CORRECTION, state.chain.id(),
                         "owned correction for '" + bone.getName()
-                                + "' is non-finite or not a pure rotation");
+                                + "' is non-finite or not an authorized rigid correction");
             }
-            if (joint.resolveDof().kind() == DofKind.REVOLUTE || isSpherical(joint)) {
+            if (isDrivenJoint(joint)) {
                 IkDiagnostic hinge = jointRotationViolation(state, bone, scratch, "owned correction for '"
                         + bone.getName() + "'");
                 if (hinge != null) {
@@ -901,7 +905,7 @@ public final class IkRuntime implements AutoCloseable {
                 scratch.setCorrection(bone, new Transform());
                 continue;
             }
-            if (joint.resolveDof().kind() == DofKind.REVOLUTE || isSpherical(joint)) {
+            if (isDrivenJoint(joint)) {
                 if (!applyProjectedRotation(state, bone, scratch, 0f)) {
                     return false;
                 }
@@ -917,6 +921,12 @@ public final class IkRuntime implements AutoCloseable {
     }
 
     private void rememberJointAngles(ChainState state, Bone bone, IkPoseScratch scratch) {
+        if (isTranslationJoint(state.joints.get(bone))) {
+            JointDofModel model = jointModel(state, bone, scratch);
+            committedJointVariables.put(bone, model.extractSeed(scratch.readBaseLocal(bone, new Transform()),
+                    scratch.correctionCopy(bone), committedJointVariables.get(bone)));
+            return;
+        }
         if (isSpherical(state.joints.get(bone))) {
             SphericalJointModel model = sphericalModel(state, bone, scratch);
             Transform base = scratch.readBaseLocal(bone, new Transform());
@@ -944,8 +954,12 @@ public final class IkRuntime implements AutoCloseable {
     private void normalizeJointCorrections(ChainState state, IkPoseScratch scratch) {
         for (Bone bone : state.allBones) {
             JointDefinition joint = state.joints.get(bone);
-            if (joint == null || (joint.resolveDof().kind() != DofKind.REVOLUTE && !isSpherical(joint))
+            if (joint == null || !isDrivenJoint(joint)
                     || !IkCorrectionValidation.acceptsCorrection(joint)) {
+                continue;
+            }
+            if (isTranslationJoint(joint)) {
+                applyGeneralJoint(state, bone, scratch, scratch.correctionCopy(bone));
                 continue;
             }
             if (isSpherical(joint)) {
@@ -999,12 +1013,12 @@ public final class IkRuntime implements AutoCloseable {
                         "backend wrote an unowned or fixed Bone: " + bone.getName());
             }
             Transform correction = scratch.correctionCopy(bone);
-            if (!IkCorrectionValidation.isRotationOnlyFinite(correction)) {
+            if (!validCorrectionShape(joint, correction)) {
                 return diagnostic(IkDiagnostic.Code.INVALID_CORRECTION, state.chain.id(),
                         "correction for '" + bone.getName()
-                                + "' is non-finite or not a pure rotation");
+                                + "' is non-finite or not an authorized rigid correction");
             }
-            if (joint.resolveDof().kind() == DofKind.REVOLUTE || isSpherical(joint)) {
+            if (isDrivenJoint(joint)) {
                 IkDiagnostic hinge = jointRotationViolation(state, bone, scratch,
                         "correction for '" + bone.getName() + "'");
                 if (hinge != null) {
@@ -1021,14 +1035,14 @@ public final class IkRuntime implements AutoCloseable {
     }
 
     /**
-     * BIND-reference REVOLUTE/SPHERICAL 的冻结绝对帧与完整 base 祖先链必须有限、仿射、
+     * BIND-reference 旋转/平移关节的冻结绝对帧与完整 base 祖先链必须有限、仿射、
      * 正统一 scale 且无 shear/reflection；否则返回 INVALID_INPUT 且不写宿主。
      */
     private IkDiagnostic rotationFrameViolation(ChainState state, Freeze freeze, IkPoseAccess currentBase) {
         Set<Bone> checked = Collections.newSetFromMap(new IdentityHashMap<>());
         for (Bone bone : state.allBones) {
             JointDefinition joint = state.joints.get(bone);
-            if (joint == null || (joint.resolveDof().kind() != DofKind.REVOLUTE && !isSpherical(joint))) {
+            if (joint == null || !isDrivenJoint(joint)) {
                 continue;
             }
             for (Bone current = bone; current != null; current = current.getParent()) {
@@ -1038,7 +1052,7 @@ public final class IkRuntime implements AutoCloseable {
                 Transform absolute = freeze.preAbsolute.get(current);
                 if (absolute == null || !HingeJointModel.supportsLocalTransform(absolute)) {
                     return diagnostic(IkDiagnostic.Code.INVALID_VALUE, state.chain.id(),
-                            "HINGE chain frozen absolute frame for '" + current.getName()
+                            "IK chain frozen absolute frame for '" + current.getName()
                                     + "' is not finite affine positive-uniform-scale geometry");
                 }
                 Transform baseLocal;
@@ -1046,12 +1060,12 @@ public final class IkRuntime implements AutoCloseable {
                     baseLocal = currentBase.readBaseLocal(current, new Transform());
                 } catch (RuntimeException exception) {
                     return diagnostic(IkDiagnostic.Code.INVALID_VALUE, state.chain.id(),
-                            "HINGE chain has no readable current base frame for '"
+                            "IK chain has no readable current base frame for '"
                                     + current.getName() + "'");
                 }
                 if (!HingeJointModel.supportsLocalTransform(baseLocal)) {
                     return diagnostic(IkDiagnostic.Code.INVALID_VALUE, state.chain.id(),
-                            "HINGE chain current base frame for '" + current.getName()
+                            "IK chain current base frame for '" + current.getName()
                                     + "' is not finite affine positive-uniform-scale geometry");
                 }
             }
@@ -1065,6 +1079,24 @@ public final class IkRuntime implements AutoCloseable {
      */
     private IkDiagnostic jointRotationViolation(ChainState state, Bone bone, IkPoseAccess scratch, String subject) {
         JointDefinition joint = state.joints.get(bone);
+        if (isTranslationJoint(joint)) {
+            try {
+                Transform base = scratch.readBaseLocal(bone, new Transform());
+                if (!HingeJointModel.supportsLocalTransform(base)) {
+                    return diagnostic(IkDiagnostic.Code.INVALID_CORRECTION, state.chain.id(), subject
+                            + " has unsupported joint base geometry");
+                }
+                if (!jointModel(state, bone, scratch).isLegalCorrection(base,
+                        scratch.readCorrection(bone, new Transform()), committedJointVariables.get(bone))) {
+                    return diagnostic(IkDiagnostic.Code.LIMIT_VIOLATION, state.chain.id(), subject
+                            + " exceeds joint limits or moves a LOCKED axis");
+                }
+                return null;
+            } catch (IllegalArgumentException exception) {
+                return diagnostic(IkDiagnostic.Code.INVALID_CORRECTION, state.chain.id(), subject
+                        + " cannot form a joint model: " + exception.getMessage());
+            }
+        }
         if (isSpherical(joint)) {
             try {
                 Transform base = scratch.readBaseLocal(bone, new Transform());
@@ -1151,7 +1183,7 @@ public final class IkRuntime implements AutoCloseable {
             }
             committedCorrections.put(bone, scratch.correctionCopy(bone));
             stagedCorrections.remove(bone);
-            if (joint.resolveDof().kind() == DofKind.REVOLUTE || isSpherical(joint)) {
+            if (isDrivenJoint(joint)) {
                 rememberJointAngles(state, bone, scratch);
             }
         }
@@ -1175,11 +1207,11 @@ public final class IkRuntime implements AutoCloseable {
             if (correction == null) {
                 continue;
             }
-            if (joint.resolveDof().kind() == DofKind.REVOLUTE || isSpherical(joint)) {
+            if (isDrivenJoint(joint)) {
                 if (!applyHistoricalRotation(state, bone, correction, scratch)) {
                     return false;
                 }
-            } else if (!IkCorrectionValidation.isRotationOnlyFinite(correction)
+            } else if (!validCorrectionShape(joint, correction)
                     || !IkCorrectionValidation.withinLegacyEuler(correction, joint)) {
                 return false;
             }
@@ -1193,7 +1225,7 @@ public final class IkRuntime implements AutoCloseable {
             if (!IkCorrectionValidation.acceptsCorrection(joint)) {
                 continue;
             }
-            if (joint.resolveDof().kind() == DofKind.REVOLUTE || isSpherical(joint)) {
+            if (isDrivenJoint(joint)) {
                 if (historyCorrection(bone) == null
                         && !applyProjectedRotation(state, bone, scratch, 0f)) {
                     return false;
@@ -1208,6 +1240,9 @@ public final class IkRuntime implements AutoCloseable {
 
     private boolean applyHistoricalRotation(ChainState state, Bone bone, Transform correction,
             IkPoseScratch scratch) {
+        if (isTranslationJoint(state.joints.get(bone))) {
+            return applyGeneralJoint(state, bone, scratch, correction);
+        }
         if (isSpherical(state.joints.get(bone))) {
             return applySpherical(state, bone, scratch, correction);
         }
@@ -1229,6 +1264,9 @@ public final class IkRuntime implements AutoCloseable {
 
     /** 单位：无。无历史解时把当前 authored base 投影进合法关节姿态。 */
     private boolean applyProjectedRotation(ChainState state, Bone bone, IkPoseScratch scratch, float seed) {
+        if (isTranslationJoint(state.joints.get(bone))) {
+            return applyGeneralJoint(state, bone, scratch, new Transform());
+        }
         if (isSpherical(state.joints.get(bone))) {
             return applySpherical(state, bone, scratch, new Transform());
         }
@@ -1247,8 +1285,44 @@ public final class IkRuntime implements AutoCloseable {
         return true;
     }
 
+    private static boolean isTranslationJoint(JointDefinition joint) {
+        return joint.resolveDof().translationCount() > 0
+                || joint.dof() != null && joint.dof().translation() != null;
+    }
+
+    private static boolean isDrivenJoint(JointDefinition joint) {
+        return joint.resolveDof().kind() == DofKind.REVOLUTE || isSpherical(joint)
+                || isTranslationJoint(joint) && joint.resolveDof().activeCount() > 0;
+    }
+
+    private static boolean hasFreeTranslation(JointDefinition joint) {
+        return joint.resolveDof().translationAxes().stream().anyMatch(axis -> axis.state() == DofState.FREE);
+    }
+
+    private static boolean validCorrectionShape(JointDefinition joint, Transform correction) {
+        return isTranslationJoint(joint) ? IkCorrectionValidation.isRigidFinite(correction)
+                : IkCorrectionValidation.isRotationOnlyFinite(correction);
+    }
+
+    private static JointDofModel jointModel(ChainState state, Bone bone, IkPoseAccess pose) {
+        return new JointDofModel(pose.readBindLocal(bone, new Transform()), state.joints.get(bone));
+    }
+
+    private boolean applyGeneralJoint(ChainState state, Bone bone, IkPoseScratch scratch, Transform correction) {
+        try {
+            if (!IkCorrectionValidation.isRigidFinite(correction)) { return false; }
+            Transform base = scratch.readBaseLocal(bone, new Transform());
+            if (!HingeJointModel.supportsLocalTransform(base)) { return false; }
+            scratch.setCorrection(bone, jointModel(state, bone, scratch).projectCorrection(base, correction,
+                    committedJointVariables.get(bone)));
+            return true;
+        } catch (IllegalArgumentException exception) {
+            return false;
+        }
+    }
+
     private static boolean isSpherical(JointDefinition joint) {
-        return joint.resolveDof().kind() == DofKind.SPHERICAL && joint.reference() == JointReference.BIND;
+        return joint.resolveDof().rotationCount() > 1 && joint.reference() == JointReference.BIND;
     }
 
     private Vector3f sphericalSeed(Bone bone) {
