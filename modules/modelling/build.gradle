@@ -38,6 +38,17 @@ configurations {
     implementation.extendsFrom shadowLibrary
 }
 
+// Dev-run only: one mod jar containing both Sodium artifacts (see localRuntime below).
+def sodiumDevJar = tasks.register('sodiumDevJar', Jar) {
+    archiveFileName = 'sodium-neoforge-mc1.21.1-0.8.14-beta.2-dev.jar'
+    destinationDirectory = layout.buildDirectory.dir('devmods')
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    from zipTree('libs/sodium-neoforge-mc1.21.1-0.8.14-beta.2-mod.jar')
+    from(zipTree('libs/sodium-neoforge-mc1.21.1-0.8.14-beta.2.jar')) {
+        exclude 'META-INF/MANIFEST.MF', 'META-INF/neoforge.mods.toml', 'META-INF/jarjar/**'
+    }
+}
+
 test {
     useJUnitPlatform()
 }
@@ -502,13 +513,12 @@ dependencies {
     // the non-resolvable flatDir coordinates to downstream consumers.
     if (providers.gradleProperty('kasugaRendererMods').getOrElse('true').toBoolean()) {
         localRuntime("libs:iris:neoforge-mc1.21.1-1.8.14-beta.1")
-        // Sodium ships as two complementary artifacts: the mod body (-mod.jar: mixins +
-        // API) and a LIBRARY companion (Workarounds/checks/platform). Both are required at
-        // runtime; omitting either breaks Sodium/Iris startup.
-        localRuntime files(
-            'libs/sodium-neoforge-mc1.21.1-0.8.14-beta.2-mod.jar',
-            'libs/sodium-neoforge-mc1.21.1-0.8.14-beta.2.jar'
-        )
+        // Sodium ships as two complementary artifacts that declare the same mod id: the mod
+        // body (mixins + API) and a LIBRARY companion (Workarounds/checks/platform). FML
+        // de-duplicates mod files by mod id, and dev runs do not unpack the outer jar's
+        // META-INF/jarjar, so neither file works alone and listing both drops the companion.
+        // Merge them into one dev-only mod jar for localRuntime.
+        localRuntime files(sodiumDevJar)
     }
 }
 
