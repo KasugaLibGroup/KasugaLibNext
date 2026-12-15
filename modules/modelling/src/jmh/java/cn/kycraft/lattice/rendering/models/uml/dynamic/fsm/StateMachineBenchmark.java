@@ -8,6 +8,7 @@ import org.openjdk.jmh.annotations.Fork;
 import org.openjdk.jmh.annotations.Measurement;
 import org.openjdk.jmh.annotations.Mode;
 import org.openjdk.jmh.annotations.OutputTimeUnit;
+import org.openjdk.jmh.annotations.Param;
 import org.openjdk.jmh.annotations.Scope;
 import org.openjdk.jmh.annotations.Setup;
 import org.openjdk.jmh.annotations.Warmup;
@@ -33,6 +34,9 @@ public class StateMachineBenchmark {
             Codec.BOOL
     ).defaultValue(Boolean.FALSE).ephemeral().build();
 
+    @Param({"0", "32"})
+    public int persistentVars;
+
     private StateMachine<Object> machine;
 
     @Setup
@@ -52,6 +56,11 @@ public class StateMachineBenchmark {
                     layer.initial(states.get(0));
                 })
                 .build();
+        for (int i = 0; i < persistentVars; i++) {
+            StateVar<Integer> parameter = StateVar.of(
+                    Id.fromNamespaceAndPath("lattice", "bench/value_" + i), Integer.class, Codec.INT, 0);
+            machine.mutableVars().set(parameter, i);
+        }
     }
 
     /** Called every game tick: no trigger, no transition fires. */

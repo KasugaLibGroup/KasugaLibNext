@@ -20,10 +20,12 @@ public final class Id implements Comparable<Id> {
 
     private final String namespace;
     private final String path;
+    private final int hash;
 
     private Id(String namespace, String path) {
         this.namespace = namespace;
         this.path = path;
+        this.hash = Objects.hash(namespace, path);
     }
 
     public static Id fromNamespaceAndPath(String namespace, String path) {
@@ -96,7 +98,7 @@ public final class Id implements Comparable<Id> {
 
     @Override
     public int hashCode() {
-        return Objects.hash(namespace, path);
+        return hash;
     }
 
     @Override
