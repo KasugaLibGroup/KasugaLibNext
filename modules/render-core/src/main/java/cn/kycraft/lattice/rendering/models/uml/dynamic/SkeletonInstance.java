@@ -31,6 +31,7 @@ import org.joml.Vector3dc;
 import org.joml.Vector3f;
 
 import java.util.*;
+import java.util.function.Consumer;
 
 @Getter
 public class SkeletonInstance {
@@ -79,6 +80,9 @@ public class SkeletonInstance {
     private final HashMap<String, IkTarget> ikTargets;
     private final HashMap<String, IkTarget> frameIkTargets;
     private final Set<Bone> dirtyBones;
+    @Getter(lombok.AccessLevel.NONE)
+    private final Set<Bone> affectedBones = Collections.newSetFromMap(new IdentityHashMap<>());
+    @Getter(lombok.AccessLevel.NONE)
     private Set<Bone> lastDirtyBones;
 
     /** BFS work queue; bones only — parent absolutes are read from {@link #absoluteTransforms}. */
@@ -143,7 +147,7 @@ public class SkeletonInstance {
         this.ikEnabled = new HashMap<>();
         this.ikTargets = new HashMap<>();
         this.frameIkTargets = new HashMap<>();
-        this.dirtyBones = new HashSet<>();
+        this.dirtyBones = Collections.newSetFromMap(new IdentityHashMap<>());
         this.lastDirtyBones = Collections.emptySet();
         this.data = data;
         this.fullUpdateRequested = true;
@@ -290,16 +294,22 @@ public class SkeletonInstance {
     }
 
     private void updateTransform(boolean solveIk) {
-        Set<Bone> updatedBones = collectUpdatedBones();
+        boolean partial = collectUpdatedBones();
         if (solveIk) ikTransforms.clear();
-        evaluateHierarchy();
+        if (partial) {
+            // A dirty ancestor already evaluates all its descendants.
+            for (Bone bone : dirtyBones) {
+                if (!affectedBones.contains(bone.getParent())) evaluateHierarchyFrom(bone, bone);
+            }
+        } else {
+            evaluateHierarchy();
+        }
         if (solveIk) {
             ikSolver.solve();
             if (!skeleton.getDynamics().ikChains().isEmpty()) evaluateHierarchy();
         }
-        lastFullUpdate = fullUpdateRequested || updatedBones.isEmpty()
-                || solveIk && !skeleton.getDynamics().ikChains().isEmpty();
-        lastDirtyBones = lastFullUpdate ? Collections.emptySet() : updatedBones;
+        lastFullUpdate = !partial;
+        lastDirtyBones = partial ? null : Collections.emptySet();
         dirtyBones.clear();
         fullUpdateRequested = false;
         shouldUpdate = false;
@@ -329,17 +339,15 @@ public class SkeletonInstance {
         return transforms.computeIfAbsent(bone, ignored -> new Transform());
     }
 
+    /** Assign a local by value so changing one bone cannot mutate another bone's authored pose. */
     public boolean transform(String boneName, Transform transform) {
-        Bone bone = skeleton.getBoneMap().get(boneName);
-        if (bone == null) return false;
-        transforms.put(bone, transform);
-        markDirty(bone);
-        return true;
+        return transform(skeleton.getBoneMap().get(boneName), transform);
     }
 
     public boolean transform(Bone bone, Transform transform) {
         if (!isRegistered(bone)) return false;
-        transforms.put(bone, transform);
+        if (transform == null) transforms.remove(bone);
+        else localTransform(bone).set(transform);
         markDirty(bone);
         return true;
     }
@@ -1045,33 +1053,54 @@ public class SkeletonInstance {
         return !modelInstance.getMorph().getLastUpdatedBones().isEmpty();
     }
 
-    private Set<Bone> collectUpdatedBones() {
-        BitSet lastUpdated = modelInstance.getMorph().getLastUpdatedBones();
-        if (fullUpdateRequested || !skeleton.getDynamics().poseConstraints().isEmpty()) {
-            lastUpdated.clear();
-            return Collections.emptySet();
-        }
-        Bone[] bones = skeleton.getBones();
-        for (int i = lastUpdated.nextSetBit(0); i >= 0; i = lastUpdated.nextSetBit(i + 1)) {
-            Bone bone = bones[i];
-            if (isRegistered(bone)) dirtyBones.add(bone);
-        }
-        lastUpdated.clear();
-        if (dirtyBones.isEmpty()) return Collections.emptySet();
-        Set<Bone> updatedBones = HashSet.newHashSet(dirtyBones.size());
-        for (Bone bone : dirtyBones) {
-            collectSubtree(bone, updatedBones);
-        }
-        return Collections.unmodifiableSet(updatedBones);
-    }
-
-    private void collectSubtree(Bone bone, Set<Bone> result) {
-        if (bone == null || !result.add(bone) || bone.getChildren() == null) {
+    /**
+     * Visit the evaluated bones needed to bring one consumer up to date, including descendants.
+     * This synchronous visitor avoids copying a snapshot. Do not mutate the pose from the callback.
+     */
+    public void forEachChangedBone(long previousVersion, Consumer<Bone> visitor) {
+        if (previousVersion == version) return;
+        if (previousVersion + 1 == version && !lastFullUpdate) {
+            affectedBones.forEach(visitor);
             return;
         }
-        for (Bone child : bone.getChildren()) {
-            collectSubtree(child, result);
+        // A consumer that missed a pose cannot use the most recent delta alone.
+        for (Bone bone : skeleton.getBones()) visitor.accept(bone);
+    }
+
+    /** A retained snapshot stays valid across later ticks. */
+    public Set<Bone> getLastDirtyBones() {
+        if (lastDirtyBones == null) lastDirtyBones = Set.copyOf(affectedBones);
+        return lastDirtyBones;
+    }
+
+    private boolean collectUpdatedBones() {
+        BitSet morphBones = modelInstance.getMorph().getLastUpdatedBones();
+        Bone[] bones = skeleton.getBones();
+        for (int i = morphBones.nextSetBit(0); i >= 0; i = morphBones.nextSetBit(i + 1)) {
+            dirtyBones.add(bones[i]);
         }
+        morphBones.clear();
+        affectedBones.clear();
+        // IK, grants and physics can change a different branch. Untracked/manual
+        // updates also retain the original conservative whole-pose behaviour.
+        if (fullUpdateRequested || dirtyBones.isEmpty() || dirtyBones.contains(skeleton.getRoot())
+                || !skeleton.getDynamics().poseConstraints().isEmpty()
+                || !skeleton.getDynamics().ikChains().isEmpty() || !ikTransforms.isEmpty()
+                || !physicsTransforms.isEmpty()) return false;
+
+        updateQueue.clear();
+        for (Bone bone : dirtyBones) {
+            if (!absoluteTransforms.containsKey(bone.getParent())) return false;
+            if (affectedBones.add(bone)) updateQueue.add(bone);
+        }
+        while (!updateQueue.isEmpty()) {
+            Bone[] children = updateQueue.remove().getChildren();
+            if (children == null) continue;
+            for (Bone child : children) {
+                if (child != null && affectedBones.add(child)) updateQueue.add(child);
+            }
+        }
+        return true;
     }
 
     public void collectBoneContexts(List<BoneContext> contexts, Vertex vertex) {
@@ -1079,7 +1108,8 @@ public class SkeletonInstance {
         for (Pair<Bone, Float> weight : vertex.getBinding().getWeights()) {
             Bone bone = weight.getFirst();
             float w = weight.getSecond();
-            Transform transform = transforms.getOrDefault(bone, new Transform());
+            Transform transform = transforms.get(bone);
+            if (transform == null) transform = new Transform();
             Transform absTransform = absoluteTransforms.get(bone);
             Pair<Transform, Transform> pair = skeleton.getBoneTransforms().get(bone);
             contexts.add(new BoneContext<>(bone, w, bone.getBoneData(), transform,

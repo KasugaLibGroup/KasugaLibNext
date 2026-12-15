@@ -4,6 +4,7 @@ import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
+import cn.kycraft.lattice.rendering.output.mc.MinecraftFrameOutputs;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.ResourceLocation;
 import org.lwjgl.opengl.GL11;
@@ -17,12 +18,26 @@ import java.util.Optional;
 public final class PostProcessTargetPool {
     private static final PostProcessTargetPool INSTANCE = new PostProcessTargetPool();
 
+    private static final Map<String, PostProcessTargetPool> DETACHED = new HashMap<>();
     private final Map<ResourceLocation, Entry> targets = new HashMap<>();
 
     private PostProcessTargetPool() {}
 
     public static PostProcessTargetPool getInstance() {
         return INSTANCE;
+    }
+
+    /** Alternating camera sizes must not destroy and reallocate the main targets. */
+    static PostProcessTargetPool forView(String viewId) {
+        RenderSystem.assertOnRenderThread();
+        if (viewId == null || MinecraftFrameOutputs.MAIN_VIEW.equals(viewId)) return INSTANCE;
+        return DETACHED.computeIfAbsent(viewId, ignored -> new PostProcessTargetPool());
+    }
+
+    public static void releaseView(String viewId) {
+        RenderSystem.assertOnRenderThread();
+        PostProcessTargetPool pool = DETACHED.remove(viewId);
+        if (pool != null) pool.clear();
     }
 
     public RenderTarget acquire(PostProcessTargetDescriptor descriptor, RenderTarget reference) {
@@ -34,8 +49,6 @@ public final class PostProcessTargetPool {
                 && existing.target().viewWidth == width && existing.target().viewHeight == height) {
             return existing.target();
         }
-        if (existing != null) existing.target().destroyBuffers();
-
         RenderTarget target = descriptor.colorAttachments().equals(java.util.List.of(PostProcessTargetDescriptor.ColorFormat.RGBA8))
                 ? new TextureTarget(width, height, descriptor.useDepth(), Minecraft.ON_OSX)
                 : new MultiAttachmentRenderTarget(descriptor, width, height);
@@ -45,6 +58,7 @@ public final class PostProcessTargetPool {
                 descriptor.clearBlue(), descriptor.clearAlpha()
         );
         targets.put(descriptor.id(), new Entry(descriptor, target));
+        if (existing != null) existing.target().destroyBuffers();
         return target;
     }
 
@@ -55,13 +69,20 @@ public final class PostProcessTargetPool {
 
     public void release(ResourceLocation id) {
         RenderSystem.assertOnRenderThread();
+        if (this == INSTANCE) {
+            for (PostProcessTargetPool pool : DETACHED.values()) pool.release(id);
+        }
         Entry entry = targets.remove(id);
         if (entry != null) entry.target().destroyBuffers();
     }
 
     public void clear() {
         RenderSystem.assertOnRenderThread();
-        targets.values().forEach(entry -> entry.target().destroyBuffers());
+        if (this == INSTANCE) {
+            for (PostProcessTargetPool pool : DETACHED.values()) pool.clear();
+            DETACHED.clear();
+        }
+        for (Entry entry : targets.values()) entry.target().destroyBuffers();
         targets.clear();
     }
 

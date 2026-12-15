@@ -19,6 +19,7 @@ import java.util.Map;
 
 public class BoneTransformTBO implements AutoCloseable {
 
+    private static final int FLOATS_PER_BONE = BonePalettePacker.FLOATS_PER_BONE;
     private static final Transform IDENTITY = new Transform();
 
     @Getter
@@ -136,7 +137,18 @@ public class BoneTransformTBO implements AutoCloseable {
 
         long uploadStart = ModelProfiler.start();
 
-        stageTransforms();
+        if (currentVersion == skeletonVersion + 1 && !skeleton.isLastFullUpdate() && uploadCache != null) {
+            // Patch the persistent CPU palette. Each upload-ring slot still receives the complete pose.
+            uploadCache.clear();
+            skeleton.forEachChangedBone(skeletonVersion, bone -> {
+                int index = bone.getIndex();
+                uploadCache.position(index * FLOATS_PER_BONE);
+                putTransform(uploadCache, skeleton.getAbsoluteTransforms().getOrDefault(bone, IDENTITY), bindInverses[index]);
+            });
+            uploadCache.clear();
+        } else {
+            stageTransforms();
+        }
 
         skeletonVersion = currentVersion;
         if (ModelProfiler.enabled()) {
@@ -148,7 +160,7 @@ public class BoneTransformTBO implements AutoCloseable {
     }
 
     protected void ensureUploadCache() {
-        int requiredFloats = boneCount * BonePalettePacker.FLOATS_PER_BONE;
+        int requiredFloats = boneCount * FLOATS_PER_BONE;
         if (uploadCache != null && uploadCache.capacity() >= requiredFloats) {
             return;
         }

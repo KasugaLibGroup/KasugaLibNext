@@ -21,6 +21,7 @@ import java.util.*;
 @EventBusSubscriber(modid = Lattice.MODID, value = Dist.CLIENT)
 public final class CameraPerformanceTest {
     private static final boolean ENABLED = Boolean.getBoolean("lattice.testCameraPerformance");
+    private static final int FPS = Integer.getInteger("lattice.testCameraFps", 0);
     private static final int[] COUNTS = {0, 1, 2, 4, 0};
     private static final List<CameraHandle> CAMERAS = new ArrayList<>();
     private static final List<Map<String, Object>> RESULTS = new ArrayList<>();
@@ -59,6 +60,7 @@ public final class CameraPerformanceTest {
                 recording.stop(); recording.dump(directory.resolve("cameras-" + COUNTS[phase] + (phase == COUNTS.length - 1 ? "-repeat" : "") + ".jfr")); recording.close(); recording = null;
                 var sorted = FRAME_TIMES.stream().mapToDouble(n -> n / 1_000_000.0).sorted().toArray();
                 Map<String, Object> result = new LinkedHashMap<>();
+                result.put("targetFps", FPS);
                 result.put("extraCameras", COUNTS[phase]); result.put("frames", sorted.length); result.put("publishedFrames", published);
                 result.put("meanRenderMs", Arrays.stream(sorted).average().orElse(0));
                 result.put("p50RenderMs", sorted[sorted.length / 2]); result.put("p95RenderMs", sorted[(int)(sorted.length * 0.95)]);
@@ -71,7 +73,7 @@ public final class CameraPerformanceTest {
                     int index = CAMERAS.size();
                     var eye = mc.player.getEyePosition();
                     var pose = new WorldCameraView(eye.x, eye.y + 3, eye.z, mc.player.getYRot() + index * 90, 20, 0, 70, 1280, 720);
-                    var settings = new CameraRenderSettings(4, CameraRenderSettings.Quality.FANCY, CameraRenderSettings.Shader.disabled());
+                    var settings = new CameraRenderSettings(4, CameraRenderSettings.Quality.FANCY, CameraRenderSettings.Shader.disabled()).withFrameRate(FPS);
                     CAMERAS.add(MinecraftCameras.create("perf:camera-" + index, () -> pose, settings, frame -> published++));
                 }
                 phaseStart = now;

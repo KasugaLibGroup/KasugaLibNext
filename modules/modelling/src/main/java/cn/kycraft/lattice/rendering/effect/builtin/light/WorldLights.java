@@ -20,6 +20,20 @@ import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 public final class WorldLights {
     private static EffectRenderPipeline<WorldLight> pipeline;
     private static WorldLightRenderer renderer;
+    private static volatile VolumeQuality volumeQuality = new VolumeQuality(48, false);
+
+    /** Half resolution affects scattering only. Surface illumination always uses full resolution. */
+    public record VolumeQuality(int steps, boolean halfResolution) {
+        public VolumeQuality {
+            if (steps < 1 || steps > 128) throw new IllegalArgumentException("Expected 1..128 volume steps");
+        }
+    }
+
+    public static VolumeQuality volumeQuality() { return volumeQuality; }
+
+    public static void setVolumeQuality(VolumeQuality value) {
+        volumeQuality = java.util.Objects.requireNonNull(value);
+    }
 
     private WorldLights() {}
 

@@ -4,10 +4,12 @@ import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.logging.LogUtils;
+import cn.kycraft.lattice.rendering.effect.post.PostProcessTargetPool;
 import cn.kycraft.lattice.rendering.models.mc.backend.BackendInstance;
 import cn.kycraft.lattice.rendering.models.uml.framework.schedule.ModelRenderScheduling;
 import cn.kycraft.lattice.rendering.output.WorldCameraView;
 import cn.kycraft.lattice.rendering.output.camera.CameraRenderSettings;
+import cn.kycraft.lattice.rendering.output.camera.CameraCadence;
 import cn.kycraft.lattice.rendering.output.gl.FramebufferScope;
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
@@ -26,6 +28,9 @@ import java.util.function.BiConsumer;
 /** Sequential detached world views, rendered before the ordinary main view. */
 public final class MinecraftWorldViews {
     private static final LinkedHashMap<String, Registration> VIEWS = new LinkedHashMap<>();
+    // Replaced only on registration changes. A callback may close or open a view during iteration.
+    private static Registration[] snapshot = new Registration[0];
+    private static int nextOrdinal;
     private static Registration active;
     private static Object frameToken;
     private static ClientLevel sourceLevel;
@@ -59,6 +64,7 @@ public final class MinecraftWorldViews {
         if (VIEWS.containsKey(viewId)) throw new IllegalArgumentException("Duplicate view: " + viewId);
         Registration registration = new Registration(viewId, camera, settings, optionalPose);
         VIEWS.put(viewId, registration);
+        snapshot = VIEWS.values().toArray(Registration[]::new);
         return registration;
     }
 
@@ -82,7 +88,11 @@ public final class MinecraftWorldViews {
         RenderSystem.assertOnRenderThread();
         Minecraft mc = Minecraft.getInstance();
         if (frameToken != null) throw new IllegalStateException("Recursive world frame");
-        if (VIEWS.values().stream().noneMatch(v -> !v.closed && v.enabled && MinecraftFrameOutputs.hasOutputs(v.id))) {
+        Registration[] views = snapshot;
+        long now = views.length == 0 ? 0 : System.nanoTime();
+        int first = 0;
+        while (first < views.length && !views[first].due(now)) first++;
+        if (first == views.length) {
             main.run();
             return;
         }
@@ -90,8 +100,9 @@ public final class MinecraftWorldViews {
         sourceLevel = mc.level;
         lightUpdated = false;
         try {
-            for (Registration registration : VIEWS.values().toArray(Registration[]::new)) {
-                if (registration.closed || !registration.enabled || !MinecraftFrameOutputs.hasOutputs(registration.id)) continue;
+            for (int index = first; index < views.length; index++) {
+                Registration registration = views[index];
+                if (index != first && !registration.due(now)) continue;
                 registration.picking.clear();
                 WorldCameraView view;
                 try {
@@ -209,6 +220,7 @@ public final class MinecraftWorldViews {
     }
 
     public static final class Registration implements AutoCloseable {
+        private final CameraCadence cadence = new CameraCadence(nextOrdinal++);
         private final String id;
         private final Supplier<WorldCameraView> provider;
         private CameraRenderSettings settings;
@@ -223,12 +235,25 @@ public final class MinecraftWorldViews {
         private WorldViewFog fog = WorldViewFog.initial();
         private TextureTarget target;
         private boolean enabled = true;
+        private boolean dormant;
         private boolean closed;
         private Throwable failure;
 
         private Registration(String id, Supplier<WorldCameraView> provider, CameraRenderSettings settings, boolean optionalPose) {
             this.id = id; this.provider = provider; this.settings = settings; this.optionalPose = optionalPose;
         }
+        private boolean due(long now) {
+            if (!enabled || closed) return false;
+            if (!MinecraftFrameOutputs.hasOutputs(id)) {
+                if (!dormant && session != null) session.pause();
+                dormant = true;
+                return false;
+            }
+            if (dormant) cadence.reset();
+            dormant = false;
+            return cadence.due(now, settings.framesPerSecond());
+        }
+
         public String viewId() { return id; }
         public boolean isClosed() { return closed; }
         public java.util.Optional<Throwable> failure() { return java.util.Optional.ofNullable(failure); }
@@ -252,11 +277,16 @@ public final class MinecraftWorldViews {
             RenderSystem.assertOnRenderThread();
             if (closed) throw new IllegalStateException("Camera closed");
             Objects.requireNonNull(settings);
-            if (!this.settings.equals(settings)) { this.settings = settings; settingsChanged = true; }
+            if (this.settings.equals(settings)) return;
+            // Changing cadence alone keeps terrain, assets and shader sessions alive.
+            if (!this.settings.withFrameRate(settings.framesPerSecond()).equals(settings)) settingsChanged = true;
+            this.settings = settings;
+            cadence.reset();
         }
         public void setEnabled(boolean enabled) {
             RenderSystem.assertOnRenderThread();
             if (closed) throw new IllegalStateException("Camera closed");
+            if (enabled != this.enabled) cadence.reset();
             this.enabled = enabled;
             if (!enabled) picking.clear();
             if (!enabled && session != null) session.pause();
@@ -283,6 +313,7 @@ public final class MinecraftWorldViews {
             if (closed) return;
             closed = true;
             VIEWS.remove(id, this);
+            snapshot = VIEWS.values().toArray(Registration[]::new);
             if (active != this) {
                 try (var ignored = new FramebufferScope(MinecraftFrameOutputs.restorer())) {
                     release();
@@ -301,7 +332,9 @@ public final class MinecraftWorldViews {
         }
 
         private void release() {
+            cadence.reset();
             releaseSession();
+            PostProcessTargetPool.releaseView(id);
             if (target != null) { target.destroyBuffers(); target = null; }
             camera.reset();
         }

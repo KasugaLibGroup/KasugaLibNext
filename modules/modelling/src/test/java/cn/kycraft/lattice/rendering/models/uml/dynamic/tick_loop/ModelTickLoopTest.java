@@ -18,6 +18,8 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Set;
+import cn.kycraft.lattice.rendering.models.uml.dynamic.SkeletonInstance;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -142,6 +144,41 @@ class ModelTickLoopTest {
     }
 
     @Test
+    void sharedInputTransformDoesNotMakeSiblingPosesAlias() {
+        Bone root = new Bone("root", new Transform(), null);
+        Bone left = new Bone("left", new Transform(), null);
+        Bone right = new Bone("right", new Transform(), null);
+        root.setChildren(new Bone[]{left, right});
+        left.setParent(root);
+        right.setParent(root);
+        Bone[] bones = {root, left, right};
+        Skeleton skeleton = new Skeleton(bones, root, new Anchor[0], null, new Transform());
+        Model model = new Model(new Vertex[0], new Mesh[0], bones, skeleton,
+                new MaterialSet(List.of(), List.of()), MeshMode.TRIANGLES, null, null);
+
+        try (var instance = new ModelInstance(model, null, null, null, null, null)) {
+            var pose = instance.getSkeletonInstance();
+            var shared = new Transform().translate(1f, 0f, 0f);
+            assertTrue(pose.transform(left, shared));
+            assertTrue(pose.transform("right", shared));
+            pose.updateTransform();
+
+            assertTrue(pose.offset("left", new Vector3f(2f, 0f, 0f)));
+            pose.updateTransform();
+            assertFalse(pose.isLastFullUpdate());
+            assertEquals(Set.of(left), pose.getLastDirtyBones());
+            assertEquals(1f, shared.getPosition().x);
+            assertEquals(3f, pose.getAbsoluteTransforms().get(left).getPosition().x);
+            assertEquals(1f, pose.getAbsoluteTransforms().get(right).getPosition().x);
+
+            pose.setShouldUpdate(true);
+            pose.updateTransform();
+            assertEquals(3f, pose.getAbsoluteTransforms().get(left).getPosition().x);
+            assertEquals(1f, pose.getAbsoluteTransforms().get(right).getPosition().x);
+        }
+    }
+
+    @Test
     void anchorModulePublishesWorldTransformsOfBoundAnchors() {
         Bone root = new Bone("root", new Transform(), null);
         Bone child = new Bone("child", new Transform().translate(0f, 1f, 0f), null);
@@ -198,6 +235,41 @@ class ModelTickLoopTest {
                                        ModelTickLoop loop, float deltaTime) {}
             @Override public void destroy(Model model) {}
         };
+    }
+
+    @Test
+    void incrementalUpdatesKeepEarlierSnapshotsAndRejectForeignBones() {
+        Fixture f = fixture();
+        SkeletonInstance pose = f.instance().getSkeletonInstance();
+        Bone foreign = new Bone("child", new Transform(), null);
+        assertFalse(pose.transform(foreign, new Transform()));
+        assertFalse(pose.reset(foreign));
+        assertFalse(pose.transform((Bone) null, new Transform()));
+        assertTrue(pose.transform(f.child(), new Transform().translate(2, 0, 0)));
+        pose.updateTransform();
+        assertFalse(pose.isLastFullUpdate());
+        Set<Bone> snapshot = pose.getLastDirtyBones();
+        assertEquals(Set.of(f.child()), snapshot);
+        assertThrows(UnsupportedOperationException.class, snapshot::clear);
+        pose.transform(f.root(), new Transform().translate(3, 0, 0));
+        pose.updateTransform();
+        assertTrue(pose.isLastFullUpdate());
+        assertEquals(5f, pose.getAbsoluteTransforms().get(f.child()).transform().m30());
+        assertEquals(Set.of(f.child()), snapshot);
+    }
+
+    @Test
+    void pendingSlotsDoNotAccumulateOrOverwriteExternalTransforms() {
+        Fixture f = fixture();
+        ModelTickLoop loop = new ModelTickLoop(f.instance());
+        SkeletonInstance pose = f.instance().getSkeletonInstance();
+        Transform external = new Transform().translate(9, 0, 0);
+        pose.transform(f.child(), external);
+        loop.boneTransform(f.child()).setOffsetX(4);
+        loop.tick(.05f);
+        loop.tick(.05f);
+        assertEquals(4f, pose.getAbsoluteTransforms().get(f.child()).transform().m30());
+        assertEquals(9f, external.transform().m30());
     }
 
     private static Fixture fixture() {

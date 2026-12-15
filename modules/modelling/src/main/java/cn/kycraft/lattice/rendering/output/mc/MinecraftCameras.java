@@ -198,6 +198,7 @@ public final class MinecraftCameras {
                 public void close() { producer.close(); }
             }, new OwnedCamera.Output() {
                 public boolean isClosed() { return output.isClosed(); }
+                public void setReceiving(boolean receiving) { output.setReceiving(receiving); }
                 public void close() throws Exception { output.close(); }
             }, RenderSystem::assertOnRenderThread, () -> CAMERAS.remove(viewId, owner[0]));
             owner[0] = camera;
@@ -232,16 +233,22 @@ public final class MinecraftCameras {
         private final Consumer<OutputFrame<FrameTexture>> consumer;
         private cn.kycraft.lattice.rendering.output.FrameOutputRouter<FrameTexture>.Registration subscription;
         private boolean closed;
+        private boolean receiving = true;
         PlayerOutput(Consumer<OutputFrame<FrameTexture>> consumer) { this.consumer = consumer; setEnabled(true); }
         public void setEnabled(boolean enabled) {
             if (closed) throw new IllegalStateException("Player output closed");
             if (enabled) {
                 if (subscription == null) subscription = MinecraftFrameOutputs.open(FrameOutputMode.MIRROR, consumer);
+                subscription.setReceiving(receiving);
             } else if (subscription != null) {
                 var previous = subscription;
                 subscription = null;
                 try { previous.close(); } catch (Exception failure) { throw new IllegalStateException("Cannot pause player output", failure); }
             }
+        }
+        public void setReceiving(boolean receiving) {
+            this.receiving = receiving;
+            if (subscription != null) subscription.setReceiving(receiving);
         }
         public boolean isClosed() { return closed || (subscription != null && subscription.isClosed()); }
         public void close() throws Exception {

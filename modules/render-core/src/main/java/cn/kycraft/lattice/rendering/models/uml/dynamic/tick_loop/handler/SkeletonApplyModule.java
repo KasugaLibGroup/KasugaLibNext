@@ -4,7 +4,6 @@ import cn.kycraft.lattice.rendering.models.uml.dynamic.ModelInstance;
 import cn.kycraft.lattice.rendering.models.uml.dynamic.tick_loop.ModelTickLoop;
 import cn.kycraft.lattice.rendering.models.uml.dynamic.tick_loop.PendingTransform;
 import cn.kycraft.lattice.rendering.models.uml.dynamic.tick_loop.TransformLimitation;
-import cn.kycraft.lattice.rendering.models.uml.math.Transform;
 import cn.kycraft.lattice.rendering.models.uml.structure.Model;
 import cn.kycraft.lattice.rendering.models.uml.structure.skeleton.Bone;
 
@@ -31,17 +30,16 @@ public class SkeletonApplyModule implements ModelTickLoopModule {
     @Override
     public void tick(Model model, PendingTransform[] transforms, ModelTickLoop loop, float deltaTime) {
         ModelInstance instance = loop.getInstance();
-        // Alloc-free identity screening: only touched slots allocate a Transform.
         if (!transforms[0].isIdentity()) {
             instance.getSkeletonInstance().transformRoot(
-                    transforms[0].process(new Transform(), limitation));
+                    loop.processSlot(0, transforms[0], limitation));
         }
 
         Bone[] bones = model.getSkeleton().getBones();
         for (int i = 0; i < bones.length; i++) {
             PendingTransform pending = transforms[i + 1];
             if (pending.isIdentity()) continue;
-            instance.getSkeletonInstance().transform(bones[i], pending.process(new Transform(), limitation));
+            instance.getSkeletonInstance().transform(bones[i], loop.processSlot(i + 1, pending, limitation));
         }
     }
 

@@ -4,6 +4,7 @@ import cn.kycraft.lattice.rendering.models.mc.backend.transform.BoneTransformTBO
 import cn.kycraft.lattice.rendering.models.uml.backend.*;
 import cn.kycraft.lattice.rendering.models.uml.dynamic.ModelInstance;
 import cn.kycraft.lattice.rendering.models.uml.dynamic.SkeletonInstance;
+import cn.kycraft.lattice.rendering.models.uml.dynamic.tick_loop.ModelTickLoop;
 import cn.kycraft.lattice.rendering.models.uml.dynamic.morph.types.VertexPosMorph;
 import cn.kycraft.lattice.rendering.models.uml.math.Transform;
 import cn.kycraft.lattice.rendering.models.uml.structure.Model;
@@ -30,6 +31,7 @@ public class RenderPreparationBenchmark {
     private final Transform right = new Transform().rotate(-1, 3, -2, true);
     private ModelInstance instance;
     private final Vector3f offset = new Vector3f();
+    private ModelTickLoop loop;
     private final Matrix4f absolute = new Matrix4f().translation(2,3,4), inverse = new Matrix4f();
     private final Matrix3f normal = new Matrix3f();
     private final Vector3f min = new Vector3f(), max = new Vector3f();
@@ -61,8 +63,21 @@ public class RenderPreparationBenchmark {
         }
         instance=new ModelInstance(model,null,null,null,null,null);
         instance.update();
+        loop = new ModelTickLoop(instance);
         changes=new ElementChanges(count);dirty=new BitSet(count);
     }
+    @Benchmark public long tickLeaf() { return tick(1); }
+    @Benchmark public long tickTail() { return tick(32); }
+    @Benchmark public long tickAll() { return tick(count); }
+
+    private long tick(int touched) {
+        float offset = (++step & 1) == 0 ? .001f : .002f;
+        // Slot zero drives the model root, followed by the authored bones.
+        for (int i = count - touched + 1; i <= count; i++) loop.getTransforms()[i].setOffsetX(offset);
+        loop.tick(.05f);
+        return instance.getSkeletonInstance().getVersion();
+    }
+
     @Benchmark public void palettePacking(Blackhole sink) {
         palette.clear();for(int i=0;i<count;i++) BonePalettePacker.put(palette,absolute,inverse,normal);sink.consume(palette.get(3));
     }

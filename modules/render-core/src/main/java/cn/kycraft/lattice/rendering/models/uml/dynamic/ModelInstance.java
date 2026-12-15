@@ -1,6 +1,7 @@
 package cn.kycraft.lattice.rendering.models.uml.dynamic;
 
 import cn.kycraft.lattice.rendering.models.uml.dynamic.morph.MorphInstance;
+import cn.kycraft.lattice.rendering.models.uml.framework.schedule.AnimationLod;
 import cn.kycraft.lattice.rendering.models.uml.backend.DepthBias;
 import cn.kycraft.lattice.rendering.models.uml.backend.ModelLightingMode;
 import cn.kycraft.lattice.rendering.models.uml.dynamic.morph.MorphResult;
@@ -42,6 +43,11 @@ public class ModelInstance implements AutoCloseable {
     public static final float DEFAULT_AMBIENT_LIGHT_ENHANCEMENT = 1.5f;
 
     private final Model model;
+    private AnimationLod animationLod = AnimationLod.EVERY_FRAME;
+
+    public void setAnimationLod(AnimationLod policy) {
+        animationLod = Objects.requireNonNull(policy);
+    }
 
     private final SkeletonInstance skeletonInstance;
 

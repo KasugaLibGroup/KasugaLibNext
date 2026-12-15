@@ -223,8 +223,8 @@ public class RenderState {
 
     public static NativeImage getNormalMapDefaultImage(int width, int height) {
         NativeImage image = new NativeImage(width, height, false);
-        for (int x = 0; x < width; x++) {
-            for (int y = 0; y < height; y++) {
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
                 image.setPixelRGBA(x, y, 0xFFFF7F7F);  // (127, 127, 255, 255) = 0xFFFF7F7F
             }
         }
@@ -233,8 +233,8 @@ public class RenderState {
 
     public static NativeImage getSpecularMapDefaultImage(int width, int height) {
         NativeImage image = new NativeImage(width, height, false);
-        for (int x = 0; x < width; x++) {
-            for (int y = 0; y < height; y++) {
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
                 image.setPixelRGBA(x, y, 0x00000A0A);  // (10, 10, 0, 0) = 0x00000A0A
             }
         }
@@ -243,8 +243,8 @@ public class RenderState {
 
     public static NativeImage getTransparencyDefaultImage(int width, int height) {
         NativeImage image = new NativeImage(width, height, false);
-        for (int x = 0; x < width; x++) {
-            for (int y = 0; y < height; y++) {
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
                 image.setPixelRGBA(x, y, 0x00000000);  // (0, 0, 0, 0) = 0x00000000
             }
         }
