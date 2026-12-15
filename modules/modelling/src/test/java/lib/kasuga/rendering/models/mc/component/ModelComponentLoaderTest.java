@@ -46,7 +46,7 @@ class ModelComponentLoaderTest {
         assertEquals(snapshot,json);assertEquals(8,model.getVertices().length);
         var tip=model.getSkeleton().getBoneMap().get("tip");
         for(var vertex:model.getVertices()) {assertEquals(1,vertex.getBinding().getWeights().length);assertSame(tip,vertex.getBinding().getWeights()[0].getFirst());assertEquals(1,vertex.getBinding().getWeights()[0].getSecond(),1e-7);}
-        assertEquals(1,model.getSkeleton().getDynamics().ikChains().size());
+        assertEquals(1,model.getSkeleton().getIkRig().chains().size());
         JsonObject plain=snapshot.deepCopy();plain.remove("kasuga_lib");var old=new JEModelLoader("plain");old.registerProcessor("texture_layer",textureStub());
         assertEquals(1,old.load(id,plain).get(id).getSkeleton().getBones().length);
     }
@@ -121,7 +121,7 @@ class ModelComponentLoaderTest {
         assertEquals(0.625,model.getSkeleton().getBindingAbsolute(model.getSkeleton().getBoneMap().get("target")).getPosition().x,1e-6);
         var body=model.getSkeleton().getDynamics().physics().bodies().getFirst();assertEquals(5.0/16,body.position().x,1e-6);
         assertEquals(3.0/16,model.getSkeleton().getAnchor("emitter").getTransform().getPosition().x,1e-6);
-        assertFalse(model.getSkeleton().getDynamics().ikChains().isEmpty());
+        assertFalse(model.getSkeleton().getIkRig().chains().isEmpty());
         assertTrue(model.getMeshes().length > 0);
         assertEquals(0, model.getRenderMeshes().length);
         for(var vertex:model.getVertices())assertEquals(1,vertex.getBinding().getWeights()[0].getSecond(),1e-7);

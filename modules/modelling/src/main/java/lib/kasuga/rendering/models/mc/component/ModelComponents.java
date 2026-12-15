@@ -5,6 +5,7 @@ import lib.kasuga.rendering.models.uml.math.Transform;
 import lib.kasuga.rendering.models.uml.loaders.SkeletonBuilder;
 import lib.kasuga.rendering.models.uml.structure.skeleton.*;
 import lib.kasuga.rendering.models.uml.dynamic.physics.core.Frames;
+import lib.kasuga.rendering.models.uml.dynamic.ik.compat.*;
 import org.joml.Vector3f;
 import org.joml.Quaternionf;
 import org.joml.Vector4f;
@@ -217,7 +218,7 @@ public final class ModelComponents {
                     .mul(lib.kasuga.rendering.models.uml.math.QuaternionHelper.fromZYXDegrees(light.rotation()));
             if (skeleton.getAnchor(light.anchorName()) == null) skeleton.defineAnchor(light.anchorName(), bone, offset);
         }
-        List<SkeletonDynamics.IkChain> chains = new ArrayList<>();
+        List<IkLegacyChain> chains = new ArrayList<>();
         List<SkeletonDynamics.RigidBody> bodies = new ArrayList<>();
         List<SkeletonDynamics.Joint> joints = new ArrayList<>();
         Map<String,Integer> bodyIndices = new HashMap<>();
@@ -229,12 +230,12 @@ public final class ModelComponents {
                 Set<Bone> lineage = new HashSet<>();
                 for (Bone p = bones.get(id); p != null; p = p.getParent()) lineage.add(p);
                 if (lineage.contains(controller)) throw error("ik.target: must be outside driven chain");
-                List<SkeletonDynamics.IkLink> links = new ArrayList<>();
+                List<IkLegacyLink> links = new ArrayList<>();
                 for (JsonElement value : array(ik, "links")) {
                     JsonObject link = value.getAsJsonObject();
-                    SkeletonDynamics.RotationLimit limit = link.has("min") || link.has("max")
-                            ? new SkeletonDynamics.RotationLimit(radians(vector(link, "min", new Vector3f(-180))), radians(vector(link, "max", new Vector3f(180)))) : null;
-                    links.add(new SkeletonDynamics.IkLink(resolve(bones, string(link, "bone", "")), limit));
+                    IkLegacyRotationLimit limit = link.has("min") || link.has("max")
+                            ? new IkLegacyRotationLimit(radians(vector(link, "min", new Vector3f(-180))), radians(vector(link, "max", new Vector3f(180)))) : null;
+                    links.add(new IkLegacyLink(resolve(bones, string(link, "bone", "")), limit));
                 }
                 Bone child = bones.get(id);
                 for (int i = links.size()-1; i >= 0; i--) {
@@ -244,9 +245,9 @@ public final class ModelComponents {
                 for (Bone p = controller; p != null; p = p.getParent()) {
                     if (p == child) throw error("ik.target: cannot descend from a driven link");
                 }
-                chains.add(new SkeletonDynamics.IkChain(id, controller, bones.get(id), links, integer(ik, "iterations", 32),
+                chains.add(new IkLegacyChain(id, controller, bones.get(id), links, integer(ik, "iterations", 32),
                         number(ik, "tolerance", 0.01f, 0.000001f, 16)/16,
-                        (float)Math.toRadians(number(ik, "max_step", 45, 0, 180)), false, SkeletonDynamics.TargetMode.POSITION));
+                        (float)Math.toRadians(number(ik, "max_step", 45, 0, 180)), false, IkLegacyTargetMode.POSITION));
             }
             if (components.has("physics")) {
                 JsonObject p = object(components, "physics");
@@ -281,7 +282,7 @@ public final class ModelComponents {
                     skeleton.getBindingAbsolute(bones.get(id)).getPosition(),new Vector3f(),new Vector3f(),new Vector3f(),
                     min,max,new Vector3f(),vector(joint, "rotation_spring", new Vector3f())));
         }
-        List<SkeletonDynamics.DiamondConstraint> diamonds = new ArrayList<>();
+        List<IkLegacyDiamond> diamonds = new ArrayList<>();
         Set<String> diamondIds = new HashSet<>(), usedBranches = new HashSet<>();
         Set<String> chainIds = new HashSet<>();
         chains.forEach(chain -> chainIds.add(chain.name()));
@@ -292,13 +293,14 @@ public final class ModelComponents {
                     || !chainIds.contains(first) || !chainIds.contains(second)
                     || !usedBranches.add(first) || !usedBranches.add(second))
                 throw error("diamonds: invalid id or shared/missing branch");
-            diamonds.add(new SkeletonDynamics.DiamondConstraint(id, first, second,
+            diamonds.add(new IkLegacyDiamond(id, first, second,
                     integer(diamond, "iterations", 64), number(diamond, "tolerance", 0.01f, 0.000001f, 16)/16));
         }
-        skeleton.setDynamics(new SkeletonDynamics(new SkeletonDynamics.Physics(bodies,joints,new Vector3f(1),false,true,1,Set.of()),chains,diamonds));
+        skeleton.setDynamics(new SkeletonDynamics(new SkeletonDynamics.Physics(bodies,joints,new Vector3f(1),false,true,1,Set.of())));
+        if (!chains.isEmpty()) IkLegacyRigBuilder.mount(skeleton, new IkLegacyDefinition(chains, diamonds));
         var embeddedIk = EmbeddedIkReader.readComponents(source, skeleton);
         ikDiagnostics = embeddedIk.diagnostics();
-        skeleton.setIkRig(embeddedIk.rig().orElse(null));
+        embeddedIk.rig().ifPresent(skeleton::addIkRig);
     }
     private JsonObject definition(String id) { JsonObject b=definitions.get(id);if(b==null)throw error("missing bone id: "+id);return b; }
     private void installEmitterAnchors(Skeleton skeleton, Map<String, Bone> bones) {

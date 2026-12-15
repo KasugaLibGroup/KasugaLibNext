@@ -12,6 +12,7 @@ import lib.kasuga.rendering.models.uml.structure.basic.*;
 import lib.kasuga.rendering.models.uml.structure.material.MaterialSet;
 import lib.kasuga.rendering.models.uml.structure.skeleton.*;
 import lib.kasuga.rendering.models.uml.structure.skeleton.SkeletonDynamics.*;
+import lib.kasuga.rendering.models.uml.dynamic.ik.compat.*;
 import lib.kasuga.rendering.models.uml.typo.miku_miku_dance.MmdSkeletonDynamicsReader;
 import lib.kasuga.rendering.models.uml.typo.miku_miku_dance.data.bone.*;
 import lib.kasuga.rendering.models.uml.util.MeshMode;
@@ -152,7 +153,7 @@ class LegacyIkBaselineTest {
             int tab = line.indexOf('\t'); result.put(line.substring(0,tab),line.substring(tab+1));
         }); return result;
     }
-    private static String chain(Skeleton skeleton) { return skeleton.getDynamics().ikChains().getFirst().name(); }
+    private static String chain(Skeleton skeleton) { return skeleton.getIkRig().chains().getFirst().id(); }
     private static Skeleton arm(String kind) {
         boolean pmx = kind.startsWith("pmx");
         Bone root = bone("root",0,0,0), base = bone("base",0,0,0);
@@ -164,11 +165,11 @@ class LegacyIkBaselineTest {
         else { connect(base,mid); connect(mid,tip); }
         connect(root,base,controller);
         Skeleton skeleton = skeleton(single ? new Bone[]{root,base,tip,controller} : new Bone[]{root,base,mid,tip,controller},root);
-        RotationLimit limit = List.of("euler","composite").contains(kind)
-                ? new RotationLimit(new Vector3f(-.4f,-.2f,-.7f),new Vector3f(.4f,.2f,.7f)) : null;
-        IkJoint joint = switch(kind) {
-            case "hinge","composite" -> new Hinge(new Vector3f(0,0,1),new Vector3f(1,0,0),-1.2f,.3f);
-            case "rotor" -> new Rotor(.4f); default -> null;
+        IkLegacyRotationLimit limit = List.of("euler","composite").contains(kind)
+                ? new IkLegacyRotationLimit(new Vector3f(-.4f,-.2f,-.7f),new Vector3f(.4f,.2f,.7f)) : null;
+        IkLegacyJoint joint = switch(kind) {
+            case "hinge","composite" -> new IkLegacyHinge(new Vector3f(0,0,1),new Vector3f(1,0,0),-1.2f,.3f);
+            case "rotor" -> new IkLegacyRotor(.4f); default -> null;
         };
         SkeletonDynamicsBuilder builder;
         if (pmx) {
@@ -190,14 +191,16 @@ class LegacyIkBaselineTest {
             MmdSkeletonDynamicsReader.readIk(builder);
         } else {
             builder=new SkeletonDynamicsBuilder(skeleton);
-            List<IkLink> links = single ? List.of(new IkLink(base,limit,joint))
-                    : List.of(new IkLink(base,limit,joint),new IkLink(mid));
-            if (kind.equals("neutral")) links = List.of(new IkLink(base),new IkLink(mid,
-                    new RotationLimit(new Vector3f(0,0,-3),new Vector3f(0,0,-.0001f))));
-            if (kind.equals("replace")) builder.ik(new IkChain("arm",controller,tip,links,32,1e-4f,
-                    (float)Math.PI,true,TargetMode.POSITION));
-            else builder.ik(new IkChain("arm",controller,tip,links));
-            if (kind.equals("shared")) builder.ik(new IkChain("later",controller,tip,links));
+            List<IkLegacyLink> links = single ? List.of(new IkLegacyLink(base,limit,joint))
+                    : List.of(new IkLegacyLink(base,limit,joint),new IkLegacyLink(mid));
+            if (kind.equals("neutral")) links = List.of(new IkLegacyLink(base),new IkLegacyLink(mid,
+                    new IkLegacyRotationLimit(new Vector3f(0,0,-3),new Vector3f(0,0,-.0001f))));
+            List<IkLegacyChain> chains = new ArrayList<>();
+            if (kind.equals("replace")) chains.add(new IkLegacyChain("arm",controller,tip,links,32,1e-4f,
+                    (float)Math.PI,true,IkLegacyTargetMode.POSITION));
+            else chains.add(new IkLegacyChain("arm",controller,tip,links));
+            if (kind.equals("shared")) chains.add(new IkLegacyChain("later",controller,tip,links));
+            IkLegacyRigBuilder.mount(skeleton, new IkLegacyDefinition(chains, List.of()));
         }
         if(kind.equals("inherit")) builder.pose(new BonePoseConstraint(mid, new TransformInheritance(base,.3f,true,true),null));
         builder.attach(); return skeleton;
@@ -208,10 +211,13 @@ class LegacyIkBaselineTest {
         Bone b=bone("b-base",0,0,0),bm=bone("b-mid",-1,1,0),bt=bone("b-tip",-1,-1,0);
         connect(root,a,b,goal);connect(a,am);connect(am,at);connect(b,bm);connect(bm,bt);
         Skeleton skeleton=skeleton(new Bone[]{root,a,am,at,b,bm,bt,goal},root);
-        RotationLimit limit=locked?new RotationLimit(new Vector3f(),new Vector3f()):null;
-        new SkeletonDynamicsBuilder(skeleton).ik(new IkChain("a",goal,at,List.of(new IkLink(a,limit),new IkLink(am,limit))))
-                .ik(new IkChain("b",goal,bt,List.of(new IkLink(b,limit),new IkLink(bm,limit))))
-                .diamond(new DiamondConstraint("diamond","a","b",8,1e-4f)).attach(); return skeleton;
+        IkLegacyRotationLimit limit=locked?new IkLegacyRotationLimit(new Vector3f(),new Vector3f()):null;
+        new SkeletonDynamicsBuilder(skeleton).attach();
+        IkLegacyRigBuilder.mount(skeleton, new IkLegacyDefinition(List.of(
+                new IkLegacyChain("a",goal,at,List.of(new IkLegacyLink(a,limit),new IkLegacyLink(am,limit))),
+                new IkLegacyChain("b",goal,bt,List.of(new IkLegacyLink(b,limit),new IkLegacyLink(bm,limit)))),
+                List.of(new IkLegacyDiamond("diamond","a","b",8,1e-4f))));
+        return skeleton;
     }
     private static Skeleton skeleton(Bone[] bones,Bone root) { return new Skeleton(bones,root,new Anchor[0],null,new Transform()); }
     private static Bone bone(String name,float x,float y,float z) { return new Bone(name,new Transform().translate(x,y,z),null); }
