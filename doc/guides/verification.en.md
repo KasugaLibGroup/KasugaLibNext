@@ -21,15 +21,33 @@ Local PMX/glTF asset tests also depend on a local fixture, so a skipped result f
 `renderingReleaseCheck` covers Gradle plugin tests, shader tests/assemble, shader-graal check/assemble, render-core/render-opengl assemble, the modelling JVM tests, contentTesting compilation and the jar/source/javadoc artifacts, plus library assemble.
 That task is not the same as running a real Minecraft world or running every standalone GL regression.
 
+## Animation logic benchmarks
+
+```sh
+./gradlew :modules:modelling:modelBench '-PlatticeBenchmark=.*(ClipTick|StateMachine)Benchmark.*'
+```
+
+`ClipTickBenchmark` measures the same 64-bone loop with no pose consumer, a direct pose sink, and a pose evaluator.
+`StateMachineBenchmark` runs ticks and events with 0 or 32 persistent variables.
+Compare time and allocation per operation in `modules/modelling/build/reports/jmh/results.json`.
+
 ## Standalone OpenGL Harness
 
 ```sh
 ./gradlew :modules:modelling:renderGlTest
 ./gradlew :modules:modelling:renderPreview
 ./gradlew :modules:modelling:renderBench
+./gradlew :modules:modelling:renderBench -PlatticeRenderScene=lights \
+  -PlatticeRenderWidth=1920 -PlatticeRenderHeight=1080 \
+  -PlatticeRenderWarmup=45 -PlatticeRenderFrames=200
 ```
 
 These tasks start a standalone OpenGL context. Shaders, upload, framebuffer, GPU readback and timer queries run on the current platform; they do not by themselves prove the same results on Minecraft, Sodium/Iris or another platform. For cloud-field scene selection see [Volumetric clouds API](../reference/volumetric-clouds.md).
+
+The `lights` benchmark times full-resolution point, area, volume and mixed lighting draws with `GL_TIME_ELAPSED`.
+Uploads and readback run outside the timer. Each case records GPU P50/P95, the size of the tile data in bytes
+(zero for direct iteration) and a SHA-256 of the last floating-point RGBA frame in
+`modules/modelling/build/reports/renderHarness/bench/report.json`. Compare hashes on the same GPU and driver.
 
 ## Development Client
 

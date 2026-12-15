@@ -22,16 +22,34 @@
 modelling JVM 测试、contentTesting 编译及 jar/source/javadoc 产物，以及 library assemble。
 该任务不等于运行真实 Minecraft 世界或执行全部独立 GL 回归。
 
+## 动画逻辑基准
+
+```sh
+./gradlew :modules:modelling:modelBench '-PlatticeBenchmark=.*(ClipTick|StateMachine)Benchmark.*'
+```
+
+`ClipTickBenchmark` 使用同一段 64 骨骼循环动画，分别测量纯逻辑更新、直接输出姿态和求值器输出。
+`StateMachineBenchmark` 比较 0 个与 32 个持久参数下的逐 tick 更新和事件处理。
+耗时和每次操作的分配量见 `modules/modelling/build/reports/jmh/results.json`。
+
 ## 独立 OpenGL harness
 
 ```sh
 ./gradlew :modules:modelling:renderGlTest
 ./gradlew :modules:modelling:renderPreview
 ./gradlew :modules:modelling:renderBench
+./gradlew :modules:modelling:renderBench -PlatticeRenderScene=lights \
+  -PlatticeRenderWidth=1920 -PlatticeRenderHeight=1080 \
+  -PlatticeRenderWarmup=45 -PlatticeRenderFrames=200
 ```
 
 这些任务启动独立 OpenGL 上下文。shader、上传、framebuffer、GPU 读回与时间查询在当前平台执行，
 不自动证明 Minecraft、Sodium/Iris 或其他平台的相同结果。云场场景选择见 [体积云 API](../reference/volumetric-clouds.md)。
+
+`lights` 用 `GL_TIME_ELAPSED` 测量全分辨率点光源、面光源、体积光和混合光照的绘制耗时。
+上传和读回放在计时区间外。`modules/modelling/build/reports/renderHarness/bench/report.json`
+按场景记录 GPU P50/P95、分块数据字节数（直接遍历为 0）以及最后一帧浮点 RGBA 的 SHA-256。
+请在同一 GPU 和驱动上比较哈希值。
 
 ## 开发客户端
 
