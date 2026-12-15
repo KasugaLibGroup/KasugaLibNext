@@ -502,7 +502,9 @@ dependencies {
     // the non-resolvable flatDir coordinates to downstream consumers.
     if (providers.gradleProperty('kasugaRendererMods').getOrElse('true').toBoolean()) {
         localRuntime("libs:iris:neoforge-mc1.21.1-1.8.14-beta.1")
-        localRuntime("libs:sodium:neoforge-mc1.21.1-0.8.14-beta.2")
+        // Use the mod jar directly: flatDir would resolve the installer shell jar (no
+        // net.caffeinemc.mods.sodium.api classes), which breaks Iris mixins at startup.
+        localRuntime files('libs/sodium-neoforge-mc1.21.1-0.8.14-beta.2-mod.jar')
     }
 }
 
