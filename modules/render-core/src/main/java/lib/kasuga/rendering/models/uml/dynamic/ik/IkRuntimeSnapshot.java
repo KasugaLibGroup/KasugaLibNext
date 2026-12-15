@@ -10,7 +10,8 @@ import java.util.Map;
  * 已提交 correction），但不含 frame 输入、求解 scratch、provider/solver 实例或 Bone。
  *
  * <p>本类型构造后不可变、无宿主引用，可跨模型或实例恢复。位置单位 block，朝向为无量纲单位
- * quaternion；correction 的 scale 始终由 authored pose 拥有，快照不复制 scale。</p>
+ * quaternion；correction 的 scale 始终由 authored pose 拥有，快照不复制 scale。correction 始终保存完整四元数，单轴和多轴姿态使用同一值格式；
+ * 恢复时按当前 BIND 关节帧选择欧拉等价分支并逐轴投影，不持久化 FREE 轴的圈数。</p>
  *
  * <p>键语义：{@code persistentTargets} 使用定义中的原始 target ID；{@code
  * persistentChainOverrides} 与 {@code chainEnabled} 使用绑定后的有效 chain ID（含

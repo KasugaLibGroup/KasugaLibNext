@@ -86,7 +86,7 @@ public final class IkCapabilityRequirements {
             required.add(IkCapability.PER_AXIS_DOF);
             required.add(switch (joint.resolveDof().kind()) {
                 case REVOLUTE -> IkCapability.HINGE;
-                case SPHERICAL -> IkCapability.FREE_ROTATION;
+                case SPHERICAL -> IkCapability.SPHERICAL;
                 case FIXED -> IkCapability.FIXED_JOINT;
                 default -> throw new IllegalArgumentException("unexpected explicit rotation DOF kind");
             });

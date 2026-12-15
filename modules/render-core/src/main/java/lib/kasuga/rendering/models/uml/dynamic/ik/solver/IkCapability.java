@@ -22,6 +22,8 @@ public enum IkCapability {
     HINGE,
     /** Explicit per-axis authorization, independently of the joint type preset. */
     PER_AXIS_DOF,
+    /** Two or three BIND joint-frame Euler rotation variables with independent hard limits. */
+    SPHERICAL,
     /** cone 限制的 rotor 家族。 */
     ROTOR,
     /** cone + twist 限制。 */

@@ -96,6 +96,8 @@ public record IkDiagnostic(
         /** 绑定算法在提供的 registry 中没有 provider。 */
         SOLVER_UNAVAILABLE,
         /** 成功绑定但 runtime 当前不支持的组合（例如 diamond 组）。 */
-        NOT_IMPLEMENTED
+        NOT_IMPLEMENTED,
+        /** Non-blocking warning: spherical Euler Y includes a rank singularity. */
+        GIMBAL_LOCK
     }
 }

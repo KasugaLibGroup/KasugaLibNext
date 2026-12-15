@@ -15,7 +15,7 @@ import lib.kasuga.rendering.models.uml.dynamic.ik.binding.BoundIkChain;
 import lib.kasuga.rendering.models.uml.structure.skeleton.Bone;
 
 /**
- * 单链纯 HINGE 的耦合 DLS 求解器。
+ * 单链 REVOLUTE/SPHERICAL 的耦合 DLS 求解器。
  *
  * <p>每一步在 solve-space 同时处理位置与朝向误差：</p>
  * <pre>
@@ -26,7 +26,7 @@ import lib.kasuga.rendering.models.uml.structure.skeleton.Bone;
  * <p>位置行按 block、朝向行乘以 characteristicLength 化为 block 量纲，任务 mask && weight&gt;0
  * 决定实际行；variableScales 缩放参数列。阻尼通过正规方程对角加载
  * {@code (damping * characteristicLength)^2} 实现，不做显式矩阵求逆。解出增量后统一按
- * maxRotationStep 限制单关节角步长，并按 maxTranslationStep 限制预测/实际 effector 笛卡尔步长，
+ * maxRotationStep 限制每关节旋转变量增量的 L2 模长，并按 maxTranslationStep 限制 effector 步长，
  * 再做有界回溯线搜索，只在加权误差单调下降时接受。</p>
  *
  * <p>工作量单位：一次完整链 FK 为 1 个 work unit。每次 DLS 迭代的线性化预留 1 个，每个线搜索
@@ -404,7 +404,7 @@ final class DlsSolver implements IkSolver {
     private static double stepFactor(DlsChainKinematics kinematics, DlsChainKinematics.Sample sample,
             double[] delta, SolverSettings settings, boolean positionActive) {
         double factor = 1d;
-        double largest = maxAbs(delta);
+        double largest = kinematics.maxRotationIncrement(delta);
         // maxRotationStep == 0 means no joint may move, mirroring the Caliko per-step clamp.
         if (largest > settings.maxRotationStep()) {
             factor = settings.maxRotationStep() / largest;
@@ -500,7 +500,7 @@ final class DlsSolver implements IkSolver {
         for (int index = 0; index < kinematics.jointCount(); index++) {
             Bone bone = chain.links().get(index);
             candidate.setCorrection(bone,
-                    kinematics.model(index).correction(kinematics.baseLocal(index), angles[kinematics.dofOffset(index)]));
+                    kinematics.model(index).correction(kinematics.baseLocal(index), angles, kinematics.dofOffset(index)));
         }
         candidate.refreshFrom(chain.root());
     }

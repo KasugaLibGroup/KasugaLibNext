@@ -175,7 +175,27 @@ public final class IkRigBinder {
         for (ResolvedChain chain : resolved) {
             chains.add(chain.bound());
         }
-        return IkBindResult.success(new BoundIkRig(definition, skeleton, roleMap, chains));
+        List<IkDiagnostic> warnings = new ArrayList<>();
+        for (ChainDefinition chain : definition.chains()) {
+            for (int i = 0; i < chain.links().size(); i++) {
+                JointDefinition joint = chain.links().get(i);
+                if (!isSpherical(joint)) { continue; }
+                boolean singularY = joint.dof() == null;
+                if (joint.dof() != null && joint.dof().rotation() != null) {
+                    var y = joint.dof().rotation().y();
+                    float halfPi = (float) (Math.PI / 2d);
+                    singularY = y.state() == lib.kasuga.rendering.models.uml.dynamic.ik.DofState.FREE
+                            || (y.state() == lib.kasuga.rendering.models.uml.dynamic.ik.DofState.LIMITED
+                            && (y.min() <= -halfPi || y.max() >= halfPi));
+                }
+                if (singularY) {
+                    warnings.add(new IkDiagnostic(IkDiagnostic.Severity.WARNING, IkDiagnostic.Code.GIMBAL_LOCK,
+                            "$.chains[" + chain.id() + "].links[" + i + "].dof.rotation.y",
+                            "SPHERICAL Y includes +/-90 degrees: Euler Jacobian may lose rank; limits remain unchanged"));
+                }
+            }
+        }
+        return new IkBindResult(Optional.of(new BoundIkRig(definition, skeleton, roleMap, chains)), warnings);
     }
 
     // ------------------------------------------------------------------
@@ -449,16 +469,20 @@ public final class IkRigBinder {
         return new ChainResolution(new ResolvedChain(bound, target, drivers), null);
     }
 
+    private static boolean isSpherical(JointDefinition joint) {
+        return joint.resolveDof().kind() == DofKind.SPHERICAL
+                && joint.reference() == lib.kasuga.rendering.models.uml.dynamic.ik.JointReference.BIND;
+    }
+
     /**
-     * 单位：无。含 HINGE 的 rig 只支持有限、仿射、正统一 scale 且无 shear/reflection 的完整
-     * rig/root/ancestor 帧：Skeleton transform、从 Skeleton root 到每个 HINGE Bone 的所有局部变换。
-     * 只检查 HINGE 链，不改变 free/legacy Caliko 的既有接受范围。
+     * BIND-reference REVOLUTE/SPHERICAL 的完整 rig/root/ancestor 帧必须有限、仿射、
+     * 正统一 scale 且无 shear/reflection；保留 INPUT free/legacy Caliko 的既有接受范围。
      */
     private static IkDiagnostic checkHingeGeometry(Skeleton skeleton, ChainDefinition chain,
             Map<String, Bone> roleMap, String path) {
         boolean hasHinge = false;
         for (JointDefinition joint : chain.links()) {
-            if (joint.resolveDof().kind() == DofKind.REVOLUTE) {
+            if (joint.resolveDof().kind() == DofKind.REVOLUTE || isSpherical(joint)) {
                 hasHinge = true;
                 break;
             }
@@ -474,7 +498,7 @@ public final class IkRigBinder {
         }
         Set<Bone> checked = identitySet();
         for (JointDefinition joint : chain.links()) {
-            if (joint.resolveDof().kind() != DofKind.REVOLUTE) {
+            if (joint.resolveDof().kind() != DofKind.REVOLUTE && !isSpherical(joint)) {
                 continue;
             }
             Bone bone = roleMap.get(joint.role());
@@ -546,12 +570,12 @@ public final class IkRigBinder {
                 if (link.dof().translation() != null) {
                     return unsupported(path, "translation DOF is not supported on role '" + link.role() + "'");
                 }
-                if (link.resolveDof().kind() != DofKind.REVOLUTE) {
+                if (link.resolveDof().kind() != DofKind.REVOLUTE && !isSpherical(link)) {
                     return unsupported(path, "joint type " + link.resolveDof().kind() + " on role '" + link.role()
                             + "' is not validated by the core runtime yet");
                 }
             }
-            if (link.resolveDof().kind() == DofKind.REVOLUTE) {
+            if (link.resolveDof().kind() == DofKind.REVOLUTE || isSpherical(link)) {
                 if (link.reference() != lib.kasuga.rendering.models.uml.dynamic.ik.JointReference.BIND) {
                     return unsupported(path, "HINGE joint on role '" + link.role()
                             + "' requires BIND reference; INPUT is not supported");

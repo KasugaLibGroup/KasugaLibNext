@@ -45,7 +45,8 @@ class DlsValidationTest {
                 IkCapability.POSITION, IkCapability.COUPLED_POSE, IkCapability.HINGE,
                 IkCapability.BIND_REFERENCE, IkCapability.JOINT_FRAME,
                 IkCapability.PARTIAL_POSITION_MASK, IkCapability.EFFECTOR_OFFSET)));
-        assertFalse(capabilities.contains(IkCapability.FREE_ROTATION));
+        assertTrue(capabilities.contains(IkCapability.FREE_ROTATION));
+        assertTrue(capabilities.contains(IkCapability.SPHERICAL));
         assertFalse(capabilities.contains(IkCapability.LEGACY_EULER));
         assertFalse(capabilities.contains(IkCapability.TERMINAL_JOINT));
     }

@@ -12,15 +12,15 @@ import lib.kasuga.rendering.models.uml.dynamic.ik.binding.BoundIkChain;
 /**
  * {@code kasuga:dls} 单链耦合位姿 provider。
  *
- * <p>首版范围是一条串行 BIND-reference HINGE 链：无 terminal、无 diamond、无 PRISMATIC/ROTOR。
+ * <p>支持一条串行 BIND-reference REVOLUTE/SPHERICAL 链：无 terminal、无 diamond、无 PRISMATIC/ROTOR。
  * 它真实执行 position 与 orientation 的耦合 Jacobian 求解，因此同时声明 POSITION 与
  * COUPLED_POSE；一个完整或部分位置 mask、非零 effectorOffset、非 identity joint frame 都在
  * restore 的 FK/Jacobian 中处理，所以声明 PARTIAL_POSITION_MASK、EFFECTOR_OFFSET 与 JOINT_FRAME。
- * 未声明的 FREE_ROTATION、LEGACY 家族与 TERMINAL_JOINT 等组合在 bind 阶段由能力检查拒绝。</p>
+ * INPUT-reference FREE_ROTATION、LEGACY 家族与 TERMINAL_JOINT 等组合在 bind 阶段由能力检查拒绝。</p>
  *
  * <p>支持的 {@code seedStrategy}：</p>
  * <ul>
- *   <li>{@code current}（推荐）：从当前输入姿态（runtime 已提交的 correction）提取每个 hinge 角，
+ *   <li>{@code current}（推荐）：从当前输入姿态（runtime 已提交的 correction）提取每个旋转变量，
  *       投影进硬限位；</li>
  *   <li>{@code bind}：所有 q=0 并投影进硬限位；</li>
  *   <li>{@code previous}：兼容名称，与 {@code current} 同义。它不读私有失败尝试缓存；上次尝试若未
@@ -56,6 +56,8 @@ public final class DlsSolverProvider implements IkSolverProvider {
             IkCapability.POSITION,
             IkCapability.COUPLED_POSE,
             IkCapability.HINGE,
+            IkCapability.SPHERICAL,
+            IkCapability.FREE_ROTATION,
             IkCapability.PER_AXIS_DOF,
             IkCapability.BIND_REFERENCE,
             IkCapability.JOINT_FRAME,
@@ -68,7 +70,7 @@ public final class DlsSolverProvider implements IkSolverProvider {
     }
 
     /**
-     * 单位：无。链形状与设置是否落在本 provider 的首版范围。返回 null 表示通过；否则返回面向
+     * 单位：无。链形状与设置是否落在本 provider 的支持范围。返回 null 表示通过；否则返回面向
      * 诊断的说明，绑定和创建阶段共用同一判定。
      */
     public static String validate(ChainDefinition chain) {
@@ -84,12 +86,12 @@ public final class DlsSolverProvider implements IkSolverProvider {
                 return "kasuga:dls translation DOF is not supported on role '" + link.role() + "'";
             }
             var resolved = link.resolveDof();
-            if (resolved.kind() != DofKind.REVOLUTE) {
-                return "kasuga:dls only drives REVOLUTE links, found " + resolved.kind()
+            if (resolved.kind() != DofKind.REVOLUTE && resolved.kind() != DofKind.SPHERICAL) {
+                return "kasuga:dls only drives REVOLUTE/SPHERICAL links, found " + resolved.kind()
                         + " on role '" + link.role() + "'";
             }
             if (link.reference() != JointReference.BIND) {
-                return "kasuga:dls requires BIND reference hinges, role '" + link.role()
+                return "kasuga:dls requires BIND reference rotation joints, role '" + link.role()
                         + "' uses " + link.reference();
             }
             dofs += resolved.activeCount();

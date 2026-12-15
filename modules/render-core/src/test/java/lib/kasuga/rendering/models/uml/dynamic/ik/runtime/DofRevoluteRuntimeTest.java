@@ -92,10 +92,9 @@ class DofRevoluteRuntimeTest {
         assertEquals(1.5f, limited.projectAngle(2f, 0f), 0f);
     }
 
-    @Test void sphericalLockedAndTranslationChannelsAreRejectedAtBindAndRuntimeCreation() {
+    @Test void lockedAndTranslationChannelsAreRejectedAtBindAndRuntimeCreation() {
         var single = new RotationDofLimits(LOCKED, LOCKED, LIMITED);
         for (JointDefinition first : List.of(
-                explicit(JointType.FREE_ROTATION, new RotationDofLimits(FREE, FREE, LOCKED), null, false),
                 explicit(JointType.FREE_ROTATION, new RotationDofLimits(LOCKED, LOCKED, LOCKED), null, false),
                 explicit(JointType.HINGE, new RotationDofLimits(LOCKED, LOCKED, LOCKED), null, false),
                 explicit(JointType.FREE_ROTATION, single, new TranslationDofLimits(LOCKED, LOCKED, LOCKED), false))) {
@@ -139,7 +138,7 @@ class DofRevoluteRuntimeTest {
         var tooMany = new ChainDefinition("large", "j0", joints, "tip", null, null, "goalTarget", settings, null, null);
         assertTrue(DlsSolverProvider.validate(tooMany).contains("at most 32"));
         var sphere = asset(explicit(JointType.FREE_ROTATION, new RotationDofLimits(FREE, FREE, LOCKED), null, false));
-        assertTrue(DlsSolverProvider.validate(sphere.chains().get(0)).contains("SPHERICAL"));
+        assertNull(DlsSolverProvider.validate(sphere.chains().get(0)));
         var first = explicit(JointType.HINGE, new RotationDofLimits(LOCKED, LOCKED, LIMITED), null, false);
         var definition = asset(first);
         var mismatched = new ChainDefinition("arm", "j1", definition.chains().get(0).links(), "tip", null, null,
