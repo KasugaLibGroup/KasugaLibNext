@@ -4,6 +4,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.logging.LogUtils;
 import cn.kycraft.lattice.Lattice;
 import cn.kycraft.lattice.rendering.output.FrameOutputMode;
+import cn.kycraft.lattice.rendering.output.FrameOutputRouter;
 import cn.kycraft.lattice.rendering.output.WorldCameraView;
 import cn.kycraft.lattice.rendering.output.camera.CameraHandle;
 import cn.kycraft.lattice.rendering.output.camera.CameraAnimationPlayer;
@@ -60,8 +61,10 @@ public final class MinecraftFrameWindows {
         for (var output : WINDOWS.toArray(WindowOutput[]::new)) {
             try {
                 if (output.display.closeRequested() || output.sourceClosed()) output.close();
-                else if (output instanceof WindowCamera window && window.picking != null)
-                    window.picking.dispatch();
+                else {
+                    output.refreshDemand();
+                    if (output instanceof WindowCamera window && window.picking != null) window.picking.dispatch();
+                }
             } catch (Exception failure) { LogUtils.getLogger().error("Camera preview event failed", failure); }
         }
     }
@@ -86,6 +89,24 @@ public final class MinecraftFrameWindows {
         protected final FramePreviewWindow display;
         protected AutoCloseable source;
         private boolean closed;
+        private boolean enabled = true;
+        private boolean receiving = true;
+
+        public void setOutputEnabled(boolean enabled) {
+            RenderSystem.assertOnRenderThread();
+            if (closed) throw new IllegalStateException("Window closed");
+            this.enabled = enabled;
+            refreshDemand();
+        }
+
+        private void refreshDemand() {
+            boolean needed = enabled && display.needsFrame();
+            if (needed == receiving) return;
+            if (source instanceof CameraHandle camera) camera.setOutputEnabled(needed);
+            else if (source instanceof FrameOutputRouter<?>.Registration output) output.setReceiving(needed);
+            receiving = needed;
+        }
+
         private WindowOutput(FramePreviewWindow.Options options) {
             if (HeadlessClient.egl()) throw new IllegalStateException("Native preview windows require a display server; EGL headless exports through FBO consumers");
             long parent = Minecraft.getInstance().getWindow().getWindow();
@@ -100,7 +121,7 @@ public final class MinecraftFrameWindows {
         public void resize(int width, int height) { RenderSystem.assertOnRenderThread(); display.resize(width, height); }
         public void requestClose() { RenderSystem.assertOnRenderThread(); display.requestClose(); }
         protected boolean sourceClosed() {
-            return source instanceof cn.kycraft.lattice.rendering.output.FrameOutputRouter<?>.Registration output && output.isClosed();
+            return source instanceof FrameOutputRouter<?>.Registration output && output.isClosed();
         }
         @Override public void close() throws Exception {
             RenderSystem.assertOnRenderThread();

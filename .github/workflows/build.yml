@@ -115,7 +115,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          jar_file=$(find build/modelling-base -name 'lattice-modelling-*.jar' | head -n1)
+          # Only the shaded jar includes the rendering modules. The base artifact
+          # also contains the thin, sources and Javadoc jars.
+          shopt -s nullglob
+          jars=(build/modelling-base/lattice-modelling-*-all.jar)
+          if (( ${#jars[@]} != 1 )); then
+            echo "Expected one shaded modelling jar, found ${#jars[@]}" >&2
+            exit 1
+          fi
+          jar_file=${jars[0]}
           echo "Merging native libraries into ${jar_file}"
           # Native artifacts are downloaded under build/box3d-universal/native/<classifier>/,
           # and the runtime looks them up at /native/<os>-<arch>/<lib>, so the "native"
@@ -123,14 +131,20 @@ jobs:
           jar uf "${jar_file}" -C build/box3d-universal .
           mv "${jar_file}" build/lattice-modelling-universal.jar
 
-      - name: Verify native libraries are inside the universal jar
+      - name: Verify rendering code, shader and native libraries in the universal jar
         shell: bash
         run: |
           set -euo pipefail
-          found=$(jar tf build/lattice-modelling-universal.jar | grep -cE '^native/.+\.(dll|so|dylib)$')
-          echo "Native libraries bundled: ${found}"
-          test "${found}" -ge 3
-          jar tf build/lattice-modelling-universal.jar | grep -E '^native/.+\.(dll|so|dylib)$' | sort
+          entries=build/universal-entries.txt
+          jar tf build/lattice-modelling-universal.jar > "$entries"
+          grep -Fx 'META-INF/neoforge.mods.toml' "$entries"
+          grep -Fx 'cn/kycraft/lattice/rendering/effect/builtin/light/WorldLightRenderer.class' "$entries"
+          grep -Fx 'cn/kycraft/lattice/rendering/lighting/LightTiles.class' "$entries"
+          grep -Fx 'cn/kycraft/lattice/rendering/models/uml/backend/gpu/buf/tbo/TBOBuffer.class' "$entries"
+          grep -Fx 'assets/lattice/shaders/core/lighting/world_lights.fsh' "$entries"
+          grep -Ex 'native/linux-[^/]+/liblattice_box3d\.so' "$entries"
+          grep -Ex 'native/macos-[^/]+/liblattice_box3d\.dylib' "$entries"
+          grep -Ex 'native/windows-[^/]+/lattice_box3d\.dll' "$entries"
 
       - name: Upload universal modelling jar
         uses: actions/upload-artifact@v4

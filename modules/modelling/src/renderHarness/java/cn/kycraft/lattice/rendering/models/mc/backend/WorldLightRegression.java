@@ -1,6 +1,7 @@
 package cn.kycraft.lattice.rendering.models.mc.backend;
 
 import cn.kycraft.lattice.rendering.lighting.LightBuffer;
+import cn.kycraft.lattice.rendering.lighting.LightTiles;
 import cn.kycraft.lattice.rendering.lighting.LightSource;
 import cn.kycraft.lattice.rendering.models.uml.backend.gpu.buf.tbo.TBOBuffer;
 import org.joml.Matrix4f;
@@ -28,7 +29,7 @@ final class WorldLightRegression {
     static void run(Path output) throws Exception {
         int vertices = GL15.glGenBuffers();
         try (GlFixture fixture = new GlFixture();
-             TBOBuffer lights = new TBOBuffer(() -> 8, LightBuffer.BYTES_PER_LIGHT * 4L, GL15.GL_DYNAMIC_DRAW)) {
+             TBOBuffer lights = new TBOBuffer(() -> 8, LightBuffer.BYTES_PER_LIGHT * 64L, GL15.GL_DYNAMIC_DRAW)) {
             int program = fixture.program(resource(ROOT + ".vsh"), resource(ROOT + ".fsh"));
             GL20.glUseProgram(program);
             GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, vertices);
@@ -66,6 +67,15 @@ final class WorldLightRegression {
             image(output.resolve("world-light-point-strong.png"), WIDTH, HEIGHT, stronger);
             identical(baseline, draw(program, lights, target, depth, point.toBuilder().intensity(0).build()), "Disabled light");
             identical(baseline, draw(program, lights, target, depth, point.toBuilder().range(1).build()), "Range cutoff");
+            LightSource[] overlapping = new LightSource[32];
+            Arrays.fill(overlapping, point);
+            overlapping[0] = point.toBuilder().intensity(0).build();
+            float[] generic = draw(program, lights, target, depth, overlapping);
+            integer(program, "PointLightsOnly", 1);
+            identical(generic, draw(program, lights, target, depth, overlapping), "Direct point-light path");
+            identical(baseline, draw(program, lights, target, depth(fixture, projection, 100), overlapping),
+                    "Points must not illuminate sky pixels");
+            integer(program, "PointLightsOnly", 0);
             LightSource panel = LightSource.area(0, 0, -4, 3, 1).temperature(4500).intensity(12).range(8).build();
             identical(baseline, draw(program, lights, target, depth, panel), "Back of one-sided panel");
             float[] area = draw(program, lights, target, depth, panel.toBuilder().rotation(180, 0).build());
@@ -85,6 +95,26 @@ final class WorldLightRegression {
             float[] reversed = draw(program, lights, target, depth, volume, panel.toBuilder().rotation(180, 0).build(), point);
             identical(combined, reversed, "Light insertion order changed output");
             identical(baseline, draw(program, lights, target, depth), "Light removal did not restore scene");
+            LightSource smallVolume = volume.toBuilder().position(0, 0, -5.75).range(.45f).build();
+            float[] single = draw(program, lights, target, depth, smallVolume);
+            require(center(single, 2) > .13, "Single local volume did not illuminate the surface");
+            identical(single, drawTiled(program, lights, target, depth, projection, smallVolume),
+                    "A single tiled volume lost pixels");
+            LightSource[] local = new LightSource[16];
+            for (int i = 0; i < local.length; i++) {
+                double x = (i % 4 - 1.5) * 2.4;
+                double y = (i / 4 - 1.5) * 1.5;
+                LightSource.Builder source = switch (i % 3) {
+                    case 0 -> LightSource.point(x, y, -5.75);
+                    case 1 -> LightSource.area(x, y, -5.75, .6f, .4f).twoSided(true);
+                    default -> LightSource.volumetric(x, y, -5.75).medium(.5f, .25f);
+                };
+                local[i] = source.range(.9f).intensity(12).build();
+            }
+            float[] reference = draw(program, lights, target, depth, local);
+            require(!Arrays.equals(reference, baseline), "Local lights did not illuminate the test scene");
+            float[] tiled = drawTiled(program, lights, target, depth, projection, local);
+            identical(reference, tiled, "Tiled list omitted or reordered lighting");
             noError("world lights");
         } finally {
             GL15.glDeleteBuffers(vertices);
@@ -99,9 +129,22 @@ final class WorldLightRegression {
     }
 
     private static float[] draw(int program, TBOBuffer buffer, int target, int depth, LightSource... sources) {
-        ByteBuffer data = MemoryUtil.memAlloc(Math.max(1, sources.length) * LightBuffer.BYTES_PER_LIGHT);
+        return drawTiled(program, buffer, target, depth, null, sources);
+    }
+
+    private static float[] drawTiled(int program, TBOBuffer buffer, int target, int depth,
+                                     Matrix4f clip, LightSource... sources) {
+        ByteBuffer data = MemoryUtil.memAlloc((int) buffer.getSize());
         try {
             for (LightSource source : sources) LightBuffer.write(data, source, 0, 0, 0);
+            if (clip != null) {
+                LightTiles tiles = new LightTiles();
+                int suffix = tiles.prepare(data, sources.length, clip, WIDTH, HEIGHT, data.capacity() / 16);
+                require(suffix > 0, "Sparse fixture did not activate light tiles");
+                int start = data.position();
+                tiles.append(data, sources.length);
+                require(data.position() == start + suffix, "Invalid tile buffer size");
+            }
             data.flip();
             if (data.hasRemaining()) buffer.updateAll(data);
         } finally {
@@ -115,6 +158,7 @@ final class WorldLightRegression {
         GL11.glDisable(GL11.GL_SCISSOR_TEST);
         GL11.glColorMask(true, true, true, true);
         bindTexture(1, depth);
+        integer(program, "TileSize", clip == null ? 0 : LightTiles.TILE_SIZE);
         integer(program, "LightCount", sources.length);
         buffer.bind(8);
         try { GlFixture.draw(); }

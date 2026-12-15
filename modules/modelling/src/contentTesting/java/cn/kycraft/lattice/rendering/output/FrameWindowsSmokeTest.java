@@ -30,7 +30,7 @@ public final class FrameWindowsSmokeTest {
     private static net.minecraft.client.multiplayer.ClientLevel mainLevel;
     private static Object mainRenderer, capabilities;
     private static int warmup, phase;
-    private static long secondCount, startedResize;
+    private static long secondCount, startedResize, mirrorCount;
     private static boolean finished;
     @SubscribeEvent public static void before(RenderFrameEvent.Pre event) {
         if (!ENABLED || finished) return;
@@ -82,8 +82,18 @@ public final class FrameWindowsSmokeTest {
                 var size = first.framebufferSize();
                 // Native window dimensions are logical; framebuffer size may include HiDPI scaling.
                 if (size[0] * 250 != size[1] * 400) throw new IllegalStateException("Resize aspect not applied");
-                secondCount = second.presentedFrames(); first.requestClose(); mirror.requestClose(); phase = 2;
-            } else if (phase == 2 && second.presentedFrames() > secondCount + 20) {
+                secondCount = second.presentedFrames();
+                mirrorCount = mirror.presentedFrames();
+                second.setOutputEnabled(false);
+                phase = 2;
+            } else if (phase == 2 && mirror.presentedFrames() > mirrorCount + 10) {
+                if (second.presentedFrames() != secondCount || second.state() != CameraState.READY)
+                    throw new IllegalStateException("Suspending a preview must preserve mirror delivery and camera state");
+                second.setOutputEnabled(true);
+                first.requestClose();
+                mirror.requestClose();
+                phase = 3;
+            } else if (phase == 3 && second.presentedFrames() > secondCount + 20) {
                 if (!first.isClosed() || first.state() != CameraState.CLOSED || !mirror.isClosed())
                     throw new IllegalStateException("Window close did not release its ownership");
                 if (second.state() != CameraState.READY || second.windowHandle() == 0)
@@ -102,7 +112,7 @@ public final class FrameWindowsSmokeTest {
             var report = mc.gameDirectory.toPath().resolve("debug/frame-windows.json");
             java.nio.file.Files.createDirectories(report.getParent());
             java.nio.file.Files.writeString(report, new com.google.gson.GsonBuilder().setPrettyPrinting().create().toJson(
-                    Map.of("passed", failure == null, "resize", phase >= 2, "independentClose", phase >= 2,
+                    Map.of("passed", failure == null, "resize", phase >= 2, "independentClose", phase >= 3, "mirrorWhileSuspended", phase >= 3,
                             "failure", failure == null ? "" : failure.toString())));
             if (failure == null) LogUtils.getLogger().info("FRAME_WINDOWS_SMOKE_PASS {}", report);
             else LogUtils.getLogger().error("FRAME_WINDOWS_SMOKE_FAIL", failure);

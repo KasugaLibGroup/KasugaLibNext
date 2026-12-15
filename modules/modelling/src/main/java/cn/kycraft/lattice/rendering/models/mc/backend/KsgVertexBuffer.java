@@ -1466,6 +1466,7 @@ public class KsgVertexBuffer implements AutoCloseable, VersionedBackendRenderabl
     }
 
     private void setSkinningData(Model model, ArrayList<Vertex> vertices, ArrayList<Mesh> meshes, Mesh[] tangentMeshes) {
+        lastCpuSkeleton = null;
         this.cpuSkinning = new CpuVertexSkinning(buffer, vertexSize, bufOffsets, model.getSkeleton(), vertices, meshes, false);
         this.tangentMeshes = tangentMeshes;
         HashMap<Bone, Transform> uniqueBindInverses = new HashMap<>();
@@ -1518,6 +1519,9 @@ public class KsgVertexBuffer implements AutoCloseable, VersionedBackendRenderabl
         gpuSkinningDataReady = weightedVertices > 0 && gpuSkinningBones.length > 0;
     }
 
+    private long lastCpuPose = -1;
+    private SkeletonInstance lastCpuSkeleton;
+
     @Override
     public void updateForVersion(ModelInstance modelInstance, Bridge<?> bridge) {
         checkClosed();
@@ -1535,7 +1539,18 @@ public class KsgVertexBuffer implements AutoCloseable, VersionedBackendRenderabl
             }
             return;
         }
-        if (skeleton.isLastFullUpdate()) {
+        // A culled model or a GPU/CPU path switch can skip pose versions.
+        // The incremental set describes only the most recent transition.
+        long version = skeleton.getVersion();
+        if (lastCpuSkeleton == skeleton && lastCpuPose == version) return;
+        boolean contiguous = lastCpuSkeleton == skeleton && lastCpuPose + 1 == version;
+        updateCpuPose(skeleton, vertexCount, contiguous);
+        lastCpuSkeleton = skeleton;
+        lastCpuPose = version;
+    }
+
+    private void updateCpuPose(SkeletonInstance skeleton, int vertexCount, boolean contiguous) {
+        if (!contiguous || skeleton.isLastFullUpdate()) {
             long updateStart = ModelProfiler.start();
             updateAllSkinning(skeleton, vertexCount);
             if (ModelProfiler.enabled()) {

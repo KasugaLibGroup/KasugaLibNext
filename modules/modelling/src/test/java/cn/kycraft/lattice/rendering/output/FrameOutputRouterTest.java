@@ -8,6 +8,34 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class FrameOutputRouterTest {
     @Test
+    void suspendedPreviewSkipsCaptureButDoesNotPauseSharedRecording() throws Exception {
+        Target target = new Target();
+        try (FrameOutputRouter<Integer> router = new FrameOutputRouter<>(() -> {}, () -> target)) {
+            ArrayList<OutputFrame<Integer>> previewFrames = new ArrayList<>();
+            FrameOutputRouter<Integer>.Registration preview = router.register("cam", FrameOutputMode.OFFSCREEN_ONLY, previewFrames::add);
+            assertTrue(router.publish("cam", 8, 8, (w, h) -> {}).suppressScreen());
+            preview.setReceiving(false);
+            assertTrue(preview.latest().isEmpty());
+            assertFalse(router.hasOutputs("cam"));
+            assertEquals(0, router.publish("cam", 8, 8, (w, h) -> fail()).delivered());
+            assertEquals(1, target.captures);
+            assertEquals(0, target.closes);
+
+            FrameOutputRouter<Integer>.Registration recorder = router.register("cam", FrameOutputMode.MIRROR, frame -> {});
+            assertTrue(router.hasOutputs("cam"));
+            assertFalse(router.publish("cam", 8, 8, (w, h) -> {}).suppressScreen());
+            assertTrue(preview.latest().isEmpty());
+            assertEquals(1, previewFrames.size());
+            assertTrue(recorder.latest().isPresent());
+            preview.setReceiving(true);
+            assertEquals(2, router.publish("cam", 9, 9, (w, h) -> {}).delivered());
+            assertSame(recorder.latest().orElseThrow(), preview.latest().orElseThrow());
+            assertEquals(3, target.captures);
+        }
+        assertEquals(1, target.closes);
+    }
+
+    @Test
     void dormantOutputsAllocateNothingAndMirrorKeepsPresentation() throws Exception {
         var target = new Target();
         var frames = new ArrayList<OutputFrame<Integer>>();

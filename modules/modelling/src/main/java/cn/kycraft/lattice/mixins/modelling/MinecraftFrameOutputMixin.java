@@ -34,6 +34,7 @@ abstract class MinecraftFrameOutputMixin {
         cn.kycraft.lattice.rendering.models.mc.dynamic.animation.MinecraftAnimationTimelines.shutdown();
         MinecraftWorldViews.shutdown();
         MinecraftFrameOutputs.shutdown();
+        cn.kycraft.lattice.rendering.models.mc.source.texture.bake.PbrBakeCoordinator.getInstance().shutdown();
     }
 
     @Inject(method = "getMainRenderTarget", at = @At("HEAD"), cancellable = true)

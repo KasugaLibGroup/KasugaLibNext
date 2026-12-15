@@ -18,7 +18,8 @@ import java.nio.FloatBuffer;
 
 public class BoneTransformTBO implements AutoCloseable {
 
-    private static final int FLOATS_PER_BONE = 36;
+    private static final int FLOATS_PER_BONE = BonePalettePacker.FLOATS_PER_BONE;
+    private final Transform identity = new Transform();
 
     @Getter
     private final SkeletonInstance skeleton;
@@ -79,7 +80,6 @@ public class BoneTransformTBO implements AutoCloseable {
         ensureUploadCache();
         uploadCache.clear();
 
-        Transform identity = new Transform();
         for (int i = 0; i < bones.length; i++) {
             Transform absTransform = skeleton
                     .getAbsoluteTransforms()
@@ -137,7 +137,18 @@ public class BoneTransformTBO implements AutoCloseable {
 
         long uploadStart = ModelProfiler.start();
 
-        stageTransforms();
+        if (currentVersion == skeletonVersion + 1 && !skeleton.isLastFullUpdate() && uploadCache != null) {
+            // Patch the persistent CPU palette. Each upload-ring slot still receives the complete pose.
+            uploadCache.clear();
+            skeleton.forEachChangedBone(skeletonVersion, bone -> {
+                int index = bone.getIndex();
+                uploadCache.position(index * FLOATS_PER_BONE);
+                putTransform(uploadCache, skeleton.getAbsoluteTransforms().getOrDefault(bone, identity), bindInverses[index]);
+            });
+            uploadCache.clear();
+        } else {
+            stageTransforms();
+        }
 
         skeletonVersion = currentVersion;
         if (ModelProfiler.enabled()) {
