@@ -6,7 +6,7 @@ import org.junit.jupiter.api.Test;
 import lib.kasuga.rendering.models.uml.dynamic.ModelInstance;
 import lib.kasuga.rendering.models.uml.dynamic.ik.*;
 import lib.kasuga.rendering.models.uml.dynamic.ik.binding.IkRigBinder;
-import lib.kasuga.rendering.models.uml.loaders.SkeletonDynamicsBuilder;
+import lib.kasuga.rendering.models.uml.dynamic.ik.compat.*;
 import lib.kasuga.rendering.models.uml.math.Transform;
 import lib.kasuga.rendering.models.uml.structure.Model;
 import lib.kasuga.rendering.models.uml.structure.basic.*;
@@ -23,10 +23,10 @@ class LegacyDlsCoexistenceTest {
         RuntimeIkFixtures.attach(six.rig(),base);RuntimeIkFixtures.attach(base,tip);RuntimeIkFixtures.attach(six.rig(),goal);
         var bones=new ArrayList<>(Arrays.asList(six.skeleton().getBones()));bones.addAll(List.of(base,tip,goal));
         Skeleton skeleton=new Skeleton(bones.toArray(Bone[]::new),six.rig(),new Anchor[0],null,new Transform());
-        new SkeletonDynamicsBuilder(skeleton).ik(new SkeletonDynamics.IkChain("legacy",goal,tip,
-                List.of(new SkeletonDynamics.IkLink(base)))).attach();
+        IkLegacyRigBuilder.mount(skeleton,new IkLegacyDefinition(List.of(new IkLegacyChain("legacy",goal,tip,
+                List.of(new IkLegacyLink(base)))),List.of()));
         var binding=IkRigBinder.bind(DlsFixtures.defaultAsset(),skeleton,six.bindings());
-        assertTrue(binding.isSuccess(),binding.diagnostics().toString());skeleton.setIkRig(binding.rig().orElseThrow());
+        assertTrue(binding.isSuccess(),binding.diagnostics().toString());skeleton.addIkRig(binding.rig().orElseThrow());
         Model model=new Model(new Vertex[0],new Mesh[0],skeleton.getBones(),skeleton,
                 new MaterialSet(List.of(),List.of()),MeshMode.TRIANGLES,null,null);
         try(var instance=ModelInstance.forSimulation(model,null)) {

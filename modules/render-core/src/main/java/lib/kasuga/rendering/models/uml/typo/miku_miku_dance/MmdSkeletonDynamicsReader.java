@@ -1,5 +1,6 @@
 package lib.kasuga.rendering.models.uml.typo.miku_miku_dance;
 
+import lib.kasuga.rendering.models.uml.dynamic.ik.compat.*;
 import lib.kasuga.rendering.models.uml.loaders.SkeletonDynamicsBuilder;
 import lib.kasuga.rendering.models.uml.loaders.SkeletonDynamicsReader;
 import lib.kasuga.rendering.models.uml.structure.skeleton.Bone;
@@ -59,34 +60,38 @@ public final class MmdSkeletonDynamicsReader implements SkeletonDynamicsReader<M
     public static void readIk(SkeletonDynamicsBuilder builder) {
         Skeleton skeleton = builder.skeleton();
         List<Bone> bones = pmxBones(skeleton);
+        List<IkLegacyChain> chains = new ArrayList<>();
         for (Bone controller : bones) {
             PmxBone definition = (PmxBone) controller.getBoneData();
             if (definition.ik == null || definition.ik.CCD_Count <= 0) continue;
             Bone effector = bone(bones, definition.ik.boneIndex.intValue());
             if (effector == null) continue;
-            List<IkLink> links = new ArrayList<>();
+            List<IkLegacyLink> links = new ArrayList<>();
             for (var link : definition.ik.chains) {
                 Bone driver = bone(bones, link.boneIndex.intValue());
                 if (driver == null) continue;
-                RotationLimit limit = link.useRotationLimit && link.limit != null
-                        ? new RotationLimit(link.limit.min(), link.limit.max()) : null;
-                links.add(new IkLink(driver, limit));
+                IkLegacyRotationLimit limit = link.useRotationLimit && link.limit != null
+                        ? new IkLegacyRotationLimit(link.limit.min(), link.limit.max()) : null;
+                links.add(new IkLegacyLink(driver, limit));
             }
             Collections.reverse(links); // PMX stores tip-to-base order.
             if (links.isEmpty()) continue;
             for (int index = 0; index < links.size(); index++) {
-                IkLink link = links.get(index);
+                IkLegacyLink link = links.get(index);
                 Bone endpoint = index + 1 < links.size() ? links.get(index + 1).bone() : effector;
-                links.set(index, new IkLink(link.bone(), link.limit(),
+                links.set(index, new IkLegacyLink(link.bone(), link.limit(),
                         hinge(skeleton, link.bone(), endpoint, link.limit())));
             }
             boolean direction = links.size() == 1 && definition.tailObject instanceof Vector3f
                     && skeleton.getBindingAbsolute(controller).getPosition()
                     .distanceSquared(skeleton.getBindingAbsolute(effector).getPosition()) < 1e-4f;
-            builder.ik(new IkChain(controller.getName(), controller, effector, links,
+            chains.add(new IkLegacyChain(controller.getName(), controller, effector, links,
                     Math.min(definition.ik.CCD_Count, 256), 1e-4f,
                     Math.abs(definition.ik.boneRotationLimit), true,
-                    direction ? TargetMode.DIRECTION : TargetMode.POSITION));
+                    direction ? IkLegacyTargetMode.DIRECTION : IkLegacyTargetMode.POSITION));
+        }
+        if (!chains.isEmpty()) {
+            IkLegacyRigBuilder.mount(skeleton, new IkLegacyDefinition(chains, List.of()));
         }
     }
 
@@ -94,7 +99,7 @@ public final class MmdSkeletonDynamicsReader implements SkeletonDynamicsReader<M
         return Arrays.stream(skeleton.getBones()).filter(bone -> bone.getBoneData() instanceof PmxBone).toList();
     }
 
-    private static Hinge hinge(Skeleton skeleton, Bone driver, Bone effector, RotationLimit limit) {
+    private static IkLegacyHinge hinge(Skeleton skeleton, Bone driver, Bone effector, IkLegacyRotationLimit limit) {
         if (limit == null) return null;
         Vector3f min = limit.minimum(), max = limit.maximum();
         int freeAxis = -1;
@@ -111,7 +116,7 @@ public final class MmdSkeletonDynamicsReader implements SkeletonDynamicsReader<M
         skeleton.getBindingAbsolute(driver).invertTransform().transformDirection(reference);
         reference.fma(-reference.dot(axis), axis);
         if (reference.lengthSquared() < 1e-12f) return null;
-        return new Hinge(axis, reference.normalize(), min.get(freeAxis), max.get(freeAxis));
+        return new IkLegacyHinge(axis, reference.normalize(), min.get(freeAxis), max.get(freeAxis));
     }
     private static Bone bone(List<Bone> bones, int index) {
         return index >= 0 && index < bones.size() ? bones.get(index) : null;

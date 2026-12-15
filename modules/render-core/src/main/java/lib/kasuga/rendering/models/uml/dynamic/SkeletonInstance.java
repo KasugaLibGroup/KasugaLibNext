@@ -21,14 +21,14 @@ import lib.kasuga.rendering.models.uml.dynamic.ik.IkPose;
 import lib.kasuga.rendering.models.uml.dynamic.ik.IkTaskMask;
 import lib.kasuga.rendering.models.uml.dynamic.ik.IkTaskWeights;
 import lib.kasuga.rendering.models.uml.dynamic.ik.IkSolveResult;
+import lib.kasuga.rendering.models.uml.dynamic.ik.TargetDefinition;
+import lib.kasuga.rendering.models.uml.dynamic.ik.TargetMode;
 import lib.kasuga.rendering.models.uml.dynamic.ik.solver.IkPoseAccess;
 import lib.kasuga.rendering.models.uml.dynamic.ik.solver.IkPoseWriter;
 import lib.kasuga.rendering.models.uml.dynamic.ik.solver.IkSolverRegistry;
 import lib.kasuga.rendering.models.uml.dynamic.physics.SkeletonRagdoll;
 import lib.kasuga.rendering.models.uml.dynamic.physics.ModelPhysicsScene;
 import lib.kasuga.rendering.models.uml.dynamic.physics.box3d.NativeBox3D;
-import lib.kasuga.rendering.models.uml.structure.skeleton.SkeletonDynamics.IkChain;
-import lib.kasuga.rendering.models.uml.structure.skeleton.SkeletonDynamics.TargetMode;
 import lib.kasuga.rendering.models.uml.structure.skeleton.SkeletonDynamics.BonePoseConstraint;
 import lib.kasuga.rendering.models.uml.structure.skeleton.SkeletonDynamics.TransformInheritance;
 import lib.kasuga.structure.Pair;
@@ -180,16 +180,14 @@ public class SkeletonInstance implements AutoCloseable {
         this.fullUpdateRequested = true;
         this.lastFullUpdate = true;
         this.version = 0;
-        BoundIkRig legacy = null;
-        if (!skeleton.getDynamics().ikChains().isEmpty()) {
-            IkLegacyImport imported = IkLegacyAdapter.importRig(skeleton,skeleton.getDynamics());
-            var result = IkRigBinder.bind(imported.definition(),skeleton,imported.roleBindings(),IkBindOptions.defaults(),solvers);
-            legacy = result.rig().orElseThrow(() -> new IllegalArgumentException("legacy IK binding failed: " + result.diagnostics()));
-        }
-        this.boundIkRig = IkRigMerger.merge(skeleton,legacy,rig);
-        this.runtimePose = legacy == null ? new RuntimePose() : new LegacyRuntimePose();
+        BoundIkRig mounted = skeleton.getIkRig();
+        if (rig != null && mounted != null && rig != mounted)
+            throw new IllegalArgumentException("mount additional IK rigs on the Skeleton before creating SkeletonInstance");
+        BoundIkRig effective = mounted != null ? mounted : rig;
+        this.boundIkRig = effective;
+        this.runtimePose = hasLegacyProfile(effective) ? new LegacyRuntimePose() : new RuntimePose();
         this.ikRuntime = boundIkRig == null ? null : IkRuntime.create(boundIkRig,solvers);
-        this.ikSolver = CalikoIkSolver.facade(() -> Collections.unmodifiableMap(legacySolveResults),this::evaluatePoseTarget);
+        this.ikSolver = CalikoIkSolver.facade(() -> Collections.unmodifiableMap(legacySolveResults));
         try {
             updateTransform();
         } catch (RuntimeException | Error failure) {
@@ -700,13 +698,7 @@ public class SkeletonInstance implements AutoCloseable {
 
     public boolean setIkEnabled(String boneName, boolean enabled) {
         requireIkOpen();
-        if (ikRuntime != null) {
-            if (!ikRuntime.setChainEnabled(boneName, enabled)) return false;
-            ikEnabled.put(boneName, enabled);
-            requestFullUpdate();
-            return true;
-        }
-        if (ikController(boneName) == null) return false;
+        if (ikRuntime == null || !ikRuntime.setChainEnabled(boneName, enabled)) return false;
         ikEnabled.put(boneName, enabled);
         requestFullUpdate();
         return true;
@@ -819,10 +811,6 @@ public class SkeletonInstance implements AutoCloseable {
         requestFullUpdate();
     }
 
-    private IkChain ikController(String name) {
-        return skeleton.getDynamics().chainsByName().get(name);
-    }
-
     /** Diagnostics distinguish an unreachable/limited target from a satisfied solve. */
     @Deprecated
     public Map<String, CalikoIkSolver.SolveResult> ikSolveResults() { return ikSolver.results(); }
@@ -838,8 +826,12 @@ public class SkeletonInstance implements AutoCloseable {
 
     private void publishLegacySolveResults() {
         legacySolveResults.clear();
-        Set<String> names = new HashSet<>(skeleton.getDynamics().chainsByName().keySet());
-        skeleton.getDynamics().diamonds().forEach(d -> names.add(d.name()));
+        if (boundIkRig == null || ikRuntime == null) return;
+        Set<String> names = new HashSet<>();
+        for (BoundIkChain chain : boundIkRig.chains()) {
+            if (IkCompatibilityProfile.isLegacy(chain.definition())) names.add(chain.id());
+        }
+        boundIkRig.definition().diamonds().forEach(d -> names.add(d.id()));
         ikRuntime.results().forEach((id,result) -> {
             if (names.contains(id) && result.positionResidualBlocks().isPresent())
                 legacySolveResults.put(id,new CalikoIkSolver.SolveResult((float)result.positionResidualBlocks().getAsDouble(),
@@ -870,10 +862,10 @@ public class SkeletonInstance implements AutoCloseable {
         return accepted;
     }
 
-    private boolean hasIk() { return ikRuntime != null || !skeleton.getDynamics().ikChains().isEmpty(); }
+    private boolean hasIk() { return ikRuntime != null; }
 
     private boolean hasIkChain(String id) {
-        return ikRuntime == null ? ikController(id) != null : boundIkRig.chain(id).isPresent();
+        return boundIkRig != null && boundIkRig.chain(id).isPresent();
     }
 
     private void syncRuntimePositionTargets() {
@@ -882,10 +874,10 @@ public class SkeletonInstance implements AutoCloseable {
     }
 
     private IkTargetInput runtimePositionTarget(String id, IkTarget input) {
-        IkChain legacy = ikController(id);
-        if (legacy != null) return new IkTargetInput(new IkPose(ikTargetPosition(legacy,input),new Quaternionf()),
-                new IkTaskMask(true,true,true,false,false,false),new IkTaskWeights(1,0));
         var chain = boundIkRig.chain(id).orElseThrow();
+        if (IkCompatibilityProfile.isLegacy(chain.definition()))
+            return new IkTargetInput(new IkPose(legacyTargetPosition(chain,input),new Quaternionf()),
+                    new IkTaskMask(true,true,true,false,false,false),new IkTaskWeights(1,0));
         Vector3f source = absoluteTransforms.get(chain.targetSource().orElse(chain.effector())).getPosition();
         Vector3f target = new Vector3f(input.position());
         if (floatingOriginEnabled) target.set((float) ((double) target.x - worldOrigin.x),
@@ -945,14 +937,32 @@ public class SkeletonInstance implements AutoCloseable {
         }
     }
 
-    private Vector3f ikTargetPosition(IkChain chain, IkTarget override) {
-        Vector3f target = absoluteTransforms.get(chain.controller()).getPosition();
-        if (chain.targetMode() == TargetMode.DIRECTION && override == null) {
-            Bone base = chain.links().getFirst().bone();
+    private static boolean hasLegacyProfile(BoundIkRig rig) {
+        if (rig == null) return false;
+        for (BoundIkChain chain : rig.chains()) {
+            if (IkCompatibilityProfile.isLegacy(chain.definition())) return true;
+        }
+        return false;
+    }
+
+    private boolean isLegacyDirection(BoundIkChain chain) {
+        String targetId = chain.definition().targetId();
+        for (TargetDefinition target : boundIkRig.definition().targets()) {
+            if (target.id().equals(targetId)) return target.mode() == TargetMode.LEGACY_DIRECTION;
+        }
+        return false;
+    }
+
+    private Vector3f legacyTargetPosition(BoundIkChain chain, IkTarget override) {
+        Bone controller = chain.targetSource().orElseThrow(() ->
+                new IllegalStateException("legacy chain has no controller source: " + chain.id()));
+        Vector3f target = absoluteTransforms.get(controller).getPosition();
+        if (isLegacyDirection(chain) && override == null) {
+            Bone base = chain.links().getFirst();
             Vector3f direction = skeleton.getBindingAbsolute(chain.effector()).getPosition()
                     .sub(skeleton.getBindingAbsolute(base).getPosition());
-            Quaternionf rotation = absoluteTransforms.get(chain.controller()).getRotation()
-                    .mul(skeleton.getBindingAbsolute(chain.controller()).getRotation().invert());
+            Quaternionf rotation = absoluteTransforms.get(controller).getRotation()
+                    .mul(skeleton.getBindingAbsolute(controller).getRotation().invert());
             rotation.transform(direction);
             float length = absoluteTransforms.get(chain.effector()).getPosition()
                     .distance(absoluteTransforms.get(base).getPosition());

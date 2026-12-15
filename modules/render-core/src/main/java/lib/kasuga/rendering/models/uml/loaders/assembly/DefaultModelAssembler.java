@@ -154,8 +154,6 @@ final class DefaultModelAssembler implements ModelAssembler {
             for (PartRemap part : parts) {
                 var rig = part.source().getSkeleton().getIkRig();
                 if (!part.definition.includeDynamics() || rig == null) continue;
-                if (!skeleton.getDynamics().ikChains().isEmpty())
-                    throw new IllegalArgumentException("assembly cannot mix legacy and embedded IK");
                 String prefix = part.body ? "" : part.id() + "/";
                 Map<String, String> chainIds = new HashMap<>();
                 rig.chains().forEach(chain -> {
@@ -265,9 +263,6 @@ final class DefaultModelAssembler implements ModelAssembler {
         void copyDynamics(Skeleton skeleton) {
             SkeletonDynamicsBuilder builder = new SkeletonDynamicsBuilder(skeleton);
             Map<Bone, BonePoseConstraint> constraints = new IdentityHashMap<>();
-            Map<String, IkChain> chains = new LinkedHashMap<>();
-            Set<String> diamondNames = new HashSet<>();
-            Map<Set<String>, DiamondConstraint> diamondsByChains = new HashMap<>();
             List<RigidBody> bodies = new ArrayList<>(); List<Joint> joints = new ArrayList<>();
             Map<RigidBody, Integer> bodyIndices = new HashMap<>(); Set<Joint> jointSet = new HashSet<>();
             Set<Bone> followers = new HashSet<>();
@@ -285,37 +280,6 @@ final class DefaultModelAssembler implements ModelAssembler {
                     if (previous != null && !previous.equals(mapped)) {
                         throw new IllegalArgumentException("conflicting pose constraints on " + mapped.bone().getName());
                     }
-                }
-                for (IkChain original : dynamics.ikChains()) {
-                    var links = original.links().stream().map(link -> new IkLink(part.bone(link.bone()), link.limit(), link.joint())).toList();
-                    String name = part.body ? original.name() : part.id() + "/" + original.name();
-                    IkChain mapped = new IkChain(name, part.bone(original.controller()), part.bone(original.effector()), links,
-                            original.iterations(), original.tolerance(), original.maxRotationStep(), original.replaceAuthoredRotation(), original.targetMode());
-                    IkChain reusable = chains.get(original.name());
-                    if (!part.body && reusable != null && new IkChain(reusable.name(), mapped.controller(), mapped.effector(), mapped.links(),
-                            mapped.iterations(), mapped.tolerance(), mapped.maxRotationStep(), mapped.replaceAuthoredRotation(), mapped.targetMode()).equals(reusable)) {
-                        part.ikNames.put(original.name(), reusable.name());
-                    } else {
-                        if (chains.putIfAbsent(name, mapped) != null) throw new IllegalArgumentException("duplicate IK chain: " + name);
-                        part.ikNames.put(original.name(), name);
-                    }
-                }
-                for (DiamondConstraint diamond : dynamics.diamonds()) {
-                    String name = part.body ? diamond.name() : part.id() + "/" + diamond.name();
-                    DiamondConstraint mapped = new DiamondConstraint(name, part.ikName(diamond.firstChain()), part.ikName(diamond.secondChain()),
-                            diamond.iterations(), diamond.tolerance());
-                    Set<String> pair = Set.of(mapped.firstChain(), mapped.secondChain());
-                    DiamondConstraint previous = diamondsByChains.get(pair);
-                    if (previous != null) {
-                        if (!new DiamondConstraint(previous.name(), mapped.firstChain(), mapped.secondChain(),
-                                mapped.iterations(), mapped.tolerance()).equals(previous)) {
-                            throw new IllegalArgumentException("conflicting diamond constraints in " + part.id());
-                        }
-                        continue;
-                    }
-                    if (!diamondNames.add(name)) throw new IllegalArgumentException("duplicate diamond: " + name);
-                    diamondsByChains.put(pair, mapped);
-                    builder.diamond(mapped);
                 }
                 Physics physics = dynamics.physics();
                 Vector3f scale = physics.unitScale();
@@ -349,7 +313,7 @@ final class DefaultModelAssembler implements ModelAssembler {
                     radiusScale = physics.profileRadiusScale(); profileRequired |= physics.profileRequired(); affine |= physics.affineWriteback();
                 }
             }
-            constraints.values().forEach(builder::pose); chains.values().forEach(builder::ik);
+            constraints.values().forEach(builder::pose);
             builder.physics(new Physics(bodies, joints, new Vector3f(1), profileRequired, affine,
                     radiusScale == null ? 1 : radiusScale, followers)).attach();
         }

@@ -19,8 +19,8 @@ class LegacyPoseMultiplicationTest {
         Bone target=new Bone("target",new Transform().translate(2,0,0),null);
         root.setChildren(new Bone[]{tip,target});tip.setParent(root);target.setParent(root);
         Skeleton skeleton=new Skeleton(new Bone[]{root,tip,target},root,new Anchor[0],null,new Transform());
-        var old=new SkeletonDynamics(SkeletonDynamics.Physics.EMPTY,List.of(new SkeletonDynamics.IkChain("root-chain",
-                target,tip,List.of(new SkeletonDynamics.IkLink(root)))),List.of());
+        var old=new IkLegacyDefinition(List.of(new IkLegacyChain("root-chain",
+                target,tip,List.of(new IkLegacyLink(root)))),List.of());
         Transform world=new Transform().translate(4.23f,2.53f,-7.31f).mul(new Quaternionf().rotationY(.7f)).scale(1.3f,1.3f,1.3f);
         Transform morph=new Transform().translate(.3f,-.13f,.2f).mul(new Quaternionf().rotationX(.27f));
         Transform authored=new Transform().translate(.09f,-.17f,.05f).mul(new Quaternionf().rotationZ(-.11f));
@@ -60,7 +60,7 @@ class LegacyPoseMultiplicationTest {
                 public void close() {}
             };}
         };
-        var registry=IkSolverRegistry.empty().with(provider);var imported=IkLegacyAdapter.importRig(skeleton,old);
+        var registry=IkSolverRegistry.empty().with(provider);var imported=IkLegacyRigBuilder.build(skeleton,old);
         var binding=IkRigBinder.bind(imported.definition(),skeleton,imported.roleBindings(),IkBindOptions.defaults(),registry);
         assertTrue(binding.isSuccess(),binding.diagnostics().toString());
         try(var runtime=IkRuntime.create(binding.rig().orElseThrow(),registry)) {

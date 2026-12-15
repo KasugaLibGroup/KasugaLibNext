@@ -12,16 +12,17 @@ import lib.kasuga.rendering.models.uml.typo.miku_miku_dance.MmdSkeletonDynamicsR
 import lib.kasuga.rendering.models.uml.typo.miku_miku_dance.data.bone.*;
 import static org.junit.jupiter.api.Assertions.*;
 
-class IkLegacyAdapterTest {
+class IkLegacyRigBuilderTest {
     @Test void copiesCanonicalFieldsOrderAndEveryLegacyJointWithoutReconversion() {
         Rig rig = rig();
-        var bounds = new SkeletonDynamics.RotationLimit(new Vector3f(-.2f,-.3f,-.4f),new Vector3f(.2f,.3f,.4f));
-        var hinge = new SkeletonDynamics.Hinge(new Vector3f(0,0,1),new Vector3f(1,0,0),-1,.25f);
-        List<SkeletonDynamics.IkChain> old = new ArrayList<>();
-        for (var joint : Arrays.asList(null,hinge,new SkeletonDynamics.Rotor(.375f)))
-            old.add(new SkeletonDynamics.IkChain("chain-" + old.size(),rig.goal,rig.tip,
-                    List.of(new SkeletonDynamics.IkLink(rig.base,bounds,joint)),7,.002f,.123f,true,SkeletonDynamics.TargetMode.DIRECTION));
-        var imported = IkLegacyAdapter.importRig(rig.skeleton,new SkeletonDynamics(SkeletonDynamics.Physics.EMPTY,old,List.of()));
+        var bounds = new IkLegacyRotationLimit(new Vector3f(-.2f,-.3f,-.4f),new Vector3f(.2f,.3f,.4f));
+        var hinge = new IkLegacyHinge(new Vector3f(0,0,1),new Vector3f(1,0,0),-1,.25f);
+        List<IkLegacyJoint> joints = Arrays.asList(null,hinge,new IkLegacyRotor(.375f));
+        List<IkLegacyChain> old = new ArrayList<>();
+        for (var joint : joints)
+            old.add(new IkLegacyChain("chain-" + old.size(),rig.goal,rig.tip,
+                    List.of(new IkLegacyLink(rig.base,bounds,joint)),7,.002f,.123f,true,IkLegacyTargetMode.DIRECTION));
+        var imported = IkLegacyRigBuilder.build(rig.skeleton,new IkLegacyDefinition(old,List.of()));
         assertEquals(List.of("legacy/bone/0","legacy/bone/1","legacy/bone/2","legacy/bone/3","legacy/bone/4"),imported.definition().roles());
         assertSame(rig.base,imported.roleBindings().get("legacy/bone/1"));
         for (int i=0;i<old.size();i++) {
@@ -80,16 +81,17 @@ class IkLegacyAdapterTest {
             connect(root,base,goal);if(direction)connect(base,tip);else {connect(base,mid);connect(mid,tip);}
             var skeleton=new Skeleton(direction?new Bone[]{root,base,tip,goal}:new Bone[]{root,base,mid,tip,goal},root,new Anchor[0],null,new Transform());
             var builder=new SkeletonDynamicsBuilder(skeleton);MmdSkeletonDynamicsReader.readIk(builder);builder.attach();
-            var old=skeleton.getDynamics().ikChains().getFirst();
-            assertEquals(256,old.iterations());assertEquals(.123f,old.maxRotationStep());assertTrue(old.replaceAuthoredRotation());
-            assertSame(base,old.links().getFirst().bone());
-            assertTrue(old.links().getLast().joint() instanceof SkeletonDynamics.Hinge);
-            assertEquals(direction?SkeletonDynamics.TargetMode.DIRECTION:SkeletonDynamics.TargetMode.POSITION,old.targetMode());
-            var imported=IkLegacyAdapter.importRig(skeleton,skeleton.getDynamics());
-            var chain=imported.definition().chains().getFirst();
+            var mounted=skeleton.getIkRig();
+            assertNotNull(mounted);
+            var chain=mounted.definition().chains().getFirst();
+            assertEquals(256,chain.solver().outerPasses());assertEquals(.123f,chain.solver().maxRotationStep());
+            assertEquals(PosePolicy.LEGACY_REPLACE_LOCAL,chain.posePolicy());
+            assertEquals(FailurePolicy.LEGACY_BEST_FINITE,chain.failurePolicy());
+            assertSame(base,mounted.chains().getFirst().links().getFirst());
+            assertEquals(JointType.LEGACY_HINGE,chain.links().getLast().type());
+            assertEquals(direction?TargetMode.LEGACY_DIRECTION:TargetMode.POSITION,mounted.definition().targets().getFirst().mode());
             assertEquals(65792,chain.solver().totalStepBudget());
-            assertEquals(direction?TargetMode.LEGACY_DIRECTION:TargetMode.POSITION,imported.definition().targets().getFirst().mode());
-            assertTrue(IkRigBinder.bind(imported.definition(),skeleton,imported.roleBindings()).isSuccess());
+            assertTrue(IkRigBinder.bind(mounted.definition(),skeleton,mounted.roleBindings()).isSuccess());
         }
     }
 
@@ -98,17 +100,17 @@ class IkLegacyAdapterTest {
         assertTrue(IkRigBinder.bind(imported.definition(),rig.skeleton,imported.roleBindings()).isSuccess());
         rig.mid.setTransform(new Transform());rig.tip.setTransform(new Transform());
         Skeleton zero=new Skeleton(rig.skeleton.getBones(),rig.root,new Anchor[0],null,new Transform());
-        var old=new SkeletonDynamics(SkeletonDynamics.Physics.EMPTY,List.of(new SkeletonDynamics.IkChain("old",rig.goal,rig.tip,
-                List.of(new SkeletonDynamics.IkLink(rig.base),new SkeletonDynamics.IkLink(rig.mid)))),List.of());
-        var data=IkLegacyAdapter.importRig(zero,old);
+        var old=new IkLegacyDefinition(List.of(new IkLegacyChain("old",rig.goal,rig.tip,
+                List.of(new IkLegacyLink(rig.base),new IkLegacyLink(rig.mid)))),List.of());
+        var data=IkLegacyRigBuilder.build(zero,old);
         assertTrue(IkRigBinder.bind(data.definition(),zero,data.roleBindings()).isSuccess());
     }
 
     @Test void rejectsForeignReferencesAndDiamondNameAndReferenceConflicts() {
         Rig rig=rig();
-        var old=new SkeletonDynamics(SkeletonDynamics.Physics.EMPTY,List.of(new SkeletonDynamics.IkChain("bad",
-                new Bone("foreign",new Transform(),null),rig.tip,List.of(new SkeletonDynamics.IkLink(rig.base)))),List.of());
-        assertThrows(IllegalArgumentException.class,()->IkLegacyAdapter.importRig(rig.skeleton,old));
+        var old=new IkLegacyDefinition(List.of(new IkLegacyChain("bad",
+                new Bone("foreign",new Transform(),null),rig.tip,List.of(new IkLegacyLink(rig.base)))),List.of());
+        assertThrows(IllegalArgumentException.class,()->IkLegacyRigBuilder.build(rig.skeleton,old));
         var input=imported(rig);var legacy=IkRigBinder.bind(input.definition(),rig.skeleton,input.roleBindings()).rig().orElseThrow();
         assertThrows(IllegalArgumentException.class,()->IkRigMerger.merge(rig.skeleton,legacy,legacy));
         assertThrows(IllegalArgumentException.class,()->IkRigMerger.merge(rig().skeleton,legacy,null));
@@ -116,25 +118,25 @@ class IkLegacyAdapterTest {
 
     @Test void copiesDiamondFieldsAndRejectsSharedBranchesAndNameCollisions() {
         Rig rig=rig();
-        var first=new SkeletonDynamics.IkChain("a",rig.goal,rig.tip,List.of(new SkeletonDynamics.IkLink(rig.base)));
-        var second=new SkeletonDynamics.IkChain("b",rig.goal,rig.tip,List.of(new SkeletonDynamics.IkLink(rig.base)));
-        var old=new SkeletonDynamics(SkeletonDynamics.Physics.EMPTY,List.of(first,second),List.of(
-                new SkeletonDynamics.DiamondConstraint("embedded","a","b",64,.000625f),
-                new SkeletonDynamics.DiamondConstraint("generic","a","b")));
-        var imported=IkLegacyAdapter.importRig(rig.skeleton,old);
+        var first=new IkLegacyChain("a",rig.goal,rig.tip,List.of(new IkLegacyLink(rig.base)));
+        var second=new IkLegacyChain("b",rig.goal,rig.tip,List.of(new IkLegacyLink(rig.base)));
+        var old=new IkLegacyDefinition(List.of(first,second),List.of(
+                new IkLegacyDiamond("embedded","a","b",64,.000625f),
+                new IkLegacyDiamond("generic","a","b")));
+        var imported=IkLegacyRigBuilder.build(rig.skeleton,old);
         assertEquals(List.of(new DiamondDefinition("embedded","a","b",64,.000625f),
                 new DiamondDefinition("generic","a","b",32,1e-4f)),imported.definition().diamonds());
         var result=IkRigBinder.bind(imported.definition(),rig.skeleton,imported.roleBindings());
         assertFalse(result.isSuccess());assertEquals(lib.kasuga.rendering.models.uml.dynamic.ik.codec.IkDiagnostic.Code.INVALID_DIAMOND,
                 result.diagnostics().getFirst().code());
-        var collision=IkLegacyAdapter.importRig(rig.skeleton,new SkeletonDynamics(SkeletonDynamics.Physics.EMPTY,
-                List.of(first,second),List.of(new SkeletonDynamics.DiamondConstraint("a","a","b"))));
+        var collision=IkLegacyRigBuilder.build(rig.skeleton,new IkLegacyDefinition(
+                List.of(first,second),List.of(new IkLegacyDiamond("a","a","b"))));
         assertFalse(IkRigBinder.bind(collision.definition(),rig.skeleton,collision.roleBindings()).isSuccess());
     }
 
     private static IkLegacyImport imported(Rig rig) {
-        return IkLegacyAdapter.importRig(rig.skeleton,new SkeletonDynamics(SkeletonDynamics.Physics.EMPTY,
-                List.of(new SkeletonDynamics.IkChain("old",rig.goal,rig.tip,List.of(new SkeletonDynamics.IkLink(rig.base)))),List.of()));
+        return IkLegacyRigBuilder.build(rig.skeleton,new IkLegacyDefinition(
+                List.of(new IkLegacyChain("old",rig.goal,rig.tip,List.of(new IkLegacyLink(rig.base)))),List.of()));
     }
     private record Rig(Skeleton skeleton,Bone root,Bone base,Bone mid,Bone tip,Bone goal) {}
     private static Rig rig() {

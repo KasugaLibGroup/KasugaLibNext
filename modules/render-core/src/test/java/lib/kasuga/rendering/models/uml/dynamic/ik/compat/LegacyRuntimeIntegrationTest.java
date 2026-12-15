@@ -7,7 +7,6 @@ import lib.kasuga.rendering.models.uml.dynamic.*;
 import lib.kasuga.rendering.models.uml.dynamic.ik.*;
 import lib.kasuga.rendering.models.uml.dynamic.ik.binding.*;
 import lib.kasuga.rendering.models.uml.dynamic.ik.solver.*;
-import lib.kasuga.rendering.models.uml.loaders.SkeletonDynamicsBuilder;
 import lib.kasuga.rendering.models.uml.math.Transform;
 import lib.kasuga.rendering.models.uml.structure.Model;
 import lib.kasuga.rendering.models.uml.structure.basic.*;
@@ -21,8 +20,9 @@ class LegacyRuntimeIntegrationTest {
         Rig rig=rig(false); CountingProvider provider=new CountingProvider();
         var registry=IkSolverRegistry.empty().with(provider);
         BoundIkRig injected=bind(rig,"new","new/",registry);
+        rig.skeleton.addIkRig(injected);
         try(var host=ModelInstance.forSimulation(model(rig.skeleton),null);
-            var pose=new SkeletonInstance(host,rig.skeleton,null,null,injected,registry)) {
+            var pose=new SkeletonInstance(host,rig.skeleton,null,null,registry)) {
             assertEquals(Map.of("old",1,"new/new",1),provider.creations);
             assertEquals(Map.of("old",1,"new/new",1),provider.calls);
             assertEquals(Set.of("old","new/new"),pose.ikResults().keySet());
@@ -47,8 +47,9 @@ class LegacyRuntimeIntegrationTest {
         Rig rig=rig(true); CountingProvider provider=new CountingProvider();
         var registry=IkSolverRegistry.empty().with(provider);
         var injected=bind(rig,"new","",registry);
+        rig.skeleton.addIkRig(injected);
         try(var host=ModelInstance.forSimulation(model(rig.skeleton),null);
-            var pose=new SkeletonInstance(host,rig.skeleton,null,null,injected,registry)) {
+            var pose=new SkeletonInstance(host,rig.skeleton,null,null,registry)) {
             assertEquals(Map.of("old",1,"other",1,"new",1),provider.calls);
             assertEquals(Set.of("old","other","closed"),pose.ikSolveResults().keySet());
             assertEquals(0,pose.ikSolveResults().get("closed").residual());
@@ -59,20 +60,18 @@ class LegacyRuntimeIntegrationTest {
         }
     }
 
-    @Test void constructorRejectsDuplicateNamesDriverOverlapAndGroupNameCollisions() {
+    @Test void mountingRejectsDuplicateNamesDriverOverlapAndGroupNameCollisions() {
         Rig rig=rig(true);var registry=IkSolverRegistry.defaults();
-        try(var host=ModelInstance.forSimulation(model(rig.skeleton),null)) {
-            var duplicate=bind(rig,"old","",registry);
-            assertTrue(assertThrows(IllegalArgumentException.class,()->new SkeletonInstance(host,rig.skeleton,null,null,duplicate,registry))
-                    .getMessage().contains("chain conflict"));
-            var groupCollision=bind(rig,"closed","",registry);
-            assertTrue(assertThrows(IllegalArgumentException.class,()->new SkeletonInstance(host,rig.skeleton,null,null,groupCollision,registry))
-                    .getMessage().contains("diamond name"));
-            var data=asset("new");
-            var overlap=IkRigBinder.bind(data,rig.skeleton,Map.of("base",rig.oldBase,"tip",rig.oldTip,"goal",rig.goal)).rig().orElseThrow();
-            assertTrue(assertThrows(IllegalArgumentException.class,()->new SkeletonInstance(host,rig.skeleton,null,null,overlap,registry))
-                    .getMessage().contains("driver conflict"));
-        }
+        var duplicate=bind(rig,"old","",registry);
+        assertTrue(assertThrows(IllegalArgumentException.class,()->rig.skeleton.addIkRig(duplicate))
+                .getMessage().contains("chain conflict"));
+        var groupCollision=bind(rig,"closed","",registry);
+        assertTrue(assertThrows(IllegalArgumentException.class,()->rig.skeleton.addIkRig(groupCollision))
+                .getMessage().contains("diamond name"));
+        var data=asset("new");
+        var overlap=IkRigBinder.bind(data,rig.skeleton,Map.of("base",rig.oldBase,"tip",rig.oldTip,"goal",rig.goal)).rig().orElseThrow();
+        assertTrue(assertThrows(IllegalArgumentException.class,()->rig.skeleton.addIkRig(overlap))
+                .getMessage().contains("driver conflict"));
     }
 
     @Test void oldConstructorAndFacadeUseRuntimeAndFrameTargetsNeverCopy() {
@@ -84,7 +83,7 @@ class LegacyRuntimeIntegrationTest {
             a.setFrameIkTarget("old",new Vector3f(0,-1,0),1);
             a.copyPoseInputsTo(b);b.evaluatePoseTarget();
             assertTrue(b.getAbsoluteTransforms().get(rig.oldTip).getPosition().distance(new Vector3f(0,1,0))<1e-6);
-            a.getIkSolver().solve();
+            a.evaluatePoseTarget();
             assertTrue(a.getAbsoluteTransforms().get(rig.oldTip).getPosition().distance(new Vector3f(0,-1,0))<1e-6);
             a.beginPoseEvaluation();a.evaluatePoseTarget();
             assertTrue(a.getAbsoluteTransforms().get(rig.oldTip).getPosition().distance(new Vector3f(0,1,0))<1e-6);
@@ -114,10 +113,15 @@ class LegacyRuntimeIntegrationTest {
         Bone other=bone("other-base",0,0,0),end=bone("other-tip",1,0,0);
         connect(root,old,base,goal,other);connect(old,tip);connect(base,tcp);connect(other,end);
         Skeleton skeleton=new Skeleton(new Bone[]{root,old,tip,base,tcp,goal,other,end},root,new Anchor[0],null,new Transform());
-        var builder=new SkeletonDynamicsBuilder(skeleton).ik(new SkeletonDynamics.IkChain("old",goal,tip,List.of(new SkeletonDynamics.IkLink(old))));
-        if(diamond)builder.ik(new SkeletonDynamics.IkChain("other",goal,end,List.of(new SkeletonDynamics.IkLink(other))))
-                .diamond(new SkeletonDynamics.DiamondConstraint("closed","old","other"));
-        builder.attach();return new Rig(skeleton,old,tip,base,tcp,goal);
+        var chains=new ArrayList<IkLegacyChain>();
+        chains.add(new IkLegacyChain("old",goal,tip,List.of(new IkLegacyLink(old))));
+        var diamonds=new ArrayList<IkLegacyDiamond>();
+        if(diamond) {
+            chains.add(new IkLegacyChain("other",goal,end,List.of(new IkLegacyLink(other))));
+            diamonds.add(new IkLegacyDiamond("closed","old","other"));
+        }
+        IkLegacyRigBuilder.mount(skeleton,new IkLegacyDefinition(chains,diamonds));
+        return new Rig(skeleton,old,tip,base,tcp,goal);
     }
     private static Bone bone(String name,float x,float y,float z) {return new Bone(name,new Transform().translate(x,y,z),null);}
     private static void connect(Bone parent,Bone...children) {parent.setChildren(children);for(Bone child:children)child.setParent(parent);}

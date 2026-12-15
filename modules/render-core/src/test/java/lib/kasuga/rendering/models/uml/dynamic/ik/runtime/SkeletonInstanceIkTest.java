@@ -4,6 +4,7 @@ import lib.kasuga.rendering.models.uml.dynamic.ModelInstance;
 import lib.kasuga.rendering.models.uml.dynamic.SkeletonInstance;
 import lib.kasuga.rendering.models.uml.dynamic.ik.*;
 import lib.kasuga.rendering.models.uml.dynamic.ik.binding.IkRigBinder;
+import lib.kasuga.rendering.models.uml.dynamic.ik.compat.*;
 import lib.kasuga.rendering.models.uml.loaders.assembly.ModelAssembler;
 import lib.kasuga.rendering.models.uml.loaders.assembly.ModelAssembly;
 import lib.kasuga.rendering.models.uml.math.Transform;
@@ -12,7 +13,6 @@ import lib.kasuga.rendering.models.uml.structure.basic.Mesh;
 import lib.kasuga.rendering.models.uml.structure.basic.Vertex;
 import lib.kasuga.rendering.models.uml.structure.material.MaterialSet;
 import lib.kasuga.rendering.models.uml.structure.skeleton.Skeleton;
-import lib.kasuga.rendering.models.uml.structure.skeleton.SkeletonDynamics;
 import lib.kasuga.rendering.models.uml.util.MeshMode;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
@@ -231,16 +231,22 @@ class SkeletonInstanceIkTest {
         assertEquals(1, optedOut.model().getSkeleton().getIkRig().chains().size());
     }
 
-    @Test void overlappingLegacyAndInjectedDriversFailAtConstructionAndAssembly() {
+    @Test void overlappingLegacyAndInjectedDriversFailAtMountAndAssembly() {
         var rig = rig(true);
-        var legacy = new SkeletonDynamics.IkChain("legacy", rig.goal(), rig.tip(), List.of(
-                new SkeletonDynamics.IkLink(rig.base(), null), new SkeletonDynamics.IkLink(rig.arm(), null)),
-                32, .001f, .5f, false, SkeletonDynamics.TargetMode.POSITION);
-        rig.skeleton().setDynamics(new SkeletonDynamics(SkeletonDynamics.Physics.EMPTY, List.of(legacy), List.of()));
-        var error = assertThrows(IllegalArgumentException.class, () -> ModelInstance.forSimulation(model(rig.skeleton()), null));
+        var legacy = new IkLegacyDefinition(List.of(new IkLegacyChain("legacy", rig.goal(), rig.tip(), List.of(
+                new IkLegacyLink(rig.base(), null), new IkLegacyLink(rig.arm(), null)),
+                32, .001f, .5f, false, IkLegacyTargetMode.POSITION)), List.of());
+        var error = assertThrows(IllegalArgumentException.class, () -> IkLegacyRigBuilder.mount(rig.skeleton(), legacy));
         assertTrue(error.getMessage().contains("IK driver conflict"),error.getMessage());
+        var body = rig(false);
+        body.skeleton().setIkRig(null);
+        IkLegacyRigBuilder.mount(body.skeleton(), new IkLegacyDefinition(List.of(new IkLegacyChain("legacy",
+                body.goal(), body.tip(), List.of(new IkLegacyLink(body.base()), new IkLegacyLink(body.arm()))))));
+        var tool = rig(false);
+        var toolPart = new ModelAssembly.Part("tool", new ModelAssembly.Source(model(tool.skeleton()), 1),
+                Map.of(), Set.of(), true, true);
         assertThrows(IllegalArgumentException.class, () -> ModelAssembler.standard().assemble(new ModelAssembly.Request(
-                List.of(part("body", model(rig.skeleton()), true), part("tool", model(rig(false).skeleton()), true)), 1e-4f)));
+                List.of(part("body", model(body.skeleton()), true), toolPart), 1e-4f)));
     }
 
     private static RuntimeIkFixtures.BentRig rig(boolean boneTarget) {
