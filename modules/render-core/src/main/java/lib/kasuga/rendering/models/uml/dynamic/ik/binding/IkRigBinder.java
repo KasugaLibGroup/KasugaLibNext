@@ -1,5 +1,6 @@
 package lib.kasuga.rendering.models.uml.dynamic.ik.binding;
 
+import lib.kasuga.rendering.models.uml.dynamic.ik.compat.IkCompatibilityProfile;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -145,7 +146,9 @@ public final class IkRigBinder {
                 continue;
             }
             Bone source = roleMap.get(target.sourceRole());
-            if (isDriverOrDescendant(source, allDrivers)) {
+            boolean legacyTarget = definition.chains().stream().anyMatch(c -> c.targetId().equals(target.id()))
+                    && definition.chains().stream().filter(c -> c.targetId().equals(target.id())).allMatch(IkCompatibilityProfile::isLegacy);
+            if (!legacyTarget && isDriverOrDescendant(source, allDrivers)) {
                 return failure(IkDiagnostic.Code.TARGET_DEPENDENCY,
                         "$.targets[" + target.id() + "]",
                         "BONE target source role '" + target.sourceRole()
@@ -161,7 +164,8 @@ public final class IkRigBinder {
         for (int i = 0; i < resolved.size(); i++) {
             for (int j = i + 1; j < resolved.size(); j++) {
                 Bone shared = sharedBone(resolved.get(i).drivers(), resolved.get(j).drivers());
-                if (shared != null) {
+                if (shared != null && !(IkCompatibilityProfile.isLegacy(resolved.get(i).bound().definition())
+                        && IkCompatibilityProfile.isLegacy(resolved.get(j).bound().definition()))) {
                     return failure(IkDiagnostic.Code.DRIVER_CONFLICT,
                             "$.chains[" + resolved.get(j).bound().definition().id() + "]",
                             "chains '" + resolved.get(i).bound().definition().id() + "' and '"
@@ -396,6 +400,7 @@ public final class IkRigBinder {
             Skeleton skeleton, Map<String, Bone> roleMap, Map<String, TargetDefinition> targets, String prefix,
             IkSolverRegistry solvers) {
         String path = "$.chains[" + chain.id() + "]";
+        boolean legacy = IkCompatibilityProfile.isLegacy(chain);
         List<Bone> linkBones = new ArrayList<>(chain.links().size());
         for (JointDefinition joint : chain.links()) {
             linkBones.add(roleMap.get(joint.role()));
@@ -408,7 +413,8 @@ public final class IkRigBinder {
                     "chain root Bone is not the first link Bone"));
         }
         for (int index = 1; index < linkBones.size(); index++) {
-            if (linkBones.get(index).getParent() != linkBones.get(index - 1)) {
+            if (legacy ? !isAncestor(linkBones.get(index - 1), linkBones.get(index))
+                    : linkBones.get(index).getParent() != linkBones.get(index - 1)) {
                 return ChainResolution.failure(error(IkDiagnostic.Code.INVALID_HIERARCHY, path,
                         "link '" + chain.links().get(index).role()
                                 + "' is not a direct child of the previous link"));
@@ -420,26 +426,28 @@ public final class IkRigBinder {
                         "effector Bone must not be one of the driven links"));
             }
         }
-        if (effector.getParent() != linkBones.get(linkBones.size() - 1)) {
+        if (legacy ? !isAncestor(linkBones.getLast(), effector)
+                : effector.getParent() != linkBones.getLast()) {
             return ChainResolution.failure(error(IkDiagnostic.Code.INVALID_HIERARCHY, path,
                     "effector is not a direct child of the last link"));
         }
 
-        for (int index = 1; index < linkBones.size(); index++) {
-            IkDiagnostic segment = checkSegment(skeleton, linkBones.get(index - 1), linkBones.get(index), path);
-            if (segment != null) {
-                return ChainResolution.failure(segment);
+        if (!legacy) {
+            for (int index = 1; index < linkBones.size(); index++) {
+                IkDiagnostic segment = checkSegment(skeleton, linkBones.get(index - 1), linkBones.get(index), path);
+                if (segment != null) {
+                    return ChainResolution.failure(segment);
+                }
+            }
+            IkDiagnostic finalSegment = checkSegment(skeleton, linkBones.get(linkBones.size() - 1), effector, path);
+            if (finalSegment != null) {
+                return ChainResolution.failure(finalSegment);
+            }
+            IkDiagnostic hingeGeometry = checkHingeGeometry(skeleton, chain, roleMap, path);
+            if (hingeGeometry != null) {
+                return ChainResolution.failure(hingeGeometry);
             }
         }
-        IkDiagnostic finalSegment = checkSegment(skeleton, linkBones.get(linkBones.size() - 1), effector, path);
-        if (finalSegment != null) {
-            return ChainResolution.failure(finalSegment);
-        }
-        IkDiagnostic hingeGeometry = checkHingeGeometry(skeleton, chain, roleMap, path);
-        if (hingeGeometry != null) {
-            return ChainResolution.failure(hingeGeometry);
-        }
-
         TargetDefinition target = targets.get(chain.targetId());
         if (target == null) {
             return ChainResolution.failure(error(IkDiagnostic.Code.INVALID_VALUE, path,
@@ -562,15 +570,18 @@ public final class IkRigBinder {
      */
     private static IkDiagnostic checkCapability(ChainDefinition chain, TargetDefinition target, String path,
             IkSolverRegistry solvers) {
-        if (chain.failurePolicy() != FailurePolicy.KEEP_LAST_VALID) {
+        if (chain.failurePolicy() != FailurePolicy.KEEP_LAST_VALID && !IkCompatibilityProfile.isLegacy(chain)) {
             return unsupported(path, "failure policy " + chain.failurePolicy()
                     + " is not implemented; only KEEP_LAST_VALID is accepted");
         }
-        if (chain.posePolicy() != PosePolicy.COMPOSE) {
+        if (chain.posePolicy() != PosePolicy.COMPOSE && !(IkCompatibilityProfile.isLegacy(chain)
+                && chain.posePolicy() == PosePolicy.LEGACY_REPLACE_LOCAL)) {
             return unsupported(path, "pose policy " + chain.posePolicy()
                     + " is not implemented; only COMPOSE is accepted");
         }
         for (JointDefinition link : chain.links()) {
+            if (IkCompatibilityProfile.isLegacy(chain) && link.reference() == lib.kasuga.rendering.models.uml.dynamic.ik.JointReference.INPUT
+                    && (link.type() == JointType.LEGACY_HINGE || link.type() == JointType.LEGACY_ROTOR)) continue;
             if (link.dof() != null) {
                 if (link.resolveDof().translationAxes().stream().anyMatch(axis -> axis.state()
                         == lib.kasuga.rendering.models.uml.dynamic.ik.DofState.FREE)) {
@@ -603,6 +614,8 @@ public final class IkRigBinder {
                     + " is not validated by the core runtime yet; only a FREE_ROTATION terminal "
                     + "is accepted until the P3 joint model exists");
         }
+        if (target.mode() == TargetMode.LEGACY_DIRECTION && !IkCompatibilityProfile.isLegacy(chain))
+            return unsupported(path, "LEGACY_DIRECTION requires a legacy compatibility profile");
         String algorithm = chain.solver().algorithm();
         var capabilities = solvers.capabilitiesOf(algorithm);
         if (capabilities.isEmpty()) {
@@ -632,6 +645,12 @@ public final class IkRigBinder {
     // ------------------------------------------------------------------
     // Target dependency / driver ownership / diamonds
     // ------------------------------------------------------------------
+
+    private static boolean isAncestor(Bone ancestor, Bone child) {
+        for (Bone current = child.getParent(); current != null; current = current.getParent())
+            if (current == ancestor) return true;
+        return false;
+    }
 
     private static boolean isDriverOrDescendant(Bone source, Set<Bone> drivers) {
         if (drivers.contains(source)) {
@@ -699,6 +718,9 @@ public final class IkRigBinder {
                 return error(IkDiagnostic.Code.INVALID_DIAMOND, path,
                         "diamond branches must be position tasks without a pose task");
             }
+            if (first.bound().definition().posePolicy() != second.bound().definition().posePolicy()
+                    || first.bound().definition().failurePolicy() != second.bound().definition().failurePolicy())
+                return error(IkDiagnostic.Code.INVALID_DIAMOND, path, "diamond branches must use the same pose and failure policy");
             if (first.bound().definition().terminalJoint() != null
                     || second.bound().definition().terminalJoint() != null) {
                 return error(IkDiagnostic.Code.INVALID_DIAMOND, path,

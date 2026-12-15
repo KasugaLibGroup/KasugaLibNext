@@ -231,18 +231,14 @@ class SkeletonInstanceIkTest {
         assertEquals(1, optedOut.model().getSkeleton().getIkRig().chains().size());
     }
 
-    @Test void legacyChainsWinAndAssemblyRejectsMixedRoutes() {
+    @Test void overlappingLegacyAndInjectedDriversFailAtConstructionAndAssembly() {
         var rig = rig(true);
         var legacy = new SkeletonDynamics.IkChain("legacy", rig.goal(), rig.tip(), List.of(
                 new SkeletonDynamics.IkLink(rig.base(), null), new SkeletonDynamics.IkLink(rig.arm(), null)),
                 32, .001f, .5f, false, SkeletonDynamics.TargetMode.POSITION);
         rig.skeleton().setDynamics(new SkeletonDynamics(SkeletonDynamics.Physics.EMPTY, List.of(legacy), List.of()));
-        try (ModelInstance instance = ModelInstance.forSimulation(model(rig.skeleton()), null)) {
-            var pose = instance.getSkeletonInstance();
-            assertTrue(pose.ikRuntimeResults().isEmpty());
-            assertFalse(pose.ikSolveResults().isEmpty());
-            assertTrue(pose.setIkTarget("legacy", new Vector3f(1, 1, 1.5f), 1));
-        }
+        var error = assertThrows(IllegalArgumentException.class, () -> ModelInstance.forSimulation(model(rig.skeleton()), null));
+        assertTrue(error.getMessage().contains("IK driver conflict"),error.getMessage());
         assertThrows(IllegalArgumentException.class, () -> ModelAssembler.standard().assemble(new ModelAssembly.Request(
                 List.of(part("body", model(rig.skeleton()), true), part("tool", model(rig(false).skeleton()), true)), 1e-4f)));
     }

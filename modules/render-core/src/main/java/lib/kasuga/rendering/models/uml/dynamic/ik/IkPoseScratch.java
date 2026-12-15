@@ -1,5 +1,8 @@
 package lib.kasuga.rendering.models.uml.dynamic.ik;
 
+import lib.kasuga.rendering.models.uml.dynamic.ik.compat.IkLegacyPoseAccess;
+import lib.kasuga.rendering.models.uml.structure.skeleton.SkeletonDynamics.*;
+import org.joml.*;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Map;
@@ -19,6 +22,12 @@ import lib.kasuga.rendering.models.uml.structure.skeleton.Skeleton;
 final class IkPoseScratch implements IkPoseAccess, IkPoseWriter {
 
     private final Bone root;
+    private final Skeleton skeleton;
+    private final Map<Bone,Transform> legacyBindMorph = new IdentityHashMap<>();
+    private final Map<Bone,Transform> legacyAuthored = new IdentityHashMap<>();
+    private final Map<Bone,Transform> legacyLocals = new IdentityHashMap<>();
+    private final Set<Bone> evaluating = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final boolean legacyLayout;
     private final Map<Bone, Transform> baseLocal = new IdentityHashMap<>();
     private final Map<Bone, Transform> bindLocal = new IdentityHashMap<>();
     private final Map<Bone, Transform> corrections = new IdentityHashMap<>();
@@ -26,21 +35,35 @@ final class IkPoseScratch implements IkPoseAccess, IkPoseWriter {
     private final Set<Bone> written = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<Bone> foreignWrites = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Transform rootParent;
+    private final Transform legacyRootFrame;
 
     IkPoseScratch(Skeleton skeleton, IkPoseAccess source) {
         this.root = skeleton.getRoot();
+        this.skeleton = skeleton;
+        IkPoseScratch prior = source instanceof IkPoseScratch scratch ? scratch : null;
+        legacyLayout = prior != null ? prior.legacyLayout : source instanceof IkLegacyPoseAccess;
         for (Bone bone : skeleton.getBones()) {
             baseLocal.put(bone, source.readBaseLocal(bone, new Transform()));
             bindLocal.put(bone, source.readBindLocal(bone, new Transform()));
             corrections.put(bone, source.readCorrection(bone, new Transform()));
+            if (legacyLayout) {
+                legacyBindMorph.put(bone, prior != null ? prior.legacyBindMorph.get(bone).copy()
+                        : ((IkLegacyPoseAccess) source).readLegacyBindMorph(bone,new Transform()));
+                legacyAuthored.put(bone, prior != null ? prior.legacyAuthored.get(bone).copy()
+                        : ((IkLegacyPoseAccess) source).readLegacyAuthored(bone,new Transform()));
+                absolutes.put(bone,source.readAbsolute(bone,new Transform()));
+            }
         }
         Transform preRootAbsolute = source.readAbsolute(root, new Transform());
         Transform localRoot = baseLocal.get(root).copy().mul(corrections.get(root));
-        this.rootParent = preRootAbsolute.mul(localRoot.invert());
-        recomputeAll();
+        this.rootParent = legacyLayout ? new Transform() : preRootAbsolute.mul(localRoot.invert());
+        this.legacyRootFrame = legacyLayout ? (prior != null ? prior.legacyRootFrame.copy()
+                : ((IkLegacyPoseAccess) source).readLegacyRootFrame(new Transform())) : null;
+        if (!legacyLayout) recomputeAll();
     }
 
     void recomputeAll() {
+        if (legacyLayout) { recomputeLegacy(root); return; }
         absolutes.put(root, rootParent.copy().mul(local(root)));
         recomputeChildren(root);
     }
@@ -76,13 +99,14 @@ final class IkPoseScratch implements IkPoseAccess, IkPoseWriter {
         }
         corrections.put(bone, correction.copy());
         written.add(bone);
-        recomputeSubtree(bone);
+        if (!legacyLayout) recomputeSubtree(bone);
     }
 
     @Override
     public void refreshFrom(Bone driver) {
         if (corrections.containsKey(driver)) {
-            recomputeSubtree(driver);
+            if (legacyLayout) recomputeLegacy(skeleton.getDynamics().poseConstraints().isEmpty() ? driver : root);
+            else recomputeSubtree(driver);
         }
     }
 
@@ -98,7 +122,8 @@ final class IkPoseScratch implements IkPoseAccess, IkPoseWriter {
 
     /** 单位：无。所有缓存矩阵/normal 有限，用于在库调用前拒绝坏死输入。 */
     boolean isFinite() {
-        if (!IkCorrectionValidation.isFinite(rootParent)) {
+        if (!IkCorrectionValidation.isFinite(rootParent)
+                || legacyLayout && !IkCorrectionValidation.isFinite(legacyRootFrame)) {
             return false;
         }
         for (Map<Bone, Transform> values : java.util.List.of(baseLocal, bindLocal, corrections, absolutes)) {
@@ -118,6 +143,51 @@ final class IkPoseScratch implements IkPoseAccess, IkPoseWriter {
 
     Set<Bone> foreignWrites() {
         return Collections.unmodifiableSet(foreignWrites);
+    }
+
+    private void recomputeLegacy(Bone driver) {
+        legacyLocals.clear(); evaluating.clear();
+        java.util.ArrayDeque<Bone> queue = new java.util.ArrayDeque<>();
+        queue.add(driver);
+        while (!queue.isEmpty()) {
+            Bone bone = queue.remove();
+            Transform prefix = bone == root ? legacyRootFrame.copy()
+                    : absolute(bone.getParent()).copy().mul(legacyBindMorph.get(bone));
+            absolutes.put(bone,prefix.mul(legacyLocal(bone)));
+            if (bone.getChildren() != null) for (Bone child : bone.getChildren())
+                if (child != null) queue.add(child);
+        }
+    }
+
+    private Transform legacyLocal(Bone bone) {
+        Transform cached = legacyLocals.get(bone);
+        if (cached != null) return cached;
+        if (!evaluating.add(bone)) throw new IllegalArgumentException("cyclic transform inheritance");
+        Transform local = legacyAuthored.get(bone).copy();
+        BonePoseConstraint constraint = skeleton.getDynamics().poseConstraints().get(bone);
+        if (constraint != null) {
+            TransformInheritance inherit = constraint.inheritance();
+            if (inherit != null) {
+                Transform source = legacyLocal(inherit.source());
+                if (inherit.translation()) {
+                    Vector3f position = new Vector3f(source.transform().m30(),source.transform().m31(),source.transform().m32());
+                    local.translateWorld(position.mul(inherit.weight()));
+                }
+                if (inherit.rotation()) local.mul(new Quaternionf().slerp(source.getRotation(),inherit.weight()));
+            }
+            if (constraint.hasFixedAxis()) {
+                Vector3f axis = constraint.fixedAxis();
+                Quaternionf rotation = new Quaternionf().setFromUnnormalized(local.transform()).normalize();
+                float projection = new Vector3f(rotation.x,rotation.y,rotation.z).dot(axis);
+                Quaternionf twist = new Quaternionf(axis.x * projection,axis.y * projection,axis.z * projection,rotation.w);
+                if (twist.lengthSquared() < 1e-12f) twist.identity(); else twist.normalize();
+                local.set(new Matrix4f().translationRotateScale(local.transform().getTranslation(new Vector3f()),
+                        twist,local.transform().getScale(new Vector3f())));
+            }
+        }
+        local.mul(corrections.get(bone));
+        evaluating.remove(bone); legacyLocals.put(bone,local);
+        return local;
     }
 
     private Transform absolute(Bone bone) {

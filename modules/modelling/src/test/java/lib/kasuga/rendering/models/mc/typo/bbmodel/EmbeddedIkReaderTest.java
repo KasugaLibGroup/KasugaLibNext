@@ -128,7 +128,8 @@ class EmbeddedIkReaderTest {
         assertEquals(IkDiagnostic.Severity.WARNING, diagnostics(model).getFirst().severity());
         try (ModelInstance instance = ModelInstance.forSimulation(model, null)) {
             var pose = instance.getSkeletonInstance();
-            assertTrue(pose.ikRuntimeResults().isEmpty());
+            assertEquals(IkSolveStatus.SATISFIED, pose.ikRuntimeResults().get("tip-uuid").status());
+            assertNotNull(pose.ikRuntime());
             assertTrue(pose.setIkTarget("tip-uuid", new Vector3f(1, 1, 1.5f), 1));
             pose.evaluatePoseTarget();
             assertFalse(pose.ikSolveResults().isEmpty());

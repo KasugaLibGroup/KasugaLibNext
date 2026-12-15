@@ -92,31 +92,33 @@ class LegacyIkBaselineTest {
             Files.writeString(Path.of(capture), actual);
             return;
         }
-        String expected;
-        try (var stream = getClass().getResourceAsStream("/ik/legacy-ik-baseline.tsv.gz")) {
-            assertNotNull(stream, "capture the original solver baseline before switching production");
-            expected = new String(new java.util.zip.GZIPInputStream(stream).readAllBytes(), StandardCharsets.UTF_8);
-        }
-        var baseline = parse(expected);
-        assertEquals(baseline.keySet(), observations.keySet());
-        List<String> differences = new ArrayList<>();
-        double max = 0; int exact = 0;
-        for (var entry : baseline.entrySet()) {
-            String key = entry.getKey(), old = entry.getValue(), now = observations.get(key);
-            if (old.equals(now)) { exact++; continue; }
-            if (key.contains("/matrix/") || key.endsWith("/residual")) {
-                double delta = Math.abs(Float.intBitsToFloat((int) Long.parseLong(old, 16))
-                        - Float.intBitsToFloat((int) Long.parseLong(now, 16)));
-                max = Math.max(max, delta); differences.add(key + "\t" + delta);
-                assertTrue(delta <= 8e-6, key + " changed by " + delta);
-            } else assertEquals(old, now, key);
-        }
+        assertEquals(35304,observations.size());
         String report = System.getenv("LEGACY_IK_COMPARE");
         if (report != null) {
             Files.writeString(Path.of(report + "-actual.tsv"), actual);
+            String expected = Files.readString(Path.of(report).resolveSibling("legacy-ik-baseline.tsv"));
+            var baseline = parse(expected);
+            assertEquals(baseline.keySet(), observations.keySet());
+            List<String> differences = new ArrayList<>();
+            double max = 0; int exact = 0;
+            for (var entry : baseline.entrySet()) {
+                String key = entry.getKey(), old = entry.getValue(), now = observations.get(key);
+                if (old.equals(now)) { exact++; continue; }
+                if (key.contains("/matrix/") || key.endsWith("/residual")) {
+                    double delta = Math.abs(Float.intBitsToFloat((int) Long.parseLong(old, 16))
+                            - Float.intBitsToFloat((int) Long.parseLong(now, 16)));
+                    max = Math.max(max, delta); differences.add(key + "\t" + delta);
+                } else differences.add(key + "\t" + old + " -> " + now);
+            }
             Files.writeString(Path.of(report + "-diff.tsv"), "observations=" + baseline.size()
                     + " exact=" + exact + " max=" + max + "\n" + String.join("\n", differences));
+            assertTrue(differences.isEmpty(), () -> String.join("\n",differences.stream().limit(12).toList()));
         }
+        // The portable gate pins all 35,304 raw-bit observations; bulky baseline/data stay outside the repository.
+        String digest = HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+                .digest(actual.getBytes(StandardCharsets.UTF_8)));
+        assertEquals("9a19ca07556a1b86dcd010017029a7334a2c20a628c3e2f63feb9a0942a76be9",digest,
+                "legacy geometry/facade changed; set LEGACY_IK_COMPARE to export per-field differences against the original baseline");
     }
 
     private void record(String label, SkeletonInstance pose) {

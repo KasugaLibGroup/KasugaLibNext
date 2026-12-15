@@ -8,6 +8,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import au.edu.federation.caliko.FabrikBone3D;
+import au.edu.federation.caliko.FabrikJoint3D;
 import au.edu.federation.caliko.FabrikChain3D;
 import au.edu.federation.utils.Vec3f;
 import lib.kasuga.rendering.models.uml.dynamic.ik.IkSolveStatus;
@@ -122,7 +123,11 @@ final class CalikoPositionSolver implements IkSolver {
             if (start.distanceSquared(end) < ZERO_SEGMENT_DISTANCE_SQUARED) {
                 continue;
             }
-            fabrik.addBone(new FabrikBone3D(vec(start), vec(end)));
+            JointDefinition joint = chain.definition().links().get(index);
+            FabrikBone3D segment = new FabrikBone3D(vec(start), vec(end));
+            configureJoint(segment, joint, link, activeLinks.isEmpty(), pose);
+            fabrik.addBone(segment);
+            if (activeLinks.isEmpty()) configureBase(fabrik, joint, link, start, end, pose);
             activeLinks.add(link);
             endpoints.add(endpoint);
             activeJoints.add(chain.definition().links().get(index));
@@ -150,13 +155,53 @@ final class CalikoPositionSolver implements IkSolver {
             Transform correction = pose.readCorrection(link, new Transform());
             correction.mul(delta);
             JointDefinition joint = activeJoints.get(index);
-            if (joint.type() == JointType.LEGACY_EULER) {
+            if (joint.legacyEulerMin() != null) {
                 clampEuler(correction, joint);
             }
             candidate.setCorrection(link, correction);
             candidate.refreshFrom(link);
         }
         return true;
+    }
+
+    private static Quaternionf referenceRotation(IkPoseAccess pose, Bone link) {
+        return absolute(pose, link).mul(pose.readCorrection(link, new Transform()).invert()).getRotation();
+    }
+
+    private static void configureJoint(FabrikBone3D segment, JointDefinition joint, Bone link,
+            boolean base, IkPoseAccess pose) {
+        if (base) return;
+        if (joint.type() == JointType.LEGACY_ROTOR) {
+            segment.setBallJointConstraintDegs((float) Math.toDegrees(joint.coneAngle()));
+        } else if (joint.type() == JointType.LEGACY_HINGE) {
+            Quaternionf rotation = referenceRotation(pose, link);
+            Vector3f axis = rotation.transform(joint.axis());
+            Vector3f reference = rotation.transform(joint.referenceDirection());
+            float midpoint = (joint.min() + joint.max()) * 0.5f;
+            new Quaternionf().rotationAxis(midpoint, axis).transform(reference);
+            float halfRange = (float) Math.toDegrees((joint.max() - joint.min()) * 0.5f);
+            FabrikJoint3D constraint = new FabrikJoint3D();
+            constraint.setAsGlobalHinge(vec(axis), halfRange, halfRange, vec(reference));
+            segment.setJoint(constraint);
+        }
+    }
+
+    private static void configureBase(FabrikChain3D fabrik, JointDefinition joint, Bone link,
+            Vector3f start, Vector3f end, IkPoseAccess pose) {
+        if (joint.type() == JointType.LEGACY_ROTOR) {
+            Vector3f direction = absolute(pose, link).invertTransform().transformDirection(new Vector3f(end).sub(start));
+            referenceRotation(pose, link).transform(direction).normalize();
+            fabrik.setRotorBaseboneConstraint(FabrikChain3D.BaseboneConstraintType3D.GLOBAL_ROTOR,
+                    vec(direction), (float) Math.toDegrees(joint.coneAngle()));
+        } else if (joint.type() == JointType.LEGACY_HINGE) {
+            Quaternionf rotation = referenceRotation(pose, link);
+            Vector3f axis = rotation.transform(joint.axis());
+            Vector3f reference = rotation.transform(joint.referenceDirection());
+            float midpoint = (joint.min() + joint.max()) * 0.5f;
+            new Quaternionf().rotationAxis(midpoint, axis).transform(reference);
+            float halfRange = (float) Math.toDegrees((joint.max() - joint.min()) * 0.5f);
+            fabrik.setGlobalHingedBasebone(vec(axis), halfRange, halfRange, vec(reference));
+        }
     }
 
     private float measureEffectorDistance(IkPoseAccess pose, Vector3f goal) {

@@ -20,6 +20,9 @@ class ModelComponentsTest {
         var rig=skeleton.getDynamics();
         assertEquals(1,rig.ikChains().size());
         var chain=rig.ikChains().getFirst();
+        assertEquals(32,chain.iterations());assertEquals(.000625f,chain.tolerance());
+        assertEquals((float)Math.PI/4,chain.maxRotationStep());assertFalse(chain.replaceAuthoredRotation());
+        assertEquals(SkeletonDynamics.TargetMode.POSITION,chain.targetMode());
         assertSame(skeleton.getBoneMap().get("target"),chain.controller());
         assertSame(skeleton.getBoneMap().get("mid"),chain.links().get(1).bone());
         assertEquals(Math.PI/2,chain.links().get(1).limit().maximum().x,1e-6);

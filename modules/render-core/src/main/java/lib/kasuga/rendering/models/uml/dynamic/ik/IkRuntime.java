@@ -1,6 +1,7 @@
 package lib.kasuga.rendering.models.uml.dynamic.ik;
 
 import lib.kasuga.rendering.models.uml.dynamic.ik.ResolvedJointDof.DofKind;
+import lib.kasuga.rendering.models.uml.dynamic.ik.compat.IkCompatibilityProfile;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -48,8 +49,8 @@ import lib.kasuga.rendering.models.uml.structure.skeleton.Skeleton;
  *
  * <p>本切片实现 KEEP_LAST_VALID：只有实际通过容差并提交的候选成为历史解；未收敛/无效/异常时
  * 复用上次已提交且在当前 base/限位下仍合法的 correction，否则使用 base 投影。{@link #snapshot()}
- * 与 {@link #restore} 保存/恢复 persistent 输入、enable 与最近已提交 correction。diamond 组仍未
- * 实现，不做假接口。</p>
+ * 与 {@link #restore} 保存/恢复 persistent 输入、enable 与最近已提交 correction。legacy profile
+ * 保留有限部分解与原 Euler/Caliko 投影；legacy diamond 在同一批内按中点目标交替解两支。</p>
  */
 public final class IkRuntime implements AutoCloseable {
 
@@ -82,29 +83,36 @@ public final class IkRuntime implements AutoCloseable {
 
     /**
      * 单位：无。为已绑定 rig 创建 runtime。每个链通过 registry 中对应 algorithm 的 provider 创建
-     * 独占 solver；任一创建失败会关闭此前已创建的 solver 并抛出带原因的异常。diamond 组已能绑定，
-     * 但当前 runtime 不实现组求解，因此明确拒绝而不是独立求解两支。
+     * 独占 solver；任一创建失败会关闭此前已创建的 solver 并抛出带原因的异常。只实现 legacy
+     * diamond 策略；新 profile 的组求解继续明确拒绝。
      */
     public static IkRuntime create(BoundIkRig rig, IkSolverRegistry solvers) {
         Objects.requireNonNull(rig, "rig");
         Objects.requireNonNull(solvers, "solvers");
-        if (!rig.definition().diamonds().isEmpty()) {
+        if (rig.definition().diamonds().stream().anyMatch(d -> rig.chains().stream()
+                .filter(c -> c.definition().id().equals(d.firstChainId()) || c.definition().id().equals(d.secondChainId()))
+                .anyMatch(c -> !IkCompatibilityProfile.isLegacy(c.definition())))) {
             throw new UnsupportedOperationException(
-                    "diamond groups are bound but group solving is not implemented in this runtime");
+                    "only legacy diamond group solving is implemented in this runtime");
         }
         Map<String, ChainState> states = new LinkedHashMap<>();
         List<IkSolver> created = new ArrayList<>();
         try {
             for (BoundIkChain chain : rig.chains()) {
-                if (chain.definition().failurePolicy() != FailurePolicy.KEEP_LAST_VALID) {
+                if (chain.definition().failurePolicy() != FailurePolicy.KEEP_LAST_VALID
+                        && !IkCompatibilityProfile.isLegacy(chain.definition())) {
                     throw new UnsupportedOperationException("failure policy "
                             + chain.definition().failurePolicy() + " is not implemented");
                 }
-                if (chain.definition().posePolicy() != PosePolicy.COMPOSE) {
+                if (chain.definition().posePolicy() != PosePolicy.COMPOSE
+                        && !(IkCompatibilityProfile.isLegacy(chain.definition())
+                        && chain.definition().posePolicy() == PosePolicy.LEGACY_REPLACE_LOCAL)) {
                     throw new UnsupportedOperationException("pose policy "
                             + chain.definition().posePolicy() + " is not implemented");
                 }
                 for (JointDefinition link : chain.definition().links()) {
+                    if (IkCompatibilityProfile.isLegacy(chain.definition()) && link.reference() == JointReference.INPUT
+                            && (link.type() == JointType.LEGACY_HINGE || link.type() == JointType.LEGACY_ROTOR)) continue;
                     if (link.dof() != null) {
                         if (hasFreeTranslation(link)) {
                             throw new UnsupportedOperationException("FREE translation is unsupported until finite reachability bounds are defined");
@@ -436,8 +444,13 @@ public final class IkRuntime implements AutoCloseable {
 
         Map<String, IkSolveResult> results = new LinkedHashMap<>();
         List<BoundIkChain> chains = rig.chains();
+        Set<String> grouped = new LinkedHashSet<>();
+        for (DiamondDefinition d : rig.definition().diamonds()) {
+            grouped.add(d.firstChainId()); grouped.add(d.secondChainId());
+        }
         for (int index = 0; index < chains.size(); index++) {
             BoundIkChain chain = chains.get(index);
+            if (grouped.contains(chain.definition().id())) continue;
             ChainState state = chainStates.get(chain.id());
             IkSolveResult result;
             try {
@@ -458,9 +471,24 @@ public final class IkRuntime implements AutoCloseable {
                 break;
             }
         }
+        if (results.values().stream().noneMatch(r -> r.poseDisposition() == IkPoseDisposition.OUTPUT_UNCERTAIN))
+            for (DiamondDefinition d : rig.definition().diamonds()) {
+                evaluateLegacyDiamond(d,working,pose,output,freeze,results);
+                if (results.values().stream().anyMatch(r -> r.poseDisposition() == IkPoseDisposition.OUTPUT_UNCERTAIN)) break;
+            }
+        if (results.values().stream().anyMatch(r -> r.poseDisposition() == IkPoseDisposition.OUTPUT_UNCERTAIN)) {
+            for (BoundIkChain chain : chains) results.putIfAbsent(chain.id(), skippedUncertain(chain.id()));
+            for (DiamondDefinition diamond : rig.definition().diamonds())
+                results.putIfAbsent(diamond.id(), skippedUncertain(diamond.id()));
+        }
         stagedCorrections.clear();
-        lastResults = Map.copyOf(results);
+        lastResults = Collections.unmodifiableMap(new LinkedHashMap<>(results));
         return new IkEvaluationResult(results);
+    }
+
+    private static IkSolveResult skippedUncertain(String id) {
+        return IkSolveResult.noTask(IkSolveStatus.BACKEND_ERROR,IkPoseDisposition.OUTPUT_UNCERTAIN,
+                List.of(diagnostic(IkDiagnostic.Code.OUTPUT_WRITE_FAILURE,id,"skipped because an earlier output pose is uncertain")));
     }
 
     private IkEvaluationResult invalidEvaluation(RuntimeException exception) {
@@ -483,11 +511,87 @@ public final class IkRuntime implements AutoCloseable {
     private IkSolveResult evaluateChain(ChainState state, IkPoseScratch working, IkPoseAccess pose,
             IkPoseWriter output, Freeze freeze) {
         try {
+            if (IkCompatibilityProfile.isLegacy(state.chain.definition()))
+                return evaluateLegacyChain(state,working,pose,output,freeze,null);
             return evaluateChainInternal(state, working, pose, output, freeze);
         } finally {
             discardStagedCorrections(state);
         }
     }
+
+    private IkSolveResult evaluateLegacyChain(ChainState state, IkPoseScratch working, IkPoseAccess pose,
+            IkPoseWriter output, Freeze freeze, IkTargetInput groupTarget) {
+        if (!freeze.enabled.getOrDefault(state.chain.id(),true))
+            return IkSolveResult.noTask(IkSolveStatus.DISABLED,IkPoseDisposition.UNCHANGED,List.of());
+        IkTargetInput target = groupTarget == null ? resolve(state.chain,freeze).input() : groupTarget;
+        if (target == null) return IkSolveResult.noTask(IkSolveStatus.NO_TARGET,IkPoseDisposition.UNCHANGED,List.of());
+        IkPoseScratch candidate = new IkPoseScratch(rig.skeleton(),working);
+        candidate.beginAttempt();
+        IkSolveRequest request = new IkSolveRequest(state.chain,target,state.chain.definition().solver(),
+                state.chain.definition().solver().totalStepBudget());
+        IkSolveAttempt attempt;
+        try {
+            attempt = state.solver.solve(request,candidate,candidate);
+        } catch (RuntimeException failure) {
+            return IkSolveResult.noTask(IkSolveStatus.BACKEND_ERROR,IkPoseDisposition.UNCHANGED,
+                    List.of(diagnostic(IkDiagnostic.Code.BACKEND_FAILURE,state.chain.id(),failure.toString())));
+        }
+        if (attempt == null || attempt.workUnitsReserved() > request.workBudget()
+                || !candidate.isFinite() || !candidate.foreignWrites().isEmpty()
+                || !state.allBones.containsAll(candidate.writtenBones()))
+            return IkSolveResult.noTask(IkSolveStatus.BACKEND_ERROR,IkPoseDisposition.UNCHANGED,
+                    List.of(diagnostic(IkDiagnostic.Code.BACKEND_FAILURE,state.chain.id(),"invalid legacy backend candidate")));
+        if (attempt.status() == IkSolveStatus.BACKEND_ERROR || attempt.status() == IkSolveStatus.UNSUPPORTED
+                || attempt.status() == IkSolveStatus.INVALID_INPUT)
+            return IkSolveResult.noTask(attempt.status(),IkPoseDisposition.UNCHANGED,attempt.diagnostics());
+        float residual = candidate.readAbsolute(state.chain.effector(),new Transform()).getPosition().distance(target.pose().position());
+        IkSolveStatus status = residual <= state.chain.definition().solver().positionTolerance()
+                ? IkSolveStatus.SATISFIED : attempt.status() == IkSolveStatus.SATISFIED ? IkSolveStatus.STALLED : attempt.status();
+        return commitAndPublish(state,candidate,working,pose,output,new CommitPlan(status,
+                candidate.writtenBones().isEmpty() ? IkPoseDisposition.UNCHANGED : IkPoseDisposition.APPLIED_CANDIDATE,
+                attempt.diagnostics(),attempt.iterationsUsed(),attempt.workUnitsReserved(),
+                OptionalDouble.of(residual),OptionalDouble.empty(),false),target);
+    }
+
+    private void evaluateLegacyDiamond(DiamondDefinition diamond, IkPoseScratch working, IkPoseAccess pose,
+            IkPoseWriter output, Freeze freeze, Map<String,IkSolveResult> results) {
+        ChainState first = chainStates.values().stream().filter(s -> s.chain.definition().id().equals(diamond.firstChainId())).findFirst().orElseThrow();
+        ChainState second = chainStates.values().stream().filter(s -> s.chain.definition().id().equals(diamond.secondChainId())).findFirst().orElseThrow();
+        if (!freeze.enabled.getOrDefault(first.chain.id(),true) || !freeze.enabled.getOrDefault(second.chain.id(),true)) {
+            IkSolveResult disabled = IkSolveResult.noTask(IkSolveStatus.DISABLED,IkPoseDisposition.UNCHANGED,List.of());
+            results.put(first.chain.id(),disabled); results.put(second.chain.id(),disabled); results.put(diamond.id(),disabled);
+            return;
+        }
+        IkTargetInput aTarget = resolve(first.chain,freeze).input(), bTarget = resolve(second.chain,freeze).input();
+        if (aTarget == null || bTarget == null) {
+            results.put(diamond.id(),IkSolveResult.noTask(IkSolveStatus.NO_TARGET,IkPoseDisposition.UNCHANGED,List.of()));
+            return;
+        }
+        Vector3f goal = aTarget.pose().position().add(bTarget.pose().position()).mul(.5f);
+        float residual = Float.POSITIVE_INFINITY;
+        int iterations = 0;
+        for (; iterations < diamond.iterations(); iterations++) {
+            IkTargetInput target = new IkTargetInput(new IkPose(goal,new Quaternionf()),IkTaskMask.forMode(TargetMode.POSITION),IkTaskWeights.forMode(TargetMode.POSITION));
+            IkSolveResult firstResult = evaluateLegacyChain(first,working,pose,output,freeze,target);
+            results.put(first.chain.id(),firstResult);
+            if (firstResult.poseDisposition() == IkPoseDisposition.OUTPUT_UNCERTAIN) return;
+            IkSolveResult secondResult = evaluateLegacyChain(second,working,pose,output,freeze,target);
+            results.put(second.chain.id(),secondResult);
+            if (secondResult.poseDisposition() == IkPoseDisposition.OUTPUT_UNCERTAIN) return;
+            Vector3f a = working.readAbsolute(first.chain.effector(),new Transform()).getPosition();
+            Vector3f b = working.readAbsolute(second.chain.effector(),new Transform()).getPosition();
+            residual = Math.max(a.distance(b),working.readAbsolute(first.chain.root(),new Transform()).getPosition()
+                    .distance(working.readAbsolute(second.chain.root(),new Transform()).getPosition()));
+            if (residual <= diamond.tolerance()) { iterations++; break; }
+            goal.set(a).add(b).mul(.5f);
+        }
+        results.put(diamond.id(),new IkSolveResult(OptionalDouble.of(residual),OptionalDouble.empty(),iterations,0,
+                residual <= diamond.tolerance() ? IkSolveStatus.SATISFIED : IkSolveStatus.STALLED,
+                IkPoseDisposition.APPLIED_CANDIDATE,List.of()));
+    }
+
+    /** Read-only enable query for constructor-owned host facades. */
+    public boolean isChainEnabled(String id) { return enabled.getOrDefault(id,true); }
 
     private IkSolveResult evaluateChainInternal(ChainState state, IkPoseScratch working, IkPoseAccess pose,
             IkPoseWriter output, Freeze freeze) {
@@ -665,6 +769,7 @@ public final class IkRuntime implements AutoCloseable {
             for (Bone bone : state.allBones) {
                 working.setCorrection(bone, chosen.correctionCopy(bone));
             }
+            working.refreshFrom(state.chain.root());
         }
         return outcome.result();
     }
@@ -679,7 +784,8 @@ public final class IkRuntime implements AutoCloseable {
             boolean changed = false;
             for (Bone bone : state.allBones) {
                 Transform chosen = scratch.correctionCopy(bone);
-                if (!chosen.equals(prior.get(bone))) {
+                if (!chosen.equals(prior.get(bone)) || IkCompatibilityProfile.isLegacy(state.chain.definition())
+                        && scratch.writtenBones().contains(bone)) {
                     output.setCorrection(bone, chosen);
                     changed = true;
                 }
@@ -813,6 +919,18 @@ public final class IkRuntime implements AutoCloseable {
                 Bone source = chain.targetSource().orElse(null);
                 if (source == null) {
                     return null;
+                }
+                if (definition.mode() == TargetMode.LEGACY_DIRECTION) {
+                    Vector3f direction = rig.skeleton().getBindingAbsolute(chain.effector()).getPosition()
+                            .sub(rig.skeleton().getBindingAbsolute(chain.root()).getPosition());
+                    Quaternionf rotation = freeze.preAbsolute.get(source).getRotation()
+                            .mul(rig.skeleton().getBindingAbsolute(source).getRotation().invert());
+                    rotation.transform(direction);
+                    float length = freeze.preAbsolute.get(chain.effector()).getPosition()
+                            .distance(freeze.preAbsolute.get(chain.root()).getPosition());
+                    if (direction.lengthSquared() > 1e-12f) direction.normalize().mul(length);
+                    return new IkTargetInput(new IkPose(freeze.preAbsolute.get(chain.root()).getPosition().add(direction),
+                            new Quaternionf()),definition.mask(),definition.weights());
                 }
                 Transform pose = freeze.preAbsolute.get(source).copy();
                 pose.mul(poseMatrix(definition.sourceOffset()));
