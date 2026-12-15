@@ -18,10 +18,81 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class SkeletonDynamicsTest {
+    @Test
+    void childCompositionPreservesBindAndLocalNormalOrder() {
+        Bone root = bone("root", 3, 1, 2);
+        Bone child = bone("child", 0, 2, 1);
+        connect(root, child);
+        root.getTransform().rotate(10, 15, 20, true).scale(2, 3, 1);
+        child.getTransform().rotate(30, 0, 5, true);
+        Skeleton skeleton = new Skeleton(new Bone[]{root, child}, root,
+                new Anchor[0], null, new Transform());
+        ModelInstance instance = new ModelInstance(model(skeleton), null, null, null, null, null);
+        SkeletonInstance pose = instance.getSkeletonInstance();
+        Transform local = new Transform().scale(-1, 2, 1).translate(2, 0, 3);
+        pose.transform(child, local);
+        pose.updateTransform();
+        Transform expected = root.getTransform().copy().mul(child.getTransform()).mul(local);
+        Transform actual = pose.getAbsoluteTransforms().get(child);
+        assertEquals(expected.transform(), actual.transform());
+        assertEquals(expected.normal(), actual.normal());
+    }
+
+    @Test
+    void boneEditsUseTheRegisteredObjectAndPreserveAliases() {
+        ModelInstance instance = ModelInstanceFixture.minimal();
+        SkeletonInstance pose = instance.getSkeletonInstance();
+        Skeleton skeleton = pose.getSkeleton();
+        Bone root = skeleton.getRoot();
+        Bone other = bone(root.getName(), 0, 0, 0);
+        Vector3f step = new Vector3f(1, 0, 0);
+        assertFalse(pose.offset(other, step));
+        assertFalse(pose.offset((Bone) null, step));
+        assertFalse(pose.offset("unknown", step));
+        assertTrue(pose.offset(root, step));
+        Transform local = pose.getTransforms().get(root);
+        assertTrue(pose.offset(root.getName(), step));
+        assertSame(local, pose.getTransforms().get(root));
+        assertEquals(2f, local.transform().m30());
+
+        skeleton.getBoneMap().put("alias", root);
+        skeleton.getBoneMap().put(root.getName(), other);
+        assertTrue(pose.offset(root, step));
+        assertTrue(pose.offset("alias", step));
+        assertEquals(4f, local.transform().m30());
+        skeleton.getBoneMap().remove("alias");
+        assertFalse(pose.reset(root));
+        assertSame(local, pose.getTransforms().get(root));
+    }
+
+    @Test
+    void morphUpdatesReachDescendantsAndAreConsumedByFullRefreshes() {
+        Bone root = bone("root", 0, 0, 0);
+        Bone child = bone("child", 0, 0, 0);
+        Bone tip = bone("tip", 0, 0, 0);
+        connect(root, child);
+        connect(child, tip);
+        Skeleton skeleton = new Skeleton(new Bone[]{root, child, tip}, root,
+                new Anchor[0], null, new Transform());
+        ModelInstance instance = new ModelInstance(model(skeleton), null, null, null, null, null);
+        SkeletonInstance pose = instance.getSkeletonInstance();
+        pose.updateTransform();
+        instance.getMorph().getLastUpdatedBones().set(1);
+        pose.updateTransform();
+        assertEquals(Set.of(child, tip), pose.getLastDirtyBones());
+        assertFalse(pose.isMorphUpdated());
+        instance.getMorph().getLastUpdatedBones().set(2);
+        pose.setShouldUpdate(true);
+        pose.updateTransform();
+        assertTrue(pose.getLastDirtyBones().isEmpty());
+        assertFalse(pose.isMorphUpdated());
+    }
+
     @Test
     void assemblyReusesSharedIkAndPreservesAClothingSuppliedDiamond() {
         Skeleton body = diamond(false), cloth = diamond(false);

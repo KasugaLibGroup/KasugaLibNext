@@ -83,7 +83,7 @@ public class SkeletonInstance {
 
     /** BFS work queue; bones only — parent absolutes are read from {@link #absoluteTransforms}. */
     private final ArrayDeque<Bone> updateQueue = new ArrayDeque<>();
-    /** Scratch for parent∘bind composition; single-threaded per instance. */
+    /** Scratch for bind∘morph composition; single-threaded per instance. */
     private final Transform composeScratch = new Transform();
     /** Shared read-only identity for bones without an authored local transform. */
     private static final Transform IDENTITY_TRANSFORM = new Transform();
@@ -318,6 +318,17 @@ public class SkeletonInstance {
         }
     }
 
+    private boolean isRegistered(Bone bone) {
+        if (bone == null) return false;
+        Map<String, Bone> registered = skeleton.getBoneMap();
+        // The public map may also contain a bone under a custom alias.
+        return registered.get(bone.getName()) == bone || registered.containsValue(bone);
+    }
+
+    private Transform localTransform(Bone bone) {
+        return transforms.computeIfAbsent(bone, ignored -> new Transform());
+    }
+
     public boolean transform(String boneName, Transform transform) {
         Bone bone = skeleton.getBoneMap().get(boneName);
         if (bone == null) return false;
@@ -327,7 +338,7 @@ public class SkeletonInstance {
     }
 
     public boolean transform(Bone bone, Transform transform) {
-        if (!skeleton.getBoneMap().containsValue(bone)) return false;
+        if (!isRegistered(bone)) return false;
         transforms.put(bone, transform);
         markDirty(bone);
         return true;
@@ -336,18 +347,14 @@ public class SkeletonInstance {
     public boolean mulTransform(String boneName, Transform transform) {
         Bone bone = skeleton.getBoneMap().get(boneName);
         if (bone == null) return false;
-        Transform current = transforms.getOrDefault(bone, new Transform());
-        current.mul(transform);
-        transforms.put(bone, current);
+        localTransform(bone).mul(transform);
         markDirty(bone);
         return true;
     }
 
     public boolean mulTransform(Bone bone, Transform transform) {
-        if (!skeleton.getBoneMap().containsValue(bone)) return false;
-        Transform current = transforms.getOrDefault(bone, new Transform());
-        current.mul(transform);
-        transforms.put(bone, current);
+        if (!isRegistered(bone)) return false;
+        localTransform(bone).mul(transform);
         markDirty(bone);
         return true;
     }
@@ -355,18 +362,14 @@ public class SkeletonInstance {
     public boolean offset(String boneName, Vector3f offset) {
         Bone bone = skeleton.getBoneMap().get(boneName);
         if (bone == null) return false;
-        Transform current = transforms.getOrDefault(bone, new Transform());
-        current.translate(offset);
-        transforms.put(bone, current);
+        localTransform(bone).translate(offset);
         markDirty(bone);
         return true;
     }
 
     public boolean offset(Bone bone, Vector3f offset) {
-        if (!skeleton.getBoneMap().containsValue(bone)) return false;
-        Transform current = transforms.getOrDefault(bone, new Transform());
-        current.translate(offset);
-        transforms.put(bone, current);
+        if (!isRegistered(bone)) return false;
+        localTransform(bone).translate(offset);
         markDirty(bone);
         return true;
     }
@@ -374,18 +377,14 @@ public class SkeletonInstance {
     public boolean rotate(String boneName, Quaternionf rotation) {
         Bone bone = skeleton.getBoneMap().get(boneName);
         if (bone == null) return false;
-        Transform current = transforms.getOrDefault(bone, new Transform());
-        current.mul(rotation);
-        transforms.put(bone, current);
+        localTransform(bone).mul(rotation);
         markDirty(bone);
         return true;
     }
 
     public boolean rotate(Bone bone, Quaternionf rotation) {
-        if (!skeleton.getBoneMap().containsValue(bone)) return false;
-        Transform current = transforms.getOrDefault(bone, new Transform());
-        current.mul(rotation);
-        transforms.put(bone, current);
+        if (!isRegistered(bone)) return false;
+        localTransform(bone).mul(rotation);
         markDirty(bone);
         return true;
     }
@@ -393,18 +392,14 @@ public class SkeletonInstance {
     public boolean scale(String boneName, Vector3f scale) {
         Bone bone = skeleton.getBoneMap().get(boneName);
         if (bone == null) return false;
-        Transform current = transforms.getOrDefault(bone, new Transform());
-        current.scale(scale.x(), scale.y(), scale.z());
-        transforms.put(bone, current);
+        localTransform(bone).scale(scale.x(), scale.y(), scale.z());
         markDirty(bone);
         return true;
     }
 
     public boolean scale(Bone bone, Vector3f scale) {
-        if (!skeleton.getBoneMap().containsValue(bone)) return false;
-        Transform current = transforms.getOrDefault(bone, new Transform());
-        current.scale(scale.x(), scale.y(), scale.z());
-        transforms.put(bone, current);
+        if (!isRegistered(bone)) return false;
+        localTransform(bone).scale(scale.x(), scale.y(), scale.z());
         markDirty(bone);
         return true;
     }
@@ -418,7 +413,7 @@ public class SkeletonInstance {
     }
 
     public boolean reset(Bone bone) {
-        if (!skeleton.getBoneMap().containsValue(bone)) return false;
+        if (!isRegistered(bone)) return false;
         transforms.remove(bone);
         markDirty(bone);
         return true;
@@ -797,17 +792,17 @@ public class SkeletonInstance {
             if (parentTransform == null || children == null) continue;
             for (Bone child : children) {
                 if (child == null) continue;
-                Transform childAbsolute = reusableAbsolute(child);
-                // absolute = parent ∘ bind ∘ morph ∘ evaluated-local, all in
-                // preallocated storage: zero steady-state allocation per bone.
-                composeScratch.set(parentTransform);
-                childAbsolute.set(child.getTransform());
-                getMorphTransform(child, childAbsolute);
-                composeScratch.mul(childAbsolute);
-                childAbsolute.set(composeScratch).mul(evaluatedLocalTransform(child));
+                evaluateChild(child, parentTransform);
                 updateQueue.add(child);
             }
         }
+    }
+
+    private void evaluateChild(Bone child, Transform parent) {
+        composeScratch.set(child.getTransform());
+        getMorphTransform(child, composeScratch);
+        Transform absolute = reusableAbsolute(child);
+        absolute.setProduct(parent, composeScratch).mul(evaluatedLocalTransform(child));
     }
 
     /** Returns the map-stored absolute instance for a bone, allocating on first use only. */
@@ -1015,12 +1010,7 @@ public class SkeletonInstance {
         }
 
         updateQueue.clear();
-        Transform rootAbsolute = reusableAbsolute(root);
-        composeScratch.set(parentAbsolute);
-        rootAbsolute.set(root.getTransform());
-        getMorphTransform(root, rootAbsolute);
-        composeScratch.mul(rootAbsolute);
-        rootAbsolute.set(composeScratch).mul(evaluatedLocalTransform(root));
+        evaluateChild(root, parentAbsolute);
         updateQueue.add(root);
         recursiveUpdate();
     }
@@ -1057,22 +1047,18 @@ public class SkeletonInstance {
 
     private Set<Bone> collectUpdatedBones() {
         BitSet lastUpdated = modelInstance.getMorph().getLastUpdatedBones();
-        Set<Bone> newlyUpdatedBones = new HashSet<>();
-        for (int i = lastUpdated.nextSetBit(0); i >= 0; i = lastUpdated.nextSetBit(i + 1)) {
-            newlyUpdatedBones.add(skeleton.getBones()[i]);
-        }
-        lastUpdated.clear();
-        if (!newlyUpdatedBones.isEmpty()) {
-            for (Bone bone : newlyUpdatedBones) {
-                if (!getSkeleton().getBoneMap().containsValue(bone)) continue;
-                dirtyBones.add(bone);
-            }
-            newlyUpdatedBones.clear();
-        }
-        if (fullUpdateRequested || dirtyBones.isEmpty() || !skeleton.getDynamics().poseConstraints().isEmpty()) {
+        if (fullUpdateRequested || !skeleton.getDynamics().poseConstraints().isEmpty()) {
+            lastUpdated.clear();
             return Collections.emptySet();
         }
-        Set<Bone> updatedBones = new HashSet<>();
+        Bone[] bones = skeleton.getBones();
+        for (int i = lastUpdated.nextSetBit(0); i >= 0; i = lastUpdated.nextSetBit(i + 1)) {
+            Bone bone = bones[i];
+            if (isRegistered(bone)) dirtyBones.add(bone);
+        }
+        lastUpdated.clear();
+        if (dirtyBones.isEmpty()) return Collections.emptySet();
+        Set<Bone> updatedBones = HashSet.newHashSet(dirtyBones.size());
         for (Bone bone : dirtyBones) {
             collectSubtree(bone, updatedBones);
         }

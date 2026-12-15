@@ -15,10 +15,11 @@ import org.lwjgl.opengl.GL31;
 import org.lwjgl.system.MemoryUtil;
 
 import java.nio.FloatBuffer;
+import java.util.Map;
 
 public class BoneTransformTBO implements AutoCloseable {
 
-    private static final int FLOATS_PER_BONE = 36;
+    private static final Transform IDENTITY = new Transform();
 
     @Getter
     private final SkeletonInstance skeleton;
@@ -79,11 +80,9 @@ public class BoneTransformTBO implements AutoCloseable {
         ensureUploadCache();
         uploadCache.clear();
 
-        Transform identity = new Transform();
+        Map<Bone, Transform> absolute = skeleton.getAbsoluteTransforms();
         for (int i = 0; i < bones.length; i++) {
-            Transform absTransform = skeleton
-                    .getAbsoluteTransforms()
-                    .getOrDefault(bones[i], identity);
+            Transform absTransform = absolute.getOrDefault(bones[i], IDENTITY);
             putTransform(uploadCache, absTransform, bindInverses[i]);
         }
 
@@ -149,7 +148,7 @@ public class BoneTransformTBO implements AutoCloseable {
     }
 
     protected void ensureUploadCache() {
-        int requiredFloats = boneCount * FLOATS_PER_BONE;
+        int requiredFloats = boneCount * BonePalettePacker.FLOATS_PER_BONE;
         if (uploadCache != null && uploadCache.capacity() >= requiredFloats) {
             return;
         }

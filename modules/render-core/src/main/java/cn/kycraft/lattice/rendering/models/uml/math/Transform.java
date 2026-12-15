@@ -59,6 +59,13 @@ public class Transform {
         return this;
     }
 
+    /** Writes left × right directly into this transform, including its normal matrix. */
+    public Transform setProduct(Transform left, Transform right) {
+        left.transform.mul(right.transform, transform);
+        left.normal.mul(right.normal, normal);
+        return this;
+    }
+
     public Transform set(Transform other) {
         transform.set(other.transform);
         normal.set(other.normal);

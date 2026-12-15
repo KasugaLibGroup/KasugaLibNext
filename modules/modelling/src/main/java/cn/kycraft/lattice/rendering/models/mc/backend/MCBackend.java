@@ -21,6 +21,7 @@ import cn.kycraft.lattice.rendering.models.uml.framework.schedule.RenderSchedule
 import cn.kycraft.lattice.rendering.models.uml.framework.schedule.FrameSampleCache;
 import cn.kycraft.lattice.rendering.output.mc.MinecraftWorldViews;
 import cn.kycraft.lattice.rendering.models.uml.math.QuaternionHelper;
+import cn.kycraft.lattice.rendering.models.uml.math.Transform;
 import cn.kycraft.lattice.rendering.models.uml.structure.basic.Vertex;
 import cn.kycraft.lattice.rendering.models.uml.structure.skeleton.Bone;
 import lombok.Getter;
@@ -305,14 +306,22 @@ public class MCBackend extends Backend<MCBridge, BackendInstance, MCBackendConte
      * the extent math stays unit-testable without Minecraft types.
      */
     static boolean scanEvaluatedBounds(ModelInstance model, Vector3f min, Vector3f max) {
-        var absolute = model.getSkeletonInstance().getAbsoluteTransforms();
+        Map<Bone, Transform> absolute = model.getSkeletonInstance().getAbsoluteTransforms();
         if (absolute.isEmpty()) return false;
-        for (cn.kycraft.lattice.rendering.models.uml.math.Transform transform : absolute.values()) {
+        float minX = min.x, minY = min.y, minZ = min.z;
+        float maxX = max.x, maxY = max.y, maxZ = max.z;
+        for (Transform transform : absolute.values()) {
             Matrix4f m = transform.transform();
             float x = m.m30(), y = m.m31(), z = m.m32();
-            min.set(Math.min(min.x, x), Math.min(min.y, y), Math.min(min.z, z));
-            max.set(Math.max(max.x, x), Math.max(max.y, y), Math.max(max.z, z));
+            minX = Math.min(minX, x);
+            minY = Math.min(minY, y);
+            minZ = Math.min(minZ, z);
+            maxX = Math.max(maxX, x);
+            maxY = Math.max(maxY, y);
+            maxZ = Math.max(maxZ, z);
         }
+        min.set(minX, minY, minZ);
+        max.set(maxX, maxY, maxZ);
         return true;
     }
 
