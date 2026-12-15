@@ -9,10 +9,12 @@ import org.lwjgl.system.MemoryUtil;
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.nio.FloatBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
@@ -122,6 +124,19 @@ final class GlFixture implements AutoCloseable {
 
     static void draw() {
         GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, 3);
+    }
+
+    /** Compare equal workloads on one GPU without including readback in the timed draw. */
+    static String frameHash(int width, int height) throws NoSuchAlgorithmException {
+        ByteBuffer pixels = MemoryUtil.memAlloc(Math.multiplyExact(Math.multiplyExact(width, height), 4 * Float.BYTES));
+        try {
+            GL11.glReadPixels(0, 0, width, height, GL11.GL_RGBA, GL11.GL_FLOAT, pixels);
+            MessageDigest sha = MessageDigest.getInstance("SHA-256");
+            sha.update(pixels);
+            return HexFormat.of().formatHex(sha.digest());
+        } finally {
+            MemoryUtil.memFree(pixels);
+        }
     }
 
     static float[] read(int width, int height, int format, int channels) {

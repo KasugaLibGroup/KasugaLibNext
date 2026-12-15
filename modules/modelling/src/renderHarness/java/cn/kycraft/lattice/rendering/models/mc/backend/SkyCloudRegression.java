@@ -20,6 +20,7 @@ final class SkyCloudRegression {
     static void run(Path output) throws Exception {
         CloudVolumeRenderer.prepareNoise().join();
         GlFixture.resource(CloudVolumeRenderer.RESOURCE_ROOT + "sky.fsh");
+        GlFixture.resource(CloudVolumeRenderer.RESOURCE_ROOT + "sky_composite.fsh");
         try (var fixture = new GlFixture(); var renderer = new CloudVolumeRenderer()) {
             int target = target(fixture, W, H);
             var camera = new Vector3d(0, 64, 0);
@@ -75,6 +76,7 @@ final class SkyCloudRegression {
                 finite(picture); require(changedPixels(picture, baseline) > .01, "Missing layer " + layer.type());
                 GlFixture.image(output.resolve("sky-layer-" + layer.type().name().toLowerCase(Locale.ROOT) + ".png"), W, H, picture);
             }
+            validateFourthLayer(renderer, target, camera, baseline, output);
             var shifted = field.sample(SkyCloudSettings.DEFAULT.cellSize(), 64, 0, 1, 0);
             var recentered = new SkyCloudField.Frame(shifted.settings(), shifted.window(), shifted.timeSeconds(),
                     shifted.originX() + SkyCloudSettings.DEFAULT.cellSize(), shifted.baseY(), shifted.originZ(), shifted.coverage());
@@ -124,6 +126,31 @@ final class SkyCloudRegression {
             GlFixture.noError("complete sky field");
         }
     }
+    private static void validateFourthLayer(CloudVolumeRenderer renderer, int target, Vector3d camera,
+                                            float[] baseline, Path output) throws Exception {
+        SkyCloudSettings settings = SkyCloudSettings.OVERCAST;
+        SkyCloudLayer active = settings.layers().get(1);
+        SkyCloudLayer muted = active.withDensity(0);
+        SkyCloudField field = new SkyCloudField(settings.withLayers(List.of(muted, muted, muted, active)));
+        SkyCloudField.Frame frame = field.sample(0, 64, 0, 1, 0);
+        // Both the vertical and Z components of the light ray are parallel to a slab.
+        draw(renderer, target, W, H, camera, frame, 0, .6f, false,
+                new Vector3f(1, 0, 0), DIRECT, AMBIENT, new Vector3f(.22f, .42f, .67f));
+        float[] result = GlFixture.read(W, H, GL11.GL_RGBA, 4);
+        finite(result);
+        require(changedPixels(result, baseline) > .01, "The fourth cloud layer was dropped");
+        GlFixture.image(output.resolve("sky-fourth-layer.png"), W, H, result);
+
+        // Unused uniform slots still contain the previous draw's values.
+        SkyCloudSettings twoLayers = settings.withLayers(List.of(active, muted));
+        float[] two = render(renderer, target, W, H, camera,
+                new SkyCloudField(twoLayers).sample(0, 64, 0, 1, 0), 0, .6f, false);
+        SkyCloudSettings explicit = settings.withLayers(List.of(active, muted, muted, muted));
+        float[] four = render(renderer, target, W, H, camera,
+                new SkyCloudField(explicit).sample(0, 64, 0, 1, 0), 0, .6f, false);
+        require(difference(two, four, W, H, 0, W) < 1e-7, "Stale cloud layers affected the next draw");
+    }
+
     private static void validateOptics(CloudVolumeRenderer renderer, GlFixture fixture, int target, Vector3d camera,
                                        float[] baseline, Path output) throws Exception {
         var settings = SkyCloudSettings.DEFAULT;
@@ -345,16 +372,21 @@ final class SkyCloudRegression {
         draw(renderer, target, w, h, camera, frame, yaw, elevation, occluded);
         return GlFixture.read(w, h, GL11.GL_RGBA, 4);
     }
-    static Map<String, Object> benchmark(StandaloneRenderHarness.Options options) {
+    static Map<String, Object> benchmark(StandaloneRenderHarness.Options options) throws Exception {
         if (!GL.getCapabilities().OpenGL33 && !GL.getCapabilities().GL_ARB_timer_query)
             throw new IllegalStateException("Sky GPU benchmark requires timer queries");
         var scenarios = new LinkedHashMap<String, Object>();
         try (var fixture = new GlFixture(); var renderer = new CloudVolumeRenderer()) {
             int target = target(fixture, options.width(), options.height()), query = GL15.glGenQueries();
             try {
-                for (var quality : SkyCloudSettings.Quality.values()) for (String name : new String[]{"ground", "sparse", "overcast", "inside", "rain", "travel", "temporal"}) {
+                for (var quality : SkyCloudSettings.Quality.values()) for (String name : new String[]{"ground", "sparse", "overcast", "inside", "rain", "travel", "temporal", "night"}) {
                     var preset = name.equals("sparse") ? SkyCloudSettings.SCATTERED
                             : name.equals("overcast") ? SkyCloudSettings.OVERCAST : SkyCloudSettings.DEFAULT;
+                    boolean night = name.equals("night");
+                    Vector3f sun = night ? new Vector3f(0, -1, 0) : SUN;
+                    Vector3f direct = night ? new Vector3f() : DIRECT;
+                    Vector3f ambient = night ? new Vector3f(.025f, .035f, .06f) : AMBIENT;
+                    Vector3f atmosphere = night ? new Vector3f(.015f, .025f, .05f) : new Vector3f(.22f, .42f, .67f);
                     var settings = preset.withQuality(quality);
                     var field = new SkyCloudField(settings);
                     var camera = new Vector3d(name.equals("travel") ? 40000 : 0, name.equals("inside") ? 1800 : 64, 0);
@@ -363,14 +395,14 @@ final class SkyCloudRegression {
                         field.tick(1.0 / 60);
                         frame = field.sample(camera.x, camera.y, camera.z, 1, name.equals("rain") ? 1 : 0);
                         draw(renderer, target, options.width(), options.height(), camera, frame, 0, .2f, false,
-                                SUN, DIRECT, AMBIENT, new Vector3f(.22f, .42f, .67f), name.equals("temporal") ? quality.name() : null);
+                                sun, direct, ambient, atmosphere, name.equals("temporal") ? quality.name() : null);
                     }
                     GL11.glFinish(); double[] times = new double[Math.max(1, options.frames())];
                     for (int i = 0; i < times.length; i++) {
                         field.tick(1.0 / 60); frame = field.sample(camera.x, camera.y, camera.z, 1, name.equals("rain") ? 1 : 0);
                         GL15.glBeginQuery(GL33.GL_TIME_ELAPSED, query);
                         draw(renderer, target, options.width(), options.height(), camera, frame, 0, .2f, false,
-                                SUN, DIRECT, AMBIENT, new Vector3f(.22f, .42f, .67f), name.equals("temporal") ? quality.name() : null);
+                                sun, direct, ambient, atmosphere, name.equals("temporal") ? quality.name() : null);
                         GL15.glEndQuery(GL33.GL_TIME_ELAPSED);
                         times[i] = ARBTimerQuery.glGetQueryObjectui64(query, GL15.GL_QUERY_RESULT) / 1e6;
                     }
@@ -378,7 +410,8 @@ final class SkyCloudRegression {
                     String key = quality.name().toLowerCase(Locale.ROOT) + "/" + name;
                     scenarios.put(key, Map.of("gpuP50Ms", times[times.length / 2], "gpuP95Ms", times[Math.min(times.length - 1, (int) Math.ceil(times.length * .95) - 1)],
                             "frames", times.length, "warmup", options.warmup(), "weatherCellsInWindow", frame.weatherCellCount(), "layers", settings.layers().size(),
-                            "resolutionDivisor", quality.resolutionDivisor, "viewSteps", quality.sampleBudget, "lightSteps", quality.lightSteps));
+                            "resolutionDivisor", quality.resolutionDivisor, "viewSteps", quality.sampleBudget, "lightSteps", quality.lightSteps,
+                            "lastFrameSha256", GlFixture.frameHash(options.width(), options.height())));
                     System.out.println("Sky GPU " + key + ": " + scenarios.get(key));
                 }
             } finally { GL15.glDeleteQueries(query); }
