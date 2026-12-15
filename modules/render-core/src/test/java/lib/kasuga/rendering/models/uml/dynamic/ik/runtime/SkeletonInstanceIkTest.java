@@ -4,6 +4,8 @@ import lib.kasuga.rendering.models.uml.dynamic.ModelInstance;
 import lib.kasuga.rendering.models.uml.dynamic.SkeletonInstance;
 import lib.kasuga.rendering.models.uml.dynamic.ik.*;
 import lib.kasuga.rendering.models.uml.dynamic.ik.binding.IkRigBinder;
+import lib.kasuga.rendering.models.uml.dynamic.ik.binding.IkBindOptions;
+import lib.kasuga.rendering.models.uml.dynamic.ik.codec.IkAssetParser;
 import lib.kasuga.rendering.models.uml.dynamic.ik.compat.*;
 import lib.kasuga.rendering.models.uml.loaders.assembly.ModelAssembler;
 import lib.kasuga.rendering.models.uml.loaders.assembly.ModelAssembly;
@@ -12,12 +14,14 @@ import lib.kasuga.rendering.models.uml.structure.Model;
 import lib.kasuga.rendering.models.uml.structure.basic.Mesh;
 import lib.kasuga.rendering.models.uml.structure.basic.Vertex;
 import lib.kasuga.rendering.models.uml.structure.material.MaterialSet;
+import lib.kasuga.rendering.models.uml.structure.skeleton.Bone;
 import lib.kasuga.rendering.models.uml.structure.skeleton.Skeleton;
 import lib.kasuga.rendering.models.uml.util.MeshMode;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 
@@ -231,6 +235,83 @@ class SkeletonInstanceIkTest {
         assertEquals(1, optedOut.model().getSkeleton().getIkRig().chains().size());
     }
 
+    @Test void assemblyAliasesRenamedRolesTargetsAndEffectiveChainIdsOnSharedBones() {
+        var body = rig(true); var cloth = rig(true);
+        String asset = RuntimeIkFixtures.BENT_ASSET;
+        Map<String, Bone> renamedBindings = new LinkedHashMap<>();
+        for (var entry : cloth.bindings().entrySet()) {
+            asset = asset.replace("\"" + entry.getKey() + "\"", "\"renamed-" + entry.getKey() + "\"");
+            renamedBindings.put("renamed-" + entry.getKey(), entry.getValue());
+        }
+        asset = asset.replace("goalTarget", "renamedTarget").replace("support", "renamedChain");
+        var definition = IkAssetParser.parse(asset).definition().orElseThrow();
+        var bound = IkRigBinder.bind(definition, cloth.skeleton(), renamedBindings, new IkBindOptions("source/"));
+        assertTrue(bound.isSuccess(), bound.diagnostics().toString());
+        cloth.skeleton().setIkRig(bound.rig().orElseThrow());
+        var assembly = sharedAssembly(body, cloth);
+        var output = assembly.model().getSkeleton().getIkRig();
+        assertEquals(1, output.chains().size());
+        assertEquals(1, output.definition().targets().size());
+        assertEquals(body.bindings().size(), output.roleBindings().size());
+        assertEquals("support", assembly.part("cloth").ikName("source/renamedChain"));
+        assertSame(assembly.part("cloth").bone(cloth.tip()), output.roleBindings().get("tip"));
+        try (ModelInstance instance = ModelInstance.forSimulation(assembly.model(), null)) {
+            assertEquals(IkSolveStatus.SATISFIED, instance.getSkeletonInstance().ikResults().get("support").status());
+        }
+    }
+
+    @Test void assemblyCanReuseAnEarlierNonBodyPartsRig() {
+        var body = rig(true); var first = rig(true); var second = rig(true);
+        body.skeleton().setIkRig(null);
+        var assembly = ModelAssembler.standard().assemble(new ModelAssembly.Request(List.of(
+                sharedPart("body", body), sharedPart("first", first), sharedPart("second", second)), 1e-4f));
+        var output = assembly.model().getSkeleton().getIkRig();
+        assertEquals(1, output.chains().size());
+        assertEquals(1, output.definition().targets().size());
+        assertEquals("first/support", assembly.part("second").ikName("support"));
+        assertSame(assembly.part("second").bone(second.tip()), output.roleBindings().get("first/tip"));
+    }
+
+    @Test void assemblyComparesDlsVariableScalesByValueAndPreservesDifferentSettings() {
+        for (boolean sameSettings : List.of(true, false)) {
+            var body = DlsFixtures.sixRig(); var cloth = DlsFixtures.sixRig();
+            var settings = DlsFixtures.defaultDls();
+            float[] scales = DlsFixtures.unitScales(6);
+            if (!sameSettings) scales[0] = 2f;
+            var clothSettings = DlsFixtures.dlsSettings(settings.positionTolerance(), settings.orientationTolerance(),
+                    settings.maxRotationStep(), settings.totalStepBudget(), settings.iterations(), settings.damping(),
+                    settings.maxTranslationStep(), settings.characteristicLength(), scales, settings.seedStrategy());
+            var first = IkRigBinder.bind(DlsFixtures.defaultAsset(), body.skeleton(), body.bindings());
+            var second = IkRigBinder.bind(DlsFixtures.asset(DlsFixtures.sixJoints(), clothSettings, DlsFixtures.NONZERO_OFFSET),
+                    cloth.skeleton(), cloth.bindings());
+            assertTrue(first.isSuccess(), first.diagnostics().toString());
+            assertTrue(second.isSuccess(), second.diagnostics().toString());
+            body.skeleton().setIkRig(first.rig().orElseThrow());
+            cloth.skeleton().setIkRig(second.rig().orElseThrow());
+            var request = new ModelAssembly.Request(List.of(
+                    new ModelAssembly.Part("body", new ModelAssembly.Source(model(body.skeleton()), 1),
+                            Map.of(), Set.of(), true, true),
+                    new ModelAssembly.Part("cloth", new ModelAssembly.Source(model(cloth.skeleton()), 1),
+                            Map.of(), Set.of(), true, true)), 1e-4f);
+            if (sameSettings) {
+                var assembly = ModelAssembler.standard().assemble(request);
+                assertEquals(1, assembly.model().getSkeleton().getIkRig().chains().size());
+                assertEquals("arm", assembly.part("cloth").ikName("arm"));
+            } else {
+                var error = assertThrows(IllegalArgumentException.class, () -> ModelAssembler.standard().assemble(request));
+                assertTrue(error.getMessage().contains("DRIVER_CONFLICT"), error.getMessage());
+                assertTrue(error.getMessage().contains("cloth/arm"), error.getMessage());
+            }
+        }
+    }
+
+    @Test void assemblyKeepsDifferentTargetsAsIndependentChainsAndStillRejectsSharedNewDrivers() {
+        var body = rig(false); var cloth = rig(true);
+        var error = assertThrows(IllegalArgumentException.class, () -> sharedAssembly(body, cloth));
+        assertTrue(error.getMessage().contains("DRIVER_CONFLICT"), error.getMessage());
+        assertTrue(error.getMessage().contains("cloth/support"), error.getMessage());
+    }
+
     @Test void overlappingLegacyAndInjectedDriversFailAtMountAndAssembly() {
         var rig = rig(true);
         var legacy = new IkLegacyDefinition(List.of(new IkLegacyChain("legacy", rig.goal(), rig.tip(), List.of(
@@ -263,6 +344,14 @@ class SkeletonInstanceIkTest {
     private static Model model(Skeleton skeleton) {
         return new Model(new Vertex[0], new Mesh[0], skeleton.getBones(), skeleton,
                 new MaterialSet(List.of(), List.of()), MeshMode.QUADS, null, null);
+    }
+    private static ModelAssembly sharedAssembly(RuntimeIkFixtures.BentRig body, RuntimeIkFixtures.BentRig cloth) {
+        return ModelAssembler.standard().assemble(new ModelAssembly.Request(
+                List.of(sharedPart("body", body), sharedPart("cloth", cloth)), 1e-4f));
+    }
+    private static ModelAssembly.Part sharedPart(String id, RuntimeIkFixtures.BentRig rig) {
+        return new ModelAssembly.Part(id, new ModelAssembly.Source(model(rig.skeleton()), 1),
+                Map.of(), Set.of(), true, true);
     }
     private static ModelAssembly.Part part(String id, Model model, boolean dynamics) {
         return new ModelAssembly.Part(id, new ModelAssembly.Source(model, 1), Map.of(), Set.of(), false, dynamics);

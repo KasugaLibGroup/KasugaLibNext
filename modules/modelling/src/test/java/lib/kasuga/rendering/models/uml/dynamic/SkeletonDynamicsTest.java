@@ -27,16 +27,57 @@ class SkeletonDynamicsTest {
     void assemblyReusesSharedIkAndPreservesAClothingSuppliedDiamond() {
         Skeleton body = diamond(false, false), cloth = diamond(false, true);
         var outfit = new lib.kasuga.rendering.models.uml.loaders.assembly.ModelAssemblyBuilder("body", model(body), 0)
-                .part("cloth", model(cloth), 0, part -> part.matchBodyBones(false)).assemble();
+                .part("cloth", model(cloth), 0, part -> part.matchBodyBones(true)).assemble();
         var output = outfit.model().getSkeleton().getIkRig();
-        assertEquals(4, output.chains().size());
+        assertEquals(2, output.chains().size());
         assertEquals(1, output.definition().diamonds().size());
         assertEquals("cloth/diamond", output.definition().diamonds().getFirst().id());
+        assertEquals("a", outfit.part("cloth").ikName("a"));
+        assertEquals("b", outfit.part("cloth").ikName("b"));
         ModelInstance instance = new ModelInstance(outfit.model(), null, null, null, null, null);
         instance.updateImmediate();
         assertTrue(instance.getSkeletonInstance().ikSolveResults().get("cloth/diamond").satisfied());
-        assertEquals(0, position(instance, outfit.model().getSkeleton().getBoneMap().get("cloth/a-tip"))
-                .distance(position(instance, outfit.model().getSkeleton().getBoneMap().get("cloth/b-tip"))), 1e-4f);
+        assertEquals(0, position(instance, outfit.model().getSkeleton().getBoneMap().get("a-tip"))
+                .distance(position(instance, outfit.model().getSkeleton().getBoneMap().get("b-tip"))), 1e-4f);
+    }
+
+    @Test
+    void assemblyDeduplicatesIdenticalDiamondsEvenWithReversedBranches() {
+        Skeleton body = diamond(false), cloth = diamond(false, false);
+        mountDiamond(cloth, "reversed", "b", "a", 8, 1e-4f);
+        var outfit = new lib.kasuga.rendering.models.uml.loaders.assembly.ModelAssemblyBuilder("body", model(body), 0)
+                .part("cloth", model(cloth), 0).assemble();
+        var output = outfit.model().getSkeleton().getIkRig();
+        assertEquals(2, output.chains().size());
+        assertEquals(1, output.definition().diamonds().size());
+        assertEquals("diamond", output.definition().diamonds().getFirst().id());
+    }
+
+    @Test
+    void assemblyRejectsConflictingDiamondIterationsAndToleranceOnTheSamePair() {
+        for (boolean changeIterations : List.of(true, false)) {
+            Skeleton body = diamond(false), cloth = diamond(false, false);
+            mountDiamond(cloth, "conflict", "b", "a", changeIterations ? 9 : 8,
+                    changeIterations ? 1e-4f : 2e-4f);
+            var error = assertThrows(IllegalArgumentException.class, () ->
+                    new lib.kasuga.rendering.models.uml.loaders.assembly.ModelAssemblyBuilder("body", model(body), 0)
+                            .part("cloth", model(cloth), 0).assemble());
+            assertTrue(error.getMessage().contains("conflicting diamond constraints"), error.getMessage());
+            assertTrue(error.getMessage().contains("cloth/conflict"), error.getMessage());
+            assertTrue(error.getMessage().contains("iterations=") && error.getMessage().contains("tolerance="),
+                    error.getMessage());
+        }
+    }
+
+    @Test
+    void assemblyComparesLegacyLimitArraysByValueAndKeepsDifferentLimits() {
+        for (boolean sameLimits : List.of(true, false)) {
+            Skeleton body = diamond(true, false), cloth = diamond(sameLimits, false);
+            var outfit = new lib.kasuga.rendering.models.uml.loaders.assembly.ModelAssemblyBuilder("body", model(body), 0)
+                    .part("cloth", model(cloth), 0).assemble();
+            assertEquals(sameLimits ? 2 : 4, outfit.model().getSkeleton().getIkRig().chains().size());
+            assertEquals(sameLimits ? "a" : "cloth/a", outfit.part("cloth").ikName("a"));
+        }
     }
 
     @Test
@@ -259,6 +300,17 @@ class SkeletonDynamicsTest {
         return new Rig(skeleton, base, tip, target);
     }
     private static Skeleton diamond(boolean locked) { return diamond(locked, true); }
+    private static void mountDiamond(Skeleton skeleton, String name, String first, String second,
+                                     int iterations, float tolerance) {
+        var bones = skeleton.getBoneMap();
+        skeleton.setIkRig(null);
+        IkLegacyRigBuilder.mount(skeleton, new IkLegacyDefinition(List.of(
+                new IkLegacyChain("a", bones.get("target"), bones.get("a-tip"),
+                        List.of(new IkLegacyLink(bones.get("a-base")), new IkLegacyLink(bones.get("a-mid")))),
+                new IkLegacyChain("b", bones.get("target"), bones.get("b-tip"),
+                        List.of(new IkLegacyLink(bones.get("b-base")), new IkLegacyLink(bones.get("b-mid"))))),
+                List.of(new IkLegacyDiamond(name, first, second, iterations, tolerance))));
+    }
     private static Skeleton diamond(boolean locked, boolean closed) {
         Bone root = bone("root", 0, 0, 0), target = bone("target", 0, 2, 0);
         Bone a = bone("a-base", 0, 0, 0), am = bone("a-mid", 1, 1, 0), at = bone("a-tip", 1, -1, 0);
