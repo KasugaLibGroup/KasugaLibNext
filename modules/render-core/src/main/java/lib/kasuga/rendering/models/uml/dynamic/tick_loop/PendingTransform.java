@@ -98,8 +98,12 @@ public class PendingTransform {
         float clampedScaleZ = limitation.getScaleZ().process(this.scaleZ);
 
         input.translate(clampedOffsetX, clampedOffsetY, clampedOffsetZ);
-        input.rotate(clampedRotationX, clampedRotationY, clampedRotationZ, false);
-        input.scale(clampedScaleX, clampedScaleY, clampedScaleZ);
+        if (clampedRotationX != 0 || clampedRotationY != 0 || clampedRotationZ != 0) {
+            input.rotate(clampedRotationX, clampedRotationY, clampedRotationZ, false);
+        }
+        if (clampedScaleX != 1 || clampedScaleY != 1 || clampedScaleZ != 1) {
+            input.scale(clampedScaleX, clampedScaleY, clampedScaleZ);
+        }
 
         return input;
     }

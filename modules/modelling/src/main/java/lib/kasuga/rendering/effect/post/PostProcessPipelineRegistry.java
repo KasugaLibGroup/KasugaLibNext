@@ -28,7 +28,7 @@ public final class PostProcessPipelineRegistry {
         }
         return WorldRenderPipelineRegistry.register(owner, descriptor, duplicatePolicy, world -> {
             PostProcessContext context = new PostProcessContext(
-                    world, PostProcessTargetPool.getInstance()
+                    world, PostProcessTargetPool.forView(world.viewId())
             );
             try {
                 pass.process(context);

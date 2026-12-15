@@ -23,7 +23,7 @@ public class BoneTransformCpuProcessor {
     private final ExecutorService executor;
     private final CpuVertexSkinning cpuSkinning;
     private final Mesh[] tangentMeshes;
-    private final long skeletonVersion;
+    private long skeletonVersion;
     private final Consumer<Mesh> tangentCalculator;
 
     public BoneTransformCpuProcessor(ByteBuffer buffer,
@@ -53,11 +53,12 @@ public class BoneTransformCpuProcessor {
         long currentVersion = skeleton.getVersion();
         if (currentVersion == skeletonVersion) return;
 
-        long collectStart = ModelProfiler.start();
-        BitSet dirtyIndices = cpuSkinning.collectDirtyIndices(skeleton.getLastDirtyBones());
-        int dirtyCount = dirtyIndices.cardinality();
+        updateCpuPose(currentVersion == skeletonVersion + 1);
+        skeletonVersion = currentVersion;
+    }
 
-        if (skeleton.isLastFullUpdate()) {
+    private void updateCpuPose(boolean contiguous) {
+        if (!contiguous || skeleton.isLastFullUpdate()) {
             long updateStart = ModelProfiler.start();
             updateAllSkinning();
             if (ModelProfiler.enabled()) {
@@ -66,6 +67,10 @@ public class BoneTransformCpuProcessor {
             }
             return;
         }
+
+        long collectStart = ModelProfiler.start();
+        BitSet dirtyIndices = cpuSkinning.collectDirtyIndices(skeleton.getLastDirtyBones());
+        int dirtyCount = dirtyIndices.cardinality();
 
         if (dirtyCount == 0) {
             if (ModelProfiler.enabled()) {

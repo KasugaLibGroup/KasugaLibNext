@@ -1,10 +1,14 @@
 {
   "vertex": "kasuga_lib:lighting/world_lights",
   "fragment": "kasuga_lib:lighting/world_lights",
-  "samplers": [{"name": "SceneSampler"}, {"name": "DepthSampler"}],
+  "samplers": [{"name": "SceneSampler"}, {"name": "DepthSampler"}, {"name": "VolumeSampler"}],
   "uniforms": [
     {"name": "InverseViewProjection", "type": "matrix4x4", "count": 16,
       "values": [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]},
+    {"name": "TileSize", "type": "int", "count": 1, "values": [0]},
+    {"name": "PointLightsOnly", "type": "int", "count": 1, "values": [0]},
+    {"name": "VolumeSteps", "type": "int", "count": 1, "values": [48]},
+    {"name": "VolumeMode", "type": "int", "count": 1, "values": [0]},
     {"name": "LightCount", "type": "int", "count": 1, "values": [0]}
   ]
 }

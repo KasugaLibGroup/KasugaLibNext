@@ -172,8 +172,8 @@ public class CombinedTextureManager extends KasugaTextureManager {
                 );
                 if (baked != null) {
                     try {
-                        normalContent = spriteFromImage(content.name(), baked.normalMap());
-                        specularContent = spriteFromImage(content.name(), baked.specularMap());
+                        normalContent = SpriteUploader.fromImage(content.name(), baked.normalMap());
+                        specularContent = SpriteUploader.fromImage(content.name(), baked.specularMap());
                     } catch (RuntimeException exception) {
                         LOGGER.warn("Failed to decode baked PBR maps for {}; using defaults", identifier, exception);
                         normalContent = defaultSprites[0].get(content.name(), width, height);
@@ -256,23 +256,22 @@ public class CombinedTextureManager extends KasugaTextureManager {
             }
 
             LoadingIndicator.label("GPU baking " + misses.size() + " PBR textures");
-            return CompletableFuture.runAsync(() -> {
-                boolean traceGpuBakes = Boolean.getBoolean("kasuga.pbr.traceGpuBake");
-                for (int index = 0; index < misses.size(); index++) {
-                    BakeRequest request = misses.get(index);
-                    if (traceGpuBakes) {
-                        LOGGER.info("[pbr-gpu-trace] begin {}/{} identifier={} size={}x{} profile={}",
-                                index + 1, misses.size(), traceIdentifier(request.identifier()),
-                                request.source().getWidth(), request.source().getHeight(),
-                                request.profile().cacheDescriptor());
-                    }
-                    coordinator.getOrBakeGpu(request.source(), request.profile());
-                    if (traceGpuBakes) {
-                        LOGGER.info("[pbr-gpu-trace] complete {}/{} identifier={}",
-                                index + 1, misses.size(), traceIdentifier(request.identifier()));
-                    }
-                }
-            }, gameExecutor);
+            boolean trace = Boolean.getBoolean("kasuga.pbr.traceGpuBake");
+            CompletableFuture<Void> batch = CompletableFuture.completedFuture(null);
+            for (int i = 0; i < misses.size(); i++) {
+                BakeRequest request = misses.get(i);
+                int index = i + 1;
+                batch = batch.thenCompose(previous -> {
+                    if (trace) LOGGER.info("[pbr-gpu-trace] begin {}/{} identifier={} size={}x{} profile={}",
+                            index, misses.size(), traceIdentifier(request.identifier()),
+                            request.source().getWidth(), request.source().getHeight(),
+                            request.profile().cacheDescriptor());
+                    return coordinator.bakeMissing(request.source(), request.profile(), backgroundExecutor, gameExecutor);
+                });
+                if (trace) batch = batch.thenRun(() -> LOGGER.info("[pbr-gpu-trace] complete {}/{} identifier={}",
+                        index, misses.size(), traceIdentifier(request.identifier())));
+            }
+            return batch;
         }).thenRun(() -> {
             PbrBakeCoordinator.PbrBakeStats after = coordinator.stats();
             long elapsedNanos = System.nanoTime() - batchStart;
@@ -285,30 +284,6 @@ public class CombinedTextureManager extends KasugaTextureManager {
                     after.cacheHits() - before.cacheHits(),
                     after.failures() - before.failures(), formatMillis(elapsedNanos));
         });
-    }
-
-    private static SpriteContents spriteFromImage(ResourceLocation name, BufferedImage image) {
-        NativeImage nativeImage = new NativeImage(image.getWidth(), image.getHeight(), false);
-        try {
-            for (int y = 0; y < image.getHeight(); y++) {
-                for (int x = 0; x < image.getWidth(); x++) {
-                    int argb = image.getRGB(x, y);
-                    int abgr = (argb & 0xff00ff00)
-                            | (argb >>> 16 & 0xff)
-                            | (argb & 0xff) << 16;
-                    nativeImage.setPixelRGBA(x, y, abgr);
-                }
-            }
-            return new SpriteContents(
-                    name,
-                    new FrameSize(nativeImage.getWidth(), nativeImage.getHeight()),
-                    nativeImage,
-                    ResourceMetadata.EMPTY
-            );
-        } catch (RuntimeException exception) {
-            nativeImage.close();
-            throw exception;
-        }
     }
 
     private static String formatPixels(long pixels) {

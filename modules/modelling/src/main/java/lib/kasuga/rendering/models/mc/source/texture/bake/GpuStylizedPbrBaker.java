@@ -1,5 +1,6 @@
 package lib.kasuga.rendering.models.mc.source.texture.bake;
 
+import lib.kasuga.rendering.models.mc.source.texture.ArgbRows;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.logging.LogUtils;
 import net.minecraft.client.Minecraft;
@@ -14,10 +15,12 @@ import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
 
 import java.awt.image.BufferedImage;
+import java.awt.image.DataBufferInt;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
+import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import org.slf4j.Logger;
 
@@ -59,6 +62,8 @@ public final class GpuStylizedPbrBaker implements PbrBaker, AutoCloseable {
         int previousFramebuffer = GL11.glGetInteger(GL30.GL_FRAMEBUFFER_BINDING);
         int previousVertexArray = GL11.glGetInteger(GL30.GL_VERTEX_ARRAY_BINDING);
         int previousActiveTexture = GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
+        int previousPackSwap = GL11.glGetInteger(GL11.GL_PACK_SWAP_BYTES);
+        int previousUnpackSwap = GL11.glGetInteger(GL11.GL_UNPACK_SWAP_BYTES);
         int previousPackAlignment = GL11.glGetInteger(GL11.GL_PACK_ALIGNMENT);
         int previousUnpackAlignment = GL11.glGetInteger(GL11.GL_UNPACK_ALIGNMENT);
         int previousPackRowLength = GL11.glGetInteger(GL11.GL_PACK_ROW_LENGTH);
@@ -93,7 +98,7 @@ public final class GpuStylizedPbrBaker implements PbrBaker, AutoCloseable {
             resetPixelStoreLayout();
             int previousTexture0 = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
             try {
-                sourcePixels = imageToRgba(source);
+                sourcePixels = imageToPackedBgra(source);
                 long expectedBytes = requiredBytes(width, height);
                 if (sourcePixels.remaining() != expectedBytes) {
                     throw new IllegalStateException("PBR upload buffer has " + sourcePixels.remaining()
@@ -169,6 +174,8 @@ public final class GpuStylizedPbrBaker implements PbrBaker, AutoCloseable {
             GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, previousFramebuffer);
             GL30.glBindVertexArray(previousVertexArray);
             GL13.glActiveTexture(previousActiveTexture);
+            GL11.glPixelStorei(GL11.GL_PACK_SWAP_BYTES, previousPackSwap);
+            GL11.glPixelStorei(GL11.GL_UNPACK_SWAP_BYTES, previousUnpackSwap);
             GL11.glPixelStorei(GL11.GL_PACK_ALIGNMENT, previousPackAlignment);
             GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, previousUnpackAlignment);
             GL11.glPixelStorei(GL11.GL_PACK_ROW_LENGTH, previousPackRowLength);
@@ -250,11 +257,11 @@ public final class GpuStylizedPbrBaker implements PbrBaker, AutoCloseable {
                 int byteCount = Math.multiplyExact(rows, bytesPerRow);
                 ByteBuffer stripe = pixels.slice(offset, byteCount);
                 GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, y, width, rows,
-                        GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, stripe);
+                        GL12.GL_BGRA, GL12.GL_UNSIGNED_INT_8_8_8_8_REV, stripe);
             }
         } else {
             GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA8, width, height, 0,
-                    GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, pixels);
+                    GL12.GL_BGRA, GL12.GL_UNSIGNED_INT_8_8_8_8_REV, pixels);
         }
         GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST);
         GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST);
@@ -263,23 +270,26 @@ public final class GpuStylizedPbrBaker implements PbrBaker, AutoCloseable {
         return texture;
     }
 
-    private static ByteBuffer imageToRgba(BufferedImage image) {
+    private static ByteBuffer imageToPackedBgra(BufferedImage image) {
         long byteCount = requiredBytes(image.getWidth(), image.getHeight());
         if (byteCount > Integer.MAX_VALUE) {
             throw new IllegalArgumentException("PBR source is too large for a direct upload: "
                     + image.getWidth() + "x" + image.getHeight());
         }
-        ByteBuffer pixels = MemoryUtil.memAlloc((int) byteCount);
-        for (int y = 0; y < image.getHeight(); y++) {
-            for (int x = 0; x < image.getWidth(); x++) {
-                int argb = image.getRGB(x, y);
-                pixels.put((byte) (argb >>> 16));
-                pixels.put((byte) (argb >>> 8));
-                pixels.put((byte) argb);
-                pixels.put((byte) (argb >>> 24));
+        int[] row = new int[image.getWidth()];
+        ByteBuffer pixels = MemoryUtil.memAlloc((int) byteCount).order(ByteOrder.nativeOrder());
+        try {
+            // BGRA with REV packs one native-endian 0xAARRGGBB word per pixel.
+            IntBuffer words = pixels.asIntBuffer();
+            for (int y = 0; y < image.getHeight(); y++) {
+                ArgbRows.read(image, 0, y, row.length, row);
+                words.put(row);
             }
+            return pixels;
+        } catch (RuntimeException | Error failure) {
+            MemoryUtil.memFree(pixels);
+            throw failure;
         }
-        return pixels.flip();
     }
 
     private static long requiredBytes(int width, int height) {
@@ -287,6 +297,8 @@ public final class GpuStylizedPbrBaker implements PbrBaker, AutoCloseable {
     }
 
     private static void resetPixelStoreLayout() {
+        GL11.glPixelStorei(GL11.GL_PACK_SWAP_BYTES, GL11.GL_FALSE);
+        GL11.glPixelStorei(GL11.GL_UNPACK_SWAP_BYTES, GL11.GL_FALSE);
         GL11.glPixelStorei(GL11.GL_PACK_ALIGNMENT, 1);
         GL11.glPixelStorei(GL11.GL_PACK_ROW_LENGTH, 0);
         GL11.glPixelStorei(GL11.GL_PACK_SKIP_ROWS, 0);
@@ -300,18 +312,10 @@ public final class GpuStylizedPbrBaker implements PbrBaker, AutoCloseable {
     private static BufferedImage readAttachment(int attachment, int width, int height, ByteBuffer pixels) {
         pixels.clear();
         GL11.glReadBuffer(attachment);
-        GL11.glReadPixels(0, 0, width, height, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, pixels);
+        GL11.glReadPixels(0, 0, width, height, GL12.GL_BGRA, GL12.GL_UNSIGNED_INT_8_8_8_8_REV, pixels);
         BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
-        for (int y = 0; y < height; y++) {
-            for (int x = 0; x < width; x++) {
-                int index = (y * width + x) * 4;
-                int r = pixels.get(index) & 0xff;
-                int g = pixels.get(index + 1) & 0xff;
-                int b = pixels.get(index + 2) & 0xff;
-                int a = pixels.get(index + 3) & 0xff;
-                image.setRGB(x, y, a << 24 | r << 16 | g << 8 | b);
-            }
-        }
+        int[] argb = ((DataBufferInt) image.getRaster().getDataBuffer()).getData();
+        pixels.order(ByteOrder.nativeOrder()).asIntBuffer().get(argb);
         return image;
     }
 

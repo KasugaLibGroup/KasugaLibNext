@@ -17,7 +17,12 @@ public final class OwnedCamera implements CameraHandle {
             throw new UnsupportedOperationException("This producer uses host render settings");
         }
     }
-    public interface Output extends AutoCloseable { boolean isClosed(); }
+    public interface Output extends AutoCloseable {
+        boolean isClosed();
+        default void setReceiving(boolean receiving) {
+            throw new UnsupportedOperationException("Output cannot be suspended");
+        }
+    }
 
     private final String viewId;
     private final CameraType type;
@@ -137,6 +142,10 @@ public final class OwnedCamera implements CameraHandle {
     public void updatePose(Supplier<WorldCameraView> pose) {
         checkAccess(); requireType(CameraType.FREE); animation.updatePose(pose);
         source = new CameraSource.Free(pose);
+    }
+    @Override public void setOutputEnabled(boolean enabled) {
+        checkAccess();
+        output.setReceiving(enabled);
     }
     public void pause() {
         checkThread.run(); ensureUsable(); producer.setEnabled(false); state = CameraState.PAUSED;

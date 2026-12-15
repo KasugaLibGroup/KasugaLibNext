@@ -177,3 +177,15 @@ kasuga pipelines:
 The mark buffer uses a double-buffer swap: marks written by the vanilla pass are locked in at the
 start of the pipeline, next frame's marks go into the other buffer, and the two stages need no
 synchronization barrier.
+
+## 6. Pose updates and distant animation
+
+A local edit reevaluates the affected subtree. IK, inheritance constraints, physics writeback, root changes and consumers that skipped a pose retain full updates. Use `skeleton.forEachChangedBone(previousVersion, visitor)` to consume changes synchronously. Keep the pose unchanged during the callback. To retain a partial snapshot, check `isLastFullUpdate()` and version continuity before using `getLastDirtyBones()`. CPU skinning combines morph and pose changes. GPU skinning patches the staged palette on the CPU and still uploads a complete palette.
+
+```java
+instance.setAnimationLod(new AnimationLod(32, 0.05f, 3));
+```
+
+The example samples render interpolation every three host frames when the model is at least 32 blocks away and its estimated height is at most 5% of the screen. Views share one sample. A closer view arriving later in the frame requests sampling on the next frame. Physics, root drivers and dedicated animation render ports retain their usual sampling. Simulation ticks keep their original frequency. The default is `AnimationLod.EVERY_FRAME`.
+
+Run `./gradlew :modules:modelling:modelBench -PkasugaBenchmark=FlatModelBenchmark` to measure geometry setup, CPU skinning and GPU palette preparation with 64 bones and 6,144 vertices. `RenderPreparationBenchmark` exercises ticks with 64 and 512 bones. Both suites exclude draw time.

@@ -71,6 +71,8 @@ public final class WorldLightDemo {
     private static ModelLightRuntime.LightModule importedModule;
     private static CompletableFuture<Void> room;
     private static int autoTicks;
+    private static boolean largeReady;
+    private static boolean smallReady;
     private static int frames;
     private static int captured;
     private static int x;
@@ -117,6 +119,9 @@ public final class WorldLightDemo {
             if (!room.isDone()) return;
             room.join();
             if (camera == null) {
+                if (Boolean.getBoolean("kasuga.testHalfVolume")) {
+                    WorldLights.setVolumeQuality(new WorldLights.VolumeQuality(24, true));
+                }
                 WorldCameraView pose = new WorldCameraView(x + .5, y + 4.5, z + 9, 180, 8, 0, 60, 960, 600);
                 CameraRenderSettings settings = new CameraRenderSettings(4, CameraRenderSettings.Quality.FANCY,
                         CameraRenderSettings.Shader.disabled());
@@ -137,6 +142,9 @@ public final class WorldLightDemo {
                 models.add(root, new Vec3(x, y, z));
             }
             check(camera.state() != CameraState.FAILED && smallCamera.state() != CameraState.FAILED, "Demo camera failed");
+            // Each detached view loads its own assets asynchronously. Start the
+            // capture clock only after both have actually delivered a frame.
+            if (!largeReady || !smallReady) return;
             frames++;
             if (frames == 100) setScene(1);
             else if (frames > 100 && (frames - 100) % 40 == 0 && scene < SCENES.length - 1) setScene(scene + 1);
@@ -209,6 +217,8 @@ public final class WorldLightDemo {
     }
 
     private static void capture(OutputFrame<FrameTexture> output) {
+        if (output.width() == 960) largeReady = true;
+        if (output.width() == 480) smallReady = true;
         if (finished || (frames != 90 && (frames < 130 || (frames - 130) % 40 != 0))) return;
         try {
             byte[] pixels = RgbaReadback.copy(output.resource());

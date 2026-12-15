@@ -72,6 +72,12 @@ The atlas identity is decided jointly by "source texture + final PBR parameters"
 - The CPU fallback runs at most two bakes at a time, so it does not occupy all resource load threads.
 - In-world resource reload uses generation-based publishing: new models are built in the background first, and the cross-pipeline model generation is atomically swapped on the game thread only after the atlas and sprite mappings are ready; Kasuga model drawing is paused during reload, and old backend instances are cleaned up. Texture atlases and loader auxiliary indexes are outside the model-generation transaction and are not rolled back if publication fails.
 
+### Background writes and local fixtures
+
+Two workers encode the normal and specular maps and publish the two PNGs together. Missing or incorrectly sized maps trigger a rebake. The write queue reserves up to 256 MiB by uncompressed pair size, allowing an oversized pair to run alone. This budget covers queued writes only. Resource workers wait for capacity off the render thread. Shutdown drains submitted writes. The batch log's `elapsed` measures map preparation and can end before the last write finishes.
+
+`contentTesting` skips four local `.mmd.zip` files under `models/pmx/` by default, named `test`, `test2`, `test3` and `ling_singer`. Use `-PkasugaIncludePmxFixtures=true` to include them. Selecting `mmd`, `pmx`, `ling` or `ling_singer` with `-PkasugaTestModel` or enabling `-PkasugaTestSkeletonRelaxation=true` also includes them automatically. This selection applies only to development resources.
+
 ## 3. Observability
 
 ### Startup indicator

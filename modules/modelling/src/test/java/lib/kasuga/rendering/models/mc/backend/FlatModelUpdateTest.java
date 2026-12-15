@@ -1,5 +1,6 @@
 package lib.kasuga.rendering.models.mc.backend;
 
+import lib.kasuga.rendering.models.mc.backend.transform.BoneTransformTBO;
 import lib.kasuga.rendering.models.uml.dynamic.ModelInstance;
 import lib.kasuga.rendering.models.uml.dynamic.morph.types.*;
 import lib.kasuga.rendering.models.uml.math.Transform;
@@ -11,6 +12,7 @@ import lib.kasuga.rendering.models.uml.structure.skeleton.*;
 import lib.kasuga.rendering.models.uml.util.MeshMode;
 import org.joml.*;
 import org.junit.jupiter.api.Test;
+import java.util.BitSet;
 import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -128,6 +130,112 @@ class FlatModelUpdateTest {
             assertEquals(3f,data.getBuffer().getFloat(data.getPosOffset()+8));
             data.getDirtyVertices().clear(); f.model.getMorph().activateMorph("pos",1f); data.updateModel();
             assertEquals(3f,data.getBuffer().getFloat(data.getPosOffset()));
+        }
+    }
+
+    @Test void cpuReadersTrackSubtreesAndCatchUpAfterSkippedPoses() throws Exception {
+        try (ModelInstance model = branchedModel(); FlatModelData first = data(model, true);
+             FlatModelData delayed = data(model, true)) {
+            first.updateModel();
+            delayed.updateModel();
+            first.getDirtyVertices().clear();
+            delayed.getDirtyVertices().clear();
+            Bone[] bones = model.getModel().getBones();
+            BitSet subtree = new BitSet();
+            first.markBoneDirty(bones[1], subtree);
+            assertEquals(BitSet.valueOf(new long[]{0b011}), subtree);
+
+            model.getSkeletonInstance().transform(bones[2], new Transform().translate(2, 0, 0));
+            first.updateModel();
+            assertEquals(BitSet.valueOf(new long[]{0b001}), first.getDirtyVertices());
+            assertEquals(2f, first.getBuffer().getFloat(first.getPosOffset()));
+            first.getDirtyVertices().clear();
+
+            model.getSkeletonInstance().transform(bones[1], new Transform().translate(3, 0, 0));
+            first.updateModel();
+            assertEquals(subtree, first.getDirtyVertices());
+            assertEquals(5f, first.getBuffer().getFloat(first.getPosOffset()));
+            // No upload yet. Re-reading this frame must not skin vertices again.
+            long version = first.getContentVersion();
+            assertFalse(first.updateModel());
+            assertEquals(version, first.getContentVersion());
+            assertEquals(subtree, first.getDirtyVertices());
+
+            model.getSkeletonInstance().transform(bones[3], new Transform().translate(4, 0, 0));
+            first.updateForVersion();
+            assertEquals(4f, first.getBuffer().getFloat(2 * first.getVertexSize() + first.getPosOffset()));
+            assertEquals(3, first.getDirtyVertices().cardinality());
+            delayed.updateModel();
+            assertEquals(3, delayed.getDirtyVertices().cardinality());
+            assertEquals(-1, first.getBuffer().mismatch(delayed.getBuffer()));
+            delayed.getDirtyVertices().clear();
+            assertFalse(delayed.updateModel());
+        }
+    }
+
+    @Test void stagedGpuPaletteMatchesAFullRebuildAcrossSparseAndSkippedPoses() throws Exception {
+        try (ModelInstance model = branchedModel();
+             BoneTransformTBO current = new BoneTransformTBO(model.getSkeletonInstance());
+             BoneTransformTBO delayed = new BoneTransformTBO(model.getSkeletonInstance())) {
+            for (String bone : List.of("left", "right", "leaf", "root")) {
+                model.getSkeletonInstance().transform(bone, new Transform().translate(1, 2, 3).rotate(.2f, .4f, 0, false));
+                model.update();
+                current.updateForVersion();
+                try (BoneTransformTBO rebuilt = new BoneTransformTBO(model.getSkeletonInstance())) {
+                    assertEquals(0, current.getUploadCache().position());
+                    assertEquals(-1, rebuilt.getUploadCache().mismatch(current.getUploadCache()));
+                    if (bone.equals("leaf")) {
+                        delayed.updateForVersion();
+                        assertEquals(-1, rebuilt.getUploadCache().mismatch(delayed.getUploadCache()));
+                    }
+                }
+            }
+        }
+    }
+
+    @Test void morphAndBoneChangesUseTheSamePoseAndWriteOnce() throws Exception {
+        try (ModelInstance model = branchedModel(); FlatModelData data = data(model, true)) {
+            data.updateModel();
+            data.getDirtyVertices().clear();
+            long version = data.getContentVersion();
+            model.getMorph().activateMorph("pos", 1f);
+            model.getSkeletonInstance().transformRoot(new Transform().translate(3, 0, 0));
+            assertTrue(data.updateModel());
+            assertEquals(5f, data.getBuffer().getFloat(data.getPosOffset()));
+            assertEquals(version + 1, data.getContentVersion());
+            data.getDirtyVertices().clear();
+            model.getSkeletonInstance().transform("right", new Transform().translate(2, 0, 0));
+            data.updateModel();
+            assertEquals(BitSet.valueOf(new long[]{0b100}), data.getDirtyVertices());
+        }
+    }
+
+    private static ModelInstance branchedModel() {
+        Bone root = new Bone("root", new Transform(), null);
+        Bone left = new Bone("left", new Transform(), null);
+        Bone leaf = new Bone("leaf", new Transform(), null);
+        Bone right = new Bone("right", new Transform(), null);
+        root.setChildren(new Bone[]{left, right});
+        left.setChildren(new Bone[]{leaf});
+        leaf.setChildren(new Bone[0]);
+        right.setChildren(new Bone[0]);
+        left.setParent(root);
+        right.setParent(root);
+        leaf.setParent(left);
+        Bone[] bones = {root, left, leaf, right};
+        Skeleton skeleton = new Skeleton(bones, root, new Anchor[0], null, new Transform());
+        try (ModelInstance template = fixture().model) {
+            Model source = template.getModel();
+            Vertex[] vertices = source.getVertices();
+            Bone[] bindings = {leaf, left, right};
+            for (int i = 0; i < vertices.length; i++) {
+                vertices[i].setBinding(new BoneBinding(new lib.kasuga.structure.Pair[]{
+                        lib.kasuga.structure.Pair.of(bindings[i], 1f)}, BoneBindingFunc.BDEF, null));
+            }
+            Model model = new Model(vertices, source.getMeshes(), bones, skeleton, source.getMaterialSet(),
+                    MeshMode.TRIANGLES, null, null);
+            model.getMorph().addMorph("pos", new VertexPosMorph<>(vertices[0], "pos", new Vector3f(2, 0, 0)));
+            return new ModelInstance(model, null, null, null, null, null);
         }
     }
 

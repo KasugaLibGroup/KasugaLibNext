@@ -73,7 +73,7 @@ public class FlatModelData implements AutoCloseable {
     private final Map<Mesh, Integer[]> vertexByMesh;           // 用以映射颜色
     private final Map<Vertex, Integer[]> vertexByIndex;        // 用以映射位置、法线
     private final Map<Material, Integer[]> vertexByMaterials;  // 用以映射颜色、uv
-    private final Map<Bone, Integer[]> vertexByBone;           // 用以映射骨骼
+    private int[][] verticesByBone; // Direct bindings only, built on first CPU use.
 
     private final Vertex[] vertices;           // fixed
     private final int[] vertexMaterials;       // fixed
@@ -85,7 +85,8 @@ public class FlatModelData implements AutoCloseable {
 
     private final float[] positions;           // dynamic
     private final float[] basicOffsets;        // fixed
-    private final BitSet dirtyPositions;       // dynamic
+    // This update only. dirtyVertices accumulates uploads until the backend consumes them.
+    private final BitSet changedVertices;
     private final BitSet allMorphedPositions;  // dynamic
 
     private final float[] normals;             // dynamic
@@ -183,7 +184,6 @@ public class FlatModelData implements AutoCloseable {
         this.cpuSkinning = cpuSkinning;
         this.overlay = overlay;
         this.lightmap = lightmap;
-        this.skeletonVersion = model.getSkeletonInstance().getVersion();
 
         this.posOffset = bufOffsets.get(VertexFormatElement.POSITION);
         this.normOffset = bufOffsets.getOrDefault(VertexFormatElement.NORMAL, -1);
@@ -231,6 +231,7 @@ public class FlatModelData implements AutoCloseable {
         this.bindInverses =  new Transform[bones.length];
         SkeletonInstance skl = model.getSkeletonInstance();
         if (skl.checkShouldUpdate()) skl.updateTransform();
+        this.skeletonVersion = skl.getVersion();
         for (int i = 0; i < bones.length; i++) {
             Bone bone = bones[i];
             Transform absTransform = skl.getAbsoluteTransforms().get(bone);
@@ -249,7 +250,6 @@ public class FlatModelData implements AutoCloseable {
         this.vertexByMesh = new HashMap<>();
         this.vertexByIndex = new HashMap<>();
         this.vertexByMaterials = new HashMap<>();
-        this.vertexByBone = new HashMap<>();
 
         // 先统计顶点的总数量
         Vector4f meshColor = new Vector4f();
@@ -279,7 +279,7 @@ public class FlatModelData implements AutoCloseable {
 
         this.positions = new float[vertexCount * 3];
         this.basicOffsets = new float[vertexCount * 3];
-        this.dirtyPositions = new BitSet(vertexCount);
+        this.changedVertices = new BitSet(vertexCount);
         this.allMorphedPositions = new BitSet(vertexCount);
 
         this.normals = new float[vertexCount * 3];
@@ -321,7 +321,6 @@ public class FlatModelData implements AutoCloseable {
         Map<Material, ArrayList<Integer>> buildingMaterialIndices = new HashMap<>();
         Map<Mesh, ArrayList<Integer>> buildingMeshIndices = new HashMap<>();
         Map<Vertex, ArrayList<Integer>> buildingVertexIndices = new HashMap<>();
-        Map<Bone, ArrayList<Integer>> buildingBoneIndices = new HashMap<>();
         ArrayList<Integer> currentMaterialIndices;
         ArrayList<Integer> currentMeshIndices;
         Vector4f vColor = new Vector4f(1, 1, 1, 1);
@@ -357,18 +356,6 @@ public class FlatModelData implements AutoCloseable {
                     weightCounts[vertexPos] = binding.getWeights().length;
                     sumWeights += binding.getWeights().length;
 
-                    for (Pair<Bone, Float> weight : binding.getWeights()) {
-                        buildingBoneIndices.computeIfAbsent(
-                                weight.getFirst(), b -> new ArrayList<>()
-                        ).add(vertexPos);
-                        Bone b = weight.getFirst();
-                        while ((b = b.getParent()) != null) {
-                            buildingBoneIndices.computeIfAbsent(
-                                    b, vb -> new ArrayList<>()
-                            ).add(vertexPos);
-                        }
-                    }
-
                     currentMaterialIndices.add(vertexPos);
                     currentMeshIndices.add(vertexPos);
 
@@ -394,10 +381,6 @@ public class FlatModelData implements AutoCloseable {
             this.vertexByIndex.put(entry.getKey(), entry.getValue().toArray(new Integer[0]));
         }
         buildingVertexIndices.clear();
-        for (Map.Entry<Bone, ArrayList<Integer>> entry : buildingBoneIndices.entrySet()) {
-            this.vertexByBone.put(entry.getKey(), entry.getValue().toArray(new Integer[0]));
-        }
-        buildingBoneIndices.clear();
 
         weights = new float[sumWeights];
         vertexBones = new int[sumWeights];
@@ -405,6 +388,7 @@ public class FlatModelData implements AutoCloseable {
             resetVertexWeight(i, true);
         }
 
+        if (cpuSkinning) indexBoneBindings();
         calculateTangents();
         buildupBuffer(cpuSkinning);
     }
@@ -440,32 +424,42 @@ public class FlatModelData implements AutoCloseable {
                 setVertexNormal(i, normal);
                 model.getVertexUv(vertex, mesh, materials[vertexMaterials[i]], uv);
                 setVertexUv(i, uv);
-                dirtyVertices.set(i);
-                dirtyPositions.set(i);
+                changedVertices.set(i);
             }
         }
         if (vertexChanged) skinningSourceVersion++;
         if (vertexChanged && tangOffset >= 0) {
             calculateTangents();
-            dirtyVertices.set(0, vertexCount); // Triangle neighbours also receive new tangents.
+            changedVertices.set(0, vertexCount); // Triangle neighbours also receive new tangents.
         }
-        updateForVersion();
         for (int i = dirtyMaterials.nextSetBit(0); i >= 0; i = dirtyMaterials.nextSetBit(i + 1)) {
-            markMaterialDirty(materials[i], dirtyVertices);
+            markMaterialDirty(materials[i], changedVertices);
         }
         dirtyMaterials.clear();
-        updateBOL(updatePackedLighting);
-        boolean contentChanged = !dirtyVertices.isEmpty();
-        if (contentChanged) {
-            ArrayList<BoneContext> contexts = new ArrayList<>();
-            Vector3f p = new Vector3f(), p2 = new Vector3f(), n = new Vector3f(), n2 = new Vector3f(), t2 = new Vector3f();
-            Vector4f t = new Vector4f();
-            for (int i = dirtyVertices.nextSetBit(0); i >= 0; i = dirtyVertices.nextSetBit(i + 1)) {
+        boolean poseOnly = changedVertices.isEmpty();
+        collectPoseChanges();
+        boolean lightingChanged = updateBOL(updatePackedLighting);
+        boolean contentChanged = writeChangedVertices(poseOnly) || lightingChanged;
+        if (contentChanged) advanceContentVersion();
+        return modelUpdated || contentChanged;
+    }
+
+    private boolean writeChangedVertices(boolean poseOnly) {
+        if (changedVertices.isEmpty()) return false;
+        ArrayList<BoneContext> contexts = new ArrayList<>();
+        Vector2f uv = new Vector2f();
+        Vector3f p = new Vector3f(), p2 = new Vector3f(), n = new Vector3f(), n2 = new Vector3f(), t2 = new Vector3f();
+        Vector4f t = new Vector4f();
+        for (int i = changedVertices.nextSetBit(0); i >= 0; i = changedVertices.nextSetBit(i + 1)) {
+            if (poseOnly) {
+                fillCpuSkinningElements(i, i * vertexSize, contexts, p, p2, n, n2, t, t2, true);
+            } else {
                 fillVertexData(i, uv, contexts, p, p2, n, n2, t, t2, true);
             }
-            advanceContentVersion();
         }
-        return modelUpdated || contentChanged;
+        dirtyVertices.or(changedVertices);
+        changedVertices.clear();
+        return true;
     }
 
     /**
@@ -474,11 +468,11 @@ public class FlatModelData implements AutoCloseable {
      * L: Light
      */
     public void updateBOL() {
-        updateBOL(true);
+        if (updateBOL(true)) advanceContentVersion();
     }
 
-    private void updateBOL(boolean updatePackedLighting) {
-        if (!alphaDirty && !(updatePackedLighting && packedLightingDirty)) return;
+    private boolean updateBOL(boolean updatePackedLighting) {
+        if (!alphaDirty && !(updatePackedLighting && packedLightingDirty)) return false;
         int bufOrg = 0;
         for (int i = 0; i < vertexCount; i++) {
             if (updatePackedLighting) fillLightAndOverlayToBuffer(bufOrg);
@@ -489,6 +483,7 @@ public class FlatModelData implements AutoCloseable {
         }
         alphaDirty = false;
         if (updatePackedLighting) packedLightingDirty = false;
+        return true;
     }
 
     private void advanceContentVersion() {
@@ -541,63 +536,58 @@ public class FlatModelData implements AutoCloseable {
         if (instance != null) instance.clearDirty(); // Compatibility flags only; versioned readers retain every change.
     }
 
-    public void updateForVersion() {
-        if (!cpuSkinning) return;
-        SkeletonInstance skeletonInstance = model.getSkeletonInstance();
-        if (skeletonInstance.checkShouldUpdate()) skeletonInstance.updateTransform();
-        if (this.skeletonVersion == skeletonInstance.getVersion()) return;
-        this.skeletonVersion = skeletonInstance.getVersion();
-
-        Transform neoTransform;
-        for (int i = 0; i < bones.length; i++) {
-            neoTransform = skeletonInstance.getAbsoluteTransforms().get(bones[i]);
-            absTransforms[i] = neoTransform;
-            markBoneDirty(bones[i], dirtyPositions, dirtyVertices);
-        }
-
-        int count = dirtyPositions.cardinality();
-        int maxMergeGap = 64;
-        if (count * 4 > vertexCount * 3) {
-            buildupBuffer(true);
-            return;
-        }
-
-        ArrayList<BoneContext> cacheList = new ArrayList<BoneContext>();
-        Vector3f posCache = new Vector3f(),
-                posCache2 = new Vector3f(),
-                normalCache = new Vector3f(),
-                normalCache2 = new Vector3f();
-        Vector4f tangentCache = new Vector4f();
-        Vector3f tangentCache2 = new Vector3f();
-
-        int start = dirtyPositions.nextSetBit(0);
-        while (start >= 0) {
-            int end = dirtyPositions.nextClearBit(start);
-            int next = dirtyPositions.nextSetBit(end);
-            while (next >= 0 && next - end <= maxMergeGap) {
-                end = dirtyPositions.nextClearBit(next);
-                next = dirtyPositions.nextSetBit(end);
+    private void indexBoneBindings() {
+        int[] counts = new int[bones.length];
+        for (int bone : vertexBones) counts[bone]++;
+        verticesByBone = new int[bones.length][];
+        for (int i = 0; i < bones.length; i++) verticesByBone[i] = new int[counts[i]];
+        Arrays.fill(counts, 0);
+        for (int vertex = 0; vertex < vertexCount; vertex++) {
+            int end = weightOffsets[vertex] + weightCounts[vertex];
+            for (int i = weightOffsets[vertex]; i < end; i++) {
+                int bone = vertexBones[i];
+                verticesByBone[bone][counts[bone]++] = vertex;
             }
-            end = Math.min(end, vertexCount);
-            for (int i = start; i < end; i++) {
-                int bufOrg = i * vertexSize;
-                fillCpuSkinningElements(i, bufOrg,
-                        cacheList,
-                        posCache, posCache2,
-                        normalCache, normalCache2,
-                        tangentCache, tangentCache2,
-                        true);
-            }
-            start = next;
         }
     }
 
+    public void updateForVersion() {
+        if (!cpuSkinning) return;
+        boolean poseOnly = changedVertices.isEmpty();
+        collectPoseChanges();
+        if (writeChangedVertices(poseOnly)) advanceContentVersion();
+    }
+
+    private void collectPoseChanges() {
+        if (!cpuSkinning) return;
+        SkeletonInstance skeleton = model.getSkeletonInstance();
+        if (skeleton.checkShouldUpdate()) skeleton.updateTransform();
+        long version = skeleton.getVersion();
+        if (skeletonVersion == version) return;
+        skeleton.forEachChangedBone(skeletonVersion, bone -> {
+            int index = bone.getIndex();
+            absTransforms[index] = skeleton.getAbsoluteTransforms().get(bone);
+            for (int vertex : verticesByBone[index]) changedVertices.set(vertex);
+        });
+        skeletonVersion = version;
+    }
+
+    /** Explicit callers can still invalidate a whole subtree with a single ancestor. */
     public void markBoneDirty(Bone bone, BitSet... vertexBitsets) {
-        Integer[] dirtyVertices = vertexByBone.get(bone);
-        if (dirtyVertices == null) return;
-        for (int i : dirtyVertices) {
-            for (BitSet bs : vertexBitsets) {
-                bs.set(i);
+        if (bone == null) return;
+        if (verticesByBone == null) indexBoneBindings();
+        ArrayDeque<Bone> queue = new ArrayDeque<>();
+        queue.add(bone);
+        while (!queue.isEmpty()) {
+            Bone current = queue.remove();
+            int index = current.getIndex();
+            if (index < 0 || index >= bones.length || bones[index] != current) continue;
+            for (int vertex : verticesByBone[index]) {
+                for (BitSet destination : vertexBitsets) destination.set(vertex);
+            }
+            if (current.getChildren() == null) continue;
+            for (Bone child : current.getChildren()) {
+                if (child != null) queue.add(child);
             }
         }
     }
@@ -675,7 +665,7 @@ public class FlatModelData implements AutoCloseable {
         Vertex vertex = vertices[vertexIndex];
         cache.set(vertex.getPosition());
         setVertexPosition(vertexIndex, cache);
-        dirtyVertices.set(vertexIndex);
+        changedVertices.set(vertexIndex);
         allMorphedVertices.clear(vertexIndex);
     }
 

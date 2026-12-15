@@ -7,7 +7,18 @@ import java.util.Objects;
 
 /** Immutable configuration owned by one camera, never written to the user's options. */
 public record CameraRenderSettings(int renderDistance, Quality quality, Shader shader,
-                                   List<Path> resourcePacks, int mipmapLevels, boolean ambientOcclusion) {
+                                   List<Path> resourcePacks, int mipmapLevels, boolean ambientOcclusion,
+                                   int framesPerSecond) {
+    public CameraRenderSettings(int renderDistance, Quality quality, Shader shader,
+                                List<Path> resourcePacks, int mipmapLevels, boolean ambientOcclusion) {
+        this(renderDistance, quality, shader, resourcePacks, mipmapLevels, ambientOcclusion, 0);
+    }
+
+    /** Zero renders every host frame, including fixed-step capture. */
+    public CameraRenderSettings withFrameRate(int fps) {
+        return new CameraRenderSettings(renderDistance, quality, shader, resourcePacks, mipmapLevels, ambientOcclusion, fps);
+    }
+
     public CameraRenderSettings(int renderDistance, Quality quality, Shader shader) {
         this(renderDistance, quality, shader, List.of(), 0, true);
     }
@@ -19,6 +30,8 @@ public record CameraRenderSettings(int renderDistance, Quality quality, Shader s
         public static Shader pack(Path path) { return new Shader(Objects.requireNonNull(path), Map.of()); }
     }
     public CameraRenderSettings {
+        if (framesPerSecond < 0 || framesPerSecond > 1_000_000_000)
+            throw new IllegalArgumentException("Invalid camera frame rate");
         if (renderDistance < 2 || renderDistance > 32)
             throw new IllegalArgumentException("Render distance must be between 2 and 32 chunks");
         Objects.requireNonNull(quality); Objects.requireNonNull(shader);

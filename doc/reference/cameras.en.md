@@ -111,6 +111,21 @@ finite `0 < near < far`. For local scenes, construct the view in the same local 
 converting coordinates to float. The [Nebula demo](../guides/nebula-demo.md) shares these matrices
 between OBJ rasterization and volume rays.
 
+### Camera frame rate and output demand
+
+Free and Fixed cameras render once per host frame by default. A preview can use a lower rate.
+
+```java
+CameraRenderSettings current = free.renderSettings().orElseThrow();
+free.updateRenderSettings(current.withFrameRate(30));
+```
+
+Changing only the frame rate keeps terrain, assets and the Iris session alive. Cameras stagger work in registration order and skip missed deadlines after a stall. Set the rate to `0` for one output per host frame. Keep `0` for fixed-step offline capture because the limiter uses elapsed wall time.
+
+`free.setOutputEnabled(false)` suspends the primary subscription. Its animation clock and other subscribers to the view continue. Individual `FrameOutputRouter.Registration` handles support `setReceiving(false)`. Minimized preview windows also suspend their subscriptions. A detached view stops rendering when no subscriber needs frames. Pass `true` to resume delivery.
+
+Run `-PkasugaTestCameraPerformance=true` with and without `-PkasugaTestCameraFps=30`. The test cycles through 0, 1, 2, 4 and 0 additional 1280×720 cameras with an 8-second warmup and 12-second recording per phase. Reports go to `debug/camera-performance`.
+
 ## Render filtering
 
 Free and fixed cameras each have their own `CameraRenderFilter`. Block rules receive integer world coordinates

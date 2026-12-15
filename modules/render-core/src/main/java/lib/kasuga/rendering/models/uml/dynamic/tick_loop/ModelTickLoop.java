@@ -1,6 +1,7 @@
 package lib.kasuga.rendering.models.uml.dynamic.tick_loop;
 
 import lib.kasuga.rendering.models.uml.dynamic.ModelInstance;
+import lib.kasuga.rendering.models.uml.math.Transform;
 import lib.kasuga.rendering.models.uml.dynamic.tick_loop.handler.AnchorModule;
 import lib.kasuga.rendering.models.uml.dynamic.tick_loop.handler.IkModule;
 import lib.kasuga.rendering.models.uml.dynamic.tick_loop.handler.ModelTickLoopModule;
@@ -51,6 +52,15 @@ public class ModelTickLoop {
      */
     @Getter
     private final PendingTransform[] transforms;
+    private Transform[] appliedLocals;
+
+    /** Each loop owns its writable locals, never overwrite a pose supplied by a driver. */
+    public Transform processSlot(int slot, PendingTransform pending, TransformLimitation limitation) {
+        if (appliedLocals == null) appliedLocals = new Transform[transforms.length];
+        Transform local = appliedLocals[slot];
+        if (local == null) appliedLocals[slot] = local = new Transform();
+        return pending.process(local.setIdentity(), limitation);
+    }
 
     /** Set by the typed helpers; direct {@link #getPipeline()} mutations are detected via size. */
     private boolean proceduralModulesAttached;

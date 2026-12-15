@@ -40,6 +40,7 @@ public final class CalikoIkSolver {
     public void solve() {
         results.clear();
         Map<String, IkChain> chains = skeleton.getDynamics().chainsByName();
+        if (chains.isEmpty()) return;
         Set<String> closed = new HashSet<>();
         for (DiamondConstraint diamond : skeleton.getDynamics().diamonds()) {
             closed.add(diamond.firstChain()); closed.add(diamond.secondChain());

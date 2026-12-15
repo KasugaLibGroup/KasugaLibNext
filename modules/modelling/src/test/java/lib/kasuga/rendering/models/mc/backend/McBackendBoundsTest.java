@@ -5,6 +5,7 @@ import lib.kasuga.rendering.models.uml.backend.BackendContext;
 import lib.kasuga.rendering.models.uml.dynamic.ModelInstance;
 import lib.kasuga.rendering.models.uml.dynamic.ModelPoseBinding;
 import lib.kasuga.rendering.models.uml.math.Transform;
+import lib.kasuga.rendering.models.uml.framework.schedule.AnimationLod;
 import lib.kasuga.rendering.models.uml.math.binding.BoneBindingFunc;
 import lib.kasuga.rendering.models.uml.structure.Model;
 import lib.kasuga.rendering.models.uml.structure.basic.BoneBinding;
@@ -26,10 +27,10 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -54,6 +55,42 @@ class McBackendBoundsTest {
                 @Override public float getPartialTickFraction() { return 0.5f; }
             };
             assertSame(reachedDraw, assertThrows(IllegalStateException.class, () -> backend.render(renderable, context)));
+        }
+    }
+
+    @Test void fallbackBoundsFollowHostPositionWithoutPoseVersionChanges() {
+        try (ModelInstance instance = fixture()) {
+            // Construction evaluates the bind pose. Simulate the missing pose that triggers host fallback.
+            instance.getSkeletonInstance().getAbsoluteTransforms().clear();
+            MCBackend.PoseBounds bounds = new MCBackend.PoseBounds(instance);
+            assertNull(bounds.resolve(instance, null));
+            Vector3f host = new Vector3f(1, 2, 3);
+            AABB first = bounds.resolve(instance, host);
+            assertSame(first, bounds.resolve(instance, host));
+            AABB second = bounds.resolve(instance, host.set(5, 6, 7));
+            assertEquals(1, first.minX);
+            assertEquals(5, second.minX);
+            assertEquals(7, second.maxZ);
+            assertNull(bounds.resolve(instance, null));
+
+            instance.getSkeletonInstance().transformRoot(new Transform().translate(5, 6, 7));
+            instance.getSkeletonInstance().updateTransform();
+            AABB evaluated = bounds.resolve(instance, host);
+            assertEquals(5, evaluated.minX);
+            assertSame(evaluated, bounds.resolve(instance, null));
+            instance.getSkeletonInstance().enableFloatingOrigin(new Vector3d(30_000_000.25, 0, 0));
+            assertEquals(30_000_005.25, bounds.resolve(instance, host).minX);
+        }
+    }
+
+    @Test void fallbackBoundsKeepTheAuthoredExtentAndFrustumPadding() {
+        try (ModelInstance instance = fixture(4)) {
+            instance.getSkeletonInstance().getAbsoluteTransforms().clear();
+            MCBackend.PoseBounds bounds = new MCBackend.PoseBounds(instance);
+            AABB box = bounds.resolve(instance, new Vector3f(10, 0, 0));
+            assertEquals(6, box.minX);
+            assertEquals(14, box.maxX);
+            assertEquals(24, bounds.resolve(instance, new Vector3f(20, 0, 0)).maxX);
         }
     }
 
@@ -134,7 +171,41 @@ class McBackendBoundsTest {
                 "bounds must not stay confined to the bind-pose volume");
     }
 
+    @Test void boundsAreReusedOnlyWhileTheEvaluatedPoseIsUnchanged() {
+        try (ModelInstance instance = fixture()) {
+            MCBackend.PoseBounds cache = new MCBackend.PoseBounds(instance);
+            AABB first = cache.resolve(instance, null);
+            assertSame(first, cache.resolve(instance, null));
+            instance.getSkeletonInstance().transform("child", new Transform().translate(12, 0, 0));
+            instance.getSkeletonInstance().updateTransform();
+            AABB shifted = cache.resolve(instance, null);
+            assertEquals(12, shifted.maxX, .001);
+            assertEquals(0, first.maxX, .001);
+            assertSame(shifted, cache.resolve(instance, null));
+        }
+    }
+
+    @Test void interpolationLodKeepsAllViewsConsistentAndRefreshesOnReentry() {
+        AnimationLod lod = new AnimationLod(40, .1f, 3);
+        assertFalse(lod.reduced(20 * 20, .01));
+        assertFalse(lod.reduced(50 * 50, .2));
+        assertTrue(lod.reduced(50 * 50, .03));
+        AnimationLod.Tracker clock = new AnimationLod.Tracker();
+        assertTrue(clock.observe(1, lod, true));
+        assertFalse(clock.observe(2, lod, true));
+        assertFalse(clock.observe(2, lod, false));
+        assertTrue(clock.observe(3, lod, true));
+        assertFalse(clock.observe(4, lod, true));
+        assertFalse(clock.observe(5, lod, true));
+        assertTrue(clock.observe(6, lod, true));
+        assertTrue(clock.observe(9, lod, true));
+    }
+
     private static ModelInstance fixture() {
+        return fixture(0);
+    }
+
+    private static ModelInstance fixture(float width) {
         Bone root = new Bone("root", new Transform(), null);
         Bone child = new Bone("child", new Transform(), null);
         root.setChildren(new Bone[]{child});
@@ -146,7 +217,9 @@ class McBackendBoundsTest {
         @SuppressWarnings("unchecked")
         Pair<Bone, Float>[] weights = new Pair[]{Pair.of(root, 1f)};
         vertex.setBinding(new BoneBinding(weights, BoneBindingFunc.BDEF, null));
-        Model model = new Model(new Vertex[]{vertex}, new Mesh[0], bones, skeleton,
+        Vertex end = new Vertex(new Vector3f(width, 0, 0), null);
+        end.setBinding(vertex.getBinding());
+        Model model = new Model(new Vertex[]{vertex, end}, new Mesh[0], bones, skeleton,
                 new MaterialSet(List.of(), List.of()), MeshMode.TRIANGLES, null, null);
         return new ModelInstance(model, null, null, null, null, null);
     }
