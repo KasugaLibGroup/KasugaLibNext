@@ -12,7 +12,7 @@ import lib.kasuga.rendering.models.uml.math.Transform;
 import lib.kasuga.rendering.models.uml.structure.skeleton.Bone;
 
 /**
- * 单链纯 HINGE 的 FK/Jacobian 数学边界，供 {@link DlsSolver} 和数值测试共用。
+ * 单链旋转 DOF 的 FK/Jacobian 数学边界（当前仅 REVOLUTE），供 solver 和数值测试共用。
  *
  * <pre>
  * L_i(q_i) = baseLocal_i * correction(q_i) = translation/scale_i * R_desired_i(q_i)
@@ -27,7 +27,9 @@ import lib.kasuga.rendering.models.uml.structure.skeleton.Bone;
  */
 public final class DlsChainKinematics {
 
-    private final int hingeCount;
+    private final int dofCount;
+    private final int[] jointOffsets;
+    private final int[] dofJoints;
     private final HingeJointModel[] models;
     private final Transform[] baseLocals;
     private final Bone[] linkBones;
@@ -35,9 +37,12 @@ public final class DlsChainKinematics {
     private final Transform effectorRelative;
     private final Transform effectorOffset;
 
-    private DlsChainKinematics(int hingeCount, HingeJointModel[] models, Transform[] baseLocals,
+    private DlsChainKinematics(int dofCount, int[] jointOffsets, int[] dofJoints,
+            HingeJointModel[] models, Transform[] baseLocals,
             Bone[] linkBones, Transform rootParent, Transform effectorRelative, Transform effectorOffset) {
-        this.hingeCount = hingeCount;
+        this.dofCount = dofCount;
+        this.jointOffsets = jointOffsets;
+        this.dofJoints = dofJoints;
         this.models = models;
         this.baseLocals = baseLocals;
         this.linkBones = linkBones;
@@ -47,7 +52,7 @@ public final class DlsChainKinematics {
     }
 
     /**
-     * 单位：无。从候选姿态冻结本步几何。链必须至少一个 link，全部 link 都是 BIND 参考的 HINGE；
+     * 单位：无。从候选姿态冻结本步几何。链必须至少一个 link，全部 link 都是 BIND 参考的 REVOLUTE；
      * 不满足时抛出 {@link IllegalArgumentException}，由 runtime/provider 归类为无效输入。
      */
     public static DlsChainKinematics capture(BoundIkChain chain, IkPoseAccess pose) {
@@ -58,12 +63,14 @@ public final class DlsChainKinematics {
             throw new IllegalArgumentException("chain has no links");
         }
         HingeJointModel[] models = new HingeJointModel[count];
+        int[] offsets = new int[count + 1];
         Transform[] baseLocals = new Transform[count];
         Bone[] linkBones = new Bone[count];
         for (int index = 0; index < count; index++) {
             Bone bone = chain.links().get(index);
             JointDefinition joint = chain.definition().links().get(index);
             models[index] = HingeJointModel.from(pose.readBindLocal(bone, new Transform()), joint);
+            offsets[index + 1] = offsets[index] + joint.resolveDof().activeCount();
             baseLocals[index] = pose.readBaseLocal(bone, new Transform());
             linkBones[index] = bone;
             if (!HingeJointModel.supportsLocalTransform(baseLocals[index])) {
@@ -87,48 +94,60 @@ public final class DlsChainKinematics {
                 || !offset.transform().isFinite()) {
             throw new IllegalArgumentException("chain capture produced non-finite geometry");
         }
-        return new DlsChainKinematics(count, models, baseLocals, linkBones, rootParent, effectorRelative, offset);
+        int[] dofJoints = new int[offsets[count]];
+        for (int joint = 0; joint < count; joint++) {
+            java.util.Arrays.fill(dofJoints, offsets[joint], offsets[joint + 1], joint);
+        }
+        return new DlsChainKinematics(offsets[count], offsets, dofJoints, models, baseLocals,
+                linkBones, rootParent, effectorRelative, offset);
     }
 
-    /** 单位：无。链的 HINGE 变量数。 */
+    /** 单位：无。旧单轴 API 的兼容别名，返回活动旋转变量数。 */
+    @Deprecated
     public int hingeCount() {
-        return hingeCount;
+        return dofCount;
     }
+
+    public int dofCount() { return dofCount; }
+
+    public int jointCount() { return models.length; }
+
+    int dofOffset(int joint) { return jointOffsets[joint]; }
 
     /** 单位：block。q 对应的 effector frame 位置（已包含链 effectorOffset）。 */
     public Vector3f effectorPosition(float[] angles, Vector3f destination) {
-        return evaluate(angles, new Sample(hingeCount)).framePosition(destination);
+        return evaluate(angles, new Sample(dofCount)).framePosition(destination);
     }
 
     /** 单位：无。q 对应的 effector frame 朝向（已包含链 effectorOffset）。 */
     public Quaternionf effectorRotation(float[] angles, Quaternionf destination) {
-        return destination.set(evaluate(angles, new Sample(hingeCount)).frameRotation());
+        return destination.set(evaluate(angles, new Sample(dofCount)).frameRotation());
     }
 
     /** 单位：block/radian。3×n 行主序位置 Jacobian：{@code axis_i × (effectorPosition - pivot_i)}。 */
     public float[] positionJacobian(float[] angles) {
-        Sample sample = evaluate(angles, new Sample(hingeCount));
-        float[] jacobian = new float[3 * hingeCount];
+        Sample sample = evaluate(angles, new Sample(dofCount));
+        float[] jacobian = new float[3 * dofCount];
         Vector3f lever = new Vector3f();
-        for (int index = 0; index < hingeCount; index++) {
+        for (int index = 0; index < dofCount; index++) {
             lever.set(sample.framePosition(new Vector3f())).sub(sample.pivot(index));
             Vector3f column = sample.axis(index).cross(lever, new Vector3f());
             jacobian[index] = column.x;
-            jacobian[hingeCount + index] = column.y;
-            jacobian[2 * hingeCount + index] = column.z;
+            jacobian[dofCount + index] = column.y;
+            jacobian[2 * dofCount + index] = column.z;
         }
         return jacobian;
     }
 
     /** 单位：无。3×n 行主序旋转 Jacobian，每列就是 solve-space 关节轴。 */
     public float[] orientationJacobian(float[] angles) {
-        Sample sample = evaluate(angles, new Sample(hingeCount));
-        float[] jacobian = new float[3 * hingeCount];
-        for (int index = 0; index < hingeCount; index++) {
+        Sample sample = evaluate(angles, new Sample(dofCount));
+        float[] jacobian = new float[3 * dofCount];
+        for (int index = 0; index < dofCount; index++) {
             Vector3f axis = sample.axis(index);
             jacobian[index] = axis.x;
-            jacobian[hingeCount + index] = axis.y;
-            jacobian[2 * hingeCount + index] = axis.z;
+            jacobian[dofCount + index] = axis.y;
+            jacobian[2 * dofCount + index] = axis.z;
         }
         return jacobian;
     }
@@ -137,12 +156,12 @@ public final class DlsChainKinematics {
     public float[] project(float[] angles, float[] seeds) {
         requireAngles(angles);
         Objects.requireNonNull(seeds, "seeds");
-        if (seeds.length != hingeCount) {
-            throw new IllegalArgumentException("seeds length must equal hinge count");
+        if (seeds.length != dofCount) {
+            throw new IllegalArgumentException("seeds length must equal compiled DOF count");
         }
-        float[] projected = new float[hingeCount];
-        for (int index = 0; index < hingeCount; index++) {
-            projected[index] = models[index].projectAngle(angles[index],
+        float[] projected = new float[dofCount];
+        for (int index = 0; index < dofCount; index++) {
+            projected[index] = models[dofJoints[index]].projectAngle(angles[index],
                     Float.isFinite(seeds[index]) ? seeds[index] : 0f);
         }
         return projected;
@@ -150,16 +169,17 @@ public final class DlsChainKinematics {
 
     /** 单位：radian。当前候选姿态的局部旋转对应的机械角，按 seed 选支并投影。 */
     float[] currentAngles(IkPoseAccess pose, float[] seeds) {
-        float[] angles = new float[hingeCount];
-        for (int index = 0; index < hingeCount; index++) {
-            Bone bone = linkBones[index];
-            Transform baseLocal = baseLocals[index].copy();
+        float[] angles = new float[dofCount];
+        for (int index = 0; index < dofCount; index++) {
+            int joint = dofJoints[index];
+            Bone bone = linkBones[joint];
+            Transform baseLocal = baseLocals[joint].copy();
             Quaternionf localRotation = new Quaternionf(baseLocal.getRotation())
                     .mul(pose.readCorrection(bone, new Transform()).getRotation())
                     .normalize();
             float seed = seeds != null && index < seeds.length && Float.isFinite(seeds[index])
                     ? seeds[index] : 0f;
-            angles[index] = models[index].projectRotation(localRotation, seed);
+            angles[index] = models[dofJoints[index]].projectRotation(localRotation, seed);
         }
         return angles;
     }
@@ -179,10 +199,10 @@ public final class DlsChainKinematics {
         private final Vector3f position;
         private final Quaternionf rotation;
 
-        Sample(int hingeCount) {
-            this.pivots = new Vector3f[hingeCount];
-            this.axes = new Vector3f[hingeCount];
-            for (int index = 0; index < hingeCount; index++) {
+        Sample(int dofCount) {
+            this.pivots = new Vector3f[dofCount];
+            this.axes = new Vector3f[dofCount];
+            for (int index = 0; index < dofCount; index++) {
                 pivots[index] = new Vector3f();
                 axes[index] = new Vector3f();
             }
@@ -214,11 +234,13 @@ public final class DlsChainKinematics {
     Sample evaluate(float[] angles, Sample sample) {
         requireAngles(angles);
         Transform absolute = rootParent.copy();
-        for (int index = 0; index < hingeCount; index++) {
-            absolute.mul(local(index, angles[index]));
-            sample.pivot(index).set(absolute.getPosition());
-            absolute.getRotation().transform(sample.axis(index).set(models[index].localAxis()));
-            sample.axis(index).normalize();
+        for (int joint = 0; joint < jointCount(); joint++) {
+            absolute.mul(local(joint, angles[jointOffsets[joint]]));
+            for (int index = jointOffsets[joint]; index < jointOffsets[joint + 1]; index++) {
+                sample.pivot(index).set(absolute.getPosition());
+                absolute.getRotation().transform(sample.axis(index).set(models[joint].localAxis()));
+                sample.axis(index).normalize();
+            }
         }
         Transform effector = absolute.copy().mul(effectorRelative);
         Transform frame = effector.mul(effectorOffset);
@@ -237,8 +259,8 @@ public final class DlsChainKinematics {
     }
 
     private void requireAngles(float[] angles) {
-        if (angles == null || angles.length != hingeCount) {
-            throw new IllegalArgumentException("angles length must equal hinge count");
+        if (angles == null || angles.length != dofCount) {
+            throw new IllegalArgumentException("angles length must equal compiled DOF count");
         }
         for (float angle : angles) {
             if (!Float.isFinite(angle)) {

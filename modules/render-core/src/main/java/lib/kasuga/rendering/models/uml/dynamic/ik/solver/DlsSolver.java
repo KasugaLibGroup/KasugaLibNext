@@ -83,14 +83,14 @@ final class DlsSolver implements IkSolver {
             return failure(IkSolveStatus.INVALID_INPUT, IkDiagnostic.Code.INVALID_VALUE,
                     "DLS chain geometry is not supported: " + exception.getMessage());
         }
-        int hingeCount = kinematics.hingeCount();
-        if (settings.variableScales().length != hingeCount) {
+        int dofCount = kinematics.dofCount();
+        if (settings.variableScales().length != dofCount) {
             return failure(IkSolveStatus.UNSUPPORTED, IkDiagnostic.Code.UNSUPPORTED_TASK,
                     "DLS variableScales count " + settings.variableScales().length
-                            + " does not match the " + hingeCount + " chain hinges");
+                            + " does not match the " + dofCount + " compiled rotation DOF");
         }
 
-        float[] seeds = new float[hingeCount];
+        float[] seeds = new float[dofCount];
         float[] angles = seedAngles(kinematics, pose, seedStrategy, seeds);
         angles = kinematics.project(angles, seeds);
 
@@ -98,8 +98,9 @@ final class DlsSolver implements IkSolver {
         int work = 0;
         int iterations = 0;
 
-        DlsChainKinematics.Sample sample = new DlsChainKinematics.Sample(hingeCount);
-        DlsChainKinematics.Sample probe = new DlsChainKinematics.Sample(hingeCount);
+        DlsChainKinematics.Sample sample = new DlsChainKinematics.Sample(dofCount);
+        DlsChainKinematics.Sample probe = new DlsChainKinematics.Sample(dofCount);
+        LinearScratch linear = new LinearScratch(dofCount);
         if (!reserve(work, budget)) {
             return new IkSolveAttempt(IkSolveStatus.BUDGET_EXHAUSTED, 0, 0, List.of());
         }
@@ -125,7 +126,7 @@ final class DlsSolver implements IkSolver {
                 status = IkSolveStatus.BUDGET_EXHAUSTED;
                 break;
             }
-            double[] delta = solveStep(kinematics, sample, goal, mask, weights, settings);
+            double[] delta = solveStep(kinematics, sample, goal, mask, weights, settings, linear);
             work++;
             if (delta == null) {
                 status = IkSolveStatus.STALLED;
@@ -149,7 +150,7 @@ final class DlsSolver implements IkSolver {
             double currentError = residual.weighted(weights, settings.characteristicLength());
             boolean accepted = false;
             boolean exhausted = false;
-            float[] trial = new float[hingeCount];
+            float[] trial = new float[dofCount];
             for (int attempt = 0; attempt <= MAX_LINE_SEARCH_HALVINGS; attempt++) {
                 if (attempt > 0) {
                     for (int index = 0; index < delta.length; index++) {
@@ -159,7 +160,7 @@ final class DlsSolver implements IkSolver {
                         break;
                     }
                 }
-                for (int index = 0; index < hingeCount; index++) {
+                for (int index = 0; index < dofCount; index++) {
                     trial[index] = angles[index] + (float) delta[index];
                 }
                 trial = kinematics.project(trial, angles);
@@ -218,7 +219,7 @@ final class DlsSolver implements IkSolver {
 
     private static float[] seedAngles(DlsChainKinematics kinematics, IkPoseAccess pose,
             String strategy, float[] seeds) {
-        int count = kinematics.hingeCount();
+        int count = kinematics.dofCount();
         if (strategy.equals(DlsSolverProvider.SEED_BIND)) {
             return new float[count];
         }
@@ -270,12 +271,12 @@ final class DlsSolver implements IkSolver {
 
     /** Returns the parameter-space increment (unscaled by variableScales) or null when singular. */
     private static double[] solveStep(DlsChainKinematics kinematics, DlsChainKinematics.Sample sample,
-            IkPose goal, IkTaskMask mask, IkTaskWeights weights, SolverSettings settings) {
-        int count = kinematics.hingeCount();
+            IkPose goal, IkTaskMask mask, IkTaskWeights weights, SolverSettings settings, LinearScratch scratch) {
+        int count = kinematics.dofCount();
         float[] scales = settings.variableScales();
         Vector3f effector = sample.framePosition(new Vector3f());
-        float[] positionRows = new float[3 * count];
-        float[] orientationRows = new float[3 * count];
+        float[] positionRows = scratch.positionRows;
+        float[] orientationRows = scratch.orientationRows;
         Vector3f lever = new Vector3f();
         for (int index = 0; index < count; index++) {
             Vector3f axis = sample.axis(index);
@@ -312,8 +313,8 @@ final class DlsSolver implements IkSolver {
         if (rows == 0) {
             return null;
         }
-        double[][] a = new double[rows][count];
-        double[] e = new double[rows];
+        double[][] a = scratch.taskRows;
+        double[] e = scratch.error;
         int row = 0;
         for (int component = 0; component < 3; component++) {
             if (!componentActive(mask, weights, component, true)) {
@@ -337,8 +338,12 @@ final class DlsSolver implements IkSolver {
             row++;
         }
 
-        double[][] normal = new double[count][count];
-        double[] gradient = new double[count];
+        double[][] normal = scratch.normal;
+        double[] gradient = scratch.gradient;
+        java.util.Arrays.fill(gradient, 0d);
+        for (double[] normalRow : normal) {
+            java.util.Arrays.fill(normalRow, 0d);
+        }
         for (int r = 0; r < rows; r++) {
             for (int j = 0; j < count; j++) {
                 if (a[r][j] == 0d) {
@@ -376,6 +381,25 @@ final class DlsSolver implements IkSolver {
         return (double) damping * (double) characteristicLength;
     }
 
+    /** Per-solve buffers; rows are rebuilt and accumulators reset without changing arithmetic order. */
+    private static final class LinearScratch {
+        final float[] positionRows;
+        final float[] orientationRows;
+        final double[][] taskRows;
+        final double[] error;
+        final double[][] normal;
+        final double[] gradient;
+
+        LinearScratch(int dofs) {
+            positionRows = new float[3 * dofs];
+            orientationRows = new float[3 * dofs];
+            taskRows = new double[6][dofs];
+            error = new double[6];
+            normal = new double[dofs][dofs];
+            gradient = new double[dofs];
+        }
+    }
+
     /** Uniform scaling that enforces maxRotationStep and the predicted/actual maxTranslationStep bound. */
     private static double stepFactor(DlsChainKinematics kinematics, DlsChainKinematics.Sample sample,
             double[] delta, SolverSettings settings, boolean positionActive) {
@@ -386,7 +410,7 @@ final class DlsSolver implements IkSolver {
             factor = settings.maxRotationStep() / largest;
         }
         if (positionActive && settings.maxTranslationStep() > 0f) {
-            int count = kinematics.hingeCount();
+            int count = kinematics.dofCount();
             Vector3f effector = sample.framePosition(new Vector3f());
             Vector3f predicted = new Vector3f();
             Vector3f lever = new Vector3f();
@@ -473,10 +497,10 @@ final class DlsSolver implements IkSolver {
     // ------------------------------------------------------------------
 
     private void write(IkPoseWriter candidate, DlsChainKinematics kinematics, float[] angles) {
-        for (int index = 0; index < kinematics.hingeCount(); index++) {
+        for (int index = 0; index < kinematics.jointCount(); index++) {
             Bone bone = chain.links().get(index);
             candidate.setCorrection(bone,
-                    kinematics.model(index).correction(kinematics.baseLocal(index), angles[index]));
+                    kinematics.model(index).correction(kinematics.baseLocal(index), angles[kinematics.dofOffset(index)]));
         }
         candidate.refreshFrom(chain.root());
     }

@@ -66,7 +66,7 @@ public record SolverSettings(
         }
         /** 单位：block/radian。已知 DLS 分支需要完整参数，不得混入 Caliko 两级迭代。 */
         if (algorithm.equals("kasuga:dls") && (iterations <= 0 || damping <= 0f || maxTranslationStep <= 0f
-                || characteristicLength <= 0f || variableScales.length == 0 || seedStrategy.isBlank()
+                || characteristicLength <= 0f || seedStrategy.isBlank()
                 || outerPasses != 0 || fabrikIterations != 0)) {
             throw new IllegalArgumentException("DLS settings are incomplete or contain Caliko fields");
         }

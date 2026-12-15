@@ -1,5 +1,7 @@
 package lib.kasuga.rendering.models.uml.dynamic.ik;
 
+import lib.kasuga.rendering.models.uml.dynamic.ik.ResolvedJointDof.DofKind;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -99,7 +101,16 @@ public final class IkRuntime implements AutoCloseable {
                             + chain.definition().posePolicy() + " is not implemented");
                 }
                 for (JointDefinition link : chain.definition().links()) {
-                    if (link.type() == JointType.HINGE) {
+                    if (link.dof() != null) {
+                        if (link.dof().translation() != null) {
+                            throw new UnsupportedOperationException("translation DOF is not supported");
+                        }
+                        if (link.resolveDof().kind() != DofKind.REVOLUTE) {
+                            throw new UnsupportedOperationException("joint type " + link.resolveDof().kind()
+                                    + " is not validated by the core runtime yet");
+                        }
+                    }
+                    if (link.resolveDof().kind() == DofKind.REVOLUTE) {
                         if (link.reference() != JointReference.BIND) {
                             throw new UnsupportedOperationException(
                                     "HINGE requires a BIND reference; INPUT is not supported");
@@ -112,6 +123,9 @@ public final class IkRuntime implements AutoCloseable {
                     }
                 }
                 JointDefinition terminal = chain.definition().terminalJoint();
+                if (terminal != null && terminal.dof() != null) {
+                    throw new UnsupportedOperationException("explicit terminal DOF is not supported");
+                }
                 if (terminal != null && terminal.type() != JointType.FREE_ROTATION) {
                     throw new UnsupportedOperationException("terminal joint type " + terminal.type()
                             + " is not validated by the core runtime yet");
@@ -723,7 +737,7 @@ public final class IkRuntime implements AutoCloseable {
                 }
                 committedCorrections.put(bone, scratch.correctionCopy(bone));
                 stagedCorrections.remove(bone);
-                if (joint.type() == JointType.HINGE) {
+                if (joint.resolveDof().kind() == DofKind.REVOLUTE) {
                     rememberHingeAngle(state, bone, scratch);
                 }
             }
@@ -856,7 +870,7 @@ public final class IkRuntime implements AutoCloseable {
                         "owned correction for '" + bone.getName()
                                 + "' is non-finite or not a pure rotation");
             }
-            if (joint.type() == JointType.HINGE) {
+            if (joint.resolveDof().kind() == DofKind.REVOLUTE) {
                 IkDiagnostic hinge = hingeViolation(state, bone, scratch, "owned correction for '"
                         + bone.getName() + "'");
                 if (hinge != null) {
@@ -883,7 +897,7 @@ public final class IkRuntime implements AutoCloseable {
                 scratch.setCorrection(bone, new Transform());
                 continue;
             }
-            if (joint.type() == JointType.HINGE) {
+            if (joint.resolveDof().kind() == DofKind.REVOLUTE) {
                 if (!applyProjectedHinge(state, bone, scratch, 0f)) {
                     return false;
                 }
@@ -919,7 +933,7 @@ public final class IkRuntime implements AutoCloseable {
     private void normalizeHingeCorrections(ChainState state, IkPoseScratch scratch) {
         for (Bone bone : state.allBones) {
             JointDefinition joint = state.joints.get(bone);
-            if (joint == null || joint.type() != JointType.HINGE
+            if (joint == null || joint.resolveDof().kind() != DofKind.REVOLUTE
                     || !IkCorrectionValidation.acceptsCorrection(joint)) {
                 continue;
             }
@@ -972,7 +986,7 @@ public final class IkRuntime implements AutoCloseable {
                         "correction for '" + bone.getName()
                                 + "' is non-finite or not a pure rotation");
             }
-            if (joint.type() == JointType.HINGE) {
+            if (joint.resolveDof().kind() == DofKind.REVOLUTE) {
                 IkDiagnostic hinge = hingeViolation(state, bone, scratch,
                         "correction for '" + bone.getName() + "'");
                 if (hinge != null) {
@@ -997,7 +1011,7 @@ public final class IkRuntime implements AutoCloseable {
         Set<Bone> checked = Collections.newSetFromMap(new IdentityHashMap<>());
         for (Bone bone : state.allBones) {
             JointDefinition joint = state.joints.get(bone);
-            if (joint == null || joint.type() != JointType.HINGE) {
+            if (joint == null || joint.resolveDof().kind() != DofKind.REVOLUTE) {
                 continue;
             }
             for (Bone current = bone; current != null; current = current.getParent()) {
@@ -1101,7 +1115,7 @@ public final class IkRuntime implements AutoCloseable {
             }
             committedCorrections.put(bone, scratch.correctionCopy(bone));
             stagedCorrections.remove(bone);
-            if (joint.type() == JointType.HINGE) {
+            if (joint.resolveDof().kind() == DofKind.REVOLUTE) {
                 rememberHingeAngle(state, bone, scratch);
             }
         }
@@ -1125,7 +1139,7 @@ public final class IkRuntime implements AutoCloseable {
             if (correction == null) {
                 continue;
             }
-            if (joint.type() == JointType.HINGE) {
+            if (joint.resolveDof().kind() == DofKind.REVOLUTE) {
                 if (!applyHistoricalHinge(state, bone, correction, scratch)) {
                     return false;
                 }
@@ -1143,7 +1157,7 @@ public final class IkRuntime implements AutoCloseable {
             if (!IkCorrectionValidation.acceptsCorrection(joint)) {
                 continue;
             }
-            if (joint.type() == JointType.HINGE) {
+            if (joint.resolveDof().kind() == DofKind.REVOLUTE) {
                 if (historyCorrection(bone) == null
                         && !applyProjectedHinge(state, bone, scratch, 0f)) {
                     return false;

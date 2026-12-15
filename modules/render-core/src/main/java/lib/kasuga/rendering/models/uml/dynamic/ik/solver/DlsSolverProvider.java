@@ -6,7 +6,7 @@ import java.util.Set;
 import lib.kasuga.rendering.models.uml.dynamic.ik.ChainDefinition;
 import lib.kasuga.rendering.models.uml.dynamic.ik.JointDefinition;
 import lib.kasuga.rendering.models.uml.dynamic.ik.JointReference;
-import lib.kasuga.rendering.models.uml.dynamic.ik.JointType;
+import lib.kasuga.rendering.models.uml.dynamic.ik.ResolvedJointDof.DofKind;
 import lib.kasuga.rendering.models.uml.dynamic.ik.binding.BoundIkChain;
 
 /**
@@ -45,13 +45,18 @@ public final class DlsSolverProvider implements IkSolverProvider {
     public static final Set<String> SEED_STRATEGIES = Set.of(
             SEED_CURRENT, SEED_BIND, SEED_PREVIOUS);
 
-    /** 单位：个。单链首版允许的最大 HINGE 变量数，用于给线性系统一个明确上界。 */
-    public static final int MAX_HINGES = 32;
+    /** 单位：个。单链活动旋转变量上限，用于给线性系统一个明确上界。 */
+    public static final int MAX_DOF = 32;
+    /** Source-compatible alias for callers of the original hinge-only provider. */
+    @Deprecated
+    public static final int MAX_HINGES = MAX_DOF;
+    public static final int MAX_JOINTS = 32;
 
     static final Set<IkCapability> CAPABILITIES = Set.copyOf(EnumSet.of(
             IkCapability.POSITION,
             IkCapability.COUPLED_POSE,
             IkCapability.HINGE,
+            IkCapability.PER_AXIS_DOF,
             IkCapability.BIND_REFERENCE,
             IkCapability.JOINT_FRAME,
             IkCapability.PARTIAL_POSITION_MASK,
@@ -73,28 +78,36 @@ public final class DlsSolverProvider implements IkSolverProvider {
         if (chain.terminalJoint() != null) {
             return "kasuga:dls does not support a terminal joint";
         }
-        if (chain.links().size() > MAX_HINGES) {
-            return "kasuga:dls supports at most " + MAX_HINGES + " hinges, chain has "
-                    + chain.links().size();
-        }
+        int dofs = 0;
         for (JointDefinition link : chain.links()) {
-            if (link.type() != JointType.HINGE) {
-                return "kasuga:dls only drives HINGE links, found " + link.type()
+            if (link.dof() != null && link.dof().translation() != null) {
+                return "kasuga:dls translation DOF is not supported on role '" + link.role() + "'";
+            }
+            var resolved = link.resolveDof();
+            if (resolved.kind() != DofKind.REVOLUTE) {
+                return "kasuga:dls only drives REVOLUTE links, found " + resolved.kind()
                         + " on role '" + link.role() + "'";
             }
             if (link.reference() != JointReference.BIND) {
                 return "kasuga:dls requires BIND reference hinges, role '" + link.role()
                         + "' uses " + link.reference();
             }
+            dofs += resolved.activeCount();
+        }
+        if (dofs > MAX_DOF) {
+            return "kasuga:dls supports at most " + MAX_DOF + " compiled DOF, chain has " + dofs;
+        }
+        if (chain.links().size() > MAX_JOINTS) {
+            return "kasuga:dls supports at most " + MAX_JOINTS + " joints, chain has " + chain.links().size();
         }
         if (!supportsSeed(chain.solver().seedStrategy())) {
             return "kasuga:dls does not support seed strategy '" + chain.solver().seedStrategy()
                     + "'; use one of " + SEED_STRATEGIES;
         }
         int scales = chain.solver().variableScales().length;
-        if (scales != chain.links().size()) {
+        if (scales != dofs) {
             return "kasuga:dls variableScales count " + scales + " must equal the "
-                    + chain.links().size() + " hinge count";
+                    + dofs + " compiled DOF count";
         }
         return null;
     }

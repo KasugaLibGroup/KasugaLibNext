@@ -56,9 +56,10 @@ class IkSolverSettingsTest {
         assertThrows(IllegalArgumentException.class, () -> new SolverSettings("kasuga:dls", 0.000625f,
                 0.0017453293f, 0.7853982f, 256, 0, 0, 32, 0f, 0.25f, 0.5f,
                 new float[] { 1f }, "previous"));
-        assertThrows(IllegalArgumentException.class, () -> new SolverSettings("kasuga:dls", 0.000625f,
+        // Zero rotation DOF is schema-valid; the provider/runtime reject FIXED joints at admission.
+        assertEquals(0, new SolverSettings("kasuga:dls", 0.000625f,
                 0.0017453293f, 0.7853982f, 256, 0, 0, 32, 0.05f, 0.25f, 0.5f,
-                new float[0], "previous"));
+                new float[0], "previous").variableScales().length);
         assertThrows(IllegalArgumentException.class, () -> new SolverSettings("kasuga:dls", 0.000625f,
                 0.0017453293f, 0.7853982f, 256, 0, 0, 32, 0.05f, 0.25f, 0.5f,
                 new float[] { 1f }, " "));

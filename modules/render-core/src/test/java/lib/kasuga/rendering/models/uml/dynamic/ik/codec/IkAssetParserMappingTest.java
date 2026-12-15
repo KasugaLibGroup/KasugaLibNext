@@ -297,7 +297,7 @@ class IkAssetParserMappingTest {
         String solver = """
                 "solver": {"algorithm": "kasuga:dls", "iterations": 32, "damping": 0.05,
                            "max_translation_step": 4, "characteristic_length": 8,
-                           "variable_scales": [1, 2, 3], "seed_strategy": "previous",
+                           "variable_scales": [1, 2, 3, 1, 1, 1], "seed_strategy": "previous",
                            "position_tolerance": 0.16, "orientation_tolerance": 0.2,
                            "max_rotation_step": 30, "total_step_budget": 512},
                 """;
@@ -307,7 +307,7 @@ class IkAssetParserMappingTest {
         assertEquals(0.05f, settings.damping());
         assertEquals(0.25f, settings.maxTranslationStep(), 1.0e-7f);
         assertEquals(0.5f, settings.characteristicLength(), 1.0e-7f);
-        assertEquals(3, settings.variableScales().length);
+        assertEquals(6, settings.variableScales().length);
         assertEquals(2f, settings.variableScales()[1]);
         assertEquals("previous", settings.seedStrategy());
         assertEquals(0.01f, settings.positionTolerance(), 1.0e-7f);
@@ -321,7 +321,7 @@ class IkAssetParserMappingTest {
         String solver = """
                 "solver": {"algorithm": "kasuga:dls", "iterations": 8, "damping": 0.1,
                            "max_translation_step": 16, "characteristic_length": 16,
-                           "variable_scales": [1, 1], "seed_strategy": "current"},
+                           "variable_scales": [1, 1, 1, 1, 1, 1], "seed_strategy": "current"},
                 """;
         SolverSettings settings = parse(base(freeLinks(), solver, "")).chains().get(0).solver();
         assertEquals(0.000625f, settings.positionTolerance());

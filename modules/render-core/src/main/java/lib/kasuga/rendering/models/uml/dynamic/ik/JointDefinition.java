@@ -2,6 +2,10 @@ package lib.kasuga.rendering.models.uml.dynamic.ik;
 
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
+import java.util.ArrayList;
+import java.util.List;
+import lib.kasuga.rendering.models.uml.dynamic.ik.ResolvedJointDof.DofKind;
+import lib.kasuga.rendering.models.uml.dynamic.ik.ResolvedJointDof.ResolvedAxis;
 
 /**
  * 一个 link 或 terminal DOF 的 joint 字段。组件构造后不变、可跨模型共享、不含 Bone，绑定后不得回改；
@@ -33,14 +37,28 @@ public record JointDefinition(
         /** 单位：radian。仅 SWING_TWIST/LEGACY_ROTOR 可设，与 twistMax 成对；null 表示无下界。 */
         Float twistMin,
         /** 单位：radian。仅 SWING_TWIST/LEGACY_ROTOR 可设，与 twistMin 成对；null 表示无上界。 */
-        Float twistMax) {
+        Float twistMax,
+        /** Optional explicit six-axis authorization, relative to BIND. */
+        JointDofLimits dof) {
+
+    /** Source-compatible preset constructor. */
+    public JointDefinition(String role, JointType type, JointReference reference, Quaternionf frameOrientation,
+            Vector3f axis, Vector3f referenceDirection, float min, float max, float[] legacyEulerMin,
+            float[] legacyEulerMax, float coneAngle, Float twistMin, Float twistMax) {
+        this(role, type, reference, frameOrientation, axis, referenceDirection, min, max,
+                legacyEulerMin, legacyEulerMax, coneAngle, twistMin, twistMax, null);
+    }
 
     public JointDefinition {
         role = IkValidation.requireIdentifier(role, "joint.role");
         if (type == null) {
             throw new IllegalArgumentException("joint.type must not be null");
         }
-        reference = reference == null ? IkValidation.defaultReference(type) : reference;
+        reference = reference == null ? (dof == null ? IkValidation.defaultReference(type) : JointReference.BIND)
+                : reference;
+        if (dof != null && reference != JointReference.BIND) {
+            throw new IllegalArgumentException("dof limits are relative to BIND; INPUT is not supported");
+        }
         frameOrientation = frameOrientation == null ? new Quaternionf() : new Quaternionf(frameOrientation);
         IkValidation.requireUnitQuaternion(frameOrientation, "joint.frameOrientation");
         axis = axis == null ? null : new Vector3f(axis);
@@ -61,8 +79,89 @@ public record JointDefinition(
                         || twistMin > twistMax))) {
             throw new IllegalArgumentException("joint twist bounds must be absent or finite and ordered");
         }
-        validateJointShape(type, min, max, legacyEulerMin, legacyEulerMax, coneAngle, twistMin, twistMax,
-                axis, referenceDirection);
+        if (dof == null) {
+            validateJointShape(type, min, max, legacyEulerMin, legacyEulerMax, coneAngle, twistMin, twistMax,
+                    axis, referenceDirection);
+        } else {
+            if (min != 0f || max != 0f || legacyEulerMin != null || legacyEulerMax != null
+                    || coneAngle != 0f || twistMin != null || twistMax != null) {
+                throw new IllegalArgumentException("dof cannot coexist with preset limit fields");
+            }
+            if (type == JointType.HINGE) {
+                int frameAxis = hingeFrameAxis(axis);
+                RotationDofLimits rotation = dof.rotation();
+                int active = 0;
+                if (rotation != null) {
+                    for (int index = 0; index < 3; index++) {
+                        if (rotation.axis(index).state() != DofState.LOCKED) {
+                            active++;
+                            if (index != frameAxis) {
+                                throw new IllegalArgumentException("axis does not match the unlocked rotation DOF axis");
+                            }
+                        }
+                    }
+                }
+                // A fully locked joint is schema-valid and rejected as FIXED by the runtime.
+                if (active > 1) {
+                    throw new IllegalArgumentException("HINGE dof requires a single unlocked rotation axis");
+                }
+                if (!IkValidation.unitVector(referenceDirection)
+                        || Math.abs(axis.dot(referenceDirection)) > 1.0e-4f) {
+                    throw new IllegalArgumentException("reference_direction must be unit and orthogonal to axis");
+                }
+            } else if (axis != null || referenceDirection != null) {
+                throw new IllegalArgumentException("explicit dof uses joint-frame axes; preset axis fields require HINGE");
+            }
+        }
+    }
+
+    /** Definition-only expansion; explicit channels override the type preset. */
+    public ResolvedJointDof resolveDof() {
+        if (dof != null) {
+            List<ResolvedAxis> axes = new ArrayList<>(3);
+            if (dof.rotation() != null) {
+                for (int index = 0; index < 3; index++) {
+                    DofAxisLimit limit = dof.rotation().axis(index);
+                    if (limit.state() != DofState.LOCKED) {
+                        Vector3f direction = new Vector3f().setComponent(index, 1f);
+                        frameOrientation.transform(direction).normalize();
+                        axes.add(new ResolvedAxis(index, direction, limit.state(), limit.min(), limit.max()));
+                    }
+                }
+            }
+            return new ResolvedJointDof(axes.isEmpty() ? DofKind.FIXED
+                    : axes.size() == 1 ? DofKind.REVOLUTE : DofKind.SPHERICAL, axes);
+        }
+        return switch (type) {
+            case HINGE -> new ResolvedJointDof(DofKind.REVOLUTE, List.of(new ResolvedAxis(-1,
+                    frameOrientation.transform(new Vector3f(axis)).normalize(), DofState.LIMITED, min, max)));
+            case PRISMATIC -> new ResolvedJointDof(DofKind.PRISMATIC, List.of(new ResolvedAxis(-1,
+                    frameOrientation.transform(new Vector3f(axis)).normalize(), DofState.LIMITED, min, max)));
+            case FIXED -> new ResolvedJointDof(DofKind.FIXED, List.of());
+            case FREE_ROTATION -> {
+                List<ResolvedAxis> axes = new ArrayList<>(3);
+                for (int index = 0; index < 3; index++) {
+                    Vector3f direction = new Vector3f().setComponent(index, 1f);
+                    frameOrientation.transform(direction).normalize();
+                    axes.add(new ResolvedAxis(index, direction, DofState.FREE, 0f, 0f));
+                }
+                yield new ResolvedJointDof(DofKind.SPHERICAL, axes);
+            }
+            case ROTOR, SWING_TWIST -> new ResolvedJointDof(DofKind.CONE_TWIST, List.of());
+            case LEGACY_EULER, LEGACY_HINGE, LEGACY_ROTOR -> new ResolvedJointDof(DofKind.LEGACY, List.of());
+        };
+    }
+
+    private static int hingeFrameAxis(Vector3f axis) {
+        if (IkValidation.unitVector(axis)) {
+            for (int index = 0; index < 3; index++) {
+                Vector3f expected = new Vector3f().setComponent(index, axis.get(index) < 0f ? -1f : 1f);
+                if (axis.distance(expected) <= 1.0e-4f) {
+                    return index;
+                }
+            }
+        }
+        throw new IllegalArgumentException("axis must match a signed joint-frame X/Y/Z axis when dof is explicit");
     }
 
     @Override

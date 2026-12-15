@@ -193,7 +193,7 @@ final class DefaultModelAssembler implements ModelAssembler {
         static JointDefinition remapJoint(String prefix, JointDefinition joint) {
             return new JointDefinition(prefix + joint.role(), joint.type(), joint.reference(), joint.frameOrientation(),
                     joint.axis(), joint.referenceDirection(), joint.min(), joint.max(), joint.legacyEulerMin(),
-                    joint.legacyEulerMax(), joint.coneAngle(), joint.twistMin(), joint.twistMax());
+                    joint.legacyEulerMax(), joint.coneAngle(), joint.twistMin(), joint.twistMax(), joint.dof());
         }
 
         void copyMaterials(PartRemap part) {

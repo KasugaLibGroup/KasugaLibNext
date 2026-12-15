@@ -17,6 +17,11 @@ import com.google.gson.stream.JsonToken;
 
 import lib.kasuga.rendering.models.uml.dynamic.ik.ChainDefinition;
 import lib.kasuga.rendering.models.uml.dynamic.ik.DiamondDefinition;
+import lib.kasuga.rendering.models.uml.dynamic.ik.DofAxisLimit;
+import lib.kasuga.rendering.models.uml.dynamic.ik.DofState;
+import lib.kasuga.rendering.models.uml.dynamic.ik.JointDofLimits;
+import lib.kasuga.rendering.models.uml.dynamic.ik.RotationDofLimits;
+import lib.kasuga.rendering.models.uml.dynamic.ik.TranslationDofLimits;
 import lib.kasuga.rendering.models.uml.dynamic.ik.FailurePolicy;
 import lib.kasuga.rendering.models.uml.dynamic.ik.IkAssetDefinition;
 import lib.kasuga.rendering.models.uml.dynamic.ik.IkPose;
@@ -214,12 +219,14 @@ final class IkAssetJsonDecoder {
         beginObject(path);
         Set<String> seen = new HashSet<>();
         RawJoint joint = new RawJoint();
+        joint.fields = seen;
         while (reader.hasNext()) {
             String name = nextName(seen, path);
             String field = path + "." + name;
             switch (name) {
                 case "role" -> joint.role = readString(field);
                 case "type" -> joint.type = readEnum(field, JointType.class);
+                case "dof" -> joint.dof = readDof(field);
                 case "reference" -> joint.reference = readOptionalEnum(field, JointReference.class);
                 case "frame_orientation" -> joint.frameOrientation = readVector(field, 4, true);
                 case "axis" -> joint.axis = readVector(field, 3, true);
@@ -238,6 +245,72 @@ final class IkAssetJsonDecoder {
         require(joint.role, path, "role");
         require(joint.type, path, "type");
         return joint;
+    }
+
+    private RawDof readDof(String path) throws IOException {
+        beginObject(path);
+        Set<String> seen = new HashSet<>();
+        RawDof dof = new RawDof();
+        while (reader.hasNext()) {
+            String name = nextName(seen, path);
+            String field = path + "." + name;
+            switch (name) {
+                case "rotation" -> dof.rotation = readDofAxes(field);
+                case "translation" -> dof.translation = readDofAxes(field);
+                default -> throw ParseFailure.unknownField(field, name);
+            }
+        }
+        endObject(path);
+        if (dof.rotation == null && dof.translation == null) {
+            throw ParseFailure.invalid(path, "dof requires rotation or translation");
+        }
+        return dof;
+    }
+
+    private RawAxis[] readDofAxes(String path) throws IOException {
+        beginObject(path);
+        Set<String> seen = new HashSet<>();
+        RawAxis[] axes = new RawAxis[3];
+        while (reader.hasNext()) {
+            String name = nextName(seen, path);
+            int index = switch (name) {
+                case "x" -> 0;
+                case "y" -> 1;
+                case "z" -> 2;
+                default -> throw ParseFailure.unknownField(path + "." + name, name);
+            };
+            axes[index] = readDofAxis(path + "." + name);
+        }
+        endObject(path);
+        for (int index = 0; index < 3; index++) {
+            require(axes[index], path, List.of("x", "y", "z").get(index));
+        }
+        return axes;
+    }
+
+    private RawAxis readDofAxis(String path) throws IOException {
+        beginObject(path);
+        Set<String> seen = new HashSet<>();
+        RawAxis axis = new RawAxis();
+        while (reader.hasNext()) {
+            String name = nextName(seen, path);
+            String field = path + "." + name;
+            switch (name) {
+                case "state" -> axis.state = readEnum(field, DofState.class);
+                case "min" -> axis.min = readDouble(field);
+                case "max" -> axis.max = readDouble(field);
+                default -> throw ParseFailure.unknownField(field, name);
+            }
+        }
+        endObject(path);
+        require(axis.state, path, "state");
+        if (axis.state == DofState.LIMITED) {
+            require(axis.min, path, "min");
+            require(axis.max, path, "max");
+        } else if (axis.min != null || axis.max != null) {
+            throw ParseFailure.invalid(path, "only LIMITED permits min/max; FREE/LOCKED must omit them");
+        }
+        return axis;
     }
 
     // ------------------------------------------------------------------ solver
@@ -457,6 +530,13 @@ final class IkAssetJsonDecoder {
         IkPose effectorOffset = raw.effectorOffset == null ? null
                 : mapPose(raw.effectorOffset, path + ".effector_offset");
         SolverSettings solver = raw.solver == null ? null : mapSolver(raw.solver, path + ".solver");
+        if (solver != null && solver.algorithm().equals("kasuga:dls")) {
+            int count = links.stream().mapToInt(link -> link.resolveDof().rotationCount()).sum();
+            if (solver.variableScales().length != count) {
+                throw ParseFailure.invalid(path + ".solver.variable_scales",
+                        "variable_scales length must equal compiled rotation DOF count " + count);
+            }
+        }
         try {
             return new ChainDefinition(raw.id, raw.root, links, raw.effectorRole, effectorOffset,
                     terminalJoint, raw.targetId, solver, raw.failurePolicy, raw.posePolicy);
@@ -466,8 +546,28 @@ final class IkAssetJsonDecoder {
     }
 
     private JointDefinition mapJoint(RawJoint raw, String path) {
+        if (raw.dof != null) {
+            for (String field : List.of("min", "max")) {
+                if (raw.fields.contains(field)) {
+                    throw ParseFailure.invalid(path + "." + field,
+                            "dof and scalar min/max cannot coexist (dof 与标量 min/max 不能同时出现)");
+                }
+            }
+            for (String field : List.of("legacy_euler_min", "legacy_euler_max", "cone_angle", "twist_min", "twist_max")) {
+                if (raw.fields.contains(field)) {
+                    throw ParseFailure.invalid(path + "." + field, "dof cannot coexist with preset limit fields");
+                }
+            }
+            if (raw.reference == JointReference.INPUT) {
+                throw ParseFailure.invalid(path + ".reference", "dof limits are relative to BIND; INPUT is not supported");
+            }
+        } else if (raw.type == JointType.HINGE) {
+            require(raw.min, path, "min");
+            require(raw.max, path, "max");
+        }
         float min = raw.min == null ? 0f : jointBound(raw.type, raw.min, path + ".min");
         float max = raw.max == null ? 0f : jointBound(raw.type, raw.max, path + ".max");
+        JointDofLimits dof = raw.dof == null ? null : mapDof(raw.dof, path + ".dof");
         try {
             return new JointDefinition(raw.role, raw.type, raw.reference,
                     quaternion(raw.frameOrientation, path + ".frame_orientation"),
@@ -478,10 +578,42 @@ final class IkAssetJsonDecoder {
                     angleArray(raw.legacyEulerMax, path + ".legacy_euler_max"),
                     raw.coneAngle == null ? 0f : angle(path + ".cone_angle", raw.coneAngle),
                     raw.twistMin == null ? null : angle(path + ".twist_min", raw.twistMin),
-                    raw.twistMax == null ? null : angle(path + ".twist_max", raw.twistMax));
+                    raw.twistMax == null ? null : angle(path + ".twist_max", raw.twistMax), dof);
         } catch (IllegalArgumentException exception) {
-            throw ParseFailure.invalid(path, exception.getMessage());
+            String location = exception.getMessage().startsWith("reference_direction") ? path + ".reference_direction"
+                    : raw.dof != null && exception.getMessage().startsWith("axis") ? path + ".axis" : path;
+            throw ParseFailure.invalid(location, exception.getMessage());
         }
+    }
+
+    private JointDofLimits mapDof(RawDof raw, String path) {
+        DofAxisLimit[] rotation = mapDofAxes(raw.rotation, path + ".rotation", true);
+        DofAxisLimit[] translation = mapDofAxes(raw.translation, path + ".translation", false);
+        return new JointDofLimits(rotation == null ? null : new RotationDofLimits(rotation[0], rotation[1], rotation[2]),
+                translation == null ? null : new TranslationDofLimits(translation[0], translation[1], translation[2]));
+    }
+
+    private DofAxisLimit[] mapDofAxes(RawAxis[] raw, String path, boolean rotation) {
+        if (raw == null) { return null; }
+        DofAxisLimit[] axes = new DofAxisLimit[3];
+        for (int index = 0; index < 3; index++) {
+            String field = path + "." + List.of("x", "y", "z").get(index);
+            RawAxis axis = raw[index];
+            if (axis.state == DofState.LIMITED && (axis.min > 0d || axis.max < 0d || axis.min >= axis.max)) {
+                throw ParseFailure.invalid(field, "LIMITED bounds must contain zero and satisfy min < max");
+            }
+            if (axis.state == DofState.LIMITED && rotation && (axis.min < -180d || axis.max > 180d)) {
+                throw ParseFailure.invalid(field, "rotation DOF bounds must be within [-180, 180] degrees");
+            }
+            float min = axis.min == null ? 0f : rotation ? angle(field + ".min", axis.min) : length(field + ".min", axis.min);
+            float max = axis.max == null ? 0f : rotation ? angle(field + ".max", axis.max) : length(field + ".max", axis.max);
+            try {
+                axes[index] = new DofAxisLimit(axis.state, min, max);
+            } catch (IllegalArgumentException exception) {
+                throw ParseFailure.invalid(field, exception.getMessage());
+            }
+        }
+        return axes;
     }
 
     private SolverSettings mapSolver(RawSolver raw, String path) {
@@ -515,6 +647,11 @@ final class IkAssetJsonDecoder {
                 : length(path + ".characteristic_length", raw.characteristicLength);
         float[] variableScales = raw.variableScales == null ? new float[0]
                 : floatArray(raw.variableScales, path + ".variable_scales");
+        for (float scale : variableScales) {
+            if (!Float.isFinite(scale) || scale <= 0f) {
+                throw ParseFailure.invalid(path + ".variable_scales", "variable_scales must be positive and finite");
+            }
+        }
         String seedStrategy = raw.seedStrategy == null ? "" : raw.seedStrategy;
         try {
             return new SolverSettings(algorithm, positionTolerance, orientationTolerance, maxRotationStep,
@@ -991,6 +1128,8 @@ final class IkAssetJsonDecoder {
     }
 
     private static final class RawJoint {
+        Set<String> fields;
+        RawDof dof;
         String role;
         JointType type;
         JointReference reference;
@@ -1004,6 +1143,17 @@ final class IkAssetJsonDecoder {
         Double coneAngle;
         Double twistMin;
         Double twistMax;
+    }
+
+    private static final class RawDof {
+        RawAxis[] rotation;
+        RawAxis[] translation;
+    }
+
+    private static final class RawAxis {
+        DofState state;
+        Double min;
+        Double max;
     }
 
     private static final class RawSolver {

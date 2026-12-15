@@ -8,11 +8,12 @@ import org.joml.Vector3f;
 
 import lib.kasuga.rendering.models.uml.dynamic.ik.JointDefinition;
 import lib.kasuga.rendering.models.uml.dynamic.ik.JointReference;
-import lib.kasuga.rendering.models.uml.dynamic.ik.JointType;
+import lib.kasuga.rendering.models.uml.dynamic.ik.DofState;
+import lib.kasuga.rendering.models.uml.dynamic.ik.ResolvedJointDof.DofKind;
 import lib.kasuga.rendering.models.uml.math.Transform;
 
 /**
- * 单个真 HINGE 的不可变数学模型。机械角 q 以 radian 表示，零位是绑定姿态：
+ * 单个 REVOLUTE 的不可变数学模型，保留 HINGE 的原数值路径。q 以 radian 表示，零位是绑定姿态：
  *
  * <pre>
  * R_desiredLocal(q) = R_bind * R_frame * Rot(axis, q) * inverse(R_frame)
@@ -37,15 +38,17 @@ public final class HingeJointModel {
     private final Vector3f referenceDirection;
     private final float min;
     private final float max;
+    private final boolean limited;
 
     private HingeJointModel(Quaternionf bindRotation, Quaternionf frameRotation, Vector3f axis,
-            Vector3f referenceDirection, float min, float max) {
+            Vector3f referenceDirection, float min, float max, boolean limited) {
         this.bindRotation = new Quaternionf(bindRotation).normalize();
         this.frameRotation = new Quaternionf(frameRotation).normalize();
         this.axis = new Vector3f(axis);
         this.referenceDirection = new Vector3f(referenceDirection);
         this.min = min;
         this.max = max;
+        this.limited = limited;
     }
 
     /**
@@ -55,8 +58,12 @@ public final class HingeJointModel {
     public static HingeJointModel from(Transform bindLocal, JointDefinition joint) {
         Objects.requireNonNull(bindLocal, "bindLocal");
         Objects.requireNonNull(joint, "joint");
-        if (joint.type() != JointType.HINGE) {
-            throw new IllegalArgumentException("joint type must be HINGE, was " + joint.type());
+        if (joint.dof() != null && joint.dof().translation() != null) {
+            throw new IllegalArgumentException("translation DOF is not supported");
+        }
+        var resolved = joint.resolveDof();
+        if (resolved.kind() != DofKind.REVOLUTE) {
+            throw new IllegalArgumentException("joint kind must be REVOLUTE, was " + resolved.kind());
         }
         if (joint.reference() != JointReference.BIND) {
             throw new IllegalArgumentException("HINGE requires a BIND reference, was " + joint.reference());
@@ -72,10 +79,20 @@ public final class HingeJointModel {
         }
         Vector3f axis = joint.axis();
         Vector3f reference = joint.referenceDirection();
+        boolean limited = true;
+        if (joint.dof() != null) {
+            var dof = resolved.axes().get(0);
+            // Explicit variables always use the positive joint-frame axis, including a signed HINGE preset.
+            axis = new Vector3f().setComponent(dof.frameAxis(), 1f);
+            reference = reference == null ? new Vector3f().setComponent((dof.frameAxis() + 1) % 3, 1f) : reference;
+            min = dof.min();
+            max = dof.max();
+            limited = dof.state() == DofState.LIMITED;
+        }
         if (axis == null || reference == null || !isUnit(axis) || !isUnit(reference)) {
             throw new IllegalArgumentException("HINGE axis and referenceDirection must be unit vectors");
         }
-        return new HingeJointModel(bindLocal.getRotation(), joint.frameOrientation(), axis, reference, min, max);
+        return new HingeJointModel(bindLocal.getRotation(), joint.frameOrientation(), axis, reference, min, max, limited);
     }
 
     /** 单位：radian。声明的最小机械角。 */
@@ -162,6 +179,9 @@ public final class HingeJointModel {
     public float projectAngle(float q, float seed) {
         if (!Float.isFinite(q)) {
             throw new IllegalArgumentException("hinge angle must be finite");
+        }
+        if (!limited) {
+            return nearestBranch(q, seed);
         }
         if (q >= min && q <= max) {
             return q;

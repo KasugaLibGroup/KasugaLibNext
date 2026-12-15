@@ -20,6 +20,7 @@ import lib.kasuga.rendering.models.uml.dynamic.ik.FailurePolicy;
 import lib.kasuga.rendering.models.uml.dynamic.ik.IkAssetDefinition;
 import lib.kasuga.rendering.models.uml.dynamic.ik.JointDefinition;
 import lib.kasuga.rendering.models.uml.dynamic.ik.JointType;
+import lib.kasuga.rendering.models.uml.dynamic.ik.ResolvedJointDof.DofKind;
 import lib.kasuga.rendering.models.uml.dynamic.ik.PosePolicy;
 import lib.kasuga.rendering.models.uml.dynamic.ik.SourceKind;
 import lib.kasuga.rendering.models.uml.dynamic.ik.TargetDefinition;
@@ -432,11 +433,11 @@ public final class IkRigBinder {
         Set<Bone> drivers = identitySet();
         for (JointDefinition joint : chain.links()) {
             // FIXED 拥有 0 DOF，不能被当成会旋转的驱动关节（本切片仍因求解器不兑现而拒绝）。
-            if (joint.type() != JointType.FIXED) {
+            if (joint.resolveDof().kind() != DofKind.FIXED) {
                 drivers.add(roleMap.get(joint.role()));
             }
         }
-        if (chain.terminalJoint() != null && chain.terminalJoint().type() != JointType.FIXED) {
+        if (chain.terminalJoint() != null && chain.terminalJoint().resolveDof().kind() != DofKind.FIXED) {
             drivers.add(roleMap.get(chain.terminalJoint().role()));
         }
 
@@ -457,7 +458,7 @@ public final class IkRigBinder {
             Map<String, Bone> roleMap, String path) {
         boolean hasHinge = false;
         for (JointDefinition joint : chain.links()) {
-            if (joint.type() == JointType.HINGE) {
+            if (joint.resolveDof().kind() == DofKind.REVOLUTE) {
                 hasHinge = true;
                 break;
             }
@@ -473,7 +474,7 @@ public final class IkRigBinder {
         }
         Set<Bone> checked = identitySet();
         for (JointDefinition joint : chain.links()) {
-            if (joint.type() != JointType.HINGE) {
+            if (joint.resolveDof().kind() != DofKind.REVOLUTE) {
                 continue;
             }
             Bone bone = roleMap.get(joint.role());
@@ -541,7 +542,16 @@ public final class IkRigBinder {
                     + " is not implemented; only COMPOSE is accepted");
         }
         for (JointDefinition link : chain.links()) {
-            if (link.type() == JointType.HINGE) {
+            if (link.dof() != null) {
+                if (link.dof().translation() != null) {
+                    return unsupported(path, "translation DOF is not supported on role '" + link.role() + "'");
+                }
+                if (link.resolveDof().kind() != DofKind.REVOLUTE) {
+                    return unsupported(path, "joint type " + link.resolveDof().kind() + " on role '" + link.role()
+                            + "' is not validated by the core runtime yet");
+                }
+            }
+            if (link.resolveDof().kind() == DofKind.REVOLUTE) {
                 if (link.reference() != lib.kasuga.rendering.models.uml.dynamic.ik.JointReference.BIND) {
                     return unsupported(path, "HINGE joint on role '" + link.role()
                             + "' requires BIND reference; INPUT is not supported");
@@ -554,6 +564,9 @@ public final class IkRigBinder {
                         + "LEGACY_EULER and BIND-reference HINGE links are accepted");
             }
         }
+        if (chain.terminalJoint() != null && chain.terminalJoint().dof() != null) {
+            return unsupported(path, "explicit terminal DOF is not supported");
+        }
         if (chain.terminalJoint() != null && chain.terminalJoint().type() != JointType.FREE_ROTATION) {
             return unsupported(path, "terminal joint type " + chain.terminalJoint().type()
                     + " is not validated by the core runtime yet; only a FREE_ROTATION terminal "
@@ -564,6 +577,11 @@ public final class IkRigBinder {
         if (capabilities.isEmpty()) {
             return unsupported(path, "solver algorithm '" + algorithm
                     + "' has no registered provider; register a provider with a matching id");
+        }
+        if (chain.links().stream().anyMatch(link -> link.dof() != null)
+                && !capabilities.get().contains(IkCapability.PER_AXIS_DOF)) {
+            return unsupported(path, "solver algorithm '" + algorithm
+                    + "' does not declare required capability PER_AXIS_DOF");
         }
         for (IkCapability required : IkCapabilityRequirements.forChainTarget(chain, target)) {
             if (!capabilities.get().contains(required)) {

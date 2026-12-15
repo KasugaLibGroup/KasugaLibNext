@@ -55,7 +55,7 @@ final class IkCorrectionValidation {
 
     /** 单位：无。FIXED/非旋转 DOF 不接受 correction 写入。 */
     static boolean acceptsCorrection(JointDefinition joint) {
-        return joint != null && joint.type() != JointType.FIXED;
+        return joint != null && joint.resolveDof().kind() != ResolvedJointDof.DofKind.FIXED;
     }
 
     /** 单位：无。变换矩阵与 normal 缓存都必须有限。 */

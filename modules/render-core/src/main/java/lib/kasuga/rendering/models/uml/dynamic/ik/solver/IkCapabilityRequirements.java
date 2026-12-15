@@ -82,17 +82,27 @@ public final class IkCapabilityRequirements {
     }
 
     private static void addJoint(EnumSet<IkCapability> required, JointDefinition joint) {
-        required.add(switch (joint.type()) {
-            case FREE_ROTATION -> IkCapability.FREE_ROTATION;
-            case FIXED -> IkCapability.FIXED_JOINT;
-            case LEGACY_EULER -> IkCapability.LEGACY_EULER;
-            case LEGACY_HINGE -> IkCapability.LEGACY_HINGE;
-            case LEGACY_ROTOR -> IkCapability.LEGACY_ROTOR;
-            case HINGE -> IkCapability.HINGE;
-            case ROTOR -> IkCapability.ROTOR;
-            case SWING_TWIST -> IkCapability.SWING_TWIST;
-            case PRISMATIC -> IkCapability.PRISMATIC;
-        });
+        if (joint.dof() != null) {
+            required.add(IkCapability.PER_AXIS_DOF);
+            required.add(switch (joint.resolveDof().kind()) {
+                case REVOLUTE -> IkCapability.HINGE;
+                case SPHERICAL -> IkCapability.FREE_ROTATION;
+                case FIXED -> IkCapability.FIXED_JOINT;
+                default -> throw new IllegalArgumentException("unexpected explicit rotation DOF kind");
+            });
+        } else {
+            required.add(switch (joint.type()) {
+                case FREE_ROTATION -> IkCapability.FREE_ROTATION;
+                case FIXED -> IkCapability.FIXED_JOINT;
+                case LEGACY_EULER -> IkCapability.LEGACY_EULER;
+                case LEGACY_HINGE -> IkCapability.LEGACY_HINGE;
+                case LEGACY_ROTOR -> IkCapability.LEGACY_ROTOR;
+                case HINGE -> IkCapability.HINGE;
+                case ROTOR -> IkCapability.ROTOR;
+                case SWING_TWIST -> IkCapability.SWING_TWIST;
+                case PRISMATIC -> IkCapability.PRISMATIC;
+            });
+        }
         if (joint.reference() != JointReference.INPUT) {
             required.add(IkCapability.BIND_REFERENCE);
         }

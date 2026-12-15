@@ -20,6 +20,8 @@ public enum IkCapability {
     TERMINAL_JOINT,
     /** 单轴机械 hinge 及其硬限位。 */
     HINGE,
+    /** Explicit per-axis authorization, independently of the joint type preset. */
+    PER_AXIS_DOF,
     /** cone 限制的 rotor 家族。 */
     ROTOR,
     /** cone + twist 限制。 */
