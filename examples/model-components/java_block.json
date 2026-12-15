@@ -50,15 +50,7 @@
         "name": "top",
         "parent": "base",
         "pivot": [8, 8, 8],
-        "components": {
-          "ik": {
-            "target": "target",
-            "links": [{ "bone": "base" }],
-            "iterations": 32,
-            "tolerance": 0.01,
-            "max_step": 45
-          }
-        }
+        "components": {}
       },
       {
         "id": "target",
@@ -93,6 +85,75 @@
           "gravity": [0, 0, 0]
         }
       }
-    ]
+    ],
+    "ik": {
+      "asset": {
+        "format_version": 1,
+        "units": {
+          "length": "pixel",
+          "angle": "degree"
+        },
+        "roles": [
+          "base",
+          "tip",
+          "goal"
+        ],
+        "chains": [
+          {
+            "id": "arm",
+            "root": "base",
+            "links": [
+              {
+                "role": "base",
+                "type": "HINGE",
+                "axis": [
+                  0,
+                  0,
+                  1
+                ],
+                "reference_direction": [
+                  1,
+                  0,
+                  0
+                ],
+                "min": -90,
+                "max": 90
+              }
+            ],
+            "effector_role": "tip",
+            "target_id": "goal_target",
+            "solver": {
+              "algorithm": "kasuga:dls",
+              "iterations": 32,
+              "damping": 0.05,
+              "max_translation_step": 4,
+              "characteristic_length": 8,
+              "variable_scales": [
+                1
+              ],
+              "seed_strategy": "current",
+              "position_tolerance": 0.01,
+              "orientation_tolerance": 0.01,
+              "max_rotation_step": 45,
+              "total_step_budget": 1056
+            }
+          }
+        ],
+        "targets": [
+          {
+            "id": "goal_target",
+            "mode": "POSITION",
+            "source_kind": "BONE",
+            "source_role": "goal"
+          }
+        ],
+        "diamonds": []
+      },
+      "role_bindings": {
+        "base": "base",
+        "tip": "top",
+        "goal": "target"
+      }
+    }
   }
 }

@@ -409,22 +409,7 @@
       ],
       "bedrock_binding": "",
       "color": 0,
-      "kasuga_components": {
-        "ik": {
-          "target": "e220d746-72c8-30e9-58c7-2409c887372f",
-          "links": [
-            {
-              "bone": "777b6b98-a28c-1df2-a485-8f3bd5e960e6"
-            },
-            {
-              "bone": "57182b89-2599-afa6-544a-09555909fd60"
-            }
-          ],
-          "iterations": 64,
-          "tolerance": 0.01,
-          "max_step": 45
-        }
-      },
+      "kasuga_components": {},
       "kasuga_bone": {},
       "children": [],
       "reset": false,
@@ -645,22 +630,7 @@
           0,
           0
         ],
-        "components": {
-          "ik": {
-            "target": "e220d746-72c8-30e9-58c7-2409c887372f",
-            "links": [
-              {
-                "bone": "777b6b98-a28c-1df2-a485-8f3bd5e960e6"
-              },
-              {
-                "bone": "57182b89-2599-afa6-544a-09555909fd60"
-              }
-            ],
-            "iterations": 64,
-            "tolerance": 0.01,
-            "max_step": 45
-          }
-        }
+        "components": {}
       },
       {
         "id": "e220d746-72c8-30e9-58c7-2409c887372f",
