@@ -6,6 +6,7 @@ import lib.kasuga.rendering.models.mc.component.EmbeddedIkReader;
 import lib.kasuga.rendering.models.mc.component.ModelComponentsData;
 import lib.kasuga.rendering.models.uml.dynamic.ModelInstance;
 import lib.kasuga.rendering.models.uml.dynamic.ik.IkSolveStatus;
+import lib.kasuga.rendering.models.uml.dynamic.ik.compat.IkCompatibilityProfile;
 import lib.kasuga.rendering.models.uml.dynamic.ik.codec.IkDiagnostic;
 import lib.kasuga.rendering.models.uml.structure.Model;
 import lib.kasuga.rendering.models.uml.structure.material.MaterialSet;
@@ -34,7 +35,7 @@ class EmbeddedIkReaderTest {
         assertEquals(.01 / 16, rig.chains().getFirst().definition().solver().positionTolerance(), 1e-7);
         assertFalse(model.getSkeleton().getBoneMap().containsKey("arm"));
         assertTrue(diagnostics(model).isEmpty());
-        assertTrue(model.getSkeleton().getDynamics().ikChains().isEmpty());
+        assertFalse(model.getSkeleton().getIkRig().chains().stream().anyMatch(chain -> IkCompatibilityProfile.isLegacy(chain.definition())));
     }
 
     @Test void embeddedBbmodelRunsAtInstanceConstructionAndTracksAnimatedGoal() throws Exception {
@@ -118,14 +119,13 @@ class EmbeddedIkReaderTest {
         assertTrue(EmbeddedIkReader.read(missing, original).rig().isEmpty());
     }
 
-    @Test void legacyComponentWinsOverEmbeddedRigAndKeepsExistingTargetApi() throws Exception {
-        JsonObject input = fixture();
-        input.getAsJsonObject("kasuga_lib").getAsJsonArray("bones").get(2).getAsJsonObject().getAsJsonObject("components")
-                .add("ik", JsonParser.parseString("{\"target\":\"goal-uuid\",\"links\":[{\"bone\":\"base-uuid\"},{\"bone\":\"arm-uuid\"}]}"));
+    @Test void legacyComponentMountsLegacyRigAndKeepsExistingTargetApi() throws Exception {
+        JsonObject input = legacyFixture();
         Model model = load(input);
-        assertNull(model.getSkeleton().getIkRig());
-        assertEquals(1, model.getSkeleton().getDynamics().ikChains().size());
-        assertEquals(IkDiagnostic.Severity.WARNING, diagnostics(model).getFirst().severity());
+        assertNotNull(model.getSkeleton().getIkRig());
+        assertEquals(1, model.getSkeleton().getIkRig().chains().size());
+        assertTrue(IkCompatibilityProfile.isLegacy(model.getSkeleton().getIkRig().chains().getFirst().definition()));
+        assertTrue(diagnostics(model).isEmpty());
         try (ModelInstance instance = ModelInstance.forSimulation(model, null)) {
             var pose = instance.getSkeletonInstance();
             assertEquals(IkSolveStatus.SATISFIED, pose.ikRuntimeResults().get("tip-uuid").status());
@@ -134,6 +134,14 @@ class EmbeddedIkReaderTest {
             pose.evaluatePoseTarget();
             assertFalse(pose.ikSolveResults().isEmpty());
         }
+    }
+
+    @Test void legacyAndEmbeddedRigWithSharedDriversRejectMerge() throws Exception {
+        JsonObject input = fixture();
+        input.getAsJsonObject("kasuga_lib").getAsJsonArray("bones").get(2).getAsJsonObject().getAsJsonObject("components")
+                .add("ik", JsonParser.parseString("{\"target\":\"goal-uuid\",\"links\":[{\"bone\":\"base-uuid\"},{\"bone\":\"arm-uuid\"}]}"));
+        var error = assertThrows(IllegalArgumentException.class, () -> load(input));
+        assertTrue(error.getMessage().contains("IK driver conflict"), error.getMessage());
     }
 
     @Test void absentIkIsEmptyAndReaderDoesNotMutateInput() throws Exception {
@@ -147,6 +155,13 @@ class EmbeddedIkReaderTest {
         assertTrue(EmbeddedIkReader.read(new JsonObject(), model.getSkeleton()).diagnostics().isEmpty());
     }
 
+    private static JsonObject legacyFixture() throws Exception {
+        JsonObject input = fixture();
+        input.getAsJsonObject("kasuga_lib").remove("ik");
+        input.getAsJsonObject("kasuga_lib").getAsJsonArray("bones").get(2).getAsJsonObject().getAsJsonObject("components")
+                .add("ik", JsonParser.parseString("{\"target\":\"goal-uuid\",\"links\":[{\"bone\":\"base-uuid\"},{\"bone\":\"arm-uuid\"}]}"));
+        return input;
+    }
     private static JsonObject fixture() throws Exception {
         return fixture("embedded_ik.bbmodel");
     }

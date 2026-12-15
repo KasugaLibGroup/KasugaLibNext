@@ -44,10 +44,6 @@ public final class EmbeddedIkReader {
     public static Result readComponents(JsonObject components, Skeleton skeleton) {
         if (components == null || !components.has("ik")) return new Result(Optional.empty(), List.of());
         try {
-            if (!skeleton.getDynamics().ikChains().isEmpty()) {
-                return new Result(Optional.empty(), List.of(new IkDiagnostic(IkDiagnostic.Severity.WARNING,
-                        IkDiagnostic.Code.UNSUPPORTED, PATH, "embedded IK ignored because legacy IK chains are present")));
-            }
             JsonObject ik = requiredObject(components.get("ik"));
             JsonObject asset = requiredObject(ik.get("asset"));
             var parsed = IkAssetParser.parse(asset.toString());

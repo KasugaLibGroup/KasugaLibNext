@@ -21,6 +21,7 @@ import lib.kasuga.rendering.models.uml.dynamic.ik.PosePolicy;
 import lib.kasuga.rendering.models.uml.dynamic.ik.SourceKind;
 import lib.kasuga.rendering.models.uml.dynamic.ik.TargetMode;
 import lib.kasuga.rendering.models.uml.dynamic.ik.binding.BoundIkRig;
+import lib.kasuga.rendering.models.uml.dynamic.ik.compat.IkCompatibilityProfile;
 import lib.kasuga.rendering.models.uml.dynamic.ik.binding.IkRigBinder;
 import lib.kasuga.rendering.models.uml.dynamic.ik.codec.IkAssetParser;
 import lib.kasuga.rendering.models.uml.dynamic.ik.codec.IkDiagnostic;
@@ -109,7 +110,7 @@ class PluginIkContractTest {
         assertNoErrors(rebound.diagnostics());
         assertSame(model.getSkeleton(), rig.skeleton());
         assertEquals(ROLES, model.getSkeleton().getIkRig().roleBindings().keySet());
-        assertTrue(model.getSkeleton().getDynamics().ikChains().isEmpty());
+        assertTrue(model.getSkeleton().getIkRig().chains().stream().noneMatch(chain -> IkCompatibilityProfile.isLegacy(chain.definition())));
 
         assertEquals(1, definition.chains().size());
         var chain = definition.chains().getFirst();

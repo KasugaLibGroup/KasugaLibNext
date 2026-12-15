@@ -11,6 +11,7 @@ import lib.kasuga.rendering.models.uml.structure.skeleton.Anchor;
 import lib.kasuga.rendering.models.uml.structure.skeleton.Bone;
 import lib.kasuga.rendering.models.uml.structure.skeleton.Skeleton;
 import lib.kasuga.rendering.models.uml.structure.skeleton.SkeletonDynamics.*;
+import lib.kasuga.rendering.models.uml.dynamic.ik.compat.*;
 import lib.kasuga.rendering.models.uml.util.MeshMode;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -24,21 +25,18 @@ import static org.junit.jupiter.api.Assertions.*;
 class SkeletonDynamicsTest {
     @Test
     void assemblyReusesSharedIkAndPreservesAClothingSuppliedDiamond() {
-        Skeleton body = diamond(false), cloth = diamond(false);
-        var dynamics = body.getDynamics();
-        body.setDynamics(new lib.kasuga.rendering.models.uml.structure.skeleton.SkeletonDynamics(
-                dynamics.physics(), dynamics.ikChains(), List.of()));
+        Skeleton body = diamond(false, false), cloth = diamond(false, true);
         var outfit = new lib.kasuga.rendering.models.uml.loaders.assembly.ModelAssemblyBuilder("body", model(body), 0)
-                .part("cloth", model(cloth), 0).assemble();
-        var output = outfit.model().getSkeleton().getDynamics();
-        assertEquals(2, output.ikChains().size());
-        assertEquals(1, output.diamonds().size());
-        assertEquals("cloth/diamond", output.diamonds().getFirst().name());
+                .part("cloth", model(cloth), 0, part -> part.matchBodyBones(false)).assemble();
+        var output = outfit.model().getSkeleton().getIkRig();
+        assertEquals(4, output.chains().size());
+        assertEquals(1, output.definition().diamonds().size());
+        assertEquals("cloth/diamond", output.definition().diamonds().getFirst().id());
         ModelInstance instance = new ModelInstance(outfit.model(), null, null, null, null, null);
         instance.updateImmediate();
         assertTrue(instance.getSkeletonInstance().ikSolveResults().get("cloth/diamond").satisfied());
-        assertEquals(0, position(instance, outfit.model().getSkeleton().getBoneMap().get("a-tip"))
-                .distance(position(instance, outfit.model().getSkeleton().getBoneMap().get("b-tip"))), 1e-4f);
+        assertEquals(0, position(instance, outfit.model().getSkeleton().getBoneMap().get("cloth/a-tip"))
+                .distance(position(instance, outfit.model().getSkeleton().getBoneMap().get("cloth/b-tip"))), 1e-4f);
     }
 
     @Test
@@ -93,12 +91,14 @@ class SkeletonDynamicsTest {
         connect(root, base, target); connect(base, knee); connect(knee, tip);
         Skeleton skeleton = new Skeleton(new Bone[]{root, base, knee, tip, target}, root,
                 new Anchor[0], null, new Transform());
-        RotationLimit limit = new RotationLimit(new Vector3f(-(float) Math.PI, 0, 0),
+        IkLegacyRotationLimit limit = new IkLegacyRotationLimit(new Vector3f(-(float) Math.PI, 0, 0),
                 new Vector3f(-0.0001f, 0, 0));
-        Hinge hinge = new Hinge(new Vector3f(1, 0, 0), new Vector3f(0, -0.56f, 0.065f).normalize(),
+        IkLegacyHinge hinge = new IkLegacyHinge(new Vector3f(1, 0, 0), new Vector3f(0, -0.56f, 0.065f).normalize(),
                 -(float) Math.PI, -0.0001f);
-        new SkeletonDynamicsBuilder(skeleton).ik(new IkChain("leg", target, tip,
-                List.of(new IkLink(base), new IkLink(knee, limit, hinge)))).attach();
+        new SkeletonDynamicsBuilder(skeleton).attach();
+        IkLegacyRigBuilder.mount(skeleton, new IkLegacyDefinition(List.of(
+                new IkLegacyChain("leg", target, tip,
+                        List.of(new IkLegacyLink(base), new IkLegacyLink(knee, limit, hinge))))));
         ModelInstance instance = new ModelInstance(model(skeleton), null, null, null, null, null);
         instance.updateImmediate();
         assertEquals(0, position(instance, tip).distance(new Vector3f(0.014f, -1.02f, 0.095f)), 1e-6f);
@@ -121,7 +121,7 @@ class SkeletonDynamicsTest {
 
     @Test
     void calikoRotorStopsAtConeAndReportsUnreachableTarget() {
-        Rig rig = arm(new Rotor((float) Math.toRadians(30)), null);
+        Rig rig = arm(new IkLegacyRotor((float) Math.toRadians(30)), null);
         ModelInstance instance = new ModelInstance(model(rig.skeleton), null, null, null, null, null);
         instance.getSkeletonInstance().setIkTarget("arm", new Vector3f(0, 1, 0), 1f);
         instance.updateImmediate();
@@ -133,7 +133,7 @@ class SkeletonDynamicsTest {
 
     @Test
     void calikoHingeHonorsSignedRangeAndInverseMapping() {
-        Hinge hinge = new Hinge(new Vector3f(0, 0, 1), new Vector3f(1, 0, 0),
+        IkLegacyHinge hinge = new IkLegacyHinge(new Vector3f(0, 0, 1), new Vector3f(1, 0, 0),
                 -(float) Math.PI / 2, 0);
         Rig rig = arm(hinge, null);
         ModelInstance instance = new ModelInstance(model(rig.skeleton), null, null, null, null, null);
@@ -192,11 +192,14 @@ class SkeletonDynamicsTest {
     @Test
     void externalReaderCanAttachRigAndRejectsForeignBones() {
         Rig rig = arm(null, null);
-        new SkeletonDynamicsBuilder(rig.skeleton).read("arm", (source, builder) ->
-                builder.ik(new IkChain(source, rig.target, rig.tip, List.of(new IkLink(rig.base))))).attach();
+        rig.skeleton().setIkRig(null);
+        new SkeletonDynamicsBuilder(rig.skeleton).read("arm", (source, builder) -> IkLegacyRigBuilder.mount(
+                builder.skeleton(), new IkLegacyDefinition(List.of(
+                        new IkLegacyChain(source, rig.target, rig.tip, List.of(new IkLegacyLink(rig.base()))))))).attach();
         Bone foreign = bone("foreign", 0, 0, 0);
-        assertThrows(IllegalArgumentException.class, () -> new SkeletonDynamicsBuilder(rig.skeleton)
-                .ik(new IkChain("invalid", rig.target, rig.tip, List.of(new IkLink(foreign)))).build());
+        assertThrows(IllegalArgumentException.class, () -> IkLegacyRigBuilder.mount(rig.skeleton(),
+                new IkLegacyDefinition(List.of(new IkLegacyChain("invalid", rig.target, rig.tip,
+                        List.of(new IkLegacyLink(foreign)))))));
     }
 
     @Test
@@ -243,28 +246,32 @@ class SkeletonDynamicsTest {
     }
 
     private record Rig(Skeleton skeleton, Bone base, Bone tip, Bone target) {}
-    private static Rig arm(IkJoint joint, RotationLimit limit) {
+    private static Rig arm(IkLegacyJoint joint, IkLegacyRotationLimit limit) {
         Bone root = bone("root", 0, 0, 0), base = bone("base", 0, 0, 0);
         Bone tip = bone("tip", 1, 0, 0), target = bone("target", 1, 0, 0);
         connect(root, base, target); connect(base, tip);
         Skeleton skeleton = new Skeleton(new Bone[]{root, base, tip, target}, root,
                 new Anchor[0], null, new Transform());
-        new SkeletonDynamicsBuilder(skeleton).ik(new IkChain("arm", target, tip,
-                List.of(new IkLink(base, limit, joint)))).attach();
+        new SkeletonDynamicsBuilder(skeleton).attach();
+        IkLegacyRigBuilder.mount(skeleton, new IkLegacyDefinition(List.of(
+                new IkLegacyChain("arm", target, tip,
+                        List.of(new IkLegacyLink(base, limit, joint))))));
         return new Rig(skeleton, base, tip, target);
     }
-    private static Skeleton diamond(boolean locked) {
+    private static Skeleton diamond(boolean locked) { return diamond(locked, true); }
+    private static Skeleton diamond(boolean locked, boolean closed) {
         Bone root = bone("root", 0, 0, 0), target = bone("target", 0, 2, 0);
         Bone a = bone("a-base", 0, 0, 0), am = bone("a-mid", 1, 1, 0), at = bone("a-tip", 1, -1, 0);
         Bone b = bone("b-base", 0, 0, 0), bm = bone("b-mid", -1, 1, 0), bt = bone("b-tip", -1, -1, 0);
         connect(root, a, b, target); connect(a, am); connect(am, at); connect(b, bm); connect(bm, bt);
         Skeleton skeleton = new Skeleton(new Bone[]{root, a, am, at, b, bm, bt, target}, root,
                 new Anchor[0], null, new Transform());
-        RotationLimit limit = locked ? new RotationLimit(new Vector3f(), new Vector3f()) : null;
-        new SkeletonDynamicsBuilder(skeleton)
-                .ik(new IkChain("a", target, at, List.of(new IkLink(a, limit), new IkLink(am, limit))))
-                .ik(new IkChain("b", target, bt, List.of(new IkLink(b, limit), new IkLink(bm, limit))))
-                .diamond(new DiamondConstraint("diamond", "a", "b", 8, 1e-4f)).attach();
+        IkLegacyRotationLimit limit = locked ? new IkLegacyRotationLimit(new Vector3f(), new Vector3f()) : null;
+        new SkeletonDynamicsBuilder(skeleton).attach();
+        IkLegacyRigBuilder.mount(skeleton, new IkLegacyDefinition(List.of(
+                new IkLegacyChain("a", target, at, List.of(new IkLegacyLink(a, limit), new IkLegacyLink(am, limit))),
+                new IkLegacyChain("b", target, bt, List.of(new IkLegacyLink(b, limit), new IkLegacyLink(bm, limit)))),
+                closed ? List.of(new IkLegacyDiamond("diamond", "a", "b", 8, 1e-4f)) : List.of()));
         return skeleton;
     }
     private static Bone bone(String name, float x, float y, float z) {

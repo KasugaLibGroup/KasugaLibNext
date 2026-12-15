@@ -20,8 +20,7 @@ import lib.kasuga.rendering.models.uml.structure.material.MaterialSet;
 import lib.kasuga.rendering.models.uml.structure.skeleton.Anchor;
 import lib.kasuga.rendering.models.uml.structure.skeleton.Bone;
 import lib.kasuga.rendering.models.uml.structure.skeleton.Skeleton;
-import lib.kasuga.rendering.models.uml.structure.skeleton.SkeletonDynamics.IkChain;
-import lib.kasuga.rendering.models.uml.structure.skeleton.SkeletonDynamics.IkLink;
+import lib.kasuga.rendering.models.uml.dynamic.ik.compat.*;
 import lib.kasuga.rendering.models.uml.typo.miku_miku_dance.data.MmdModelData;
 import lib.kasuga.rendering.models.uml.typo.miku_miku_dance.data.PmxTail;
 import lib.kasuga.rendering.models.uml.typo.miku_miku_dance.data.PmxTail.PmxJoint;
@@ -1430,7 +1429,9 @@ class SkeletonRagdollTest {
                 new lib.kasuga.rendering.models.uml.structure.basic.Mesh[0], bones, skeleton,
                 new MaterialSet(List.of(), List.of()), MeshMode.TRIANGLES,
                 new MmdModelData(header(), tail, new Vector3f(1f)), null);
-        new SkeletonDynamicsBuilder(skeleton).ik(new IkChain("aim", target, tip, List.of(new IkLink(root)))).attach();
+        new SkeletonDynamicsBuilder(skeleton).attach();
+        IkLegacyRigBuilder.mount(skeleton, new IkLegacyDefinition(List.of(
+                new IkLegacyChain("aim", target, tip, List.of(new IkLegacyLink(root))))));
         return new ModelInstance(model, null, null, null, null, null);
     }
 

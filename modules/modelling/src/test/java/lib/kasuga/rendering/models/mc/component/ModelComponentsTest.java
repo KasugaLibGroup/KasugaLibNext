@@ -3,6 +3,9 @@ package lib.kasuga.rendering.models.mc.component;
 import com.google.gson.JsonParser;
 import lib.kasuga.rendering.models.uml.math.Transform;
 import lib.kasuga.rendering.models.uml.structure.skeleton.*;
+import lib.kasuga.rendering.models.uml.dynamic.ik.PosePolicy;
+import lib.kasuga.rendering.models.uml.dynamic.ik.TargetMode;
+import lib.kasuga.rendering.models.uml.dynamic.ik.compat.IkCompatibilityProfile;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -18,14 +21,16 @@ class ModelComponentsTest {
         var data=ModelComponents.parse(JsonParser.parseString(DATA));
         Skeleton skeleton=data.createSkeleton(); data.apply(skeleton);
         var rig=skeleton.getDynamics();
-        assertEquals(1,rig.ikChains().size());
-        var chain=rig.ikChains().getFirst();
-        assertEquals(32,chain.iterations());assertEquals(.000625f,chain.tolerance());
-        assertEquals((float)Math.PI/4,chain.maxRotationStep());assertFalse(chain.replaceAuthoredRotation());
-        assertEquals(SkeletonDynamics.TargetMode.POSITION,chain.targetMode());
-        assertSame(skeleton.getBoneMap().get("target"),chain.controller());
-        assertSame(skeleton.getBoneMap().get("mid"),chain.links().get(1).bone());
-        assertEquals(Math.PI/2,chain.links().get(1).limit().maximum().x,1e-6);
+        assertEquals(1,skeleton.getIkRig().chains().size());
+        var chain=skeleton.getIkRig().chains().getFirst();
+        var solver=chain.definition().solver();
+        assertEquals(32,solver.outerPasses());assertEquals(32,solver.fabrikIterations());assertEquals(.000625f,solver.positionTolerance());
+        assertEquals((float)Math.PI/4,solver.maxRotationStep());assertEquals(PosePolicy.COMPOSE,chain.definition().posePolicy());
+        var target=skeleton.getIkRig().definition().targets().stream().filter(t->t.id().equals(chain.definition().targetId())).findFirst().orElseThrow();
+        assertEquals(TargetMode.POSITION,target.mode());
+        assertSame(skeleton.getBoneMap().get("target"),chain.targetSource().orElseThrow());
+        assertSame(skeleton.getBoneMap().get("mid"),chain.links().get(1));
+        assertEquals(Math.PI/2,chain.definition().links().get(1).legacyEulerMax()[0],1e-6);
         assertEquals(0.5,skeleton.getBindingAbsolute(skeleton.getBoneMap().get("mid")).getPosition().y,1e-6);
         var body=rig.physics().bodies().getFirst();
         assertEquals(0.125,body.size().x,1e-6); assertEquals(1,body.position().x,1e-6);
@@ -34,7 +39,7 @@ class ModelComponentsTest {
         assertEquals(Math.PI/6,rig.physics().joints().getFirst().rotationMax().x,1e-6);
         assertEquals("mid",data.elementBone(0));
         var second=data.createSkeleton();data.apply(second);
-        assertNotSame(chain.controller(),second.getDynamics().ikChains().getFirst().controller());
+        assertNotSame(chain.targetSource().orElseThrow(),second.getIkRig().chains().getFirst().targetSource().orElseThrow());
     }
     @Test void rejectsBrokenVersionsReferencesHierarchyAndValues() {
         for(String bad:new String[]{DATA.replace("\"version\":1","\"version\":2"),DATA.replace("\"target\":\"t\"","\"target\":\"missing\""),DATA.replace("\"parent\":null","\"parent\":\"c\""),DATA.replace("\"mass\":2","\"mass\":-1"),DATA.replace("\"name\":\"target\",\"parent\":null","\"name\":\"target\",\"parent\":\"a\""),DATA.replace("\"bone\":\"b\"","\"bone\":\"missing\"")}) {
@@ -61,12 +66,42 @@ class ModelComponentsTest {
           [{"id":"closed","first":"c","second":"tip2","iterations":64,"tolerance":0.02}]
           """));
         var data=ModelComponents.parse(input);var skeleton=data.createSkeleton();data.apply(skeleton);
-        var diamond=skeleton.getDynamics().diamonds().getFirst();
-        assertEquals("c",diamond.firstChain());assertEquals("tip2",diamond.secondChain());
+        var diamond=skeleton.getIkRig().definition().diamonds().getFirst();
+        assertEquals("closed",diamond.id());
+        assertEquals("c",diamond.firstChainId());assertEquals("tip2",diamond.secondChainId());
         assertEquals(0.02/16,diamond.tolerance(),1e-8);
         var bad=input.deepCopy();bad.getAsJsonArray("diamonds").get(0).getAsJsonObject().addProperty("first","missing");
         assertThrows(IllegalArgumentException.class,()->{var d=ModelComponents.parse(bad);d.apply(d.createSkeleton());});
         var repeated=input.deepCopy();repeated.getAsJsonArray("diamonds").add(input.getAsJsonArray("diamonds").get(0).deepCopy());
         assertThrows(IllegalArgumentException.class,()->{var d=ModelComponents.parse(repeated);d.apply(d.createSkeleton());});
+    }
+    @Test void mountsLegacyChainsBeforeEmbeddedRig() {
+        var input=JsonParser.parseString("""
+          {"version":1,"bones":[
+            {"id":"a","name":"base","parent":null,"pivot":[0,0,0],"components":{}},
+            {"id":"b","name":"tip","parent":"a","pivot":[0,8,0],"components":{"ik":{"target":"t","links":[{"bone":"a"}]}}},
+            {"id":"t","name":"target","parent":null,"pivot":[8,8,0],"components":{}},
+            {"id":"xa","name":"x-base","parent":null,"pivot":[0,0,0],"components":{}},
+            {"id":"xb","name":"x-tip","parent":"xa","pivot":[0,8,0],"components":{}},
+            {"id":"xt","name":"x-target","parent":null,"pivot":[8,8,0],"components":{}}],
+           "ik":{"asset":{
+             "format_version":1,
+             "units":{"length":"pixel","angle":"degree"},
+             "roles":["xbase","xtip","xgoal"],
+             "chains":[{"id":"xchain","root":"xbase","links":[{"role":"xbase","type":"FREE_ROTATION"}],
+               "effector_role":"xtip","target_id":"xgoaltarget"}],
+             "targets":[{"id":"xgoaltarget","mode":"POSITION","source_kind":"BONE","source_role":"xgoal"}],
+             "diamonds":[]},
+             "role_bindings":{"xbase":"xa","xtip":"xb","xgoal":"xt"}},
+           "bindings":[],"emitters":[]}
+          """);
+        var data=ModelComponents.parse(input);var skeleton=data.createSkeleton();data.apply(skeleton);
+        var chains=skeleton.getIkRig().chains();
+        assertEquals(2,chains.size());
+        assertEquals("b",chains.get(0).id());
+        assertEquals("xchain",chains.get(1).id());
+        assertTrue(IkCompatibilityProfile.isLegacy(chains.get(0).definition()));
+        assertFalse(IkCompatibilityProfile.isLegacy(chains.get(1).definition()));
+        assertTrue(data.ikDiagnostics().isEmpty());
     }
 }
