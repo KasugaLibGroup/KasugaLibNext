@@ -99,13 +99,9 @@ public final class ParticleInstanceBuffer {
             );
         }
         ensureCapacity(source.count);
-        ByteBuffer input = source.storage.duplicate();
-        ByteBuffer output = storage.duplicate();
         for (int sortedIndex = 0; sortedIndex < source.count; sortedIndex++) {
             int sourceOffset = order.indexAt(sortedIndex) * STRIDE;
-            input.clear().position(sourceOffset).limit(sourceOffset + STRIDE);
-            output.position(sortedIndex * STRIDE);
-            output.put(input);
+            storage.put(sortedIndex * STRIDE, source.storage, sourceOffset, STRIDE);
         }
         count = source.count;
     }

@@ -96,7 +96,6 @@ public class FlatModelData implements AutoCloseable {
     private final float[] tangents;            // dynamic;
 
     private final float[] colors;              // dynamic
-    private final BitSet dirtyColors;          // dynamic
     private final BitSet allMorphedColors;     // dynamic
 
     private final float[] uv0s;                      // dynamic
@@ -137,6 +136,8 @@ public class FlatModelData implements AutoCloseable {
 
     private boolean packedLightingDirty;
     private boolean alphaDirty;
+    // Direct color setters are consumed by the next full color or lighting refresh.
+    private boolean colorsChanged;
     private boolean closed;
 
     private final BiConsumer<Sprite, Vector4f> materialColorBlender;  // fixed
@@ -288,7 +289,6 @@ public class FlatModelData implements AutoCloseable {
         this.tangents = new float[vertexCount * 4];
 
         this.colors = new float[vertexCount * 4];
-        this.dirtyColors = new BitSet(vertexCount);
         this.allMorphedColors = new BitSet(vertexCount);
 
         this.uv0s = new float[vertexCount * 2];
@@ -473,14 +473,14 @@ public class FlatModelData implements AutoCloseable {
 
     private boolean updateBOL(boolean updatePackedLighting) {
         if (!alphaDirty && !(updatePackedLighting && packedLightingDirty)) return false;
-        int bufOrg = 0;
-        for (int i = 0; i < vertexCount; i++) {
-            if (updatePackedLighting) fillLightAndOverlayToBuffer(bufOrg);
-            fillColorToBuffer(i, bufOrg);
-            dirtyColors.clear(i);
-            dirtyVertices.set(i);
-            bufOrg += vertexSize;
+        // A light or overlay change alone does not affect the packed RGBA values.
+        boolean writeColors = alphaDirty || colorsChanged;
+        for (int i = 0, offset = 0; i < vertexCount; i++, offset += vertexSize) {
+            if (updatePackedLighting) fillLightAndOverlayToBuffer(offset);
+            if (writeColors) fillColorToBuffer(i, offset);
         }
+        dirtyVertices.set(0, vertexCount);
+        colorsChanged = false;
         alphaDirty = false;
         if (updatePackedLighting) packedLightingDirty = false;
         return true;
@@ -729,6 +729,7 @@ public class FlatModelData implements AutoCloseable {
                     tangentCache, tangentCache2,
                     updateTangent);
         }
+        colorsChanged = false;
         advanceContentVersion();
     }
 
@@ -1096,6 +1097,7 @@ public class FlatModelData implements AutoCloseable {
         materialColors[index * 4 + 1] = org.y();
         materialColors[index * 4 + 2] = org.z();
         materialColors[index * 4 + 3] = org.w();
+        colorsChanged = true;
     }
 
     protected void fillMaterialColor(int index, Vector4f dest) {
@@ -1376,6 +1378,7 @@ public class FlatModelData implements AutoCloseable {
         colors[position * 4 + 1] = org.y();
         colors[position * 4 + 2] = org.z();
         colors[position * 4 + 3] = org.w();
+        colorsChanged = true;
     }
 
     public void fillVertexColor(int position, Vector4f dest) {
@@ -1392,6 +1395,7 @@ public class FlatModelData implements AutoCloseable {
         meshColors[index * 4 + 1] = org.y();
         meshColors[index * 4 + 2] = org.z();
         meshColors[index * 4 + 3] = org.w();
+        colorsChanged = true;
     }
 
     public void fillMeshColors(int index, Vector4f dest) {

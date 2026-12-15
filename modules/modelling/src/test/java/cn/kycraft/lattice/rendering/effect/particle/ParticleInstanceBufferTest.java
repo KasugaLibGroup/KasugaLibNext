@@ -6,6 +6,8 @@ import org.joml.Vector3f;
 import org.joml.Vector4f;
 import org.junit.jupiter.api.Test;
 
+import java.nio.ByteBuffer;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -105,6 +107,32 @@ class ParticleInstanceBufferTest {
         assertEquals(3, buffer.id(sorter.indexAt(1)));
         assertEquals(2, buffer.id(sorter.indexAt(2)));
         assertEquals(capacity, sorter.capacity());
+    }
+
+    @Test
+    void sortedCopyPreservesAllPackedFieldsAcrossGrowthAndReuse() {
+        ParticleInstanceBuffer source = new ParticleInstanceBuffer(3);
+        ParticleInstanceBuffer output = new ParticleInstanceBuffer(1);
+        ParticleDepthSorter sorter = new ParticleDepthSorter();
+        for (int count = 3; count >= 0; count--) {
+            source.beginWrite();
+            for (int i = 0; i < count; i++) {
+                source.put(i + 1L, new Transform().translate(i, 2, 3), new Vector3f(i, 1, -1),
+                        new Vector4f(.5f, i, 1, .75f), new float[]{i, count}, i != 1);
+            }
+            if (count > 1) source.remove(1);
+            sorter.sortBackToFront(source, 0, 0, 0);
+            ByteBuffer input = source.uploadBytes();
+            input.position(input.limit());
+            output.copyFrom(source, sorter);
+            assertEquals(input.limit(), input.position());
+            ByteBuffer result = output.uploadBytes();
+            int stride = ParticleInstanceBuffer.STRIDE_BYTES;
+            assertEquals(count * stride, result.remaining());
+            for (int i = 0; i < count; i++) {
+                assertEquals(input.slice((count - 1 - i) * stride, stride), result.slice(i * stride, stride));
+            }
+        }
     }
 
     private static void putIdentity(ParticleInstanceBuffer buffer, long id) {

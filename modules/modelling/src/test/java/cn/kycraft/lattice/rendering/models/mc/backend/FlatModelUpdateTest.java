@@ -69,6 +69,64 @@ class FlatModelUpdateTest {
         }
     }
 
+    @Test void packedLightingKeepsColorsAndDefersWritesWhileInstanced() throws Exception {
+        try (ModelInstance model = fixture().model; FlatModelData data = data(model, false)) {
+            data.updateModel();
+            data.getDirtyVertices().clear();
+            long version = data.getContentVersion();
+            int color = data.getBuffer().getInt(data.getColorOffset());
+            data.setLight(0x00400020);
+            data.setOverlay(0x0003000a);
+            assertFalse(data.updateModel(false, false));
+            assertTrue(data.getDirtyVertices().isEmpty());
+            assertEquals(version, data.getContentVersion());
+            assertTrue(data.updateModel(false, true));
+            assertEquals(version + 1, data.getContentVersion());
+            assertEquals(data.getVertexCount(), data.getDirtyVertices().cardinality());
+            for (int i = 0; i < data.getVertexCount(); i++) {
+                int base = i * data.getVertexSize();
+                assertEquals(color, data.getBuffer().getInt(base + data.getColorOffset()));
+                assertEquals(0x20, data.getBuffer().getShort(base + data.getLightmapOffset()));
+                assertEquals(0x40, data.getBuffer().getShort(base + data.getLightmapOffset() + 2));
+                assertEquals(10, data.getBuffer().getShort(base + data.getOverlayOffset()));
+                assertEquals(3, data.getBuffer().getShort(base + data.getOverlayOffset() + 2));
+            }
+            data.getDirtyVertices().clear();
+            assertFalse(data.updateModel(false, true));
+            assertTrue(data.getDirtyVertices().isEmpty());
+        }
+    }
+
+    @Test void lightingRefreshPicksUpColorSettersAndAlphaWithoutConsumingDeferredLight() throws Exception {
+        try (ModelInstance model = fixture().model; FlatModelData data = data(model, false)) {
+            data.updateModel();
+            int start = data.getColorOffset();
+            data.setVertexColor(0, new Vector4f(.5f, 1, 1, .25f));
+            data.setLight(1);
+            data.updateBOL();
+            assertEquals(128, Byte.toUnsignedInt(data.getBuffer().get(start)));
+            assertEquals(64, Byte.toUnsignedInt(data.getBuffer().get(start + 3)));
+            data.setMeshColors(0, new Vector4f(1, .25f, 1, 1));
+            data.setOverlay(2);
+            data.updateBOL();
+            assertEquals(64, Byte.toUnsignedInt(data.getBuffer().get(start + 1)));
+            data.setMaterialColor(0, new Vector4f(1, 1, .5f, 1));
+            data.setLight(3);
+            data.updateBOL();
+            assertEquals(128, Byte.toUnsignedInt(data.getBuffer().get(start + 2)));
+            data.setReadAlpha(false);
+            data.setLight(4);
+            assertTrue(data.updateModel(false, false));
+            assertEquals(255, Byte.toUnsignedInt(data.getBuffer().get(start + 3)));
+            assertEquals(3, data.getBuffer().getShort(data.getLightmapOffset()));
+            assertTrue(data.updateModel(false, true));
+            assertEquals(4, data.getBuffer().getShort(data.getLightmapOffset()));
+            data.setReadAlpha(true);
+            data.updateBOL();
+            assertEquals(64, Byte.toUnsignedInt(data.getBuffer().get(start + 3)));
+        }
+    }
+
     @Test void batchGeometryIgnoresPackedLightingAndTracksVertexAndMaterialChanges() throws Exception {
         ModelInstance first = fixture().model;
         Model asset = first.getModel();
