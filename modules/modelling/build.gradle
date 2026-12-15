@@ -13,7 +13,6 @@ group = mod_group_id
 def kasugaTestModel = providers.gradleProperty('kasugaTestModel')
 def kasugaTestBbmodel = providers.gradleProperty('kasugaTestBbmodel')
 def kasugaTestFmtModel = providers.gradleProperty('kasugaTestFmtModel')
-def kasugaTestIdProperty = providers.gradleProperty('kasuga.test.id')
 
 repositories {
     // Add here additional repositories if required by some of the dependencies below.
@@ -145,8 +144,7 @@ neoForge {
     runs {
         client {
             client()
-            gameDirectory = file(providers.gradleProperty('kasuga.gameDirectory').getOrElse(
-                    providers.gradleProperty('kasugaClientDirectory').getOrElse('run/client')))
+            gameDirectory = file(providers.gradleProperty('kasugaClientDirectory').getOrElse('run/client'))
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
             def quickPlayWorld = providers.gradleProperty('kasugaQuickPlayWorld')
             if (quickPlayWorld.isPresent()) {
@@ -156,8 +154,7 @@ neoForge {
 
         clientHeadless {
             client()
-            gameDirectory = file(providers.gradleProperty('kasuga.gameDirectory').getOrElse(
-                    providers.gradleProperty('kasugaClientDirectory').getOrElse('run/headless-client')))
+            gameDirectory = file(providers.gradleProperty('kasugaClientDirectory').getOrElse('run/headless-client'))
             systemProperty 'kasuga.headless', providers.gradleProperty('kasugaHeadlessBackend').getOrElse(
                     System.getProperty('os.name').toLowerCase().contains('linux') ? 'egl' : 'hidden')
             systemProperty 'kasuga.headless.fps', providers.gradleProperty('kasugaHeadlessFps').getOrElse('60')
@@ -400,8 +397,7 @@ neoForge {
 
 // NeoForge's splash window starts before game mixins. Disable it before launching, not after GLFW initialization.
 tasks.register('prepareHeadlessClient') {
-    def headlessDirectory = file(providers.gradleProperty('kasuga.gameDirectory').getOrElse(
-            providers.gradleProperty('kasugaClientDirectory').getOrElse('run/headless-client')))
+    def headlessDirectory = file(providers.gradleProperty('kasugaClientDirectory').getOrElse('run/headless-client'))
     doLast {
         def config = new File(headlessDirectory, 'config/fml.toml')
         config.parentFile.mkdirs()
@@ -412,11 +408,7 @@ tasks.register('prepareHeadlessClient') {
         config.setText(text, 'UTF-8')
     }
 }
-tasks.matching {
-    it.name == 'runClientHeadless' || it.name == 'prepareClientHeadlessRun'
-            || (kasugaTestIdProperty.isPresent() && it.name in ['runClient', 'prepareClientRun'])
-}.configureEach {
-    // Isolated test clients share the splash configuration; Minecraft's visible/hidden policy is set by the run.
+tasks.matching { it.name == 'runClientHeadless' || it.name == 'prepareClientHeadlessRun' }.configureEach {
     dependsOn 'prepareHeadlessClient'
 }
 
@@ -508,8 +500,7 @@ dependencies {
     // Optional renderer integrations belong to development runs only. Keeping
     // them on localRuntime preserves the client test setup without publishing
     // the non-resolvable flatDir coordinates to downstream consumers.
-    if (providers.gradleProperty('kasugaRendererMods').getOrElse(
-            kasugaTestIdProperty.isPresent() ? 'false' : 'true').toBoolean()) {
+    if (providers.gradleProperty('kasugaRendererMods').getOrElse('true').toBoolean()) {
         localRuntime("libs:iris:neoforge-mc1.21.1-1.8.14-beta.1")
         localRuntime("libs:sodium:neoforge-mc1.21.1-0.8.14-beta.2")
     }
@@ -807,9 +798,4 @@ shadowJar {
 
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8' // Use the UTF-8 charset for Java compilation
-}
-
-// Opt-in multiplayer feasibility probe; ordinary runs and testkit APIs stay unchanged.
-if (providers.gradleProperty('kasugaMpProbeDir').isPresent()) {
-    apply from: 'mp-probe.gradle'
 }
