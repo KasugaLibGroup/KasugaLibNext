@@ -2,6 +2,7 @@ package cn.kycraft.lattice.rendering.lighting;
 
 import org.joml.Matrix4d;
 import org.joml.Matrix4f;
+import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 import java.nio.ByteBuffer;
@@ -27,6 +28,60 @@ class LightTilesTest {
         assertTrue(contains(3, 1, 0));
         assertFalse(contains(0, 1, 1));
         assertTrue(contains(2, 1, 7));
+    }
+
+    @Test void widePanelDoesNotInflateVerticalCoverage() {
+        LightSource panel = LightSource.area(0, .45, 0, 1.4f, .08f).range(.02f).build();
+        LightBuffer.write(data, panel, 0, 0, 0);
+        fill(LightSource.point(0, 0, 0).range(.01f).build());
+        append(new Matrix4f());
+        assertTrue(contains(0, 1, 0));
+        assertTrue(contains(3, 1, 0));
+        assertFalse(contains(1, 0, 0));
+        assertFalse(contains(2, 2, 0));
+    }
+
+    @Test void offAxisSphereExcludesTheEmptyCornerOfItsBoundingBox() {
+        LightBuffer.write(data, LightSource.point(1.4, 0, -6).range(1.2f).build(), 0, 0, 0);
+        fill(LightSource.point(0, 0, -6).range(.01f).build());
+        append(new Matrix4f().perspective((float) (Math.PI / 2), 1, .05f, 100));
+        assertTrue(contains(2, 1, 0));
+        assertFalse(contains(3, 1, 0));
+    }
+
+    @Test void projectedVolumeIncludesItsSurfaceUnderAnOffCenterCamera() {
+        Matrix4f clip = new Matrix4f().frustum(-.075f, .105f, -.06f, .05f, .1f, 100)
+                .rotateY(-.12f).rotateX(.05f);
+        LightBuffer.write(data, LightSource.volumetric(1, -.5, -5).range(2).build(), 0, 0, 0);
+        fill(LightSource.point(0, 0, -6).range(.01f).build());
+        append(clip);
+        int visible = 0;
+        for (int latitude = -90; latitude <= 90; latitude += 5) {
+            double angle = Math.toRadians(latitude);
+            for (int longitude = 0; longitude < 360; longitude += 5) {
+                double azimuth = Math.toRadians(longitude);
+                double radius = 2 * Math.cos(angle);
+                Vector3f ndc = clip.transformProject(new Vector3f(
+                        (float) (1 + radius * Math.cos(azimuth)), (float) (-.5 + 2 * Math.sin(angle)),
+                        (float) (-5 + radius * Math.sin(azimuth))));
+                if (Math.abs(ndc.x) >= 1 || Math.abs(ndc.y) >= 1) continue;
+                int pixelX = (int) ((ndc.x + 1) * .5f * WIDTH);
+                int pixelY = (int) ((ndc.y + 1) * .5f * HEIGHT);
+                assertTrue(contains(pixelX / LightTiles.TILE_SIZE, pixelY / LightTiles.TILE_SIZE, 0));
+                visible++;
+            }
+        }
+        assertTrue(visible > 1000);
+    }
+
+    @Test void rotatedPanelCrossingEyePlaneCoversAllTilesEvenWithShortRange() {
+        LightSource panel = LightSource.area(0, 0, -1, 2.5f, .1f).rotation(90, 0).range(.01f).build();
+        LightBuffer.write(data, panel, 0, 0, 0);
+        fill(LightSource.point(0, 0, -6).range(.01f).build());
+        append(new Matrix4f().perspective(1, (float) WIDTH / HEIGHT, .05f, 100));
+        for (int y = 0; y < ROWS; y++) {
+            for (int x = 0; x < COLUMNS; x++) assertTrue(contains(x, y, 0));
+        }
     }
 
     @Test void sphereCrossingEyePlaneCoversEvenPartialEdgeTiles() {
