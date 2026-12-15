@@ -31,6 +31,22 @@ That task is not the same as running a real Minecraft world or running every sta
 `StateMachineBenchmark` runs ticks and events with 0 or 32 persistent variables.
 Compare time and allocation per operation in `modules/modelling/build/reports/jmh/results.json`.
 
+## ByteBuffer and upload preparation
+
+```sh
+./gradlew :modules:modelling:modelBench '-PlatticeBenchmark=.*(ByteBuffer|ParticleBuffer)Benchmark.*|.*FlatModelBenchmark\.(packedLight|lightAndAlpha|deferredLight)$'
+./gradlew :modules:modelling:modelBench '-PlatticeBenchmark=.*NativeAllocationBenchmark.*'
+```
+
+`ByteBufferBenchmark` uses fixed storage to compare temporary views, retained slices, indexed copies and bulk float writes.
+Copy and palette merge scores cover one record. Float write scores cover one array. Each trial checks the output after timing.
+`ParticleBufferBenchmark` measures whole groups, including packing, copying, reordering, visibility traversal and preparation with depth sorting.
+`FlatModelBenchmark` uses 6,144 vertices to compare light changes, simultaneous alpha mode changes and deferred writes during instancing.
+
+`NativeAllocationBenchmark` separates allocation and release from writing the full payload. It uses a 128 MiB JVM direct memory limit and a fixed 256 MiB Java heap.
+`gc.alloc.rate.norm` measures Java heap allocation only. All these benchmarks stop before OpenGL submission. Each run replaces `modules/modelling/build/reports/jmh/results.json`.
+With a native Box3D library for the host, use `'-PlatticeBenchmark=.*ContactQueryBenchmark.*'` to measure contact queries separately.
+
 ## Standalone OpenGL Harness
 
 ```sh

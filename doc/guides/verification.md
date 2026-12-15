@@ -32,6 +32,22 @@ modelling JVM 测试、contentTesting 编译及 jar/source/javadoc 产物，以�
 `StateMachineBenchmark` 比较 0 个与 32 个持久参数下的逐 tick 更新和事件处理。
 耗时和每次操作的分配量见 `modules/modelling/build/reports/jmh/results.json`。
 
+## ByteBuffer 与上传前的准备工作
+
+```sh
+./gradlew :modules:modelling:modelBench '-PlatticeBenchmark=.*(ByteBuffer|ParticleBuffer)Benchmark.*|.*FlatModelBenchmark\.(packedLight|lightAndAlpha|deferredLight)$'
+./gradlew :modules:modelling:modelBench '-PlatticeBenchmark=.*NativeAllocationBenchmark.*'
+```
+
+`ByteBufferBenchmark` 固定底层内存，比较临时视图、保留切片、按位置复制和浮点数组批量写入。
+复制和骨骼合批按单条记录计时，浮点写入按整个数组计时。每轮试验结束时检查输出内容。
+`ParticleBufferBenchmark` 按整组粒子计时，分别覆盖打包、复制、重排、可见性遍历和含深度排序的提交准备。
+`FlatModelBenchmark` 在 6,144 个顶点上比较只改光照、同时切换 alpha 读取和实例化延后写入。
+
+`NativeAllocationBenchmark` 将申请释放与完整写入分开，直接内存上限设为 128 MiB，Java 堆固定为 256 MiB。
+`gc.alloc.rate.norm` 只统计 Java 堆分配。以上测试都在 OpenGL 提交前结束，每次运行会覆盖 `modules/modelling/build/reports/jmh/results.json`。
+本机有 Box3D 原生库时，还可以用 `'-PlatticeBenchmark=.*ContactQueryBenchmark.*'` 单独测接触查询。
+
 ## 独立 OpenGL harness
 
 ```sh
