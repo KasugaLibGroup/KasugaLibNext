@@ -1,6 +1,6 @@
 # 侧边模型
 
-本文档说明 KasugaLibNext 中物理侧（`Dist` / `@BeanOnlyIn`）、逻辑侧（`LogicalSide` / `Level.isClientSide`）、Mixin 侧别隔离、资源与脚本路由，以及各主要子系统的侧别归属。
+本文档说明 Lattice 中物理侧（`Dist` / `@BeanOnlyIn`）、逻辑侧（`LogicalSide` / `Level.isClientSide`）、Mixin 侧别隔离、资源与脚本路由，以及各主要子系统的侧别归属。
 
 ---
 
@@ -10,23 +10,23 @@
 
 `modules/inject` 提供了两个同构的环境检测工具：
 
-- `lib.kasuga.inject.class_loader.Envs`（对 `FMLLoader.getDist() == null` 安全，适合无 FML 的单元测试）：
+- `cn.kycraft.lattice.inject.class_loader.Envs`（对 `FMLLoader.getDist() == null` 安全，适合无 FML 的单元测试）：
   - `isDevEnvironment()`：`!FMLLoader.isProduction()`
   - `isClient()`：`dist != null && dist.isClient()`
   - `isDedicatedServer()`：`dist != null && dist.isDedicatedServer()`
-- `lib.kasuga.inject.Envs`：直接调用 `FMLLoader.getDist().isClient()` 与 `isDedicatedServer()`（未初始化 FML 时不判空）。
+- `cn.kycraft.lattice.inject.Envs`：直接调用 `FMLLoader.getDist().isClient()` 与 `isDedicatedServer()`（未初始化 FML 时不判空）。
 
 ### 1.2 `@BeanOnlyIn` 与 `MinecraftDist`
 
-`lib.kasuga.inject.class_loader.BeanOnlyIn` 通过 Micronaut `@Requires(condition = ...)` 将 Bean 限定在特定运行环境：
+`cn.kycraft.lattice.inject.class_loader.BeanOnlyIn` 通过 Micronaut `@Requires(condition = ...)` 将 Bean 限定在特定运行环境：
 
 | 注解 | 对应 `Condition`（`MinecraftDist`） | 激活条件 | 典型使用 |
 | --- | --- | --- | --- |
-| `@BeanOnlyIn.Client` | `MinecraftDist.IsClient` | `Envs.isClient()` | `KasugaLibClientApplication`、`ClientRenderingRegistry`、`DefaultClientRegisterContextDispatchers`、`WeatherFilterConfig`、`ScriptingClientApplication`、`ClientCreateRegistrationBridge`、`ClientBogeyRendererRegistry` |
+| `@BeanOnlyIn.Client` | `MinecraftDist.IsClient` | `Envs.isClient()` | `LatticeClientApplication`、`ClientRenderingRegistry`、`DefaultClientRegisterContextDispatchers`、`WeatherFilterConfig`、`ScriptingClientApplication`、`ClientCreateRegistrationBridge`、`ClientBogeyRendererRegistry` |
 | `@BeanOnlyIn.DedicatedServer` | `MinecraftDist.IsDedicatedServer` | `Envs.isDedicatedServer()` | `ScriptingServerApplication` |
 | `@BeanOnlyIn.Development` | `MinecraftDist.IsDevelopment` | `Envs.isDevEnvironment()` | 仅开发期 Bean |
 | `@BeanOnlyIn.Never` | `MinecraftDist.Never` | 恒为 `false` | 禁用 Bean |
-| `@CreateModBeans`（`lib.kasuga.create`） | `IfCreateModLoaded` | `ModList.get() != null && ModList.get().isLoaded("create")` | `CreateApplication`、`CreateConfig`、`CreateRegistrationDispatcher`、`ClientCreateRegistrationBridge`、`ClientBogeyRendererRegistry` |
+| `@CreateModBeans`（`cn.kycraft.lattice.create`） | `IfCreateModLoaded` | `ModList.get() != null && ModList.get().isLoaded("create")` | `CreateApplication`、`CreateConfig`、`CreateRegistrationDispatcher`、`ClientCreateRegistrationBridge`、`ClientBogeyRendererRegistry` |
 
 此外，`MinecraftDist.ModLoaded` 提供抽象 `Condition` 基类（通过 `ModList.get().isLoaded(getModId())` 判断可选模组依赖）。
 
@@ -40,10 +40,10 @@
 
 ### 2.1 `RegisterContextRegistry.Side`
 
-`lib.kasuga.registration.core.RegisterContextRegistry.Side` 定义两个注册侧：
+`cn.kycraft.lattice.registration.core.RegisterContextRegistry.Side` 定义两个注册侧：
 
-- `COMMON`：由 `KasugaLibApplication` 触发 `registry.register(modEventBus)`，向所有物理侧派发 `NEW_REGISTRY`、`CreateRegistrationStages.PREPARE`、`REGISTER_EVENT`、`REGISTER_CAPABILITIES`、`PAYLOAD_REGISTRATION`、`CREATIVE_TAB_CONTENT_REGISTRATION`。
-- `CLIENT`：由 `KasugaLibClientApplication`（`@BeanOnlyIn.Client`）触发 `registry.registerClient(modEventBus)`，仅在物理客户端派发 `MENU_SCREEN_BINDING`、`REGISTER_CLIENT_EXTENSIONS`、`BAKING_COMPLETE`。
+- `COMMON`：由 `LatticeApplication` 触发 `registry.register(modEventBus)`，向所有物理侧派发 `NEW_REGISTRY`、`CreateRegistrationStages.PREPARE`、`REGISTER_EVENT`、`REGISTER_CAPABILITIES`、`PAYLOAD_REGISTRATION`、`CREATIVE_TAB_CONTENT_REGISTRATION`。
+- `CLIENT`：由 `LatticeClientApplication`（`@BeanOnlyIn.Client`）触发 `registry.registerClient(modEventBus)`，仅在物理客户端派发 `MENU_SCREEN_BINDING`、`REGISTER_CLIENT_EXTENSIONS`、`BAKING_COMPLETE`。
 
 对于 Create 集成，`CreateRegistrationDispatcher` 在 `COMMON` 侧执行，并从 `Registry` 附件读取 `CreateClientBridge`：物理客户端由 `ClientCreateRegistrationBridge` 在 `CLIENT` 侧写入真实实现（绑定 `PartialModel`、`TrackModel` 与 `BogeyStyle.SizeRenderer`），专用服务端回退至 `CreateClientBridge.noop()`。
 
@@ -51,9 +51,9 @@
 
 | Mixin 配置 | 插件类 | 侧别与门控行为 |
 | --- | --- | --- |
-| `kasuga_lib.mixins.json` | `lib.kasuga.mixins.KasugaLibMixinPlugin`（继承 `ServiceMixinPlugin`） | 仅在检测到 `lib/kasuga/mixins/modelling/PeelShaderLoaderMixin.class` 时注入建模模块 mixin：`Side != CLIENT` 仅注入 3 个公共/服务端类（`CameraChunkServerMixin`、`CameraEntityDataAccessor`、`ModelCollisionLevelMixin`）；`Side == CLIENT` 注入完整客户端世界视角、无窗口与天气 mixin |
-| `kasuga_lib_create.mixins.json` | `lib.kasuga.create.compat.CreateMixinPlugin` | `"mixins"` 列表在双端生效；`"client"` 列表仅在客户端生效（同时按 `BezierConnection.getBakedSegments` 字节码签名在 `BezierConnectionMixin` 与 `ModernBezierSegmentsMixin` / `ModernBezierGirdersMixin` 间二选一） |
-| `kasuga_lib_iris.mixins.json`（`"required": false`） | `lib.kasuga.compat.iris.IrisCameraMixinPlugin` | 仅当 `MixinEnvironment.Side.CLIENT` 且 Iris + Sodium 所需类/字段/方法签名校验全部通过时返回客户端 Iris mixin（含可选 `WorldViewIrisCloudMixin`） |
+| `lattice.mixins.json` | `cn.kycraft.lattice.mixins.LatticeMixinPlugin`（继承 `ServiceMixinPlugin`） | 仅在检测到 `cn/kycraft/lattice/mixins/modelling/PeelShaderLoaderMixin.class` 时注入建模模块 mixin：`Side != CLIENT` 仅注入 3 个公共/服务端类（`CameraChunkServerMixin`、`CameraEntityDataAccessor`、`ModelCollisionLevelMixin`）；`Side == CLIENT` 注入完整客户端世界视角、无窗口与天气 mixin |
+| `lattice_create.mixins.json` | `cn.kycraft.lattice.create.compat.CreateMixinPlugin` | `"mixins"` 列表在双端生效；`"client"` 列表仅在客户端生效（同时按 `BezierConnection.getBakedSegments` 字节码签名在 `BezierConnectionMixin` 与 `ModernBezierSegmentsMixin` / `ModernBezierGirdersMixin` 间二选一） |
+| `lattice_iris.mixins.json`（`"required": false`） | `cn.kycraft.lattice.compat.iris.IrisCameraMixinPlugin` | 仅当 `MixinEnvironment.Side.CLIENT` 且 Iris + Sodium 所需类/字段/方法签名校验全部通过时返回客户端 Iris mixin（含可选 `WorldViewIrisCloudMixin`） |
 
 ---
 
@@ -63,7 +63,7 @@
 
 ### 3.1 `LogicalSide` 与 `ResourceRouting`
 
-`lib.kasuga.core.resource.lifecycle.LogicalSide` 包含：`CLIENT`、`SERVER`、`BOTH`、`NONE`：
+`cn.kycraft.lattice.core.resource.lifecycle.LogicalSide` 包含：`CLIENT`、`SERVER`、`BOTH`、`NONE`：
 
 - `ResourceRouting.route(catalog, event, side)` **要求传入具体逻辑侧**（若传入 `LogicalSide.BOTH` 会直接抛出 `IllegalArgumentException`）。
 - 路由输出约束：`CLIENT_STARTUP` 事件不能声明 `SERVER` 或 `BOTH`；`SERVER_STARTUP` 事件不能声明 `CLIENT` 或 `BOTH`。
@@ -79,10 +79,10 @@
 
 ### 3.3 `StateProperty.Side` 与 `Saved<T>`
 
-- `lib.kasuga.registration.data_driven.state.StateProperty`：
+- `cn.kycraft.lattice.registration.data_driven.state.StateProperty`：
   - `set(ServerLevel, BlockPos, T, int)` 强制要求调用线程等于 `level.getServer().isSameThread()` 且只能在服务端执行。
   - `onChange(Side, Consumer<Change<T>>)` 支持 `Side.SERVER`（默认）、`Side.CLIENT` 与 `Side.BOTH`，按触发时的 `level.isClientSide` 匹配。
-- `lib.kasuga.inject.auto_configure.Saved<T>`：由 `SavedFactory` 注入，在 `ServerStartedEvent` 绑定 `MinecraftServer`、在 `ServerStoppingEvent` 卸载；在服务端未启动或客户端无服务端上下文时调用 `get()` 会抛出 `IllegalStateException("The level is not loaded yet.")`。
+- `cn.kycraft.lattice.inject.auto_configure.Saved<T>`：由 `SavedFactory` 注入，在 `ServerStartedEvent` 绑定 `MinecraftServer`、在 `ServerStoppingEvent` 卸载；在服务端未启动或客户端无服务端上下文时调用 `get()` 会抛出 `IllegalStateException("The level is not loaded yet.")`。
 
 ---
 
@@ -91,7 +91,7 @@
 | 类别 | 模块 / API | 允许运行的侧 | 注意事项 |
 | --- | --- | --- | --- |
 | 纯 JVM / 图形无关核心 | `modules/utils`、`modules/formula`、`modules/data-driven` 管线（`DataDrivenBuildPipeline`）、`modules/render-core`（`ModelInstance.forSimulation`、`ModelTickLoop`、`SkeletonRagdoll`、`ProxyRuntime`） | 任意（双端 + 离线单测） | 物理模拟需加载原生 Box3D 库（`NativeBox3D.availableOrWarn()`），不依赖 Minecraft 或 OpenGL |
-| 通用注册、VFS 与网络 | `KasugaLib`、`Registry` / `Reg`、`ResourceSystem`、`VirtualFileSystem`、`RpcSessionManager`、`DeviceRegistries`、`DocumentComponentRegistries` | 双端（`COMMON`） | 注意客户端与服务端各自的 `ScopedResourceManager` 实例隔离 |
+| 通用注册、VFS 与网络 | `Lattice`、`Registry` / `Reg`、`ResourceSystem`、`VirtualFileSystem`、`RpcSessionManager`、`DeviceRegistries`、`DocumentComponentRegistries` | 双端（`COMMON`） | 注意客户端与服务端各自的 `ScopedResourceManager` 实例隔离 |
 | 服务端专属 | `Saved` / `SavedFactory`、`ServerCollisionModels`、`ScriptingServerApplication` | 逻辑服务端 / 专用服务端 | `ScriptingServerApplication` 标注 `@BeanOnlyIn.DedicatedServer` |
 | 仅客户端渲染与输出 | `modules/render-opengl`、`modules/iris-compat`、`Constants`、`PipelineRegistry`、`MCBackend`、`EffectRenderPipeline`、`RenderShaderRegistry`、`WorldRenderPipelineRegistry`、`PostProcessGraphRegistry`、`MinecraftWorldViews`、`MinecraftFrameOutputs`、`ItemModelRenderers`、`ModelParticleRuntime`、`ModelLightRuntime`、`ClientBlockUpdateHooks`、`HeadlessClient`、`ScriptingClientApplication`、`ClientBogeyRendererRegistry` | 仅物理客户端（且 GPU 操作需渲染线程） | 在服务端加载客户端渲染类会触发 `Dist` / OpenGL 类缺失异常；`HeadlessClient` 仍运行在完整物理客户端上 |
 

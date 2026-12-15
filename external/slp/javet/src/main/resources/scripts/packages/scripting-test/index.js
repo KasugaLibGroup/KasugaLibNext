@@ -1,4 +1,4 @@
-var timer = require("kasuga:timer").default;
+var timer = require("lattice:timer").default;
 
 ScriptingTestApi.printText("[ScriptingTest] Script loaded!");
 

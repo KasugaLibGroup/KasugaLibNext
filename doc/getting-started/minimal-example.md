@@ -1,8 +1,8 @@
 # 最小示例工程
 
-本页提供一个可直接构建并运行的 NeoForge `1.21.1` 最小下游模组工程，演示如何通过 Composite Build 接入 `KasugaLibNext`、声明 `Registry`、使用 `BlockReg` / `ItemReg` / `CreativeTabReg` 注册方块、物品与创造栏，并附带可选的数据驱动接入与 Micronaut DI 扩展说明。
+本页提供一个可直接构建并运行的 NeoForge `1.21.1` 最小下游模组工程，演示如何通过 Composite Build 接入 `Lattice`、声明 `Registry`、使用 `BlockReg` / `ItemReg` / `CreativeTabReg` 注册方块、物品与创造栏，并附带可选的数据驱动接入与 Micronaut DI 扩展说明。
 
-> 版本与仓库前提见 [依赖与运行环境](dependencies.md)。以下示例假定你的模组工程与 `KasugaLibNext` 位于同一上级目录（即 `../KasugaLibNext`）。
+> 版本与仓库前提见 [依赖与运行环境](dependencies.md)。以下示例假定你的模组工程与 `Lattice` 位于同一上级目录（即 `../KasugaLibNext`）。
 
 ## 1. 目录结构
 
@@ -40,8 +40,8 @@ rootProject.name = 'examplemod'
 
 includeBuild('../KasugaLibNext') {
     dependencySubstitution {
-        substitute module('lib.kasuga:kasuga_lib') using project(':modules:library')
-        substitute module('lib.kasuga:inject') using project(':modules:inject')
+        substitute module('cn.kycraft.lattice:lattice') using project(':modules:library')
+        substitute module('cn.kycraft.lattice:inject') using project(':modules:inject')
     }
 }
 ```
@@ -58,7 +58,7 @@ neo_version=21.1.268
 parchment_minecraft_version=1.21.1
 parchment_mappings_version=2024.11.17
 loader_version_range=[1,)
-kasuga_lib_version_range=[1.0.0,)
+lattice_version_range=[1.0.0,)
 
 mod_id=examplemod
 mod_name=Example Mod
@@ -66,7 +66,7 @@ mod_license=All Rights Reserved
 mod_version=1.0.0
 mod_group_id=com.example.examplemod
 mod_authors=Author
-mod_description=Minimal KasugaLibNext example mod.
+mod_description=Minimal Lattice example mod.
 
 create_version=6.0.11-346
 ponder_version=1.0.92
@@ -76,7 +76,7 @@ registrate_version=MC1.21-1.3.0+67
 
 ### `build.gradle`
 
-`kasuga-library-*-all.jar` 在当前聚合配置下会加载 `kasuga_lib_create.mixins.json`，因此在开发期 `runClient` / `runServer` 运行时需同步提供 Create / Ponder / Flywheel / Registrate 依赖（与 `modules/library/build.gradle` 和 `KuaYue/modules/core/build.gradle` 一致）：
+`lattice-library-*-all.jar` 在当前聚合配置下会加载 `lattice_create.mixins.json`，因此在开发期 `runClient` / `runServer` 运行时需同步提供 Create / Ponder / Flywheel / Registrate 依赖（与 `modules/library/build.gradle` 和 `KuaYue/modules/core/build.gradle` 一致）：
 
 ```groovy
 plugins {
@@ -121,14 +121,14 @@ neoForge {
 }
 
 dependencies {
-    implementation('lib.kasuga:kasuga_lib:1.0.0') {
+    implementation('cn.kycraft.lattice:lattice:1.0.0') {
         attributes {
             attribute(Bundling.BUNDLING_ATTRIBUTE, objects.named(Bundling, Bundling.SHADOWED))
         }
         transitive = false
     }
 
-    // 与聚合模组 kasuga_lib_create.mixins.json 匹配的运行期伴随模组
+    // 与聚合模组 lattice_create.mixins.json 匹配的运行期伴随模组
     implementation("com.simibubi.create:create-${minecraft_version}:${create_version}") { transitive = false }
     implementation("net.createmod.ponder:ponder-neoforge:${ponder_version}+mc${minecraft_version}")
     compileOnly("dev.engine-room.flywheel:flywheel-neoforge-api-${minecraft_version}:${flywheel_version}")
@@ -142,7 +142,7 @@ def generateModMetadata = tasks.register('generateModMetadata', ProcessResources
             minecraft_version_range : minecraft_version_range,
             neo_version             : neo_version,
             loader_version_range    : loader_version_range,
-            kasuga_lib_version_range: kasuga_lib_version_range,
+            lattice_version_range: lattice_version_range,
             mod_id                  : mod_id,
             mod_name                : mod_name,
             mod_license             : mod_license,
@@ -192,26 +192,26 @@ description='''${mod_description}'''
     side="BOTH"
 
 [[dependencies.${mod_id}]]
-    modId="kasuga_lib"
+    modId="lattice"
     type="required"
-    versionRange="${kasuga_lib_version_range}"
+    versionRange="${lattice_version_range}"
     ordering="AFTER"
     side="BOTH"
 ```
 
 ## 4. 最小 Java 入口 `ExampleMod.java`
 
-只使用 `KasugaLibRegistry` 与 `Reg` 系列 API 时，无需在下游模组引入 Micronaut 注解处理器：`Registry.register(modEventBus)` 内部会自动通过 `KasugaLib.afterRunning` 等待 `KasugaLibStartupEvent` 并在 `KasugaLib` 自身的应用上下文就绪后分派所有注册阶段；同时也会触发 `JsonTreeIntegration`，自动扫描你模组 JAR 内的 `data/examplemod/kasuga_lib/data_driven/*.json`。
+只使用 `LatticeRegistry` 与 `Reg` 系列 API 时，无需在下游模组引入 Micronaut 注解处理器：`Registry.register(modEventBus)` 内部会自动通过 `Lattice.afterRunning` 等待 `LatticeStartupEvent` 并在 `Lattice` 自身的应用上下文就绪后分派所有注册阶段；同时也会触发 `JsonTreeIntegration`，自动扫描你模组 JAR 内的 `data/examplemod/lattice/data_driven/*.json`。
 
 ```java
 package com.example.examplemod;
 
-import lib.kasuga.KasugaLibRegistry;
-import lib.kasuga.registration.Registry;
-import lib.kasuga.registration.core.CreativeTabModifiers;
-import lib.kasuga.registration.minecraft.block.BlockReg;
-import lib.kasuga.registration.minecraft.creative_tab.CreativeTabReg;
-import lib.kasuga.registration.minecraft.item.ItemReg;
+import cn.kycraft.lattice.LatticeRegistry;
+import cn.kycraft.lattice.registration.Registry;
+import cn.kycraft.lattice.registration.core.CreativeTabModifiers;
+import cn.kycraft.lattice.registration.minecraft.block.BlockReg;
+import cn.kycraft.lattice.registration.minecraft.creative_tab.CreativeTabReg;
+import cn.kycraft.lattice.registration.minecraft.item.ItemReg;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -226,7 +226,7 @@ import net.neoforged.fml.loading.FMLEnvironment;
 public class ExampleMod {
     public static final String MODID = "examplemod";
 
-    public static final Registry REGISTRY = KasugaLibRegistry.getRegistryOf(MODID);
+    public static final Registry REGISTRY = LatticeRegistry.getRegistryOf(MODID);
 
     public static final CreativeTabReg EXAMPLE_TAB = new CreativeTabReg("example_tab")
             .title(Component.translatable("itemGroup.examplemod.example_tab"))
@@ -256,7 +256,7 @@ public class ExampleMod {
 
 关键行为说明（对应 `modules/core` 源码）：
 
-- `KasugaLibRegistry.getRegistryOf(MODID)` 创建根 `Registry`，并自动附加 `ResourceLocationModifiers.withNamespace(MODID)`，因此子节点的资源名会自动变为 `examplemod:<name>`。
+- `LatticeRegistry.getRegistryOf(MODID)` 创建根 `Registry`，并自动附加 `ResourceLocationModifiers.withNamespace(MODID)`，因此子节点的资源名会自动变为 `examplemod:<name>`。
 - `BlockReg.withDefaultBlockItem("example_block")` 会在 `BlockReg` 下挂载一个子 `ItemReg<BlockItem>`；在 `BlockReg`（或公共 `RegistryGroup`）上调用 `.configure(CreativeTabModifiers.set(EXAMPLE_TAB::getResourceLocation))` 会沿着父链传播给子 `BlockItem`。
 - 实际注册对象需在 `RegisterEvent` 完成后通过 `EXAMPLE_ITEM.getEntry()` / `EXAMPLE_BLOCK.getEntry()` 延迟获取，切勿在类静态初始化阶段直接解引用。
 - `REGISTRY.registerClient(modEventBus)` 标有 `@OnlyIn(Dist.CLIENT)`，仅应在客户端物理侧调用（负责绑定菜单界面、模型烘焙回调与流体客户端扩展等阶段）。
@@ -281,13 +281,13 @@ public class ExampleMod {
 ./gradlew runServer
 ```
 
-启动日志中应能看到 `KasugaLibApplication initialized.`，进入游戏后可在创造模式物品栏看到 `Example Mod` 标签页及其中的 `Example Item` 和 `Example Block`。
+启动日志中应能看到 `LatticeApplication initialized.`，进入游戏后可在创造模式物品栏看到 `Example Mod` 标签页及其中的 `Example Item` 和 `Example Block`。
 
 ## 6. 进阶：接入 Micronaut DI 与数据驱动
 
-当模组体积增大、需要模块化依赖注入或 `@Configurable` 配置绑定时，可采用与 `KasugaLib` / `KuaYue` 相同的 DI 结构：
+当模组体积增大、需要模块化依赖注入或 `@Configurable` 配置绑定时，可采用与 `Lattice` / `KuaYue` 相同的 DI 结构：
 
-1. 按 [依赖与运行环境](dependencies.md) 添加 `lib.kasuga:inject` 与 Micronaut `4.9.10` 依赖及注解处理器。
+1. 按 [依赖与运行环境](dependencies.md) 添加 `cn.kycraft.lattice:inject` 与 Micronaut `4.9.10` 依赖及注解处理器。
 2. 在主 `@Mod` 类中创建并启动自己的上下文：
 
 ```java

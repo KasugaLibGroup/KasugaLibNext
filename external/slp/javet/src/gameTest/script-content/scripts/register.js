@@ -1,5 +1,5 @@
 // @ts-check
-/// <reference path="../../../../../../../modules/scripting/src/main/resources/assets/kasuga_lib/scripting/game.d.ts" />
+/// <reference path="../../../../../../../modules/scripting/src/main/resources/assets/lattice/scripting/game.d.ts" />
 
 if (typeof Game !== "undefined") throw Error("Gameplay API leaked into registration")
 

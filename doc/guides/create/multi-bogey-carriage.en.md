@@ -1,17 +1,17 @@
 # Multi-Bogey Train Carriages
 
-KasugaLibNext's Create integration lets a single carriage be assembled with more than the vanilla two bogeys: the first bogey in the structure becomes the leading bogey, the last one becomes the trailing bogey, and every bogey in between is an *interior bogey* that moves, renders, persists, and syncs with the carriage, following the real track geometry in curves. For the mechanism see [How Multi-Bogey Carriages Work](../../explanation/create/multi-bogey-carriage.md). The carriage body's vertical posture relative to the bogeys is a separate system; see [Carriage Vertical Posture](carriage-posture.md).
+Lattice's Create integration lets a single carriage be assembled with more than the vanilla two bogeys: the first bogey in the structure becomes the leading bogey, the last one becomes the trailing bogey, and every bogey in between is an *interior bogey* that moves, renders, persists, and syncs with the carriage, following the real track geometry in curves. For the mechanism see [How Multi-Bogey Carriages Work](../../explanation/create/multi-bogey-carriage.md). The carriage body's vertical posture relative to the bogeys is a separate system; see [Carriage Vertical Posture](carriage-posture.md).
 
 ## Prerequisites
 
 - Create is installed and the train is assembled through a Create station;
 - the carriage structure captures **at least 3** bogeys during assembly;
 - those bogeys are **contiguous and ordered** in the station's bogey list (front to back along the assembly direction), with no foreign structure or missing bogey in between;
-- the `kasuga_lib` common config `enable_multi_bogey_carriage` is `true`.
+- the `lattice` common config `enable_multi_bogey_carriage` is `true`.
 
 ## Config entries
 
-Edit `config/kasuga_lib-common.toml`:
+Edit `config/lattice-common.toml`:
 
 ```toml
 enable_multi_bogey_carriage = true
@@ -53,8 +53,8 @@ Interior bogeys are positioned and oriented from the real track geometry (Bezier
 A mod that depends on the feature can call these from its `@Mod` constructor or `FMLConstructModEvent`:
 
 ```java
-KasugaLibCreateApi.setMultiBogeyCarriageDefault(true);
-KasugaLibCreateApi.setDerailedOnBogeyOffsetDefault(true);
+LatticeCreateApi.setMultiBogeyCarriageDefault(true);
+LatticeCreateApi.setDerailedOnBogeyOffsetDefault(true);
 ```
 
 The defaults are evaluated lazily when configs are loaded (`ModConfigSpec.Builder#define(path, Supplier<Boolean>)`), and config loading happens after all mods have been constructed, so there is no ordering hazard. The calls only affect the *defaults*: a newly generated config file, or an existing file that lacks the keys. An explicit value in the file always wins. The API does not force the feature on against a user's explicit choice.

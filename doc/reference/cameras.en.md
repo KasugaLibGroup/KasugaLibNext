@@ -1,7 +1,7 @@
 # Player / Free / Fixed Camera
 
-The generic data lives in `lib.kasuga.rendering.output.camera`, and the Minecraft integration in
-`lib.kasuga.rendering.output.mc`. For the mechanics see [Multi-camera and output](../explanation/offline-rendering-and-multi-cam.md).
+The generic data lives in `cn.kycraft.lattice.rendering.output.camera`, and the Minecraft integration in
+`cn.kycraft.lattice.rendering.output.mc`. For the mechanics see [Multi-camera and output](../explanation/offline-rendering-and-multi-cam.md).
 All creation, control, and close operations run on the render thread.
 
 ## Types and creation
@@ -116,7 +116,7 @@ between OBJ rasterization and volume rays.
 Free and fixed cameras each have their own `CameraRenderFilter`. Block rules receive integer world coordinates
 and a `BlockState`. Entity rules receive interpolated world coordinates and the entity. Particle rules receive
 the particle's world position. Return `true` to keep the object. Particle rules cover Minecraft particles,
-KasugaLib model emitters, instanced particles, and billboard effects.
+Lattice model emitters, instanced particles, and billboard effects.
 
 ```java
 CameraRenderFilter filter = CameraRenderFilter.GOD_VIEW
@@ -211,7 +211,7 @@ follow [Multi-camera lifecycle](multi-camera-output.md).
 
 ```sh
 ./gradlew :modules:modelling:modelUnitTest
-./gradlew :modules:modelling:runClientHeadless -PkasugaClientDirectory=/absolute/path/to/isolated-client -PkasugaQuickPlayWorld=camera-types -PkasugaTestCameraTypes=true
+./gradlew :modules:modelling:runClientHeadless -PlatticeClientDirectory=/absolute/path/to/isolated-client -PlatticeQuickPlayWorld=camera-types -PlatticeTestCameraTypes=true
 ```
 
 Prepare a copy of the test world in the isolated directory. The client success marker is `CAMERA_TYPES_SMOKE_PASS`, and the report is at

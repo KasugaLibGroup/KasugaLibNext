@@ -1,0 +1,7 @@
+{
+  "parent": "lattice:block/track/standard/obj_track",
+  "loader": "neoforge:obj",
+  "flip_v": true,
+  "render_type": "minecraft:cutout_mipped",
+  "model": "lattice:models/block/track/tieless/diag_2.obj"
+}

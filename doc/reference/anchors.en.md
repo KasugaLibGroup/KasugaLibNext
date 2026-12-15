@@ -1,7 +1,7 @@
 # Anchor and Minecraft equipment attachment
 
 For the principles see [model subsystems](../explanation/model-subsystems.md). The core Anchor depends only on the generic skeleton and Transform,
-and the Minecraft item integration lives in `lib.kasuga.rendering.models.mc.api.McModelEquipment`.
+and the Minecraft item integration lives in `cn.kycraft.lattice.rendering.models.mc.api.McModelEquipment`.
 
 ## Two kinds of attachment
 
@@ -123,7 +123,7 @@ Finish the shared animation/IK/physics pose evaluation first, then draw the mode
 
 ```sh
 ./gradlew :modules:modelling:modelUnitTest
-./gradlew :modules:modelling:runClientHeadless -PkasugaClientDirectory=/absolute/path/to/isolated-client -PkasugaQuickPlayWorld=fixture -PkasugaTestAnchorEquipment=true
+./gradlew :modules:modelling:runClientHeadless -PlatticeClientDirectory=/absolute/path/to/isolated-client -PlatticeQuickPlayWorld=fixture -PlatticeTestAnchorEquipment=true
 ```
 
 The success marker is `ANCHOR_EQUIPMENT_SMOKE_PASS`, and the report is in `debug/anchor-equipment.json`.

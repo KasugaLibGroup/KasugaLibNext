@@ -1,4 +1,4 @@
-package lib.kasuga.widget.dom.tree;
+package cn.kycraft.lattice.widget.dom.tree;
 
 import com.google.common.reflect.TypeToken;
 

@@ -1,7 +1,7 @@
 # 3D Model Block Dimensions Interface Design
 
 Status: Implemented
-Target: KasugaLibNext `master`
+Target: Lattice `master`
 Related implementation: KuaYue PR #14
 
 ## Decision

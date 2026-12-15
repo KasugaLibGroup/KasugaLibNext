@@ -4,7 +4,7 @@ plugins {
     id 'net.neoforged.moddev' version '2.0.107'
     id("com.gradleup.shadow") version '9.0.2'
     id 'idea'
-    id 'builder.kasuga.monorepo'
+    id 'builder.lattice.monorepo'
 }
 
 version = mod_version
@@ -27,7 +27,7 @@ useModProject(project(':modules:render-opengl'))
 // data-driven as a source-set dependency, so that source set must be mirrored here as well. The
 // cross-project lookup needs data-driven evaluated first; without evaluationDependsOn it silently
 // resolves to the root project. Without the mirror the ephemeral JUnit server fails with
-// NoClassDefFoundError: lib/kasuga/registration/data_driven/builder/JsonTreeBuilder.
+// NoClassDefFoundError: cn/kycraft/lattice/registration/data_driven/builder/JsonTreeBuilder.
 evaluationDependsOn(':modules:data-driven')
 
 

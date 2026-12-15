@@ -12,7 +12,7 @@
 
 - 注册期（registration phase）：在 mod 启动、构造及注册事件分派前把对象意图写入 `Reg` 树并进入 Minecraft 注册表（如 `BuiltInRegistries.BLOCK`）的阶段，一次完成，不可在 `/reload` 热更。在 v2 路径（`DataDrivenRegistrationProvider` + `DataDrivenBuildPipeline`）中，输入来自宿主捕获并固定的 `ResourceSnapshot` / `ContentSource`（如 `SnapshotContentSource`）；未安装 provider 时，兼容入口 `JsonTreeBuilder.buildForMod` 从 mod JAR 读取。
 - reload 期（reload phase）：Manager 首次挂接及 `/reload` 触发的资源重读，读取来源是当前 Minecraft `ResourceManager` 包栈（pack stack），数据包可覆盖（受管 `ApprovedResourcePacks` 来源另受 `ManagedReloadAllowlist` 约束）。
-- 索引文件（index manifest）：`data/<namespace>/kasuga_lib/data_driven/` 下的 `.json`，只声明「哪些内容文件属于哪个域」，本身不含任何注册对象。
+- 索引文件（index manifest）：`data/<namespace>/lattice/data_driven/` 下的 `.json`，只声明「哪些内容文件属于哪个域」，本身不含任何注册对象。
 
 一个 mod 或来源的索引文件可以只声明注册域、只声明 reload 域，或两者都声明。
 
@@ -29,11 +29,11 @@
 索引目录固定为 **4 段路径**：
 
 ```text
-data/<namespace>/kasuga_lib/data_driven/
+data/<namespace>/lattice/data_driven/
 ```
 
-- 由 `JsonTreeBuilder.indexDirectorySegments(modId)` 锁定，返回 `{"data", modId, "kasuga_lib", "data_driven"}`（`JsonTreeBuilder.java:766-768`）。
-- 注意 `kasuga_lib` 是固定拼写，`data_driven` 用下划线。写成 `kasuga-lib` 或漏掉 `kasuga_lib` 这一层都会导致**静默加载 0 条**；该风险由 `JsonTreeBuilderIndexPathTest.indexDirectorySegmentsMatchCanonicalLayout()` 用 `assertArrayEquals` 锁死。
+- 由 `JsonTreeBuilder.indexDirectorySegments(modId)` 锁定，返回 `{"data", modId, "lattice", "data_driven"}`（`JsonTreeBuilder.java:766-768`）。
+- 注意 `lattice` 是固定拼写，`data_driven` 用下划线。写成 `kasuga-lib` 或漏掉 `lattice` 这一层都会导致**静默加载 0 条**；该风险由 `JsonTreeBuilderIndexPathTest.indexDirectorySegmentsMatchCanonicalLayout()` 用 `assertArrayEquals` 锁死。
 - 默认情况下，目录下**所有**直接子 `.json` 文件都被当作索引，按路径/文件名升序读取（`JsonTreeBuilder.listIndexFiles`，`:783-795`；`ContentSource.indexes()`，`ContentSource.java:37-65`）。不递归子目录。文件名无约定，`index.json` 只是惯例。
 - 在 v2 `SnapshotContentSource` 中，宿主可通过 `declaredIndexes` 参数显式指定当前注册场景可见的索引路径集合（例如 parcel 根只暴露 `parcel.json.indexes`）；传 `null` 恢复默认目录扫描，传空集合表示纯资源 root（零 manifest）。详见 [api-registration.md](api-registration.md) §17。
 - 旧入口中目录不存在时只记 DEBUG，不算错误（`JsonTreeBuilder.java:83`）；新管线中无索引的来源产生零定义，无 blocking error 时同样合法。
@@ -55,8 +55,8 @@ data/<namespace>/kasuga_lib/data_driven/
 ```json
 {
   "on_register": [
-    "kasuga_lib_content/blocks.json",
-    "kasuga_lib_content/groups.json"
+    "lattice_content/blocks.json",
+    "lattice_content/groups.json"
   ],
   "on_reload": [
     "state_machines/panel.json",
@@ -71,7 +71,7 @@ data/<namespace>/kasuga_lib/data_driven/
 
 ```json
 {
-  "sources": ["kasuga_lib_content/blocks.json"]
+  "sources": ["lattice_content/blocks.json"]
 }
 ```
 
@@ -432,7 +432,7 @@ data/<namespace>/kasuga_lib/data_driven/
 }
 ```
 
-运行期可通过 `/kasuga_proxy list`（`ProxyCommands.java`）检查所有活跃 `ProxyInstance` 的 `stage`、`model`、`parts` 与 `mounted` 状态。
+运行期可通过 `/lattice_proxy list`（`ProxyCommands.java`）检查所有活跃 `ProxyInstance` 的 `stage`、`model`、`parts` 与 `mounted` 状态。
 
 ## 3. 重复 id、OVERLAY 与冲突检查
 
@@ -581,7 +581,7 @@ reload 类型不是硬编码的：继承/实现 `ReloadHandler<T>`，用一个 `
 | reload 重复 id | `:602-610`（WARN 日志 + 桶条目） |
 | reload 收尾悬空 clip 引用 | `FsmReloadHandler.java:105-113`（WARN 日志 + 桶条目） |
 
-- **v2 `DataDrivenBuildPipeline`**：产生结构化 `BuildDiagnostic`（带 `Severity.ERROR`/`WARNING`、`Stage`、`Code`、`sourceId`、`ownerId`、`logicalPath`、`jsonPointer`、`handler`、`message`、`suggestion`），保存在 `PreparedContent.diagnostics()` 与 `BuildResult.diagnostics()` 中，**不会自动写入 `Diagnostics` 或 `/kasuga_data errors`**。见 [api-diagnostics.md](api-diagnostics.md) §19。
+- **v2 `DataDrivenBuildPipeline`**：产生结构化 `BuildDiagnostic`（带 `Severity.ERROR`/`WARNING`、`Stage`、`Code`、`sourceId`、`ownerId`、`logicalPath`、`jsonPointer`、`handler`、`message`、`suggestion`），保存在 `PreparedContent.diagnostics()` 与 `BuildResult.diagnostics()` 中，**不会自动写入 `Diagnostics` 或 `/lattice_data errors`**。见 [api-diagnostics.md](api-diagnostics.md) §19。
 
 ### 5.2 警告（warn，不入旧错误桶 / 或取决于模式）
 
@@ -597,7 +597,7 @@ reload 类型不是硬编码的：继承/实现 `ReloadHandler<T>`，用一个 `
 - 旧入口与 reload 域：
   - `JsonTreeBuilder.getLoadingErrors(modId)` / `getLoadingErrorsByMod()` / `getLoadingErrors()`（`JsonTreeBuilder.java:827-859`）。
   - 统一门面 `Diagnostics`：`Diagnostics.errors(modId)`、`Diagnostics.errors(Domain, key)`、`Diagnostics.summarize()`（`Diagnostics.java:64-168`）。mod 维委托 `JsonTreeBuilder` 桶；reload 期写入 `Domain.RELOAD_DATA`、键 = 命名空间。
-  - 游戏内命令：`/kasuga_data errors [mod]`（`DataDiagnosticsCommands.java`）与 `/kasuga_proxy list`（`ProxyCommands.java`）。
+  - 游戏内命令：`/lattice_data errors [mod]`（`DataDiagnosticsCommands.java`）与 `/lattice_proxy list`（`ProxyCommands.java`）。
 - v2 `DataDrivenBuildPipeline`：读取 `prepared.diagnostics()` / `result.diagnostics()` 与 `prepared.hasBlockingDiagnostics()`；宿主负责在日志、报告或命令中导出。
 
 ### 5.4 D9 提示文案（跨域误列）

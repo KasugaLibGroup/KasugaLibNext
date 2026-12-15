@@ -1,0 +1,8 @@
+{
+  "itemGroup.lattice.modelling_test": "Lattice 模型测试",
+  "block.lattice.fsm_test_block": "FSM 测试方块",
+  "msg.lattice.fan_gear_0": "风扇：已关闭",
+  "msg.lattice.fan_gear_1": "风扇：档位 1",
+  "msg.lattice.fan_gear_2": "风扇：档位 2",
+  "msg.lattice.fan_gear_3": "风扇：档位 3"
+}

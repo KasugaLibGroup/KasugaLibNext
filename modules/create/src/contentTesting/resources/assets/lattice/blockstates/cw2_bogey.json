@@ -1,0 +1,18 @@
+{
+  "variants": {
+    "axis=z,waterlogged=false": {
+      "model": "lattice:block/bogey/cw2/cw2_top",
+      "y": 90
+    },
+    "axis=x,waterlogged=false": {
+      "model": "lattice:block/bogey/cw2/cw2_top"
+    },
+    "axis=z,waterlogged=true": {
+      "model": "lattice:block/bogey/cw2/cw2_top",
+      "y": 90
+    },
+    "axis=x,waterlogged=true": {
+      "model": "lattice:block/bogey/cw2/cw2_top"
+    }
+  }
+}

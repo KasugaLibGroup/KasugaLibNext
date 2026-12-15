@@ -90,10 +90,10 @@ description='''${mod_description}'''
     side="BOTH"
 
 [[dependencies.${mod_id}]]
-    modId="kasuga_lib"
+    modId="lattice"
     type="required"
     # This version range declares a minimum of the current minecraft version up to but not including the next major version
-    versionRange="${kasuga_lib_version_range}"
+    versionRange="${lattice_version_range}"
     ordering="AFTER"
     side="BOTH"
 

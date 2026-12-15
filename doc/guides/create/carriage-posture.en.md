@@ -1,16 +1,16 @@
 # Carriage Vertical Posture
 
-KasugaLibNext's Create integration lets a carriage body move vertically relative to its bogeys: the body can bob up and down while the bogeys stay on the track. The offset is computed authoritatively on the server, sent to clients through the entity's synched data, and eased smoothly on the client. This is a system independent of the multi-bogey feature — a plain two-bogey carriage can use it just as well. For the mechanism see [How Carriage Posture Works](../../explanation/create/carriage-posture.md).
+Lattice's Create integration lets a carriage body move vertically relative to its bogeys: the body can bob up and down while the bogeys stay on the track. The offset is computed authoritatively on the server, sent to clients through the entity's synched data, and eased smoothly on the client. This is a system independent of the multi-bogey feature — a plain two-bogey carriage can use it just as well. For the mechanism see [How Carriage Posture Works](../../explanation/create/carriage-posture.md).
 
 ## Prerequisites
 
 - Create is installed and the train is assembled through a Create station;
-- the `kasuga_lib` common config `enable_carriage_y_offset` is `true`;
+- the `lattice` common config `enable_carriage_y_offset` is `true`;
 - some code subscribes to `ModifyCarriagePostureEvent` to supply the posture (with no listener the offset stays 0).
 
 ## Config entries
 
-Edit `config/kasuga_lib-common.toml`:
+Edit `config/lattice-common.toml`:
 
 ```toml
 enable_carriage_y_offset = true
@@ -28,7 +28,7 @@ max_carriage_y_offset = 0.5
 
 ## Supplying the posture: `ModifyCarriagePostureEvent`
 
-With the switch on, the server posts `lib.kasuga.create.content.train.event.ModifyCarriagePostureEvent` once per carriage per tick. Subscribe and return that tick's vertical offset:
+With the switch on, the server posts `cn.kycraft.lattice.create.content.train.event.ModifyCarriagePostureEvent` once per carriage per tick. Subscribe and return that tick's vertical offset:
 
 ```java
 @EventBusSubscriber(modid = "your_mod")
@@ -55,14 +55,14 @@ public final class CarriagePosture {
 
 ## Reference implementation
 
-`test.kasuga.create.train.CarriagePostureBobDemo` in contentTesting is a complete example: a sine of ±0.5 blocks with a 100-tick period.
+`test.lattice.create.train.CarriagePostureBobDemo` in contentTesting is a complete example: a sine of ±0.5 blocks with a 100-tick period.
 
 ## For other mods: changing the default
 
 A mod that depends on the feature can call this from its `@Mod` constructor or `FMLConstructModEvent`:
 
 ```java
-KasugaLibCreateApi.setCarriageYOffsetDefault(true);
+LatticeCreateApi.setCarriageYOffsetDefault(true);
 ```
 
 The default is evaluated lazily when configs are loaded, after all mods have been constructed, so there is no ordering hazard. It only affects the *default*: a newly generated config file, or an existing file that lacks the key. An explicit value in the file always wins.

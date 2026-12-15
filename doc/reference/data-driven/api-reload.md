@@ -28,7 +28,7 @@ public interface ReloadHandler<T> {
 | `clearBucket()` | 每周期一次，发现之前；应只清 reload 来源保留 SCRIPT | 抛异常被 `runClear`（`:250-258`）就地隔离并记入 `Domain.RELOAD_DATA` |
 | `decode(root)` | `root` 已保证为 JSON 对象；不得读文件、不得因畸形内容抛异常 | 抛异常被编排器按文件隔离并记账 |
 | `register(payload)` | 只对 last-wins 胜者调用，且在整轮发现完成之后 | 应抛异常让编排器隔离并归属命名空间 |
-| `afterReload(registered)` | 所有 handler 完成 `register` 后，仅对本轮注册条目调用 | 抛异常归属库 mod（`KasugaLib.MODID`），不阻断后续 handler |
+| `afterReload(registered)` | 所有 handler 完成 `register` 后，仅对本轮注册条目调用 | 抛异常归属库 mod（`Lattice.MODID`），不阻断后续 handler |
 
 ### 13.2 ReloadHandlerRegistry
 
@@ -75,11 +75,11 @@ public record Reloaded<T>(String modId, T payload) {}
 public ReloadOrchestrator()                                      // :133 DI 入口，由 init():155 注册到 ResourceSystem
 public ReloadOrchestrator(ReloadHandler<?>... handlers)          // :145 登记传入 handler 后运行
 public void reload(ResourceManager resourceManager)              // :186
-public static String indexResourcePath(String modId)             // :290 -> "kasuga_lib/data_driven"
+public static String indexResourcePath(String modId)             // :290 -> "lattice/data_driven"
 ```
 
 - 顶层键集合由 `knownTypeNames()`（`:528`）动态从 `ReloadHandlerRegistry.all()` 派生；D9 反向提示里的注册类型示例由 `registrationFieldsExample()`（`:543`）从 `TypeHandlerRegistry.all()` 派生。
-- `reload(ResourceManager)` 外覆最后兜底 catch（`:188-193`），逃逸异常归入 `KasugaLib.MODID`。
+- `reload(ResourceManager)` 外覆最后兜底 catch（`:188-193`），逃逸异常归入 `Lattice.MODID`。
 - 周期（`runCycle`，`:198`）执行顺序：
   1. 清空 `Diagnostics.clear(Domain.RELOAD_DATA)`（`:208`）并按注册表构建 `HandlerCycle`（`:633`）；
   2. 逐 handler 调 `runClear` → `clearBucket()`（`:250-258`）；
@@ -99,7 +99,7 @@ public static String indexResourcePath(String modId)             // :290 -> "kas
 | 受管白名单越权 | 受管资源包索引越出批准清单 | `collectIndex:430-434` |
 | 每条目 | 注册单个条目抛异常 | `register:562-580` |
 | 每 handler 收尾 | `afterReload` 抛异常 | `runAfterReload:585-600` |
-| 兜底 | 以上都没能归因的异常，归到 `KasugaLib.MODID` | `reload:186-193` |
+| 兜底 | 以上都没能归因的异常，归到 `Lattice.MODID` | `reload:186-193` |
 
 ### 13.7 StateMachineDefinitionLoader
 
@@ -130,7 +130,7 @@ public static void register(FsmAnimationClips clips, AnimationClip clip);       
 
 ### 13.9 建模侧两个 handler 与注册 bean
 
-位于 `modules/modelling` `lib.kasuga.rendering.models.mc.dynamic.fsm`：
+位于 `modules/modelling` `cn.kycraft.lattice.rendering.models.mc.dynamic.fsm`：
 
 | 类 | `typeName` | 发现方式 | 角色 |
 |----|------------|----------|------|
@@ -211,7 +211,7 @@ public static synchronized void clearForTests()                                 
 | `JsonTreeBuilder.parseIndexManifest` / `resolveIndexManifests` | 索引 schema D1–D6（聚合与双列 fail-closed） |
 | `JsonTreeBuilder.parseContentBody` / `listIndexFiles` / `applyUnchecked` | v1 内容分派、内嵌类型、D9 提示与 apply 异常入桶 |
 | `DuplicateIdResolver` / `EffectiveId.of` / `EffectiveId.ofLegacy` | last-wins 冲突判定与 `STRICT` / `LEGACY` 身份归一化表 |
-| `Diagnostics` 全维方法 / `DataDiagnosticsCommands.kasugaDataCommand` | 两维隔离、清空、`summarize` 格式与命令树形状 |
+| `Diagnostics` 全维方法 / `DataDiagnosticsCommands.latticeDataCommand` | 两维隔离、清空、`summarize` 格式与命令树形状 |
 | `SnapshotContentSource.open` / `ContentSourceFactory.snapshot` / `LogicalPath` / `SourceDescriptor` | v2 快照封装、路径字面规则、`declaredIndexes` 过滤与关闭后 `STALE` 守卫 |
 | `DataDrivenBuildPipeline.prepare` / `build`（配 `SnapshotContentSource`） | v2 多来源发现、严格 JSON 解码、handler 能力校验、跨定义引用、`claims` 冲突与 `BuildResult` 三态 |
 | `HandlerCapability` / `TypeHandler.strictValidationImplemented` / `ValidationContext`（含 `find` / `findAllVisible` / `findAll(String)` / `claimAt`） | `OVERLAY` 候选保留、`find` 单可见语义、`findAll(typeDomain)` 全量枚举与严格完备性检查 |
@@ -232,19 +232,19 @@ public static synchronized void clearForTests()                                 
 
 ```java
 import java.util.List;
-import lib.kasuga.core.resource.source.InputPolicy;
-import lib.kasuga.core.resource.source.ResourceSourceDescriptor;
-import lib.kasuga.core.resource.source.ResourceSources;
-import lib.kasuga.core.vfs.VfsPath;
-import lib.kasuga.core.vfs.backend.InMemoryVfs;
-import lib.kasuga.registration.data_driven.TypeHandlerRegistry;
-import lib.kasuga.registration.data_driven.builder.JsonTreeBuilder;
-import lib.kasuga.registration.data_driven.pipeline.BuildOptions;
-import lib.kasuga.registration.data_driven.pipeline.BuildResult;
-import lib.kasuga.registration.data_driven.pipeline.DataDrivenBuildPipeline;
-import lib.kasuga.registration.data_driven.pipeline.PreparedContent;
-import lib.kasuga.registration.data_driven.source.ContentSource;
-import lib.kasuga.registration.data_driven.source.ContentSourceFactory;
+import cn.kycraft.lattice.core.resource.source.InputPolicy;
+import cn.kycraft.lattice.core.resource.source.ResourceSourceDescriptor;
+import cn.kycraft.lattice.core.resource.source.ResourceSources;
+import cn.kycraft.lattice.core.vfs.VfsPath;
+import cn.kycraft.lattice.core.vfs.backend.InMemoryVfs;
+import cn.kycraft.lattice.registration.data_driven.TypeHandlerRegistry;
+import cn.kycraft.lattice.registration.data_driven.builder.JsonTreeBuilder;
+import cn.kycraft.lattice.registration.data_driven.pipeline.BuildOptions;
+import cn.kycraft.lattice.registration.data_driven.pipeline.BuildResult;
+import cn.kycraft.lattice.registration.data_driven.pipeline.DataDrivenBuildPipeline;
+import cn.kycraft.lattice.registration.data_driven.pipeline.PreparedContent;
+import cn.kycraft.lattice.registration.data_driven.source.ContentSource;
+import cn.kycraft.lattice.registration.data_driven.source.ContentSourceFactory;
 
 JsonTreeBuilder.ensureHandlersRegistered();
 
@@ -252,7 +252,7 @@ ResourceSourceDescriptor resDesc = new ResourceSourceDescriptor(
         "kuayue", "kuayue_main", "root_0", 0, ResourceSourceDescriptor.Origin.EXTERNAL);
 
 try (var vfs = new InMemoryVfs("kuayue_main")) {
-    vfs.writeString(VfsPath.of("data/kuayue/kasuga_lib/data_driven/index.json"),
+    vfs.writeString(VfsPath.of("data/kuayue/lattice/data_driven/index.json"),
             "{\"on_register\": [\"blocks/demo.json\"]}");
     vfs.writeString(VfsPath.of("data/kuayue/blocks/demo.json"),
             "{\"blocks\": [{\"id\": \"kuayue:demo_block\", \"type\": \"data_driven_block\"}]}");
@@ -280,10 +280,10 @@ try (var vfs = new InMemoryVfs("kuayue_main")) {
 
 ```java
 import java.util.List;
-import lib.kasuga.registration.data_driven.DataDrivenRegistrationProviders;
-import lib.kasuga.registration.data_driven.pipeline.DefinitionKey;
-import lib.kasuga.registration.data_driven.pipeline.LocatedDefinition;
-import lib.kasuga.registration.data_driven.validation.ValidationContext;
+import cn.kycraft.lattice.registration.data_driven.DataDrivenRegistrationProviders;
+import cn.kycraft.lattice.registration.data_driven.pipeline.DefinitionKey;
+import cn.kycraft.lattice.registration.data_driven.pipeline.LocatedDefinition;
+import cn.kycraft.lattice.registration.data_driven.validation.ValidationContext;
 
 // 安装宿主接管入口（测试结束或卸载时关闭 Attachment）
 try (var attachment = DataDrivenRegistrationProviders.install("kuayue", hostModId -> {
@@ -307,13 +307,13 @@ void validateCustomRef(ValidationContext context, String targetBlockId) {
 
 ```java
 import java.util.List;
-import lib.kasuga.registration.data_driven.builder.JsonTreeBuilder;
-import lib.kasuga.registration.data_driven.context.JsonRegistryGroup;
+import cn.kycraft.lattice.registration.data_driven.builder.JsonTreeBuilder;
+import cn.kycraft.lattice.registration.data_driven.context.JsonRegistryGroup;
 
-JsonTreeBuilder.clearLoadingErrors("kasuga_lib");
-JsonRegistryGroup root = JsonTreeBuilder.buildForMod("kasuga_lib");
+JsonTreeBuilder.clearLoadingErrors("lattice");
+JsonRegistryGroup root = JsonTreeBuilder.buildForMod("lattice");
 // root 为 null 表示没有声明任何 on_register 内容；非 null 时是挂在 mod 注册树上的根组
-List<Throwable> errors = JsonTreeBuilder.getLoadingErrors("kasuga_lib");
+List<Throwable> errors = JsonTreeBuilder.getLoadingErrors("lattice");
 ```
 
 ### 15.4 解析一份索引清单并聚合（v1 纯函数入口）
@@ -322,9 +322,9 @@ List<Throwable> errors = JsonTreeBuilder.getLoadingErrors("kasuga_lib");
 import java.util.List;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import lib.kasuga.registration.data_driven.builder.JsonTreeBuilder;
-import lib.kasuga.registration.data_driven.builder.JsonTreeBuilder.IndexManifest;
-import lib.kasuga.registration.data_driven.builder.JsonTreeBuilder.ResolvedIndex;
+import cn.kycraft.lattice.registration.data_driven.builder.JsonTreeBuilder;
+import cn.kycraft.lattice.registration.data_driven.builder.JsonTreeBuilder.IndexManifest;
+import cn.kycraft.lattice.registration.data_driven.builder.JsonTreeBuilder.ResolvedIndex;
 
 JsonObject doc = JsonParser.parseString(
         "{\"on_register\": [\"carriages/m1/blocks.json\"]}").getAsJsonObject();
@@ -343,7 +343,7 @@ if (!index.nothingDeclared()) {
 import java.util.List;
 import java.util.Map;
 import com.google.gson.JsonObject;
-import lib.kasuga.registration.data_driven.builder.JsonTreeBuilder;
+import cn.kycraft.lattice.registration.data_driven.builder.JsonTreeBuilder;
 
 JsonObject body = /* 已解析的内容文件 */ new JsonObject();
 Map<String, List<Object>> collected =
@@ -356,8 +356,8 @@ Map<String, List<Object>> collected =
 ```java
 import java.util.List;
 import com.mojang.brigadier.CommandDispatcher;
-import lib.kasuga.registration.data_driven.diagnostics.DataDiagnosticsCommands;
-import lib.kasuga.registration.data_driven.diagnostics.Diagnostics;
+import cn.kycraft.lattice.registration.data_driven.diagnostics.DataDiagnosticsCommands;
+import cn.kycraft.lattice.registration.data_driven.diagnostics.Diagnostics;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
@@ -370,20 +370,20 @@ Diagnostics.clear("kuayue");
 CommandDispatcher<CommandSourceStack> dispatcher = new CommandDispatcher<>();
 DataDiagnosticsCommands.onRegisterCommands(
         new RegisterCommandsEvent(dispatcher, Commands.CommandSelection.ALL, null));
-dispatcher.execute("kasuga_data errors kuayue", source);   // source 权限需 >= 2
+dispatcher.execute("lattice_data errors kuayue", source);   // source 权限需 >= 2
 ```
 
 ### 15.7 运行重载周期与解码动画片段
 
 ```java
 import com.google.gson.JsonParser;
-import lib.kasuga.registration.data_driven.reload.ReloadOrchestrator;
-import lib.kasuga.rendering.models.mc.dynamic.fsm.AnimationClipLoader;
-import lib.kasuga.rendering.models.mc.dynamic.fsm.FsmClipsReloadHandler;
-import lib.kasuga.rendering.models.mc.dynamic.fsm.FsmReloadHandler;
-import lib.kasuga.rendering.models.uml.dynamic.animation.AnimationClip;
-import lib.kasuga.rendering.models.uml.dynamic.fsm.FsmAnimationClips;
-import lib.kasuga.rendering.models.uml.dynamic.fsm.FsmDefinitions;
+import cn.kycraft.lattice.registration.data_driven.reload.ReloadOrchestrator;
+import cn.kycraft.lattice.rendering.models.mc.dynamic.fsm.AnimationClipLoader;
+import cn.kycraft.lattice.rendering.models.mc.dynamic.fsm.FsmClipsReloadHandler;
+import cn.kycraft.lattice.rendering.models.mc.dynamic.fsm.FsmReloadHandler;
+import cn.kycraft.lattice.rendering.models.uml.dynamic.animation.AnimationClip;
+import cn.kycraft.lattice.rendering.models.uml.dynamic.fsm.FsmAnimationClips;
+import cn.kycraft.lattice.rendering.models.uml.dynamic.fsm.FsmDefinitions;
 import net.minecraft.server.packs.resources.ResourceManager;
 
 FsmDefinitions definitions = new FsmDefinitions();

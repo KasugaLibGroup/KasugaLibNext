@@ -133,9 +133,9 @@ public void onBlockStateChange(LevelReader level, BlockPos pos,
 
 ```bash
 ./gradlew :modules:data-driven:runClient \
-  -PkasugaStatePropertyClientDirectory=/absolute/path/to/isolated-client \
-  -PkasugaStatePropertyQuickPlayWorld=test-world \
-  -PkasugaStatePropertyClientSmoke=true
+  -PlatticeStatePropertyClientDirectory=/absolute/path/to/isolated-client \
+  -PlatticeStatePropertyQuickPlayWorld=test-world \
+  -PlatticeStatePropertyClientSmoke=true
 ```
 
 `test-world` 必须已存在于该目录的 `saves/` 下。成功时日志包含 `STATE_PROPERTY_CLIENT_SMOKE_PASS server=1 client=1`，客户端随后退出；失败时记录 `STATE_PROPERTY_CLIENT_SMOKE_FAIL`。这个测试覆盖单人客户端和内置服务端，不代表多人专用服务器验证。

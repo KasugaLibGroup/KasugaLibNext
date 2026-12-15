@@ -2,21 +2,21 @@
 
 This reference covers the runtime infrastructure and content subsystems in `modules/core` outside the resource platform, VFS, and registration tree:
 
-- Networking RPC: `lib.kasuga.core.networking.rpc.*`
-- Custom saved data and external item storage: `lib.kasuga.core.saved.*`
-- Optional mod compatibility probing: `lib.kasuga.core.compat.*`
-- Codecs and lifecycle holders: `lib.kasuga.core.codec.*`, `lib.kasuga.core.holder.*`
-- Core rendering and GLSL import hooks: `lib.kasuga.core.rendering.*`
-- Early loading and client update hooks: `lib.kasuga.early.*`, `lib.kasuga.client.*`
-- Content subsystems: `lib.kasuga.content.{block,device,document,graph,qr}.*`
+- Networking RPC: `cn.kycraft.lattice.core.networking.rpc.*`
+- Custom saved data and external item storage: `cn.kycraft.lattice.core.saved.*`
+- Optional mod compatibility probing: `cn.kycraft.lattice.core.compat.*`
+- Codecs and lifecycle holders: `cn.kycraft.lattice.core.codec.*`, `cn.kycraft.lattice.core.holder.*`
+- Core rendering and GLSL import hooks: `cn.kycraft.lattice.core.rendering.*`
+- Early loading and client update hooks: `cn.kycraft.lattice.early.*`, `cn.kycraft.lattice.client.*`
+- Content subsystems: `cn.kycraft.lattice.content.{block,device,document,graph,qr}.*`
 
 Related pages: [Unified Resource Platform and Script Tickets](resource-platform.md), [Virtual file systems](vfs.md), and [Core Mod Entry and Registration System](core-registration.md).
 
 ---
 
-## 1. Networking RPC (`lib.kasuga.core.networking.rpc`)
+## 1. Networking RPC (`cn.kycraft.lattice.core.networking.rpc`)
 
-`RpcApi` builds fire-and-forget and request-response (`CompletableFuture`) networking endpoints on top of `PayloadReg`. Code generation expands the `Rpc` template in `codeTemplate` into `lib.kasuga.core.networking.rpc.Rpc` supporting 0–10 typed arguments.
+`RpcApi` builds fire-and-forget and request-response (`CompletableFuture`) networking endpoints on top of `PayloadReg`. Code generation expands the `Rpc` template in `codeTemplate` into `cn.kycraft.lattice.core.networking.rpc.Rpc` supporting 0–10 typed arguments.
 
 ### 1.1 `RpcApi` and One-Way `WithOutResponse`
 
@@ -66,13 +66,13 @@ MY_RPC.tick();
 
 ---
 
-## 2. Custom Saved Data and External Save Items (`lib.kasuga.core.saved`)
+## 2. Custom Saved Data and External Save Items (`cn.kycraft.lattice.core.saved`)
 
 > For per-dimension vanilla `SavedData` injection, see `Saved<T>` in [Inject Dependency Injection and Environment Wiring](inject.md). This package handles **world-root-scoped** custom files and UUID-linked item storage.
 
 | Type | Scope and Key APIs |
 |---|---|
-| `SavedSystem` | `@Context` singleton registering persistent, network-synchronized data component `ITEM_SAVE_ID` (`kasuga_lib:item_external_id`, `UUID`) on `KasugaLibApplication.REGISTRY` |
+| `SavedSystem` | `@Context` singleton registering persistent, network-synchronized data component `ITEM_SAVE_ID` (`lattice:item_external_id`, `UUID`) on `LatticeApplication.REGISTRY` |
 | `CustomSavedData` | Base class with no-arg constructor and `save(Path path, HolderLookup.Provider provider)` |
 | `CustomSavedDataManager` | `@Singleton` listening on `forgeEventBus` for `ServerStartingEvent` (`HIGHEST`), `LevelEvent.Save` (`LOWEST`), and `ServerStoppingEvent` (`LOWEST`). Resolves the world root directory via `MinecraftServerAccess` and caches one instance per subclass via `get(Class<T>, SimpleFactory<T>)` / `get(Class<T>, Factory<T>)` |
 | `ScopedNbtSavedData<T extends SavedData>` | Extends `CustomSavedData`; manages keyed `.nbt` files under `<worldDir>/<basePath>/` through `DimensionDataStorage`. Provides `get(key)`, `computeIfAbsent(key)`, `remove(key)` (queues disk deletion in `pendingRemove` for the next `save`), and `getAllSavedNames()` |
@@ -81,7 +81,7 @@ MY_RPC.tick();
 
 ---
 
-## 3. Optional Mod Compatibility Probing (`lib.kasuga.core.compat`)
+## 3. Optional Mod Compatibility Probing (`cn.kycraft.lattice.core.compat`)
 
 `CompatCapability<T>` provides a lazy, double-checked-locking probe for optional integrations (such as Iris/Sodium ABI probing and OIT fallback in `modules/iris-compat`):
 
@@ -104,11 +104,11 @@ if (api.isAvailable()) {
 
 ---
 
-## 4. Codecs and Lifecycle Holders (`lib.kasuga.core.codec`, `lib.kasuga.core.holder`)
+## 4. Codecs and Lifecycle Holders (`cn.kycraft.lattice.core.codec`, `cn.kycraft.lattice.core.holder`)
 
-### 4.1 `KasugaCodec`
+### 4.1 `LatticeCodec`
 
-`KasugaCodec.mapFunc` builds a `StreamCodec<B, M>` for maps where each key dynamically selects its value codec (used by `DocumentComponentRegistries.DOCUMENT_COMPONENT_BYTE_BUF`):
+`LatticeCodec.mapFunc` builds a `StreamCodec<B, M>` for maps where each key dynamically selects its value codec (used by `DocumentComponentRegistries.DOCUMENT_COMPONENT_BYTE_BUF`):
 
 ```java
 public static <B extends ByteBuf, K, V, M extends Map<K, ? extends V>> StreamCodec<B, M> mapFunc(
@@ -129,18 +129,18 @@ Lightweight ref-counted attachment primitives (`Simple` implementations are **no
 
 ---
 
-## 5. Core Rendering and GLSL Import Hooks (`lib.kasuga.core.rendering`)
+## 5. Core Rendering and GLSL Import Hooks (`cn.kycraft.lattice.core.rendering`)
 
 | Type | Mixin / Hook Mechanism | Public API and Behavior |
 |---|---|---|
-| `ShaderFunctionImport` | `MixinGlslPreprocessor` redirects `GlslPreprocessor#processImports` | Maps `kasuga_lib:<path>` imports to `assets/kasuga_lib/shaders/<path>`; `ShaderFunctionImport.read(Reader)` strips leading `in`/`out`/`uniform` declarations and stops before `void main(`, allowing standalone transform shaders to be `#moj_import`ed as helpers. Setting `-Dkasuga.debugShaderImports=true` dumps output to `ksg_debug/` |
+| `ShaderFunctionImport` | `MixinGlslPreprocessor` redirects `GlslPreprocessor#processImports` | Maps `lattice:<path>` imports to `assets/lattice/shaders/<path>`; `ShaderFunctionImport.read(Reader)` strips leading `in`/`out`/`uniform` declarations and stops before `void main(`, allowing standalone transform shaders to be `#moj_import`ed as helpers. Setting `-Dlattice.debugShaderImports=true` dumps output to `ksg_debug/` |
 | `SpecialRenderingRegistry`, `ISpecialRenderingItem`, `ISpecialItemRenderer` | `MixinItemInHandRenderer` hooks `renderArmWithItem` and `evaluateWhichHandsToRender` | Items implementing `ISpecialRenderingItem` can override `getRenderPriority(...)` for hand selection and register first-person renderers via `SpecialRenderingRegistry.register(item, renderer)` (wrapped in `pushPose`/`popPose`) |
 | `IBlurControl` | `MixinScreen` applied to vanilla `Screen` | `ksgB$isBlurEnabled()` / `ksg$SetBlurEnabled(boolean)` toggles vanilla screen background blur per screen |
 | `BufferBuilderSupplier` | Functional interface | `@Nullable BufferBuilder init(ByteBufferBuilder buffer, VertexFormat.Mode mode, VertexFormat format)` |
 
 ---
 
-## 6. Early Loading and Client Hooks (`lib.kasuga.early`, `lib.kasuga.client`)
+## 6. Early Loading and Client Hooks (`cn.kycraft.lattice.early`, `cn.kycraft.lattice.client`)
 
 ### 6.1 `ModLoadingManager` and `ModLoadingProgress`
 
@@ -151,9 +151,9 @@ Lightweight ref-counted attachment primitives (`Simple` implementations are **no
 
 `ModLoadingProgress` methods: `increment()`, `complete()`, `set(int)`, `steps()`, and `label(String)`.
 
-### 6.2 `LoadingIndicator` (`lib.kasuga.client.loading`)
+### 6.2 `LoadingIndicator` (`cn.kycraft.lattice.client.loading`)
 
-Thread-safe `AtomicReference<Snapshot>` progress holder rendered onto Minecraft's `LoadingOverlay#render` by `MixinLoadingOverlay` (used by `KasugaModelManager` and `CombinedTextureManager` during model and PBR atlas reloads):
+Thread-safe `AtomicReference<Snapshot>` progress holder rendered onto Minecraft's `LoadingOverlay#render` by `MixinLoadingOverlay` (used by `LatticeModelManager` and `CombinedTextureManager` during model and PBR atlas reloads):
 
 - `LoadingIndicator.begin(String label, int total)`
 - `LoadingIndicator.update(String label, int current, int total)`
@@ -161,7 +161,7 @@ Thread-safe `AtomicReference<Snapshot>` progress holder rendered onto Minecraft'
 - `LoadingIndicator.complete()`
 - `LoadingIndicator.snapshot()` -> returns `Snapshot(boolean active, String label, int current, int total)` with `progress()` clamped to `[0.0f, 1.0f]`.
 
-### 6.3 `ClientBlockUpdateHooks` (`lib.kasuga.client`)
+### 6.3 `ClientBlockUpdateHooks` (`cn.kycraft.lattice.client`)
 
 Hooked into the tail of `ClientLevel#sendBlockUpdated` by `MixinClientLevel`, broadcasting world-visible single-block updates on the client main thread:
 
@@ -170,36 +170,36 @@ Hooked into the tail of `ClientLevel#sendBlockUpdated` by `MixinClientLevel`, br
 
 ---
 
-## 7. Content Subsystems (`lib.kasuga.content`)
+## 7. Content Subsystems (`cn.kycraft.lattice.content`)
 
-### 7.1 `UnModeledBlockProperty` (`lib.kasuga.content.block`)
+### 7.1 `UnModeledBlockProperty` (`cn.kycraft.lattice.content.block`)
 
 `UnModeledBlockProperty<J extends Comparable<J>, T extends Property<J>> extends Property<J>` (factory `UnModeledBlockProperty.create(T prop)`) attaches logical blockstate properties that are **excluded from vanilla blockstate JSON model lookups and NBT deserialization**:
 
 - `MixinBlockModelShaper` overwrites `statePropertiesToString` to skip `UnModeledBlockProperty` instances.
 - `MixinNbtUtils` returns `null` during `NbtUtils#readBlockState` when looking up an `UnModeledBlockProperty`.
 
-### 7.2 Global Device Management and Attribute Indexing (`lib.kasuga.content.device`)
+### 7.2 Global Device Management and Attribute Indexing (`cn.kycraft.lattice.content.device`)
 
 | Type | Responsibility and Key APIs |
 |---|---|
-| `DeviceRegistries` | Creates two synced registries: `kasuga_lib:device_attribute_type` (`DEVICE_ATTRIBUTE`) and `kasuga_lib:device_type` (`DEVICE`) |
+| `DeviceRegistries` | Creates two synced registries: `lattice:device_attribute_type` (`DEVICE_ATTRIBUTE`) and `lattice:device_type` (`DEVICE`) |
 | `Device` / `DeviceType<T>` | Base logical device with dirty tracking (`setDirty`, `isDirty`, `cleanDirty`), `save(CompoundTag)`, `load(CompoundTag)`, and `acceptMerge(Device)` |
 | `DeviceAttribute` / `DeviceAttributeType<T>` | Attribute base and `record DeviceAttributeType<T>(factory, isUnique, canIndex, persistent)` built via `DeviceAttributeType.Builder` |
 | `AttributeIndex` | Maintains unique primary index `primaryIndex` (`isUnique`) and multi-value `indexable` map (`canIndex`), exposing `reindex`, `notifyAttributeAdded`, `notifyAttributeRemoved`, and `queryAttribute(DeviceAttribute)` |
 | `GlobalDeviceManager` | `@Context` singleton persisting devices and attributes to `<worldDir>/devices/<uuid>.nbt` via `CustomSavedDataManager` and `GlobalDeviceSavedData.Customized`; provides `addAttribute`, `removeAttribute`, `getAttributes`, `remove`, `merge`, and `saveToData` |
 
-### 7.3 Document Items and Components (`lib.kasuga.content.document`)
+### 7.3 Document Items and Components (`cn.kycraft.lattice.content.document`)
 
 | Type | Responsibility and Key APIs |
 |---|---|
-| `DocumentComponentRegistries` | `@Context` singleton registering `kasuga_lib:document_component_type` (`DOCUMENT_COMPONENT_REGISTRY`) and item data component `kasuga_lib:document_components` (`DOCUMENT_COMPONENT`, using `Codec.dispatchedMap` and `KasugaCodec.mapFunc`) |
+| `DocumentComponentRegistries` | `@Context` singleton registering `lattice:document_component_type` (`DOCUMENT_COMPONENT_REGISTRY`) and item data component `lattice:document_components` (`DOCUMENT_COMPONENT`, using `Codec.dispatchedMap` and `LatticeCodec.mapFunc`) |
 | `DocumentComponentType<T>` | Abstract component type defining `codec()`, `networkCodec()`, `convert(Object)`, `convertBack(T)`, and `readable()` |
 | `DocumentItem` | Extends `Item` and implements `ISpecialRenderingItem` (priority `2`); drops max stack size to `1` whenever `DOCUMENT_COMPONENT` is non-empty |
 | `DocumentItemRenderer` / `DocumentComponentRenderer<T>` | Implements `ISpecialItemRenderer` (one-hand and two-hand rendering); binds component renderers via `registerComponentRenderer(DocumentComponentType<T>, DocumentComponentRenderer<T>)` (usually via `DocumentComponentRendererReg` and `RenderingRegistry`) |
 | `DocumentComponentNode` | Empty placeholder class |
 
-### 7.4 Dynamic Connected Graphs and Cycle Detection (`lib.kasuga.content.graph`)
+### 7.4 Dynamic Connected Graphs and Cycle Detection (`cn.kycraft.lattice.content.graph`)
 
 - **`GraphManager<K, V, E>`** (backed by `org.jgrapht:jgrapht-core:1.5.2`): maintains connected-component graphs (`HashMap<K, Graph<V, E>>`) where subclasses implement `createGraph()` and `createKey()`.
   - Provides `createNode`, `removeNode`, `addConnection`, `removeConnection`, `synchronizeNode(vertex, connectionsSupplier)`, `getGraphIdByNode`, and `getGraphByNode`.
@@ -208,7 +208,7 @@ Hooked into the tail of `ClientLevel#sendBlockUpdated` by `MixinClientLevel`, br
   - `GraphCycleDetector.dfs(Set<T> nodes, GraphAdapter<T> adapter)`: three-color DFS detecting all directed cycles, returning `CycleResult<T>` (`getCycles()`, `getNodesInCycles()`, `hasCycle()`).
   - `GraphCycleDetector.topologicalSort(Set<T> nodes, GraphAdapter<T> adapter)`: Kahn's BFS topological sort (reversing `adapter` edges so parents appear before children), returning `TopoResult<T>` (`getSorted()`, `getNodesNotSorted()`, `hasCycle()`).
 
-### 7.5 QR Code Utilities (`lib.kasuga.content.qr`)
+### 7.5 QR Code Utilities (`cn.kycraft.lattice.content.qr`)
 
 - `QrCodeCache.encodeBitMatrix(String content)`: encodes a `64 × 64` QR `BitMatrix` via `com.google.zxing:core:3.5.3` (`MultiFormatWriter`), throwing `WriterException` on failure.
 - `QrCodeTexture extends DynamicTexture`: wraps a `NativeImage` into a dynamic Minecraft texture.

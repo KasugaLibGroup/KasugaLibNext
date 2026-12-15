@@ -1,25 +1,25 @@
 # Utils 工具模块（modules/utils）
 
-`modules/utils` 提供不依赖 KasugaLib 其它模块的基础注解、数据结构、路径/glob 匹配器与 Gson 绑定策略。该模块声明 `FMLModType: GAMELIBRARY`，打包时会嵌入 `:modules:core` 与 `:modules:library` 的 shadow JAR 中。
+`modules/utils` 提供不依赖 Lattice 其它模块的基础注解、数据结构、路径/glob 匹配器与 Gson 绑定策略。该模块声明 `FMLModType: GAMELIBRARY`，打包时会嵌入 `:modules:core` 与 `:modules:library` 的 shadow JAR 中。
 
 ## 1. 模块坐标与依赖
 
-- **Gradle 子项目**：`:modules:utils`（Group：`lib.kasuga`，Java 21）
+- **Gradle 子项目**：`:modules:utils`（Group：`cn.kycraft.lattice`，Java 21）
 - **消费方引入**：`implementation project(":modules:utils")`
 - **Gson 运行时契约**：`modules/utils/build.gradle` 对 `com.google.code.gson:gson:2.10.1` 仅声明 `compileOnlyApi`。Minecraft 运行时已自带 Gson，因此 `:modules:core` 与 `:modules:library` 的 shadow JAR 不会重复打包 Gson；脱离 Minecraft 运行时的纯 JVM 消费方（如 `:modules:render-core`、`:modules:resource-compiler`）需自行在 `runtimeClasspath` 提供 Gson。
 
 | 包名 | 职责 |
 |---|---|
-| `lib.kasuga.annotations` | 条件 Mixin 与代码生成辅助注解 |
-| `lib.kasuga.utils.json` | 共享 `GsonBindings` 与 `JsonFieldPolicy` 校验策略 |
-| `lib.kasuga.structure` | 懒计算缓存 `LazyRecomputable`、`MapSet`、`Pair` |
-| `lib.kasuga.utils.glob` | 分段通配符树匹配 `GlobMatcher` / `GlobTreeNode` |
-| `lib.kasuga.utils.path` | 可扩展路径段过滤器与并行匹配 `PathMatcher` |
-| `lib.kasuga.utils` | `ValueInspectionUtils`、`VectorUtils` |
+| `cn.kycraft.lattice.annotations` | 条件 Mixin 与代码生成辅助注解 |
+| `cn.kycraft.lattice.utils.json` | 共享 `GsonBindings` 与 `JsonFieldPolicy` 校验策略 |
+| `cn.kycraft.lattice.structure` | 懒计算缓存 `LazyRecomputable`、`MapSet`、`Pair` |
+| `cn.kycraft.lattice.utils.glob` | 分段通配符树匹配 `GlobMatcher` / `GlobTreeNode` |
+| `cn.kycraft.lattice.utils.path` | 可扩展路径段过滤器与并行匹配 `PathMatcher` |
+| `cn.kycraft.lattice.utils` | `ValueInspectionUtils`、`VectorUtils` |
 
 ---
 
-## 2. 注解（`lib.kasuga.annotations`）
+## 2. 注解（`cn.kycraft.lattice.annotations`）
 
 ### 2.1 `@ConditionalMixin` 与 `MixinCondition`
 
@@ -52,11 +52,11 @@ public interface RegistryGeneration {
 
 ---
 
-## 3. JSON 绑定与字段策略（`lib.kasuga.utils.json`）
+## 3. JSON 绑定与字段策略（`cn.kycraft.lattice.utils.json`）
 
 ### 3.1 `GsonBindings`
 
-`lib.kasuga.utils.json.GsonBindings` 为配置文件与模型/数据驱动 DTO 提供统一的 `snake_case` 字段映射（`FieldNamingPolicy.LOWER_CASE_WITH_UNDERSCORES`）并自动挂载 `JsonFieldPolicy`。
+`cn.kycraft.lattice.utils.json.GsonBindings` 为配置文件与模型/数据驱动 DTO 提供统一的 `snake_case` 字段映射（`FieldNamingPolicy.LOWER_CASE_WITH_UNDERSCORES`）并自动挂载 `JsonFieldPolicy`。
 
 | 成员 | 签名 / 类型 | 行为说明 |
 |---|---|---|
@@ -103,7 +103,7 @@ public class ExampleDto {
 
 ---
 
-## 4. 数据结构（`lib.kasuga.structure`）
+## 4. 数据结构（`cn.kycraft.lattice.structure`）
 
 ### 4.1 `LazyRecomputable<T>`
 
@@ -137,7 +137,7 @@ public class ExampleDto {
 
 ---
 
-## 5. 路径与 Glob 匹配（`lib.kasuga.utils.glob` / `lib.kasuga.utils.path`）
+## 5. 路径与 Glob 匹配（`cn.kycraft.lattice.utils.glob` / `cn.kycraft.lattice.utils.path`）
 
 > VFS 逻辑路径规范化与挂载表路由见 [虚拟文件系统（VFS）](vfs.md)；本节两个包面向按路径段树进行的模式过滤。
 
@@ -162,7 +162,7 @@ List<List<String>> matched = matcher.collect(Stream.of(
 
 ### 5.2 `PathMatcher`、`PathEntry` 与 `PathFilter`
 
-`lib.kasuga.utils.path` 提供面向可插拔段过滤器（`PathFilter`）的前缀树匹配器，支持懒加载目录探索（`match`）与批量并行分支过滤（`matchParallel`）。
+`cn.kycraft.lattice.utils.path` 提供面向可插拔段过滤器（`PathFilter`）的前缀树匹配器，支持懒加载目录探索（`match`）与批量并行分支过滤（`matchParallel`）。
 
 | 类型 | 关键成员 | 说明 |
 |---|---|---|
@@ -186,7 +186,7 @@ Collection<PathEntry> matched = matcher.matchParallel(entries, root);
 
 ---
 
-## 6. 调试与坐标辅助（`lib.kasuga.utils`）
+## 6. 调试与坐标辅助（`cn.kycraft.lattice.utils`）
 
 ### 6.1 `ValueInspectionUtils`
 

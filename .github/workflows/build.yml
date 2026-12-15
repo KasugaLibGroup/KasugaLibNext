@@ -82,8 +82,8 @@ jobs:
         if: runner.os == 'Linux'
         uses: actions/upload-artifact@v4
         with:
-          name: kasuga-modelling-base
-          path: modules/modelling/build/libs/kasuga-modelling-*.jar
+          name: lattice-modelling-base
+          path: modules/modelling/build/libs/lattice-modelling-*.jar
           if-no-files-found: error
 
   # Package a single jar containing the box3d native libraries for all
@@ -101,7 +101,7 @@ jobs:
       - name: Download modelling jar
         uses: actions/download-artifact@v4
         with:
-          name: kasuga-modelling-base
+          name: lattice-modelling-base
           path: build/modelling-base
 
       - name: Download all Box3D native libraries
@@ -115,26 +115,26 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          jar_file=$(find build/modelling-base -name 'kasuga-modelling-*.jar' | head -n1)
+          jar_file=$(find build/modelling-base -name 'lattice-modelling-*.jar' | head -n1)
           echo "Merging native libraries into ${jar_file}"
           # Native artifacts are downloaded under build/box3d-universal/native/<classifier>/,
           # and the runtime looks them up at /native/<os>-<arch>/<lib>, so the "native"
           # directory itself must be kept as the top-level entry inside the jar.
           jar uf "${jar_file}" -C build/box3d-universal .
-          mv "${jar_file}" build/kasuga-modelling-universal.jar
+          mv "${jar_file}" build/lattice-modelling-universal.jar
 
       - name: Verify native libraries are inside the universal jar
         shell: bash
         run: |
           set -euo pipefail
-          found=$(jar tf build/kasuga-modelling-universal.jar | grep -cE '^native/.+\.(dll|so|dylib)$')
+          found=$(jar tf build/lattice-modelling-universal.jar | grep -cE '^native/.+\.(dll|so|dylib)$')
           echo "Native libraries bundled: ${found}"
           test "${found}" -ge 3
-          jar tf build/kasuga-modelling-universal.jar | grep -E '^native/.+\.(dll|so|dylib)$' | sort
+          jar tf build/lattice-modelling-universal.jar | grep -E '^native/.+\.(dll|so|dylib)$' | sort
 
       - name: Upload universal modelling jar
         uses: actions/upload-artifact@v4
         with:
-          name: kasuga-modelling-universal
-          path: build/kasuga-modelling-universal.jar
+          name: lattice-modelling-universal
+          path: build/lattice-modelling-universal.jar
           if-no-files-found: error

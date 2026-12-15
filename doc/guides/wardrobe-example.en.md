@@ -1,6 +1,6 @@
 # Real-Asset Wardrobe Swap and MC Equipment Example
 
-Development example class: `test.kasuga.modelling.demo.wardrobe.WardrobeExample`, in the `contentTesting` source set.
+Development example class: `test.lattice.modelling.demo.wardrobe.WardrobeExample`, in the `contentTesting` source set.
 It loads user-supplied assets through the production PMX Reader, then uses only the generic `Model`, the assembly cache, material instances,
 Skeleton Anchor and the MC equipment adapters. The example code does not ship in the release package.
 
@@ -23,7 +23,7 @@ Run from the repository root:
 ```bash
 python3 scripts/prepare-wardrobe-example.py \
   --fixtures /absolute/path/to/extracted-fixtures \
-  --output /tmp/kasuga-wardrobe-client/resourcepacks/kasuga-wardrobe-local \
+  --output /tmp/lattice-wardrobe-client/resourcepacks/lattice-wardrobe-local \
   --enable
 ```
 
@@ -38,22 +38,22 @@ Assets, resource packs, saves and reports should live in a local test directory 
 
 ```bash
 ./gradlew :modules:modelling:runClient \
-  -PkasugaClientDirectory=/tmp/kasuga-wardrobe-client \
-  -PkasugaWardrobeDemo=true
+  -PlatticeClientDirectory=/tmp/lattice-wardrobe-client \
+  -PlatticeWardrobeDemo=true
 ```
 
 On entering the test world, the example opens a standalone preview window by itself; the camera looks at the real model 40 blocks above the player.
-Only one Wardrobe session is allowed per client. You can also pass no property and run `/ksglib wardrobe start` after entering the world.
+Only one Wardrobe session is allowed per client. You can also pass no property and run `/lattice wardrobe start` after entering the world.
 
 | Command | Behavior |
 | --- | --- |
-| `/ksglib wardrobe start` | Recreates the example and the standalone window; reports an error when the source is not ready |
-| `/ksglib wardrobe texture blue` / `rose` | Switches the material frame on the short model, keeping the same mesh and instance |
-| `/ksglib wardrobe model short` / `long` / `ayuchan` | Replaces the clothing model, keeping the same body and handle |
-| `/ksglib wardrobe item sword` / `pickaxe` / `none` | Changes the held item without modifying the real player's inventory |
-| `/ksglib wardrobe capture` | Automatically captures six stages, written to `debug/wardrobe-example/` |
-| `/ksglib wardrobe status` | Shows the current model, texture, item and assembly cache counters |
-| `/ksglib wardrobe stop` | Releases the window, camera, equipment bindings, instance, assembly and source references |
+| `/lattice wardrobe start` | Recreates the example and the standalone window; reports an error when the source is not ready |
+| `/lattice wardrobe texture blue` / `rose` | Switches the material frame on the short model, keeping the same mesh and instance |
+| `/lattice wardrobe model short` / `long` / `ayuchan` | Replaces the clothing model, keeping the same body and handle |
+| `/lattice wardrobe item sword` / `pickaxe` / `none` | Changes the held item without modifying the real player's inventory |
+| `/lattice wardrobe capture` | Automatically captures six stages, written to `debug/wardrobe-example/` |
+| `/lattice wardrobe status` | Shows the current model, texture, item and assembly cache counters |
+| `/lattice wardrobe stop` | Releases the window, camera, equipment bindings, instance, assembly and source references |
 
 A resource reload or leaving the current world closes the session; a fresh `start` picks up newly published assets.
 Material frames do not migrate to another clothing model automatically, so this example explicitly selects blue when switching back to short.
@@ -64,9 +64,9 @@ First create a test save in the test directory above, or copy an existing test s
 
 ```bash
 ./gradlew :modules:modelling:runClientHeadless \
-  -PkasugaClientDirectory=/tmp/kasuga-wardrobe-client \
-  -PkasugaQuickPlayWorld=wardrobe \
-  -PkasugaWardrobeDemo=true -PkasugaWardrobeCapture=true
+  -PlatticeClientDirectory=/tmp/lattice-wardrobe-client \
+  -PlatticeQuickPlayWorld=wardrobe \
+  -PlatticeWardrobeDemo=true -PlatticeWardrobeCapture=true
 ```
 
 This mode does not create a preview window and captures 960×720 Free Camera output. It produces, in order:

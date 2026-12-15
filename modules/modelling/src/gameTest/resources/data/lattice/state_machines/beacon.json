@@ -1,0 +1,15 @@
+{
+  "state_machines": [
+    {
+      "id": "lattice:beacon",
+      "layers": [{
+        "id": "main", "mode": "base", "weight": 1.0, "initial_state": "dim",
+        "states": [ { "id": "dim" }, { "id": "lit" } ],
+        "transitions": [
+          { "id": "dim_to_lit", "from": "dim", "to": "lit", "when": ["lattice:beacon_powered"] },
+          { "id": "lit_to_dim", "from": "lit", "to": "dim", "when": ["lattice:beacon_unpowered"] }
+        ]
+      }]
+    }
+  ]
+}

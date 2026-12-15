@@ -187,8 +187,8 @@ Java 构造的轨道可用 `Easing.quinticHermite(v0, v1, a0, a1)`，指定归�
 
 ```bash
 ./gradlew :modules:modelling:runClientHeadless \
-  -PkasugaClientDirectory=build/camera-animation-smoke \
-  -PkasugaQuickPlayWorld=world-view-test -PkasugaTestCameraAnimation=true --offline
+  -PlatticeClientDirectory=build/camera-animation-smoke \
+  -PlatticeQuickPlayWorld=world-view-test -PlatticeTestCameraAnimation=true --offline
 ```
 
 测试目录需预先包含 `saves/world-view-test`。成功时输出 `CAMERA_ANIMATION_SMOKE_PASS`，

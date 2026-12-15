@@ -2,7 +2,7 @@ plugins {
     id 'java'
 }
 
-group = 'lib.kasuga.generator'
+group = 'cn.kycraft.lattice.generator'
 version = 'unspecified'
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)

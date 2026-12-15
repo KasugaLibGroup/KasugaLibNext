@@ -17,7 +17,7 @@ val panel = ComposeWorldUi.attach(Constants.UI_BACKEND, 360, 300, transform) {
     Box(layout = { width(320.px); height(260.px) }) {
         Text("Compose / 模型预览")
         ModelPreview(
-            ResourceLocation.parse("kasuga_lib:models/gltf/maribel.glb"),
+            ResourceLocation.parse("lattice:models/gltf/maribel.glb"),
             layout = { width(280.px); height(220.px) },
         )
     }

@@ -1,0 +1,15 @@
+{
+  "on_register": [
+    "lattice_content/block_entities.json",
+    "lattice_content/blocks.json",
+    "lattice_content/edge_cases_blocks.json",
+    "lattice_content/edge_cases_groups.json",
+    "lattice_content/groups.json",
+    "lattice_content/inheritance_blocks.json",
+    "lattice_content/inheritance_groups.json",
+    "lattice_content/items.json",
+    "lattice_content/sourced_blocks.json",
+    "lattice_content/sourced_items.json",
+    "lattice_content/state_blocks.json"
+  ]
+}

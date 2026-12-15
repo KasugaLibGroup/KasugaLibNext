@@ -15,8 +15,8 @@ Register on the render thread, keep the returned registration, and close it when
 longer needed:
 
 ```java
-import lib.kasuga.rendering.output.FrameOutputMode;
-import lib.kasuga.rendering.output.mc.MinecraftFrameOutputs;
+import cn.kycraft.lattice.rendering.output.FrameOutputMode;
+import cn.kycraft.lattice.rendering.output.mc.MinecraftFrameOutputs;
 
 // Shown in both the MC window and the output FBO.
 var capture = MinecraftFrameOutputs.open(FrameOutputMode.MIRROR, frame -> {
@@ -118,8 +118,8 @@ subscription closes.
 ```sh
 ./gradlew :modules:modelling:test :modules:modelling:renderGlTest
 ./gradlew :modules:modelling:runClient \
-  -PkasugaTestFrameOutput=true \
-  -PkasugaClientDirectory=/absolute/path/to/isolated-client-directory
+  -PlatticeTestFrameOutput=true \
+  -PlatticeClientDirectory=/absolute/path/to/isolated-client-directory
 ```
 
 The unit tests cover shared frame identity, single capture, release on the last subscription,

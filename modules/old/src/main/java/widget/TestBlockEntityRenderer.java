@@ -1,8 +1,8 @@
-package lib.kasuga.testing.element;
+package cn.kycraft.lattice.testing.element;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import lib.kasuga.rendering.RenderContext;
-import lib.kasuga.rendering.buffer.StencilMultiBuffer;
+import cn.kycraft.lattice.rendering.RenderContext;
+import cn.kycraft.lattice.rendering.buffer.StencilMultiBuffer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;

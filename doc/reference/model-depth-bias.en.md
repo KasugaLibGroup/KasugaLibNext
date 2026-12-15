@@ -3,7 +3,7 @@
 `ModelInstance` defaults to `DepthBias.NONE`, preserving normal depth testing and occlusion. For models explicitly intended to overlay another surface, set an instance-level policy on the render thread:
 
 ```java
-import lib.kasuga.rendering.models.uml.backend.DepthBias;
+import cn.kycraft.lattice.rendering.models.uml.backend.DepthBias;
 
 instance.setDepthBias(DepthBias.DECAL);
 // Restore normal depth:
@@ -23,7 +23,7 @@ Verification entry:
 ```sh
 ./gradlew :modules:render-core:test :modules:modelling:modelUnitTest --offline
 ./gradlew :modules:modelling:renderGlTest --offline
-./gradlew :modules:modelling:runClient -PkasugaTestModelDepthBias=true --offline
+./gradlew :modules:modelling:runClient -PlatticeTestModelDepthBias=true --offline
 ```
 
 Client verification uses real Minecraft model shaders and an offscreen target, writing the report and screenshots to `debug/model-depth-bias/` in the run directory. Compatibility across platform drivers and with shader packs enabled must be verified separately.

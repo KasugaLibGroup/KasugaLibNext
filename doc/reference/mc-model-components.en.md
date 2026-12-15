@@ -1,6 +1,8 @@
 # Minecraft Model Components v1
 
-The Blockbench editing and preview plugin is maintained in the standalone repository [KasugaLib-BlockBenchPlugin](https://github.com/KasugaLibGroup/KasugaLib-BlockBenchPlugin); the data format and game-side loading behavior described here remain maintained in KasugaLibNext.
+The v1 key below belongs to the standalone Blockbench plugin, not the Minecraft namespace. Use `lattice:` for Lattice resource IDs; keep the model extension key unchanged.
+
+The Blockbench editing and preview plugin is maintained in the standalone repository [KasugaLib-BlockBenchPlugin](https://github.com/KasugaLibGroup/KasugaLib-BlockBenchPlugin); the data format and game-side loading behavior described here remain maintained in Lattice.
 
 Adds a `kasuga_lib` object to existing model JSON files. This object does not replace the base model structure: native geometry, textures, hierarchy, display transforms, animations, and related data are still emitted verbatim by the original codecs. Removing `kasuga_lib` leaves the exact same base model; ordinary readers do not need to understand these components to load static geometry. Specific tools using strict validators that reject unknown fields need to be verified separately for acceptance.
 

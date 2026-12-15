@@ -8,7 +8,7 @@ from ModernUI's UI thread. Each view owns its own preview and can be detached an
 
 ```java
 var view = new ModelPreviewView(context,
-        ResourceLocation.parse("kasuga_lib:models/gltf/maribel.glb"), null);
+        ResourceLocation.parse("lattice:models/gltf/maribel.glb"), null);
 view.setModelView(-0.55f, 0.25f, 1f);
 container.addView(view, new LinearLayout.LayoutParams(360, 260));
 ```

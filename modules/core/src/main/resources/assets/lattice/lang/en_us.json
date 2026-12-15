@@ -1,0 +1,11 @@
+{
+  "itemGroup.lattice": "Lattice",
+
+  "lattice.configuration.title": "Lattice Configs",
+  "lattice.configuration.section.lattice.common.toml": "Lattice Configs",
+  "lattice.configuration.section.lattice.common.toml.title": "Lattice Configs",
+  "lattice.configuration.items": "Item List",
+  "lattice.configuration.logDirtBlock": "Log Dirt Block",
+  "lattice.configuration.magicNumberIntroduction": "Magic Number Text",
+  "lattice.configuration.magicNumber": "Magic Number"
+}

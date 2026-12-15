@@ -27,7 +27,7 @@ If applicable, add screenshots to help explain your problem.
 **Platform (Important):**
  - OS: [e.g. Windows11]
  - Minecraft Version: [e.g. 1.21.1]
- - KasugaLibNext Version: [e.g. 1.0.0]
+ - Lattice Version: [e.g. 1.0.0]
 
 **Other Mods in your context(Optional):**
  - Name: [e.g. Create] -> Version: [e.g. 1.0.0]

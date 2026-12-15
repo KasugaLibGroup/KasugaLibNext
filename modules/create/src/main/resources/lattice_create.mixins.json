@@ -1,0 +1,40 @@
+{
+  "required": true,
+  "package": "cn.kycraft.lattice.create.mixins",
+  "plugin": "cn.kycraft.lattice.create.compat.CreateMixinPlugin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "AbstractContraptionEntityAccessor",
+    "CarriageBogeyAccessor",
+    "CarriageContraptionEntityMixin",
+    "CarriageContraptionMixin",
+    "CarriageDeviceMixin",
+    "CarriageMixin",
+    "EdgeDataMixin",
+    "EntityMixin",
+    "GlobalRailwayManagerMixin",
+    "OrientedContraptionEntityMixin",
+    "SignalPropagatorMixin",
+    "StationBlockEntityMixin",
+    "StationAssemblyAccessor",
+    "TrackGraphAccessor",
+    "TrackGraphMixin",
+    "TrainMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  },
+  "overwrites": {
+    "requireAnnotations": true
+  },
+  "client": [
+    "client.AbstractEntityVisualAccessor",
+    "client.BezierConnectionMixin",
+    "client.CarriageContraptionEntityRendererMixin",
+    "client.CarriageContraptionVisualMixin",
+    "client.ContraptionInteractionShapeMixin",
+    "client.ContraptionSurfaceFogMixin",
+    "client.ModernBezierGirdersMixin",
+    "client.ModernBezierSegmentsMixin"
+  ]
+}

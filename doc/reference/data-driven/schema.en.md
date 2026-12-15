@@ -12,7 +12,7 @@
 
 - registration phase: the phase before mod construction / registry events finish, where object intents are written into `Reg` trees and then into Minecraft registries (such as `BuiltInRegistries.BLOCK`). It completes once and cannot hot reload on `/reload`. On the v2 path (`DataDrivenRegistrationProvider` + `DataDrivenBuildPipeline`), input comes from host-captured immutable `ResourceSnapshot` / `ContentSource` instances (e.g. `SnapshotContentSource`); when no provider is installed, `JsonTreeBuilder.buildForMod` falls back to reading the mod JAR.
 - reload phase: the resource re-read triggered on initial `ResourceManager` attachment and on `/reload`; the source it reads is the active Minecraft pack stack, so data packs can override it (managed `ApprovedResourcePacks` sources are additionally filtered by `ManagedReloadAllowlist`).
-- index file (index manifest): a `.json` under `data/<namespace>/kasuga_lib/data_driven/` that declares only which content files belong to which domain; it contains no registration objects of its own.
+- index file (index manifest): a `.json` under `data/<namespace>/lattice/data_driven/` that declares only which content files belong to which domain; it contains no registration objects of its own.
 
 A mod or source's index files can declare only the registration domain, only the reload domain, or both.
 
@@ -29,11 +29,11 @@ Not covered: the concrete gameplay effect of each `properties` key in the regist
 The index directory is fixed at a **4-segment path**:
 
 ```text
-data/<namespace>/kasuga_lib/data_driven/
+data/<namespace>/lattice/data_driven/
 ```
 
-- Pinned by `JsonTreeBuilder.indexDirectorySegments(modId)`, which returns `{"data", modId, "kasuga_lib", "data_driven"}` (`JsonTreeBuilder.java:766-768`).
-- Note that `kasuga_lib` is a fixed spelling and `data_driven` uses an underscore. Writing `kasuga-lib`, or dropping the `kasuga_lib` level, leads to **silently loading 0 entries**; that risk is pinned by `JsonTreeBuilderIndexPathTest.indexDirectorySegmentsMatchCanonicalLayout()` with `assertArrayEquals`.
+- Pinned by `JsonTreeBuilder.indexDirectorySegments(modId)`, which returns `{"data", modId, "lattice", "data_driven"}` (`JsonTreeBuilder.java:766-768`).
+- Note that `lattice` is a fixed spelling and `data_driven` uses an underscore. Writing `kasuga-lib`, or dropping the `lattice` level, leads to **silently loading 0 entries**; that risk is pinned by `JsonTreeBuilderIndexPathTest.indexDirectorySegmentsMatchCanonicalLayout()` with `assertArrayEquals`.
 - By default, **every** direct child `.json` file in the directory is treated as an index and read in ascending path/filename order (`JsonTreeBuilder.listIndexFiles`, `:783-795`; `ContentSource.indexes()`, `ContentSource.java:37-65`). Subdirectories are not scanned recursively. There is no filename convention; `index.json` is only a habit.
 - In v2 `SnapshotContentSource`, a host can pass `declaredIndexes` to limit which manifest paths are exposed for the current registration scene (for example a parcel root exposing only `parcel.json.indexes`); `null` restores default directory discovery, and an empty collection represents a pure asset/data root with zero manifests. See [api-registration.md](api-registration.en.md) §17.
 - In the legacy entry point, a missing directory only logs DEBUG and does not count as an error (`JsonTreeBuilder.java:83`); in the v2 pipeline, a source with no manifests yields zero definitions and succeeds when there are no blocking errors.
@@ -55,8 +55,8 @@ A legal index declaring both domains:
 ```json
 {
   "on_register": [
-    "kasuga_lib_content/blocks.json",
-    "kasuga_lib_content/groups.json"
+    "lattice_content/blocks.json",
+    "lattice_content/groups.json"
   ],
   "on_reload": [
     "state_machines/panel.json",
@@ -71,7 +71,7 @@ A legal index declaring both domains:
 
 ```json
 {
-  "sources": ["kasuga_lib_content/blocks.json"]
+  "sources": ["lattice_content/blocks.json"]
 }
 ```
 
@@ -430,7 +430,7 @@ Multi-part `model_groups` + `model_by_state` + `facing_yaw` example:
 }
 ```
 
-At runtime, use `/kasuga_proxy list` (`ProxyCommands.java`) to inspect live `ProxyInstance` `stage`, `model`, `parts`, and `mounted` status.
+At runtime, use `/lattice_proxy list` (`ProxyCommands.java`) to inspect live `ProxyInstance` `stage`, `model`, `parts`, and `mounted` status.
 
 ## 3. Duplicate ids, OVERLAY, and claim checks
 
@@ -577,7 +577,7 @@ Reload types are not hardcoded: implement `ReloadHandler<T>` and register it via
 | Duplicate id on the reload side | `:602-610` (WARN log + bucket entry) |
 | Dangling clip reference at reload wrap-up | `FsmReloadHandler.java:105-113` (WARN log + bucket entry) |
 
-- **v2 `DataDrivenBuildPipeline`**: produces structured `BuildDiagnostic` entries (with `Severity.ERROR`/`WARNING`, `Stage`, `Code`, `sourceId`, `ownerId`, `logicalPath`, `jsonPointer`, `handler`, `message`, `suggestion`) stored in `PreparedContent.diagnostics()` and `BuildResult.diagnostics()`. They do **not** write into `Diagnostics` or `/kasuga_data errors` automatically; see [api-diagnostics.md](api-diagnostics.en.md) §19.
+- **v2 `DataDrivenBuildPipeline`**: produces structured `BuildDiagnostic` entries (with `Severity.ERROR`/`WARNING`, `Stage`, `Code`, `sourceId`, `ownerId`, `logicalPath`, `jsonPointer`, `handler`, `message`, `suggestion`) stored in `PreparedContent.diagnostics()` and `BuildResult.diagnostics()`. They do **not** write into `Diagnostics` or `/lattice_data errors` automatically; see [api-diagnostics.md](api-diagnostics.en.md) §19.
 
 ### 5.2 Warnings (warn, no legacy bucket entry / mode-dependent)
 
@@ -593,7 +593,7 @@ In the legacy loader the cases below only log a WARN without entering the error 
 - Legacy registration & reload domain:
   - `JsonTreeBuilder.getLoadingErrors(modId)` / `getLoadingErrorsByMod()` / `getLoadingErrors()` (`JsonTreeBuilder.java:827-859`).
   - `Diagnostics`: `Diagnostics.errors(modId)`, `Diagnostics.errors(Domain, key)`, `Diagnostics.summarize()` (`Diagnostics.java:64-168`).
-  - In-game commands: `/kasuga_data errors [mod]` (`DataDiagnosticsCommands.java`) and `/kasuga_proxy list` (`ProxyCommands.java`).
+  - In-game commands: `/lattice_data errors [mod]` (`DataDiagnosticsCommands.java`) and `/lattice_proxy list` (`ProxyCommands.java`).
 - v2 `DataDrivenBuildPipeline`: inspect `prepared.diagnostics()` / `result.diagnostics()` and `prepared.hasBlockingDiagnostics()`; hosts export or log them directly.
 
 ### 5.4 D9 hint text (content listed under the wrong domain)

@@ -1,0 +1,8 @@
+{
+  "itemGroup.lattice.modelling_test": "Lattice Modelling Tests",
+  "block.lattice.fsm_test_block": "FSM Test Block",
+  "msg.lattice.fan_gear_0": "Fan: off",
+  "msg.lattice.fan_gear_1": "Fan: gear 1",
+  "msg.lattice.fan_gear_2": "Fan: gear 2",
+  "msg.lattice.fan_gear_3": "Fan: gear 3"
+}

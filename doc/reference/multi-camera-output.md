@@ -3,8 +3,8 @@
 ## 最终主画面 WYSIWYG 输出
 
 ```java
-import lib.kasuga.rendering.output.FrameOutputMode;
-import lib.kasuga.rendering.output.mc.MinecraftFrameOutputs;
+import cn.kycraft.lattice.rendering.output.FrameOutputMode;
+import cn.kycraft.lattice.rendering.output.mc.MinecraftFrameOutputs;
 
 var output = MinecraftFrameOutputs.open(FrameOutputMode.MIRROR, frame -> {
     var texture = frame.resource();
@@ -28,9 +28,9 @@ output.close(); // 在渲染线程释放。
 `Minecraft.getInstance().execute(...)` 调度；首次创建需要世界已加载。
 
 ```java
-import lib.kasuga.rendering.output.WorldCameraView;
-import lib.kasuga.rendering.output.camera.CameraRenderSettings;
-import lib.kasuga.rendering.output.mc.MinecraftCameras;
+import cn.kycraft.lattice.rendering.output.WorldCameraView;
+import cn.kycraft.lattice.rendering.output.camera.CameraRenderSettings;
+import cn.kycraft.lattice.rendering.output.mc.MinecraftCameras;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -123,7 +123,7 @@ buffers、目标、camera、资源 getter 指向当前机位，world stage 收�
 
 ## 远处区块与实体
 
-服务端也需安装包含该功能的 KasugaLib；单人集成服务器同样使用协议。
+服务端也需安装包含该功能的 Lattice；单人集成服务器同样使用协议。
 不支持 channel 的服务器会让机位明确失败，不假装加载了远处世界。
 
 服务端按 camera UUID、epoch、维度和中心管理订阅，分批申请 FULL/non-ticking
@@ -207,9 +207,9 @@ context 的线程。该实现是同步 `glReadPixels`，会等待 GPU，适合�
 camera 在渲染线程，磁盘写入在单独线程。调用方应先创建输出目录：
 
 ```java
-import lib.kasuga.rendering.output.WorldCameraView;
-import lib.kasuga.rendering.output.gl.RgbaReadback;
-import lib.kasuga.rendering.output.mc.MinecraftCameras;
+import cn.kycraft.lattice.rendering.output.WorldCameraView;
+import cn.kycraft.lattice.rendering.output.gl.RgbaReadback;
+import cn.kycraft.lattice.rendering.output.mc.MinecraftCameras;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.ArrayBlockingQueue;

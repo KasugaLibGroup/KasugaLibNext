@@ -27,27 +27,27 @@ BLEND 的非 Iris 路径是两次几何子 pass 的 weighted-blended OIT（WBOIT
 `1 - alpha` 乘入 `R16F` revealage。两遍都使用从主 framebuffer 复制的场景深度，只测深度
 而不写深度；最后 fullscreen resolve 计算
 `color = accumulation.rgb / accumulation.a`、`alpha = 1 - revealage`，再以
-straight-alpha source-over 合成回主目标。因此 KasugaLib 的 BLEND 几何在这条路径上
+straight-alpha source-over 合成回主目标。因此 Lattice 的 BLEND 几何在这条路径上
 不依赖远到近提交顺序。
 
 启用 Iris shaderpack 时也使用同一套 accumulation/revealage/resolve 目标，但保留 Iris 的
 `entities_translucent` shader 来产生材质、PBR、光照和雾化后的 straight-alpha 颜色。由于
-无法在不改 shaderpack 的情况下向其 fragment shader 注入 Kasuga 的深度权重，Iris 路径
+无法在不改 shaderpack 的情况下向其 fragment shader 注入 Lattice 的深度权重，Iris 路径
 使用权重为 1 的常权重 WBOIT：RGB 以 `SRC_ALPHA, ONE` 累积，A 以 `ONE, ONE` 累积，
 revealage 仍为 `ZERO, ONE_MINUS_SRC_ALPHA`。Iris 1.8.12 的 translucent entity shader
 自带 0.1 alpha test，低于 MASK 常用的 0.5 cutoff。
 
 Iris 会在每次 `ShaderInstance.apply()` 中绑定 shaderpack gbuffer 并可覆盖 blend state，
-所以 Kasuga 在 apply 后、draw 前重新绑定 OIT attachment，并显式恢复 blend equation、
+所以 Lattice 在 apply 后、draw 前重新绑定 OIT attachment，并显式恢复 blend equation、
 blend factors、color/depth mask。场景深度从 Iris 的 after-translucent default framebuffer
 复制，resolve 也回写同一个 framebuffer；只允许专用的 OIT composite shader 绕过 Iris
 unknown-shader guard，不放宽其他 mod shader 的兼容策略。
 
 ### `IrisOitCompat` 与 `CompatCapability` 回退路径
 
-`OitRenderer` 通过 `IrisOitCompat`（`lib.kasuga.rendering.models.mc.compat.iris.IrisOitCompat`）和
+`OitRenderer` 通过 `IrisOitCompat`（`cn.kycraft.lattice.rendering.models.mc.compat.iris.IrisOitCompat`）和
 `IrisCompat` 调用隔离模块 [modules/iris-compat](iris-compat.md) 中的 `IrisWorldFramebuffer`。
-后者在 `CompatCapability<BooleanSupplier>`（`lib.kasuga.core.compat.CompatCapability`）中探测并链接
+后者在 `CompatCapability<BooleanSupplier>`（`cn.kycraft.lattice.core.compat.CompatCapability`）中探测并链接
 `Iris::getPipelineManager`、`PipelineManager::getPipelineNullable`、`IrisRenderingPipeline::bindDefault`
 以及 `IrisApi.getInstance()::isRenderingShadowPass` 的精确描述符。
 
@@ -63,11 +63,11 @@ sorted fallback 报告为 WBOIT）：
 
 降级时 `IrisOitCompat.reportFallback(reason, cause)` 会在渲染线程去重记录警告日志（包含当前
 `iris` 与 `sodium` 版本），并弹出一次客户端 `SystemToast`
-（`kasuga_lib.oit.fallback.title` / `kasuga_lib.oit.fallback.iris`）。
+（`lattice.oit.fallback.title` / `lattice.oit.fallback.iris`）。
 
 WBOIT 是近似算法，不是精确的任意层 source-over，也不把 vanilla 水面或 shaderpack
 的透明片元纳入同一个 OIT 方程；当前阶段仍是 `AFTER_TRANSLUCENT_BLOCKS`，所以它的
-作用域是“KasugaLib BLEND 层叠加到已经完成的场景”。Iris OIT 只 resolve 主颜色；
+作用域是“Lattice BLEND 层叠加到已经完成的场景”。Iris OIT 只 resolve 主颜色；
 依赖自定义额外 gbuffer 通道表达透明材质的 shaderpack 仍可能需要 pack 专用集成。
 
 MASK 的材质 `alphaCutoff` 与 BLEND 的 `1/255` 近零工作 cutoff 是两个独立概念：前者
@@ -75,7 +75,7 @@ MASK 的材质 `alphaCutoff` 与 BLEND 的 `1/255` 近零工作 cutoff 是两个
 
 ## 可视化验收场景（contentTesting）
 
-开发客户端中可以用 `/ksglib debug oit` 启用固定相机相对的
+开发客户端中可以用 `/lattice debug oit` 启用固定相机相对的
 `OITVisualTestScene`。场景将画面分成 A-F 六个区域：
 
 | 区域 | 验证内容 |
@@ -95,15 +95,15 @@ HUD 会显示实际路径；因此 Iris、能力不足或 OIT 失败时不会误
 可用命令：
 
 ```text
-/ksglib debug oit
-/ksglib debug oit mode oit|sorted
-/ksglib debug oit order auto|normal|reverse|rotate|shuffle
-/ksglib debug oit buffer final|accum_rgb|accum_weight|revealage|depth
+/lattice debug oit
+/lattice debug oit mode oit|sorted
+/lattice debug oit order auto|normal|reverse|rotate|shuffle
+/lattice debug oit buffer final|accum_rgb|accum_weight|revealage|depth
 ```
 
-`/ksglib debug oit capture` 会依次保存
+`/lattice debug oit capture` 会依次保存
 `oit_normal.png`、`oit_reverse.png`、`sorted_normal.png`、`sorted_reverse.png`
-到开发客户端的 `screenshots/kasuga_oit_visual/`，并计算
+到开发客户端的 `screenshots/lattice_oit_visual/`，并计算
 
 ```text
 E_oit = mean(abs(oit_normal - oit_reverse))

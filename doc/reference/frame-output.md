@@ -13,8 +13,8 @@ pass 中修改相机或截获其他内部 FBO。这是最终画面的 WYSIWYG �
 在渲染线程注册，保存返回的 registration，并在不需要输出时关闭：
 
 ```java
-import lib.kasuga.rendering.output.FrameOutputMode;
-import lib.kasuga.rendering.output.mc.MinecraftFrameOutputs;
+import cn.kycraft.lattice.rendering.output.FrameOutputMode;
+import cn.kycraft.lattice.rendering.output.mc.MinecraftFrameOutputs;
 
 // 同时显示在 MC 窗口与输出 FBO。
 var capture = MinecraftFrameOutputs.open(FrameOutputMode.MIRROR, frame -> {
@@ -102,8 +102,8 @@ router 按 view 拥有完成画面的共享颜色目标；关闭消费者仅取�
 ```sh
 ./gradlew :modules:modelling:test :modules:modelling:renderGlTest
 ./gradlew :modules:modelling:runClient \
-  -PkasugaTestFrameOutput=true \
-  -PkasugaClientDirectory=/absolute/path/to/isolated-client-directory
+  -PlatticeTestFrameOutput=true \
+  -PlatticeClientDirectory=/absolute/path/to/isolated-client-directory
 ```
 
 单测覆盖共享帧身份、单次捕获、最后订阅释放、回调内替换、view 隔离、

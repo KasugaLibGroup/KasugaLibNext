@@ -157,7 +157,7 @@ public final class ContentStructure {
 
 ### 8.8 HandlerCapability, DefinitionKey, and RegistryClaim
 
-Located in `lib.kasuga.registration.data_driven.pipeline`, these types define v2 capability checks, selection, and cross-source registry claims:
+Located in `cn.kycraft.lattice.registration.data_driven.pipeline`, these types define v2 capability checks, selection, and cross-source registry claims:
 
 #### HandlerCapability (`pipeline/HandlerCapability.java:6-26`)
 
@@ -295,7 +295,7 @@ Key behavioral contracts:
 
 ### 10.1 FactoryRegistry
 
-`modules/core/src/main/java/lib/kasuga/registration/factory/FactoryRegistry.java:15-121`. Data-driven handlers look up factories here by the JSON `type` field.
+`modules/core/src/main/java/cn/kycraft/lattice/registration/factory/FactoryRegistry.java:15-121`. Data-driven handlers look up factories here by the JSON `type` field.
 
 ```java
 public interface BlockFactory       { Reg<?, Block> create(String id, @Nullable JsonObject params); } // :18
@@ -320,7 +320,7 @@ public static GenericFactory getGeneric(String type);                           
 public static boolean containsGeneric(String type);                                                  // :118
 ```
 
-To accept JSON `state_properties`, a block factory must implement `lib.kasuga.registration.data_driven.state.StatefulBlockFactory` (extending `BlockFactory` with `create(String id, @Nullable JsonObject params, StatePropertySet properties)`, `StatefulBlockFactory.java:10-19`).
+To accept JSON `state_properties`, a block factory must implement `cn.kycraft.lattice.registration.data_driven.state.StatefulBlockFactory` (extending `BlockFactory` with `create(String id, @Nullable JsonObject params, StatePropertySet properties)`, `StatefulBlockFactory.java:10-19`).
 
 - Backed by `ConcurrentHashMap`; duplicate registrations silently overwrite.
 - `createsBlockItem`: the 2-arg `register(type, factory)` sets `false`; only `true` causes `BlockTypeHandler.claims` to emit a companion `minecraft:item` claim.

@@ -1,6 +1,6 @@
-package lib.kasuga.widget.dom;
+package cn.kycraft.lattice.widget.dom;
 
-import lib.kasuga.widget.dom.style.ApplicableStyle;
+import cn.kycraft.lattice.widget.dom.style.ApplicableStyle;
 import org.jetbrains.annotations.NotNull;
 
 public interface DomStyleType<T, R> extends ApplicableStyle<T, R, DomElement> {

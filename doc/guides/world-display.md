@@ -47,7 +47,7 @@ viewer 支持旋转、平移、缩放、重置与点击方块检查，面板按�
 目标可通过 `proxySession()` 暴露现有 proxy 命令、生命周期和 revision 接口。
 
 本地导入 UI 是 `BlueprintImportScreen(WorldMount, returnAction)`。
-开发客户端 `/kasuga_model_preview import` 或预览选择器中的“导入蓝图”打开它。
+开发客户端 `/lattice_model_preview import` 或预览选择器中的“导入蓝图”打开它。
 输入任意本地路径后可选择 viewer 或世界+panel；输入文件只读，失败显示原因并保留旧世界显示。
 默认世界摆放距离在现有 UIBackend 的 5 格触达范围内；也可通过世界 UI 指针模式操作面板。
 Create 工厂检查入口的“Animation + counts / 分层统计”打开相同的通用控制面板。
@@ -64,9 +64,9 @@ Sponge schema 参考 [官方 v2/v3 规范](https://github.com/SpongePowered/Sche
 ```sh
 ./gradlew :modules:modelling:test --tests '*WorldDisplayTest' --tests '*LayeredModelSourceTest'
 ./gradlew :modules:modelling:runClientHeadless \
-  -PkasugaClientDirectory=run/disposable-display-test \
-  -PkasugaQuickPlayWorld=display-test -PkasugaTestWorldDisplay=true \
-  -PkasugaWorldDisplayOutput=build/world-display-client
+  -PlatticeClientDirectory=run/disposable-display-test \
+  -PlatticeQuickPlayWorld=display-test -PlatticeTestWorldDisplay=true \
+  -PlatticeWorldDisplayOutput=build/world-display-client
 ```
 
 真实客户端 smoke 在独立测试存档中验证文件导入、逐层统计、真实 panel 按钮、暂停 RGBA 不变、

@@ -4,7 +4,7 @@
 
 `diagnostics/Diagnostics.java` is the unified diagnostics facade shared by the v1 registration path and the reload domain. Errors are addressed along two dimensions that never mix:
 
-> **v1/reload buckets vs. v2 `BuildDiagnostic`**: `Diagnostics` backs v1 `JsonTreeBuilder` and `ReloadOrchestrator` / `FsmReloadHandler` (and is surfaced by `/kasuga_data errors`). The v2 multi-source `DataDrivenBuildPipeline` instead returns structured `List<BuildDiagnostic>` values on `PreparedContent.diagnostics()` and `BuildResult.diagnostics()` (see section 19), and **does not** write into `Diagnostics`.
+> **v1/reload buckets vs. v2 `BuildDiagnostic`**: `Diagnostics` backs v1 `JsonTreeBuilder` and `ReloadOrchestrator` / `FsmReloadHandler` (and is surfaced by `/lattice_data errors`). The v2 multi-source `DataDrivenBuildPipeline` instead returns structured `List<BuildDiagnostic>` values on `PreparedContent.diagnostics()` and `BuildResult.diagnostics()` (see section 19), and **does not** write into `Diagnostics`.
 
 ### 6.1 Dimensions
 
@@ -63,23 +63,23 @@ One line per non-empty bucket: mod buckets format as `<mod>: N error(s)`; source
 
 Reload-domain errors go to the **domain/source-key dimension** (`Domain.RELOAD_DATA`) keyed by the namespace owning the file. `ReloadOrchestrator.reportError` (`:617-627`) and handler reporters (`FsmReloadHandler.java:118-130`) call `Diagnostics.report(Domain.RELOAD_DATA, namespace, ...)`. v1 registration errors go to the mod dimension. Labels come from `Diagnostics.bucketLabel` (`:166`): `[<mod>] <error>` vs. `[RELOAD_DATA[<namespace>]] <error>`. The reload dimension is cleared at the start of every `runCycle` (`Diagnostics.clear(Domain.RELOAD_DATA)`, `ReloadOrchestrator.java:208`).
 
-## 7. The /kasuga_data errors Command
+## 7. The /lattice_data errors Command
 
-`DataDiagnosticsCommands.java` exposes the `Diagnostics` facade in-game (see 19.2 for `/kasuga_proxy list`).
+`DataDiagnosticsCommands.java` exposes the `Diagnostics` facade in-game (see 19.2 for `/lattice_proxy list`).
 
 ```java
-public static LiteralArgumentBuilder<CommandSourceStack> kasugaDataCommand()   // DataDiagnosticsCommands.java:45
+public static LiteralArgumentBuilder<CommandSourceStack> latticeDataCommand()   // DataDiagnosticsCommands.java:45
 ```
 
 Command syntax:
 
-- `/kasuga_data errors` (`printSummary`, `:63`): prints the per-bucket `Diagnostics.summarize()` summary covering both dimensions, or `Kasuga data: no loading errors recorded` when clean.
-- `/kasuga_data errors <mod>` (`printMod`, `:81`): lists both the mod dimension (`[<mod>] <throwable>`) and the `RELOAD_DATA[<mod>]` source dimension (`[RELOAD_DATA[<mod>]] <throwable>`), or `Kasuga data: no loading errors for '<mod>'`.
+- `/lattice_data errors` (`printSummary`, `:63`): prints the per-bucket `Diagnostics.summarize()` summary covering both dimensions, or `Lattice data: no loading errors recorded` when clean.
+- `/lattice_data errors <mod>` (`printMod`, `:81`): lists both the mod dimension (`[<mod>] <throwable>`) and the `RELOAD_DATA[<mod>]` source dimension (`[RELOAD_DATA[<mod>]] <throwable>`), or `Lattice data: no loading errors for '<mod>'`.
 
 Constraints and registration:
 
 - Requires permission level 2 (`requires(source -> source.hasPermission(2))`, `:47`).
-- `kasugaDataCommand()` has no dispatcher or event dependency, allowing pure unit tests to verify command shape.
+- `latticeDataCommand()` has no dispatcher or event dependency, allowing pure unit tests to verify command shape.
 - Auto-registered on COMMON via `@EventBusSubscriber` (`:31`) and `onRegisterCommands` (`:57`); returns the number of printed lines.
 
 ## 12. Error Classification (v1 Registration Buckets and Reload Domain)
@@ -166,17 +166,17 @@ All 25 `BuildDiagnostic.Code` constants grouped by `Stage`:
 | `CLAIMS` | `CLAIM_CONFLICT`, `CLAIM_FAILED` | Two definitions competing for the same `(registry, id)`, collision with `reservedRegistryClaims`, or `TypeHandler.claims` exception |
 | `APPLY` / `FINALIZE` | `APPLY_FAILED`, `FINALIZER_FAILED` | Runtime exception thrown by `apply` or `BuildFinalizer.afterBuild` (also transitioning `BuildResult.status()` to `Status.FAILED`) |
 
-### 19.2 `/kasuga_proxy list` and `ProxyDebug`
+### 19.2 `/lattice_proxy list` and `ProxyDebug`
 
 For runtime inspection of proxy-rendered hosts (including `proxy_model` / `proxy_model_be`), `modules/modelling` exposes:
 
-- **In-game command `/kasuga_proxy list`** (`ProxyCommands.java:40-76`, auto-registered via `@EventBusSubscriber` on both sides):
+- **In-game command `/lattice_proxy list`** (`ProxyCommands.java:40-76`, auto-registered via `@EventBusSubscriber` on both sides):
   - **Permission level 0** (`source.hasPermission(0)` — usable in dev worlds without cheats).
   - Prints `[proxy] instances=N live=L mounted=M`, followed by up to 64 (`MAX_LINES`) `ProxyInstance.describe()` lines (`ProxyInstance.java:410-420`):
     ```text
     <identity|<unresolved>> side=client|server|? element=<class> stage=NEW|LIVE|FAILED|RELEASED machine=<id> model=<loc> [parts=M/T] mounted=<bool> lastTick=never|<gameTime>
     ```
   - Field interpretation: `NEW` = not yet ticked, `FAILED` = `ElementProxy#configure` returned `null` or threw, `LIVE` with `mounted=false` = client-side model publishing or loader rejection, `lastTick=never` = proxy is not being ticked.
-- **Verbose tracing flag `-Dkasuga.proxy.debug=true`** (`ProxyDebug.java:20-49`): `[proxy]` trace lines normally emit at DEBUG (`logs/debug.log`); setting `ProxyDebug.PROPERTY` promotes them to INFO (`latest.log` and console).
+- **Verbose tracing flag `-Dlattice.proxy.debug=true`** (`ProxyDebug.java:20-49`): `[proxy]` trace lines normally emit at DEBUG (`logs/debug.log`); setting `ProxyDebug.PROPERTY` promotes them to INFO (`latest.log` and console).
 
 > Other pages in the data-driven section: [Registration API](api-registration.md) · [Extension API](api-extension.md) · [Diagnostics API](api-diagnostics.md) · [Reload API](api-reload.md) · [Schema Reference](schema.md) · [Block State Properties](block-state-properties.md) · [Section index](README.md)

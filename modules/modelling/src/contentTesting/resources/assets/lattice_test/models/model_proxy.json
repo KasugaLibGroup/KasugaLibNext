@@ -1,0 +1,5 @@
+{
+  "lattice_test": [
+    "models/fsm/test_cube.obj"
+  ]
+}

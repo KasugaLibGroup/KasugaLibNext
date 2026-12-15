@@ -1,7 +1,7 @@
 # Minecraft structures and Create model previews
 
-`lib.kasuga.rendering.models.mc.scene.MinecraftModelSource` is the common display contract for
-Minecraft content and Kasuga models. Pass a source to `GuiModelPreview`, then use
+`cn.kycraft.lattice.rendering.models.mc.scene.MinecraftModelSource` is the common display contract for
+Minecraft content and Lattice models. Pass a source to `GuiModelPreview`, then use
 `ModelPreviewWidget`, LDLib2's `ModelPreviewElement`, or a `UIBackend` world panel. Contents are
 drawn to an independent transparent depth canvas and are never placed in the game world.
 
@@ -54,7 +54,7 @@ display transforms, as well as layer explosion spacing, do not affect it. Empty 
 `Optional.empty()`. The result describes the outermost non-air blocks rather than a file's declared
 size.
 
-Create factories live in the optional `modules/create`, in `lib.kasuga.create.client.model`.
+Create factories live in the optional `modules/create`, in `cn.kycraft.lattice.create.client.model`.
 The common modelling module does not link Create classes. Assembled structures reuse
 `ContraptionRenderInfo` and `SchematicRenderer`; actors use `MovementBehaviour.renderInContraption`.
 Layered geometry and block entities use native renderers, with actors following their block's layer.
@@ -94,7 +94,7 @@ replace the key when geometry changes. The default `null` preserves live per-fra
 var combined = MinecraftModelSources.compose(
         new MinecraftModelSources.Placement(structure, new Matrix4f()),
         new MinecraftModelSources.Placement(
-                MinecraftModelSources.model(() -> alreadyLoadedKasugaModel),
+                MinecraftModelSources.model(() -> alreadyLoadedLatticeModel),
                 new Matrix4f().translate(2, 1, 0).scale(.5f)));
 var preview = new GuiModelPreview(combined);
 ```
@@ -130,10 +130,10 @@ To follow a Create contraption, use `scene.add(source, CreateSceneHosts.contrapt
 see [Scenes and UI on moving structures](moving-scene-hosts.md) for shared model/UI placement.
 Positions are world coordinates: the model stays fixed as players walk around it. `Entry.position`
 moves it, `transform` sets local rotation/scale, and `visible(false)` hides it. Use the render thread.
-Development examples live in `test.kasuga.modelling.demo.preview` and `test.kasuga.create.demo.preview`.
-`/kasuga_model_preview` opens the UI/world selector; `/kasuga_create_gallery` opens the floating
-Create rig with creative flight, and `/kasuga_create_gallery stop` restores the original player state.
-See the [gallery example](../../modules/create/src/contentTesting/java/test/kasuga/create/demo/preview/README.md).
+Development examples live in `test.lattice.modelling.demo.preview` and `test.lattice.create.demo.preview`.
+`/lattice_model_preview` opens the UI/world selector; `/lattice_create_gallery` opens the floating
+Create rig with creative flight, and `/lattice_create_gallery stop` restores the original player state.
+See the [gallery example](../../modules/create/src/contentTesting/java/test/lattice/create/demo/preview/README.md).
 
 `preview.pick(u, v)` takes top-left viewport fractions and inspects the latest displayed snapshot.
 `scene.pick(from, to, partialTick)` takes a world-space ray. Hits contain the source `BlockState`,
@@ -147,18 +147,18 @@ model with its current layout retained.
 The `Rig / Windmill` button switches to a real windmill assembled and ticked by Create's native
 bearing. Its `ControlledContraptionEntity` keeps driving rotation in assembled, isolated-layer and
 exploded modes; the display adapter reads the entity without ticking or changing it.
-With `-PkasugaPreviewSchematic=...`, click **Inspect** beside the factory entry for the same world
-inspection panel, or use `/kasuga_create_gallery factory` or the panel's **Factory** button.
+With `-PlatticePreviewSchematic=...`, click **Inspect** beside the factory entry for the same world
+inspection panel, or use `/lattice_create_gallery factory` or the panel's **Factory** button.
 The factory retains layers, explosion, scale, reset, I to reopen controls and block information.
 
 ```bash
-./gradlew :modules:modelling:modelUnitTest --tests 'lib.kasuga.rendering.models.mc.scene.*'
-./gradlew :modules:modelling:test --tests 'lib.kasuga.rendering.models.mc.scene.SchematicImportTest'
+./gradlew :modules:modelling:modelUnitTest --tests 'cn.kycraft.lattice.rendering.models.mc.scene.*'
+./gradlew :modules:modelling:test --tests 'cn.kycraft.lattice.rendering.models.mc.scene.SchematicImportTest'
 ./gradlew :modules:create:compileJava :modules:create:compileContentTestingJava
-./gradlew :modules:modelling:runClientHeadless -PkasugaTestMinecraftPreview=true \
-  -PkasugaClientDirectory=/absolute/path/to/isolated-client -PkasugaQuickPlayWorld=fixture
-./gradlew :modules:create:runClientHeadless -PkasugaTestMinecraftPreview=true \
-  -PkasugaClientDirectory=/absolute/path/to/isolated-create-client -PkasugaQuickPlayWorld=fixture
+./gradlew :modules:modelling:runClientHeadless -PlatticeTestMinecraftPreview=true \
+  -PlatticeClientDirectory=/absolute/path/to/isolated-client -PlatticeQuickPlayWorld=fixture
+./gradlew :modules:create:runClientHeadless -PlatticeTestMinecraftPreview=true \
+  -PlatticeClientDirectory=/absolute/path/to/isolated-create-client -PlatticeQuickPlayWorld=fixture
 ```
 
 Client acceptance reads actual RGBA, drives layer/explosion controls and rotation/pan/zoom/reset
@@ -170,8 +170,8 @@ directory. Compilation and import tests do not establish pixel or interaction co
 For a visible client that stays open for manual testing:
 
 ```bash
-./gradlew :modules:create:runClient -PkasugaMinecraftPreviewInteractive=true \
-  -PkasugaClientDirectory=/absolute/path/to/isolated-create-client -PkasugaQuickPlayWorld=fixture
+./gradlew :modules:create:runClient -PlatticeMinecraftPreviewInteractive=true \
+  -PlatticeClientDirectory=/absolute/path/to/isolated-create-client -PlatticeQuickPlayWorld=fixture
 ```
 
 The source selector opens once after the world loads. Esc returns from a preview to the selector,

@@ -4,7 +4,7 @@
 对于明确需要覆盖在另一张表面上的模型，可以在渲染线程设置实例级策略：
 
 ```java
-import lib.kasuga.rendering.models.uml.backend.DepthBias;
+import cn.kycraft.lattice.rendering.models.uml.backend.DepthBias;
 
 instance.setDepthBias(DepthBias.DECAL);
 // 恢复正常深度：
@@ -32,7 +32,7 @@ factor 和 units。普通绘制、CPU/GPU 蒙皮、全局批处理和模型透�
 ```sh
 ./gradlew :modules:render-core:test :modules:modelling:modelUnitTest --offline
 ./gradlew :modules:modelling:renderGlTest --offline
-./gradlew :modules:modelling:runClient -PkasugaTestModelDepthBias=true --offline
+./gradlew :modules:modelling:runClient -PlatticeTestModelDepthBias=true --offline
 ```
 
 客户端验证使用真实 Minecraft 模型 shader 和离屏目标，报告及截图写入运行目录的

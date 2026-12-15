@@ -3,7 +3,7 @@ if (typeof ServerGame !== 'undefined') {
 }
 
 function startGame() {
-  const timer = require('kasuga:timer').default
+  const timer = require('lattice:timer').default
   const { build } = require('./layout')
   const { shaft } = require('./shaft')
   const { lift } = require('./lift')
@@ -213,11 +213,11 @@ function startGame() {
       dust(position, point < 4 ? 1.2 : 0.75, [0.012, 0.012, 0.012], 1)
     }
     dust(start, 0.9, [0.07, 0.06, 0.07], 7)
-    sound(operations, player, 'kasuga_lib:energy_pulse', 0.82, orange ? 0.85 : 1.15)
+    sound(operations, player, 'lattice:energy_pulse', 0.82, orange ? 0.85 : 1.15)
     if (target) {
       const [nx, nz] = panels[target].face
       dust([end[0] + nx * 0.1, end[1], end[2] + nz * 0.1], 1.6, [0.14, 0.32, 0.14], 24)
-      sound(operations, player, 'kasuga_lib:energy_latch', 0.65, orange ? 0.92 : 1.14)
+      sound(operations, player, 'lattice:energy_latch', 0.65, orange ? 0.92 : 1.14)
     } else if (player.hitPosition) {
       const impact = end.map((value, axis) => value - player.look[axis] * 0.15)
       dust(impact, 0.7, [0.15, 0.15, 0.15], 9)

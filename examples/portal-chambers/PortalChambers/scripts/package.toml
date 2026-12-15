@@ -1,5 +1,5 @@
-name = "@kasuga/portal-chambers"
-engine = "kasuga_lib_javet:javet"
+name = "@lattice/portal-chambers"
+engine = "lattice_javet:javet"
 version = "1.0.0"
 
 [entry]

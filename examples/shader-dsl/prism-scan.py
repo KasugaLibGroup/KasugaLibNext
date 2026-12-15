@@ -8,9 +8,9 @@ from jpype import JClass, JFloat, JProxy
 
 output = Path(sys.argv[1]).resolve()
 jpype.startJVM(classpath=(output / "jvm-classpath.txt").read_text().split(os.pathsep))
-Shader = JClass("lib.kasuga.shader.ShaderProgram")
-Parameter = JClass("lib.kasuga.shader.ShaderParameter")
-Export = JClass("lib.kasuga.shader.showcase.ShowcaseExport")
+Shader = JClass("cn.kycraft.lattice.shader.ShaderProgram")
+Parameter = JClass("cn.kycraft.lattice.shader.ShaderParameter")
+Export = JClass("cn.kycraft.lattice.shader.showcase.ShowcaseExport")
 JavaPath = JClass("java.nio.file.Path")
 
 

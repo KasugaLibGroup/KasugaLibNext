@@ -1,6 +1,6 @@
 # Formula Module
 
-`modules/formula` is KasugaLib's general-purpose expression engine: arithmetic (`compute`) plus boolean logic (`logic`), with namespace-scoped variable and function registration. It is a **pure JVM library with zero Minecraft dependencies** — it does not touch the game, so it can be consumed by `modelling`, `core`, `scripting`, or any other module.
+`modules/formula` is Lattice's general-purpose expression engine: arithmetic (`compute`) plus boolean logic (`logic`), with namespace-scoped variable and function registration. It is a **pure JVM library with zero Minecraft dependencies** — it does not touch the game, so it can be consumed by `modelling`, `core`, `scripting`, or any other module.
 
 The engine was migrated from the 1.0 Forge external artifact `Mixed-Arithmetic-Logic-Interpreter` and is the expression layer behind Blockbench `data_points` (e.g. `"time * 360"`, `"math.sin(time * 180) * 30"`, `query.anim_time * 45`) and future FSM conditions.
 
@@ -13,9 +13,9 @@ The engine was migrated from the 1.0 Forge external artifact `Mixed-Arithmetic-L
 ## Quick Start
 
 ```java
-import lib.kasuga.formula.Code;
-import lib.kasuga.formula.compute.data.Namespace;
-import lib.kasuga.formula.compute.infrastructure.Formula;
+import cn.kycraft.lattice.formula.Code;
+import cn.kycraft.lattice.formula.compute.data.Namespace;
+import cn.kycraft.lattice.formula.compute.infrastructure.Formula;
 
 // A fresh namespace inherits every built-in function and constant from the root.
 Namespace ns = new Namespace(Code.ROOT_NAMESPACE);
@@ -129,7 +129,7 @@ Run from the repository root:
 To run one test class:
 
 ```powershell
-.\gradlew.bat :modules:formula:test --tests lib.kasuga.formula.FormulaComputeTest
+.\gradlew.bat :modules:formula:test --tests cn.kycraft.lattice.formula.FormulaComputeTest
 ```
 
 The unit tests cover operator precedence (including `%` sharing `* /` precedence), `**` power, unary minus, function nesting, variable assignment/reassignment, dotted names, no-space symbol operators, word-operator spacing, and the chained-comparison error.
@@ -138,12 +138,12 @@ The unit tests cover operator precedence (including `%` sharing `* /` precedence
 
 | Area | Source |
 | --- | --- |
-| Static facade and built-in functions | `modules/formula/src/main/java/lib/kasuga/formula/Code.java` |
-| Symbol table | `modules/formula/src/main/java/lib/kasuga/formula/compute/data/Namespace.java` |
-| Arithmetic line parser / evaluator | `modules/formula/src/main/java/lib/kasuga/formula/compute/data/Line.java` |
-| Numeric / operator / variable atoms | `modules/formula/src/main/java/lib/kasuga/formula/compute/data/{Numeric,Operational,Variable}.java` |
-| Function family | `modules/formula/src/main/java/lib/kasuga/formula/compute/data/functions/` |
-| Logic line parser / evaluator | `modules/formula/src/main/java/lib/kasuga/formula/logic/data/LogicalLine.java` |
-| Logic atoms and operators | `modules/formula/src/main/java/lib/kasuga/formula/logic/{data,operations}/` |
-| Exceptions | `modules/formula/src/main/java/lib/kasuga/formula/compute/exceptions/` |
-| Unit tests | `modules/formula/src/test/java/lib/kasuga/formula/` |
+| Static facade and built-in functions | `modules/formula/src/main/java/cn/kycraft/lattice/formula/Code.java` |
+| Symbol table | `modules/formula/src/main/java/cn/kycraft/lattice/formula/compute/data/Namespace.java` |
+| Arithmetic line parser / evaluator | `modules/formula/src/main/java/cn/kycraft/lattice/formula/compute/data/Line.java` |
+| Numeric / operator / variable atoms | `modules/formula/src/main/java/cn/kycraft/lattice/formula/compute/data/{Numeric,Operational,Variable}.java` |
+| Function family | `modules/formula/src/main/java/cn/kycraft/lattice/formula/compute/data/functions/` |
+| Logic line parser / evaluator | `modules/formula/src/main/java/cn/kycraft/lattice/formula/logic/data/LogicalLine.java` |
+| Logic atoms and operators | `modules/formula/src/main/java/cn/kycraft/lattice/formula/logic/{data,operations}/` |
+| Exceptions | `modules/formula/src/main/java/cn/kycraft/lattice/formula/compute/exceptions/` |
+| Unit tests | `modules/formula/src/test/java/cn/kycraft/lattice/formula/` |

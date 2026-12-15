@@ -14,13 +14,13 @@ The website features Dustlight and Gravity Reversal at 1080p and 30 fps.
 
 ```bash
 scripts/run-headless-client.sh \
-  -PkasugaFilm=dustlight,gravity \
-  -PkasugaRendererMods=false \
-  -PkasugaClientDirectory=/absolute/path/to/isolated/game \
-  -PkasugaFilmShaderpack=shaderpacks/ComplementaryUnbound_r5.9.3.zip
+  -PlatticeFilm=dustlight,gravity \
+  -PlatticeRendererMods=false \
+  -PlatticeClientDirectory=/absolute/path/to/isolated/game \
+  -PlatticeFilmShaderpack=shaderpacks/ComplementaryUnbound_r5.9.3.zip
 ```
 
-`-PkasugaFilm` accepts `all` or a comma-separated list of ids. The client creates its own
+`-PlatticeFilm` accepts `all` or a comma-separated list of ids. The client creates its own
 single-player world with the `film-stage` name prefix, then enters each film's disposable
 dimension in turn. Install compatible Iris and Sodium JARs in the isolated client's `mods/`
 directory and place the shader pack in `shaderpacks/`. The website footage uses Iris 1.8.12,
@@ -35,19 +35,19 @@ Output:
 <gameDirectory>/debug/films/homecoming.mp4
 ```
 
-`ffmpeg` must be on the machine (`-PkasugaFilmFfmpeg=/path/to/ffmpeg` overrides it). Frames are
+`ffmpeg` must be on the machine (`-PlatticeFilmFfmpeg=/path/to/ffmpeg` overrides it). Frames are
 encoded as H.264 with `-crf 16 -preset slow`.
 
 ### Switches
 
 | Gradle property | System property | Meaning |
 | --- | --- | --- |
-| `kasugaFilm` | `kasuga.film` | Film selection, `all` or comma-separated |
-| `kasugaFilmPreview` | `kasuga.film.preview` | Sample the start, middle, and end into a `-preview.mp4` |
-| `kasugaFilmQuit` | `kasuga.film.quit` | Exit the game after the last film, default `true` |
-| `kasugaFilmWorld` | `kasuga.film.world` | Base name of the host world, default `film-stage` |
-| `kasugaFilmShaderpack` | `kasuga.film.shaderpack` | Third-party shader pack for the camera (zip or directory) |
-| `kasugaFilmFfmpeg` | `kasuga.film.ffmpeg` | ffmpeg executable |
+| `latticeFilm` | `lattice.film` | Film selection, `all` or comma-separated |
+| `latticeFilmPreview` | `lattice.film.preview` | Sample the start, middle, and end into a `-preview.mp4` |
+| `latticeFilmQuit` | `lattice.film.quit` | Exit the game after the last film, default `true` |
+| `latticeFilmWorld` | `lattice.film.world` | Base name of the host world, default `film-stage` |
+| `latticeFilmShaderpack` | `lattice.film.shaderpack` | Third-party shader pack for the camera (zip or directory) |
+| `latticeFilmFfmpeg` | `lattice.film.ffmpeg` | ffmpeg executable |
 
 A shader pack path may be absolute or relative to the game directory. Capture fails if the
 specified path does not exist. Omit the property to use the vanilla camera pipeline.

@@ -1,7 +1,7 @@
-package lib.kasuga.widget.dom.style;
+package cn.kycraft.lattice.widget.dom.style;
 
 import com.google.common.collect.ImmutableSet;
-import lib.kasuga.widget.dom.tree.Element;
+import cn.kycraft.lattice.widget.dom.tree.Element;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.*;

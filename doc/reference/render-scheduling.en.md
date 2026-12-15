@@ -44,7 +44,7 @@ A state machine is attached through the handle in three forms:
 
 ```java
 // ① Local data-driven: built from a definition id; the logic side ticks the bound object
-var binding = handle.attachLocalStateMachine(Id.of("kasuga_lib", "door"));
+var binding = handle.attachLocalStateMachine(Id.of("lattice", "door"));
 if (binding != null) {
     binding.machine().mutableVars().set(OPEN, true);  // the logic side triggers the transition
     binding.tick();                                   // call from the BE/Entity game tick
@@ -110,7 +110,7 @@ public class MyEntityRenderer extends UmlModelEntityRenderer<MyEntity> {
     public MyEntityRenderer(EntityRendererProvider.Context ctx) { super(ctx); }
 
     @Override protected ModelInstance resolveModel(MyEntity entity) {
-        return entity.getKasugaModel();   // the instance held by the host
+        return entity.getLatticeModel();   // the instance held by the host
     }
 
     @Override protected ResourceLocation modelTexture(MyEntity entity) {
@@ -131,7 +131,7 @@ outside it; `render()` is called only when both pass.
 ```java
 BlockEntityRenderers.register(MY_BE_TYPE,
         context -> new UmlBlockEntityRenderer<>(context,
-                be -> be.getKasugaRender().getModelInstance("main")));
+                be -> be.getLatticeRender().getModelInstance("main")));
 ```
 
 Mount in `VANILLA_RENDERER` mode here as well. `getViewDistance` can be adjusted at construction time.
@@ -161,7 +161,7 @@ scheduling should land in an Entity / BlockEntity renderer or under explicit MAN
 vanilla pass: entities + block entities
   └─ EntityRenderer.render / BER.render
        └─ ModelRenderScheduler.markRenderedThisFrame(instance)
-kasuga pipelines:
+lattice pipelines:
   └─ AFTER_ENTITIES (priority 0 → 1)
        ├─ OPAQUE: no blend + depth write
        └─ MASK: alpha discard + depth write

@@ -3,8 +3,8 @@ plugins {
     id 'maven-publish'
     id 'net.neoforged.moddev' version '2.0.107'
     id 'idea'
-    id 'builder.kasuga.generator'
-    id 'builder.kasuga.monorepo'
+    id 'builder.lattice.generator'
+    id 'builder.lattice.monorepo'
 }
 
 version = mod_version
@@ -12,7 +12,7 @@ group = mod_group_id
 
 // Opt-in sources for integration against an installed official Sable distribution. The optional
 // production adapter itself only compiles against Companion and does not load Sable by default.
-def sableSmokeJar = providers.gradleProperty('kasugaSableSmokeJar')
+def sableSmokeJar = providers.gradleProperty('latticeSableSmokeJar')
 
 repositories {
     // Add here additional repositories if required by some of the dependencies below.
@@ -50,7 +50,7 @@ useModProject(project(':modules:render-core'))
 useModProject(project(':modules:render-opengl'))
 // Compile against data-driven while packing its main source set into this mod layer. A runtime
 // project dependency would also put its GAMELIBRARY jar on the module path and split its packages
-// from kasuga_lib.
+// from lattice.
 useModProject(project(':modules:data-driven'), false)
 
 
@@ -112,8 +112,8 @@ neoForge {
     runs {
         client {
             client()
-            gameDirectory = file(providers.gradleProperty('kasugaClientDirectory').getOrElse('run/client'))
-            def world = providers.gradleProperty('kasugaQuickPlayWorld')
+            gameDirectory = file(providers.gradleProperty('latticeClientDirectory').getOrElse('run/client'))
+            def world = providers.gradleProperty('latticeQuickPlayWorld')
             if (world.isPresent()) programArguments.addAll '--quickPlaySingleplayer', world.get()
 
             // Comma-separated list of namespaces to load gametests from. Empty = all namespaces.
@@ -122,15 +122,15 @@ neoForge {
 
         clientHeadless {
             client()
-            gameDirectory = file(providers.gradleProperty('kasugaClientDirectory').getOrElse('run/headless-client'))
+            gameDirectory = file(providers.gradleProperty('latticeClientDirectory').getOrElse('run/headless-client'))
             programArguments.addAll '--width', '1280', '--height', '720'
-            systemProperty 'kasuga.headless', providers.gradleProperty('kasugaHeadlessBackend').getOrElse('hidden')
-            systemProperty 'kasuga.headless.fps', '60'
-            systemProperty 'kasuga.headless.maxLifetimeSeconds', providers.gradleProperty('kasugaHeadlessMaxLifetimeSeconds').getOrElse('0')
+            systemProperty 'lattice.headless', providers.gradleProperty('latticeHeadlessBackend').getOrElse('hidden')
+            systemProperty 'lattice.headless.fps', '60'
+            systemProperty 'lattice.headless.maxLifetimeSeconds', providers.gradleProperty('latticeHeadlessMaxLifetimeSeconds').getOrElse('0')
             systemProperty 'java.awt.headless', 'true'
-            def world = providers.gradleProperty('kasugaQuickPlayWorld')
+            def world = providers.gradleProperty('latticeQuickPlayWorld')
             if (world.isPresent()) programArguments.addAll '--quickPlaySingleplayer', world.get()
-            def glfw = providers.gradleProperty('kasugaHeadlessGlfwLibrary')
+            def glfw = providers.gradleProperty('latticeHeadlessGlfwLibrary')
             if (glfw.isPresent()) systemProperty 'org.lwjgl.glfw.libname', file(glfw.get()).absolutePath
         }
 
@@ -153,30 +153,30 @@ neoForge {
         // applies to all the run configs above
         configureEach {
             systemProperty 'forge.logging.markers', 'REGISTRIES'
-            if (providers.gradleProperty('kasugaTestMinecraftPreview').getOrElse('false').toBoolean()) {
-                systemProperty 'kasuga.testMinecraftPreview', 'true'
+            if (providers.gradleProperty('latticeTestMinecraftPreview').getOrElse('false').toBoolean()) {
+                systemProperty 'lattice.testMinecraftPreview', 'true'
             }
-            if (providers.gradleProperty('kasugaMinecraftPreviewInteractive').getOrElse('false').toBoolean()) {
-                systemProperty 'kasuga.minecraftPreview.interactive', 'true'
+            if (providers.gradleProperty('latticeMinecraftPreviewInteractive').getOrElse('false').toBoolean()) {
+                systemProperty 'lattice.minecraftPreview.interactive', 'true'
             }
-            if (providers.gradleProperty('kasugaCreateGallery').getOrElse('false').toBoolean()) {
-                systemProperty 'kasuga.createGallery.auto', 'true'
+            if (providers.gradleProperty('latticeCreateGallery').getOrElse('false').toBoolean()) {
+                systemProperty 'lattice.createGallery.auto', 'true'
             }
-            if (providers.gradleProperty('kasugaTestCreateGallery').getOrElse('false').toBoolean()) {
-                systemProperty 'kasuga.testCreateGallery', 'true'
+            if (providers.gradleProperty('latticeTestCreateGallery').getOrElse('false').toBoolean()) {
+                systemProperty 'lattice.testCreateGallery', 'true'
             }
-            systemProperty 'kasuga.createMountDemo', providers.gradleProperty('kasugaCreateMountDemo').getOrElse('false')
-            systemProperty 'kasuga.testCreateMounts', providers.gradleProperty('kasugaTestCreateMounts').getOrElse('false')
-            systemProperty 'kasuga.testContraptionLod', providers.gradleProperty('kasugaTestContraptionLod').getOrElse('false')
-            systemProperty 'kasuga.testContraptionLod.voxy', providers.gradleProperty('kasugaTestContraptionLodVoxy').getOrElse('false')
-            systemProperty 'kasuga.testSableScene', providers.gradleProperty('kasugaTestSableScene').getOrElse('false')
-            systemProperty 'kasuga.captureWeatherDemo', providers.gradleProperty('kasugaCaptureWeatherDemo').getOrElse('false')
-            def weatherCaptureDir = providers.gradleProperty('kasugaWeatherCaptureDir')
-            if (weatherCaptureDir.isPresent()) systemProperty 'kasuga.weatherCaptureDir', file(weatherCaptureDir.get()).absolutePath
-            def previewSchematic = providers.gradleProperty('kasugaPreviewSchematic')
-            if (previewSchematic.isPresent()) systemProperty 'kasuga.minecraftPreview.schematic', file(previewSchematic.get()).absolutePath
-            def previewOutput = providers.gradleProperty('kasugaMinecraftPreviewOutput')
-            if (previewOutput.isPresent()) systemProperty 'kasuga.minecraftPreview.output', rootProject.file(previewOutput.get()).absolutePath
+            systemProperty 'lattice.createMountDemo', providers.gradleProperty('latticeCreateMountDemo').getOrElse('false')
+            systemProperty 'lattice.testCreateMounts', providers.gradleProperty('latticeTestCreateMounts').getOrElse('false')
+            systemProperty 'lattice.testContraptionLod', providers.gradleProperty('latticeTestContraptionLod').getOrElse('false')
+            systemProperty 'lattice.testContraptionLod.voxy', providers.gradleProperty('latticeTestContraptionLodVoxy').getOrElse('false')
+            systemProperty 'lattice.testSableScene', providers.gradleProperty('latticeTestSableScene').getOrElse('false')
+            systemProperty 'lattice.captureWeatherDemo', providers.gradleProperty('latticeCaptureWeatherDemo').getOrElse('false')
+            def weatherCaptureDir = providers.gradleProperty('latticeWeatherCaptureDir')
+            if (weatherCaptureDir.isPresent()) systemProperty 'lattice.weatherCaptureDir', file(weatherCaptureDir.get()).absolutePath
+            def previewSchematic = providers.gradleProperty('latticePreviewSchematic')
+            if (previewSchematic.isPresent()) systemProperty 'lattice.minecraftPreview.schematic', file(previewSchematic.get()).absolutePath
+            def previewOutput = providers.gradleProperty('latticeMinecraftPreviewOutput')
+            if (previewOutput.isPresent()) systemProperty 'lattice.minecraftPreview.output', rootProject.file(previewOutput.get()).absolutePath
 
             logLevel = org.slf4j.event.Level.DEBUG
         }
@@ -197,7 +197,7 @@ neoForge {
 }
 
 tasks.register('prepareHeadlessClient') {
-    def directory = file(providers.gradleProperty('kasugaClientDirectory').getOrElse('run/headless-client'))
+    def directory = file(providers.gradleProperty('latticeClientDirectory').getOrElse('run/headless-client'))
     doLast {
         def config = new File(directory, 'config/fml.toml')
         config.parentFile.mkdirs()

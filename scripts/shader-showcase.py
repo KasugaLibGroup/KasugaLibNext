@@ -104,7 +104,7 @@ def main():
     if not args.skip_compile:
         if not shutil.which("kotlinc"):
             parser.error("Install kotlinc to execute the Kotlin example")
-        run("./gradlew", ":modules:shader-graal:exportShowcase", f"-PkasugaShowcaseOutput={output}", "--console=plain", env=env)
+        run("./gradlew", ":modules:shader-graal:exportShowcase", f"-PlatticeShowcaseOutput={output}", "--console=plain", env=env)
         classpath = (output / "jvm-classpath.txt").read_text()
         run("kotlinc", "-script", ROOT / "examples/shader-dsl/prism-scan.main.kts", "-classpath", classpath, "--", output, env=env)
         run(sys.executable, ROOT / "examples/shader-dsl/prism-scan.py", output, env=env)
@@ -114,11 +114,11 @@ def main():
             parser.error("--world is required for capture; the original world is preserved")
         client = prepare_world(args.world, output)
         (output / "capture-report.json").unlink(missing_ok=True)
-        run(ROOT / "scripts/run-headless-client.sh", "-PkasugaShaderShowcase=true",
-            f"-PkasugaClientDirectory={client}", "-PkasugaQuickPlayWorld=showcase-world",
-            f"-PkasugaShowcaseOutput={output}", f"-PkasugaShowcaseFrames={args.seconds * args.fps}",
-            f"-PkasugaShowcaseFps={args.fps}", "-PkasugaHeadlessFps=120",
-            f"-PkasugaShowcaseFfmpeg={shutil.which('ffmpeg')}", "--console=plain", env=env)
+        run(ROOT / "scripts/run-headless-client.sh", "-PlatticeShaderShowcase=true",
+            f"-PlatticeClientDirectory={client}", "-PlatticeQuickPlayWorld=showcase-world",
+            f"-PlatticeShowcaseOutput={output}", f"-PlatticeShowcaseFrames={args.seconds * args.fps}",
+            f"-PlatticeShowcaseFps={args.fps}", "-PlatticeHeadlessFps=120",
+            f"-PlatticeShowcaseFfmpeg={shutil.which('ffmpeg')}", "--console=plain", env=env)
     report = json.loads((output / "capture-report.json").read_text())
     if not report["passed"]:
         raise RuntimeError(f"Minecraft capture failed: {report}")

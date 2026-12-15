@@ -1,6 +1,6 @@
 # 世界空间 UI 与自由光标输入
 
-包：`lib.kasuga.rendering.models.mc.backend.ui`。所有方法在 Minecraft 客户端线程调用。
+包：`cn.kycraft.lattice.rendering.models.mc.backend.ui`。所有方法在 Minecraft 客户端线程调用。
 设计、坐标变换和输入所有权见 [原理](../explanation/world-ui-input.md)。
 Create 结构上的附着面板见[移动结构上的场景与 UI](moving-scene-hosts.md)。
 
@@ -109,19 +109,19 @@ if (projection.ray(mouseGuiX, mouseGuiY, origin, direction)) {
 ## 开发验收
 
 ```sh
-./gradlew :modules:modelling:modelUnitTest --tests 'lib.kasuga.rendering.models.mc.backend.ui.*' --offline
+./gradlew :modules:modelling:modelUnitTest --tests 'cn.kycraft.lattice.rendering.models.mc.backend.ui.*' --offline
 ./gradlew :modules:modelling:compileContentTestingJava --offline
 ./gradlew :modules:modelling:runClient
 ```
 
-进入测试世界后执行 `/ksglib debug world_ui`：面板固定在开启时的相机前方，输入层立即打开。
+进入测试世界后执行 `/lattice debug world_ui`：面板固定在开启时的相机前方，输入层立即打开。
 移动光标点击面板左右两侧、在文本框中输入、滚动、按住鼠标拖出面板，再松开；检查计数和拖动增量。
 Escape 后转动视角，确认准心交互仍可用；再次执行命令会重建面板并开启自由光标。
-`/ksglib debug world_ui stop` 移除面板。
+`/lattice debug world_ui stop` 移除面板。
 
 退出自由光标后，用准心点文本框并输入 WASD/中文：文字应变化，玩家不移动，鼠标仍能转动视角。
 按住 W 时按 Escape，确认只退出编辑；松开再按 W 应恢复移动。按钮不应接管键盘。
-分别执行 `/ksglib debug world_ui min_z` 和 `/ksglib debug world_ui max_z`，检查边界处文字/阴影完整，
+分别执行 `/lattice debug world_ui min_z` 和 `/lattice debug world_ui max_z`，检查边界处文字/阴影完整，
 面板距离不变；这两个预设与默认面板使用相同世界变换。
 
 渲染验收时检查文字主体/阴影、按钮边框和输入框边框没有条纹或缺块，输入较长的中文/ASCII
@@ -134,8 +134,8 @@ JVM 测试覆盖投影数值和输入路由状态，不替代游戏内渲染及 
 
 ```sh
 ./gradlew :modules:modelling:runClientHeadless --offline \
-  -PkasugaClientDirectory=run/world-ui-smoke -PkasugaQuickPlayWorld=TestWorld \
-  -PkasugaTestWorldUiInput=true
+  -PlatticeClientDirectory=run/world-ui-smoke -PlatticeQuickPlayWorld=TestWorld \
+  -PlatticeTestWorldUiInput=true
 ```
 
 `TestWorld` 需位于该运行目录的 `saves/` 下。测试不显示窗口，完成后退出；JSON 和 PNG 位于

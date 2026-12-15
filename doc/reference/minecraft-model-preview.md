@@ -1,6 +1,6 @@
 # Minecraft 结构与 Create 模型预览
 
-`MinecraftModelSource` 是 Minecraft 原生内容与 Kasuga 模型的共同显示入口。`GuiModelPreview`
+`MinecraftModelSource` 是 Minecraft 原生内容与 Lattice 模型的共同显示入口。`GuiModelPreview`
 接收这个入口后，仍可交给原版 `ModelPreviewWidget`、LDLib2 `ModelPreviewElement`，或放进
 `UIBackend` 的世界面板。预览持有独立的深度画布；源数据不会被放置进游戏世界。
 
@@ -51,7 +51,7 @@ int height = size.height();
 `BlockModelSource.dimensions()` 在 source 构造时计算并缓存，不依赖相机、显示变换或分层爆炸。
 空 source 返回 `Optional.empty()`。文件声明尺寸与最外层非空气方块不同；本接口返回后者。
 
-Create 工厂位于可选的 `modules/create`，包名为 `lib.kasuga.create.client.model`。公共建模模块
+Create 工厂位于可选的 `modules/create`，包名为 `cn.kycraft.lattice.create.client.model`。公共建模模块
 不直接依赖 Create。完整 Contraption 使用 Create 自己的 `ContraptionRenderInfo` 几何与
 `MovementBehaviour.renderInContraption`；完整蓝图使用 Create `SchematicRenderer`。
 分层时，方块沿原生 baked-model/方块实体 renderer 绘制，actor 按其所在方块的层归属移动。
@@ -93,7 +93,7 @@ Create 完整蓝图保留原生的实时方向光着色。自定义 `LayeredMode
 var source = MinecraftModelSources.compose(
         new MinecraftModelSources.Placement(structure, new Matrix4f()),
         new MinecraftModelSources.Placement(
-                MinecraftModelSources.model(() -> alreadyLoadedKasugaModel),
+                MinecraftModelSources.model(() -> alreadyLoadedLatticeModel),
                 new Matrix4f().translate(2, 1, 0).scale(.5f)));
 var preview = new GuiModelPreview(source);
 ```
@@ -133,10 +133,10 @@ scene.add(source, new Vec3(10, 70, 10))
 
 位置为世界坐标；玩家绕行时模型保持原位，深度与世界共享。`Entry.position(...)` 可移动模型，
 `transform(...)` 设置局部旋转/缩放，`visible(false)` 隐藏；这些操作和 scene 的创建/关闭都在渲染线程。
-具体 UI 与世界样例位于 `test.kasuga.modelling.demo.preview.MinecraftPreviewDemo`，
-Create 样例位于 `test.kasuga.create.demo.preview`。开发客户端可执行 `/kasuga_model_preview`；
-`/kasuga_create_gallery` 进入可飞行环绕的悬空机械平台，`/kasuga_create_gallery stop` 返回。
-详细步骤见 [Create gallery 示例](../../modules/create/src/contentTesting/java/test/kasuga/create/demo/preview/README.md)。
+具体 UI 与世界样例位于 `test.lattice.modelling.demo.preview.MinecraftPreviewDemo`，
+Create 样例位于 `test.lattice.create.demo.preview`。开发客户端可执行 `/lattice_model_preview`；
+`/lattice_create_gallery` 进入可飞行环绕的悬空机械平台，`/lattice_create_gallery stop` 返回。
+详细步骤见 [Create gallery 示例](../../modules/create/src/contentTesting/java/test/lattice/create/demo/preview/README.md)。
 
 方块拾取也是公共能力，使用源方块的原版 outline shape，并遵循分层、爆炸、组合与场景变换：
 
@@ -153,20 +153,20 @@ Create gallery 里准星对准模型后左击，会显示 5 秒信息，点击�
 Done 或 Esc 关闭后继续绕行，当前分层和爆炸状态仍然保留。
 面板中的 `Rig / Windmill` 可切换真实风车实体：原生轴承负责 tick 与同步，显示源持续读取
 `ControlledContraptionEntity` 的转角，分层、单层和爆炸图仍继续旋转。
-携带 `-PkasugaPreviewSchematic=...` 启动开发客户端后，来源菜单中工厂行右侧的 **Inspect**
-进入同一个世界检查面板；也可执行 `/kasuga_create_gallery factory` 或点面板内 **Factory**。
+携带 `-PlatticePreviewSchematic=...` 启动开发客户端后，来源菜单中工厂行右侧的 **Inspect**
+进入同一个世界检查面板；也可执行 `/lattice_create_gallery factory` 或点面板内 **Factory**。
 工厂同样支持 I 面板、分层、爆炸图、缩放、重置和方块点击信息。
 
 验证命令：
 
 ```bash
-./gradlew :modules:modelling:modelUnitTest --tests 'lib.kasuga.rendering.models.mc.scene.*'
-./gradlew :modules:modelling:test --tests 'lib.kasuga.rendering.models.mc.scene.SchematicImportTest'
+./gradlew :modules:modelling:modelUnitTest --tests 'cn.kycraft.lattice.rendering.models.mc.scene.*'
+./gradlew :modules:modelling:test --tests 'cn.kycraft.lattice.rendering.models.mc.scene.SchematicImportTest'
 ./gradlew :modules:create:compileJava :modules:create:compileContentTestingJava
-./gradlew :modules:modelling:runClientHeadless -PkasugaTestMinecraftPreview=true \
-  -PkasugaClientDirectory=/absolute/path/to/isolated-client -PkasugaQuickPlayWorld=fixture
-./gradlew :modules:create:runClientHeadless -PkasugaTestMinecraftPreview=true \
-  -PkasugaClientDirectory=/absolute/path/to/isolated-create-client -PkasugaQuickPlayWorld=fixture
+./gradlew :modules:modelling:runClientHeadless -PlatticeTestMinecraftPreview=true \
+  -PlatticeClientDirectory=/absolute/path/to/isolated-client -PlatticeQuickPlayWorld=fixture
+./gradlew :modules:create:runClientHeadless -PlatticeTestMinecraftPreview=true \
+  -PlatticeClientDirectory=/absolute/path/to/isolated-create-client -PlatticeQuickPlayWorld=fixture
 ```
 
 客户端 smoke 使用原版末地城建筑、生成的负尺寸 `.litematic` 和可选 Create 蓝图/钻头 actor。
@@ -177,8 +177,8 @@ Done 或 Esc 关闭后继续绕行，当前分层和爆炸状态仍然保留。
 可见客户端的人工测试入口：
 
 ```bash
-./gradlew :modules:create:runClient -PkasugaMinecraftPreviewInteractive=true \
-  -PkasugaClientDirectory=/absolute/path/to/isolated-create-client -PkasugaQuickPlayWorld=fixture
+./gradlew :modules:create:runClient -PlatticeMinecraftPreviewInteractive=true \
+  -PlatticeClientDirectory=/absolute/path/to/isolated-create-client -PlatticeQuickPlayWorld=fixture
 ```
 
 进入世界后显示来源选择菜单。Esc 从预览返回菜单，再按 Esc 返回游戏。

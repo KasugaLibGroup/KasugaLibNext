@@ -8,7 +8,7 @@ Concrete identities take the form `ksg://<source>/roots/<root>/<path>#<child>`. 
 
 Paths preserve Unicode, spaces, and case; serialization uses canonical UTF-8 percent-encoding. Absolute paths, backslashes, empty segments, `.` / `..`, control characters, queries, malformed UTF-8, and encoded separators are rejected. To reject double-decoding, raw names also cannot contain `%` followed immediately by two hexadecimal digits. Use `ResourceUri.file(...)` / `.child(...)` instead of hand-assembling URI strings.
 
-For example, an original `模型/列车 A.bbmodel` and its sub-resource `#texture/uuid/…` each have distinct identities. `MinecraftNameCodec` generates reversible names in the reserved `kasuga_generated` namespace with version prefix `v1/` and hexadecimal UTF-8 encoding of the full URI. The MC adapter prepends `models/` or `textures/` and appends a format suffix. Existing `assets/<namespace>/...` and `data/<namespace>/...` retain their native `ResourceLocation` and must obey vanilla lowercase naming rules.
+For example, an original `模型/列车 A.bbmodel` and its sub-resource `#texture/uuid/…` each have distinct identities. `MinecraftNameCodec` generates reversible names in the reserved `lattice_generated` namespace with version prefix `v1/` and hexadecimal UTF-8 encoding of the full URI. The MC adapter prepends `models/` or `textures/` and appends a format suffix. Existing `assets/<namespace>/...` and `data/<namespace>/...` retain their native `ResourceLocation` and must obey vanilla lowercase naming rules.
 
 `ResourceSourceDescriptor` carries owner/source/root, an explicit `rank`, and an origin category. Ranks layer from low to high; equal-rank conflicts on the same logical path fail rather than relying on `HashMap` order. `ResourceCatalog` retains both all providers and the visible winner. Permissions filter providers first before choosing the winner; a winner with an incompatible type fails rather than silently falling back to a lower layer.
 
@@ -30,7 +30,7 @@ Validatable editor schemas live in [`resource-routing.schema.json`](resource-rou
     {
       "id": "scripts", "source_id": "example", "source_prefix": "scripts",
       "outputs": [{
-        "id": "blocks", "entry_point_id": "kasuga:script_blocks",
+        "id": "blocks", "entry_point_id": "lattice:script_blocks",
         "when": "resource_reload", "side": "server", "target_prefix": "scripts"
       }]
     }
@@ -38,7 +38,7 @@ Validatable editor schemas live in [`resource-routing.schema.json`](resource-rou
 }
 ```
 
-`source_prefix` matches on full path segments. The longest-matching binding is chosen first, then its outputs' event and side are checked; if a child binding has no output for the active side, routing does not fall back to a parent binding. `a/b` does not match `a/bc`. Paths strip `source_prefix` and prepend `target_prefix`; root-level `kasuga.resources.json` is not passed as an ordinary consumer input.
+`source_prefix` matches on full path segments. The longest-matching binding is chosen first, then its outputs' event and side are checked; if a child binding has no output for the active side, routing does not fall back to a parent binding. `a/b` does not match `a/bc`. Paths strip `source_prefix` and prepend `target_prefix`; root-level `lattice.resources.json` is not passed as an ordinary consumer input.
 
 Templates use `id`, a single `extends`, `remove_outputs`, and `outputs`. Inherited outputs are replaced whole by stable output ID; you cannot remove and re-add the same ID, and removing a non-existent ID fails. A single binding can emit explicitly to multiple consumers; duplicate emissions of the same file to the same consumer and target path fail. Maximum template inheritance depth is 32. The template registry is passed by the host to `ResourceRouting.decode`; JSON contains no external `$ref` or remote schema loading.
 
@@ -121,7 +121,7 @@ An optional `AccessFactory` assigns `ResourceAccess` to a package, giving script
 ```sh
 ./gradlew :modules:core:test :modules:data-driven:test :modules:scripting:test :modules:modelling:modelUnitTest
 ./gradlew :modules:modelling:test --tests '*ModelResourceSourceTest' :external:slp:javet:test --tests '*ResourceScriptTicketIntegrationTest'
-./gradlew :modules:modelling:runClientHeadless -PkasugaClientDirectory="$PWD/build/resource-platform-client" -PkasugaTestResources=true
+./gradlew :modules:modelling:runClientHeadless -PlatticeClientDirectory="$PWD/build/resource-platform-client" -PlatticeTestResources=true
 ```
 
 Client smoke verifies the initial model and GPU texture, updated pixels under the same ID, and model/sprite cleanup after deletion from the menu, writes `debug/resource-platform/report.json`, and exits without opening a world. FML integration tests use real packs and managers, and Javet integration tests actually register and execute JS. Pure JVM `modelUnitTest` does not run vanilla metadata integration scenarios tagged `minecraft-resource-integration`; those run under normal `test`.

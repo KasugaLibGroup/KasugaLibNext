@@ -4,7 +4,7 @@
 阶段以不可变的 `ShapeCatalog` 提供，不在客户端 tick 或渲染时解释 JSON。
 
 正式 JSON Schema 位于
-[`modules/data-driven/src/main/resources/schema/kasuga-data-driven-shapes.schema.json`](../../../modules/data-driven/src/main/resources/schema/kasuga-data-driven-shapes.schema.json)。
+[`modules/data-driven/src/main/resources/schema/lattice-data-driven-shapes.schema.json`](../../../modules/data-driven/src/main/resources/schema/lattice-data-driven-shapes.schema.json)。
 内容文件可同时包含 `registry_groups`、`blocks`、`items` 和 `shapes`。该格式不使用
 `format_version`。
 

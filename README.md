@@ -1,10 +1,8 @@
+# Lattice
 
-Installation information
-=======
-
-This template repository can be directly cloned to get you started with a new
-mod. Simply create a new repository cloned from this one, by following the
-instructions provided by [GitHub](https://docs.github.com/en/repositories/creating-and-managing-repositories/creating-a-repository-from-a-template).
+Lattice is a modular library for Minecraft 1.21.1 and NeoForge. Use the `lattice` mod ID,
+`cn.kycraft.lattice` Java packages and `builder.lattice.*` Gradle plugins.
+See the [migration guide](doc/meta/migration.en.md) ([中文](doc/meta/migration.md)).
 
 Once you have your clone, simply open the repository in the IDE of your choice. The usual recommendation for an IDE is either IntelliJ IDEA or Eclipse.
 
@@ -62,7 +60,7 @@ The manual and artifact checks for a release candidate are recorded in
 Documentation:
 ==========
 
-The [KasugaLibNext website repository](https://github.com/KasugaLibGroup/KasugaLibNext-Website) contains the standalone site, bilingual documentation snapshot, and rendering showcase.
+The [Lattice website repository](https://github.com/KasugaLibGroup/KasugaLibNext-Website) contains the standalone site, bilingual documentation snapshot, and rendering showcase.
 
 - [Documentation home](doc/README.en.md) / [中文](doc/README.md): overview of getting started, guides, API references, explanations and project metadata.
 - [Getting started](doc/getting-started/README.en.md) / [中文](doc/getting-started/README.md): dependencies, minimal example project, and installation/deployment.

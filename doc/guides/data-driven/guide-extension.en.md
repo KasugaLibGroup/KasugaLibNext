@@ -54,9 +54,9 @@ The class below compiles as-is (`EffectDef` is only a placeholder definition). I
 package com.example.mymod.data;
 
 import com.google.gson.JsonObject;
-import lib.kasuga.registration.Reg;
-import lib.kasuga.registration.data_driven.handler.RegTypeHandler;
-import lib.kasuga.registration.factory.FactoryRegistry;
+import cn.kycraft.lattice.registration.Reg;
+import cn.kycraft.lattice.registration.data_driven.handler.RegTypeHandler;
+import cn.kycraft.lattice.registration.factory.FactoryRegistry;
 
 public final class EffectTypeHandler extends RegTypeHandler<EffectTypeHandler.EffectDef> {
 
@@ -177,7 +177,7 @@ For this content file to be read, an index manifest has to list it. The manifest
 { "on_register": [ "mymod_content/effects.json" ] }
 ```
 
-For manifest and content-file paths, syntax, and the D1–D6 rules see `schema.md` §1 and §2; for how to organize several content files see `guide-content.md`. The manifest location is fixed at `data/<mod_id>/kasuga_lib/data_driven/` (`JsonTreeBuilder.indexDirectorySegments:745-747`).
+For manifest and content-file paths, syntax, and the D1–D6 rules see `schema.md` §1 and §2; for how to organize several content files see `guide-content.md`. The manifest location is fixed at `data/<mod_id>/lattice/data_driven/` (`JsonTreeBuilder.indexDirectorySegments:745-747`).
 
 ### 1.8 Deduplication identity (optional)
 
@@ -270,7 +270,7 @@ A Generic factory's `params` carries no `@Nullable` annotation, so the implement
 
 ### 3.2 Bean wiring: `@Context` + `@PostConstruct`
 
-Factories have to be registered before the index is read, so they go in a `@Context` bean's `@PostConstruct`. The code below is taken from `FanDataDrivenFactories` (`modules/modelling/src/contentTesting/java/test/kasuga/modelling/FanDataDrivenFactories.java:45-115`) and `DataDrivenTestFactories` (`modules/data-driven/src/contentTesting/java/test/kasuga/data_driven/DataDrivenTestFactories.java:21-55`):
+Factories have to be registered before the index is read, so they go in a `@Context` bean's `@PostConstruct`. The code below is taken from `FanDataDrivenFactories` (`modules/modelling/src/contentTesting/java/test/lattice/modelling/FanDataDrivenFactories.java:45-115`) and `DataDrivenTestFactories` (`modules/data-driven/src/contentTesting/java/test/lattice/data_driven/DataDrivenTestFactories.java:21-55`):
 
 ```java
 @Context
@@ -430,13 +430,13 @@ If a custom handler extends `RegTypeHandler`, the template method `apply` comes 
 
 ### 5.4 The reload domain uses the domain dimension (`Domain.RELOAD_DATA`)
 
-Errors on the reload side are reported through `ReloadOrchestrator.reportError` (`:566-573`) and each handler's `reportError` / `reportWarning` (for example `FsmReloadHandler.java:118-130`); both call `Diagnostics.report(Domain.RELOAD_DATA, namespace, ...)`, where `namespace` is the **namespace** the failing file sits in. In other words reload errors land in the **domain / source-key dimension** (`Domain.RELOAD_DATA`, key = namespace), separate from the registration phase's mod dimension. The two dimensions are told apart by different labels in `/kasuga_data errors` output (mod dimension `[<mod>] <error>`, reload dimension `[RELOAD_DATA[<namespace>]] <error>`); the reload dimension is cleared at the start of every cycle (`Diagnostics.clear(Domain.RELOAD_DATA)` in `runCycle`, `:208`), so consecutive `/reload`s do not accumulate.
+Errors on the reload side are reported through `ReloadOrchestrator.reportError` (`:566-573`) and each handler's `reportError` / `reportWarning` (for example `FsmReloadHandler.java:118-130`); both call `Diagnostics.report(Domain.RELOAD_DATA, namespace, ...)`, where `namespace` is the **namespace** the failing file sits in. In other words reload errors land in the **domain / source-key dimension** (`Domain.RELOAD_DATA`, key = namespace), separate from the registration phase's mod dimension. The two dimensions are told apart by different labels in `/lattice_data errors` output (mod dimension `[<mod>] <error>`, reload dimension `[RELOAD_DATA[<namespace>]] <error>`); the reload dimension is cleared at the start of every cycle (`Diagnostics.clear(Domain.RELOAD_DATA)` in `runCycle`, `:208`), so consecutive `/reload`s do not accumulate.
 
 All four constants of `Diagnostics.Domain` and the `errorsBySource` table are in place, and the reload domain already writes `RELOAD_DATA` (`Diagnostics.java:40-49, 55`). A new extension picks its dimension by attribution: attribute to a mod with `report(modId, ...)`; a failure that "belongs to a source rather than a mod" uses `report(Domain, key, ...)`. The assets / config domains are still reserved.
 
 ### 5.5 The read side
 
-- In game: `/kasuga_data errors [mod]`. With no argument it prints one summary line per non-empty bucket (`Diagnostics.summarize():143`); with a mod id it lists that mod's failures entry by entry across both dimensions (the mod dimension and the `RELOAD_DATA[<namespace>]` source dimension). The command tree is defined in `DataDiagnosticsCommands.kasugaDataCommand:45` and registered in `onRegisterCommands:57`; permission level 2 is required.
+- In game: `/lattice_data errors [mod]`. With no argument it prints one summary line per non-empty bucket (`Diagnostics.summarize():143`); with a mod id it lists that mod's failures entry by entry across both dimensions (the mod dimension and the `RELOAD_DATA[<namespace>]` source dimension). The command tree is defined in `DataDiagnosticsCommands.latticeDataCommand:45` and registered in `onRegisterCommands:57`; permission level 2 is required.
 - In tests: assert `JsonTreeBuilder.getLoadingErrors(modId)` is empty, or use `Diagnostics.errors(modId)` (equivalent).
 - Summary line format (`summarize`): mod buckets print `<mod>: N error(s)`, source buckets print `<DOMAIN>[<key>]: N error(s)`, in a deterministic order that makes assertions easy (`DiagnosticsTest.summarizePrintsOneLinePerNonEmptyBucketDeterministically`).
 
@@ -448,7 +448,7 @@ Reload-phase content (read from the pack stack on `/reload`, overridable by data
 
 The interface mirrors the registration phase's `TypeHandler`: one `TypeHandler` handles the parse/apply of one registration type, one `ReloadHandler` handles the decode/register of one reload type. Their separate registries (`TypeHandlerRegistry` / `ReloadHandlerRegistry`) are both owned by data-driven, so data-driven **still does not depend on modelling** (see §8 item 1).
 
-Prerequisite: **the handler implementation has to live in a module that can import data-driven**. `ReloadHandler` / `ReloadHandlerRegistry` / `Decoded` / `Reloaded` all sit in data-driven's `lib.kasuga.registration.data_driven.reload` package; this repository's two FSM handlers live in modelling (the consuming module), and the dependency direction is still modelling → data-driven. The data-driven side offers only reusable pure functions (`JsonTreeBuilder.parseIndexManifest` / `resolveIndexManifests` / `validateSourcePath`, `DuplicateIdResolver`).
+Prerequisite: **the handler implementation has to live in a module that can import data-driven**. `ReloadHandler` / `ReloadHandlerRegistry` / `Decoded` / `Reloaded` all sit in data-driven's `cn.kycraft.lattice.registration.data_driven.reload` package; this repository's two FSM handlers live in modelling (the consuming module), and the dependency direction is still modelling → data-driven. The data-driven side offers only reusable pure functions (`JsonTreeBuilder.parseIndexManifest` / `resolveIndexManifests` / `validateSourcePath`, `DuplicateIdResolver`).
 
 ### 6.2 Implementing and registering a `ReloadHandler`
 
@@ -458,8 +458,8 @@ The shortest example is `FsmClipsReloadHandler` (index-only, no cross-type valid
 package com.example.mymod.reload;
 
 import com.google.gson.JsonObject;
-import lib.kasuga.registration.data_driven.reload.Decoded;
-import lib.kasuga.registration.data_driven.reload.ReloadHandler;
+import cn.kycraft.lattice.registration.data_driven.reload.Decoded;
+import cn.kycraft.lattice.registration.data_driven.reload.ReloadHandler;
 
 public final class MyThingsReloadHandler implements ReloadHandler<MyThing> {
 
@@ -558,7 +558,7 @@ Note: `parseContentBody` only parses, it does not apply. So it verifies "claimin
 
 ### 7.2 Recording fake factories: test the whole parse → apply chain
 
-To verify that your handler passes factory parameters through verbatim from extraction, use a "recording fake factory": register a factory that captures its parameters and returns a minimal `Reg`, then build a `RegBuildContext` by hand to drive `extractEmbedded → parse → apply`. The example is `FactoryParamsForwardingTest` (now in modelling's `test` source set: `modules/modelling/src/test/java/lib/kasuga/test/registration/data_driven/FactoryParamsForwardingTest.java`; `registerRecordingFactory:47-56`, `shippedBlockForwardsStateMachineAndModelIntoFactoryParams:66-103`, `buildContext:124-129`):
+To verify that your handler passes factory parameters through verbatim from extraction, use a "recording fake factory": register a factory that captures its parameters and returns a minimal `Reg`, then build a `RegBuildContext` by hand to drive `extractEmbedded → parse → apply`. The example is `FactoryParamsForwardingTest` (now in modelling's `test` source set: `modules/modelling/src/test/java/cn/kycraft/lattice/test/registration/data_driven/FactoryParamsForwardingTest.java`; `registerRecordingFactory:47-56`, `shippedBlockForwardsStateMachineAndModelIntoFactoryParams:66-103`, `buildContext:124-129`):
 
 ```java
 private static JsonObject capturedParams;
@@ -659,7 +659,7 @@ The gaps below were found while reading the code. They are recorded only; this p
 
 ## Related documents
 
-- `api-extension.md` §8 (the TypeHandler system), §9 (BuildContext / RegBuildContext), §10 (FactoryRegistry), §11 (property parsers); `api-diagnostics.md` §12 (error classification), §6 (Diagnostics), §7 (the /kasuga_data command); `api-reload.md` §13 (the reload API) — every signature this page cites is looked up there.
+- `api-extension.md` §8 (the TypeHandler system), §9 (BuildContext / RegBuildContext), §10 (FactoryRegistry), §11 (property parsers); `api-diagnostics.md` §12 (error classification), §6 (Diagnostics), §7 (the /lattice_data command); `api-reload.md` §13 (the reload API) — every signature this page cites is looked up there.
 - `schema.md` §1 (the index manifest and D1–D6), §2 (registration-phase content files), §2.5 (embedded `block_entities`), §4 (reload content), §5 (error classification and outlets) — field-level rules.
 - `guide-content.md` — content organization in pure JSON: creating directories, writing the index, writing blocks/items/block_entity, the property cheat sheet.
 - `intro.md` — the first path that works, from scratch.

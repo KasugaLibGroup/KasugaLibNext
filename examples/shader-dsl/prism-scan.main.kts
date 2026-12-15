@@ -1,6 +1,6 @@
-import lib.kasuga.shader.ShaderProgram
-import lib.kasuga.shader.ShaderParameter
-import lib.kasuga.shader.showcase.ShowcaseExport
+import cn.kycraft.lattice.shader.ShaderProgram
+import cn.kycraft.lattice.shader.ShaderParameter
+import cn.kycraft.lattice.shader.showcase.ShowcaseExport
 import java.nio.file.Path
 
 // Kotlin calls the same typed JVM DSL directly; no guest engine is needed.

@@ -65,7 +65,7 @@ actions triggered by buttons still require validation through the existing serve
 Production code only has a `compileOnly` dependency on Companion 1.6.0, and Sable supplies that
 API at runtime. Ordinary Create environments without Companion installed can load the optional entry
 points and receive empty results. Full Sable, Aeronautics, and Rapier libraries are not bundled into
-KasugaLib artifacts.
+Lattice artifacts.
 
 The current integration target is official Sable 2.0.6, Aeronautics 1.3.2, and Companion 1.6.0.
 These releases require at least NeoForge 21.1.228, Create 6.0.10, and Flywheel 1.0.6. Base project
@@ -80,13 +80,13 @@ folder and use a dedicated test world:
   -I scripts/sable-scene-smoke.init.gradle \
   -Pneo_version=21.1.228 -Pcreate_version=6.0.10-280 \
   -Pflywheel_version=1.0.6 -Pregistrate_version=MC1.21-1.3.0+67 \
-  -PkasugaSableSmokeJar=/absolute/path/sable-neoforge-1.21.1-2.0.6.jar \
-  -PkasugaClientDirectory=/absolute/path/to/isolated/game \
-  -PkasugaQuickPlayWorld=sable-scene -PkasugaTestSableScene=true --console=plain
+  -PlatticeSableSmokeJar=/absolute/path/sable-neoforge-1.21.1-2.0.6.jar \
+  -PlatticeClientDirectory=/absolute/path/to/isolated/game \
+  -PlatticeQuickPlayWorld=sable-scene -PlatticeTestSableScene=true --console=plain
 ```
 
 The full Sable API is only used by development acceptance sources compiled when
-`kasugaSableSmokeJar` is set and does not enter the default source set. The test drives real
+`latticeSableSmokeJar` is set and does not enter the default source set. The test drives real
 sublevels via the upstream server assembly and physics `teleport` APIs, including an Aeronautics
 `levitite` block and an ordinary Create bearing aboard the ship. It checks main framebuffer RGBA,
 clicks on scene/standalone/nested panels, structure picking, and unload cleanup. The bearing fixture

@@ -1,4 +1,4 @@
-package lib.kasuga.widget.renderer.ui.style.enumaration;
+package cn.kycraft.lattice.widget.renderer.ui.style.enumaration;
 
 import lombok.Data;
 import lombok.Getter;

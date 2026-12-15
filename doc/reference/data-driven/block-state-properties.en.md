@@ -129,9 +129,9 @@ An opt-in single-player client smoke places and updates a fixture near the playe
 
 ```bash
 ./gradlew :modules:data-driven:runClient \
-  -PkasugaStatePropertyClientDirectory=/absolute/path/to/isolated-client \
-  -PkasugaStatePropertyQuickPlayWorld=test-world \
-  -PkasugaStatePropertyClientSmoke=true
+  -PlatticeStatePropertyClientDirectory=/absolute/path/to/isolated-client \
+  -PlatticeStatePropertyQuickPlayWorld=test-world \
+  -PlatticeStatePropertyClientSmoke=true
 ```
 
 `test-world` must already exist under that directory's `saves/`. Success logs `STATE_PROPERTY_CLIENT_SMOKE_PASS server=1 client=1` and then exits; failure logs `STATE_PROPERTY_CLIENT_SMOKE_FAIL`. This covers one client with an integrated server, not a multiplayer dedicated server.

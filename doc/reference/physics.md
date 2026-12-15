@@ -2,7 +2,7 @@
 
 接口、配置和调用参考。原理说明见 [physics.md](../explanation/physics.md)。
 
-Kasuga modelling 的原生物理由官方 Box3D C17 引擎负责。Java 层只处理对象映射、固定步长、Minecraft
+Lattice modelling 的原生物理由官方 Box3D C17 引擎负责。Java 层只处理对象映射、固定步长、Minecraft
 碰撞数据、动画目标与骨骼写回；没有 Java 备用积分器或接触求解器。
 
 当前 vendored 版本固定为 Box3D 官方 `main` 提交
@@ -20,8 +20,8 @@ Box3D JNI 编译并继续生成不含原生物理的 modelling 包。运行时�
 物理、IK 等模块只实现自身内部逻辑：
 
 ```text
-[user pre-IK modules] -> kasuga:apply -> kasuga:ik -> [user post-IK modules]
-  -> kasuga:physics -> [user post-physics modules] -> kasuga:anchor
+[user pre-IK modules] -> lattice:apply -> lattice:ik -> [user post-IK modules]
+  -> lattice:physics -> [user post-physics modules] -> lattice:anchor
 ```
 
 带物理的模型一帧内的完整数据流：
@@ -84,7 +84,7 @@ skeleton.detachRelaxation();  // release adapter, not its shared scene
 主要包：
 
 ```text
-lib.kasuga.rendering.models.uml.dynamic.physics.core
+cn.kycraft.lattice.rendering.models.uml.dynamic.physics.core
 ```
 
 ### 2.1 Shape 与 body
@@ -329,10 +329,10 @@ skeleton.resetIkEnabled();
 
 | 槽位 | 模块 | 职责 |
 | --- | --- | --- |
-| `kasuga:apply` | `SkeletonApplyModule` | 把 pending transforms flush 进骨架；identity 槽位跳过，不覆盖动画写好的骨骼 |
-| `kasuga:ik` | `IkModule` | 为所有运动状态求解同帧动画/IK 目标 |
-| `kasuga:physics` | `SkeletonPhysicsModule` | 推进 SkeletonRagdoll（Box3D）并写回；未启用物理时 no-op |
-| `kasuga:anchor` | `AnchorModule` | 重算锚点世界变换并通知显示子物体 |
+| `lattice:apply` | `SkeletonApplyModule` | 把 pending transforms flush 进骨架；identity 槽位跳过，不覆盖动画写好的骨骼 |
+| `lattice:ik` | `IkModule` | 为所有运动状态求解同帧动画/IK 目标 |
+| `lattice:physics` | `SkeletonPhysicsModule` | 推进 SkeletonRagdoll（Box3D）并写回；未启用物理时 no-op |
+| `lattice:anchor` | `AnchorModule` | 重算锚点世界变换并通知显示子物体 |
 
 用户模块用类型化助手挂到标准槽位之间，排序完全由管线提供：
 
@@ -407,13 +407,13 @@ instance.attachToAnchor("hand_r", worldTransform -> {
 instance.detachFromAnchor("hand_r", attachment);
 ```
 
-`AnchorModule` 在每条管线的最后阶段（`kasuga:anchor`）推送这些变换，因此锚点永远跟随最终姿态
+`AnchorModule` 在每条管线的最后阶段（`lattice:anchor`）推送这些变换，因此锚点永远跟随最终姿态
 （含 IK 与物理）。也可以直接调 `instance.anchorTransform(name)` 立即查询。
 
 ## 6. glTF 动画兼容
 
 `.glb` 与 `.gltf` 已注册为内置资源管线。parser API 位于
-`lib.kasuga.rendering.models.uml.typo.gltf`：
+`cn.kycraft.lattice.rendering.models.uml.typo.gltf`：
 
 ```java
 GltfAsset asset = GltfLoader.load(path);                    // 不读动画 track
@@ -448,7 +448,7 @@ Minecraft 中可在模型旁放置 `<model>.gltf.json` manifest：
 manifest，不按文件名或模型名称选择 profile。通用命令为：
 
 ```text
-/kasuga_ragdoll deploy example:models/character.glb
+/lattice_ragdoll deploy example:models/character.glb
 ```
 
 ## 7. Minecraft physics block
@@ -475,9 +475,9 @@ body-local `BodyShape.Box`，而不是统一使用完整单位方块。因此 sl
 调试命令：
 
 ```text
-/kasuga_physics block [1-32]
-/kasuga_physics status
-/kasuga_physics clear
+/lattice_physics block [1-32]
+/lattice_physics status
+/lattice_physics clear
 ```
 
 这是客户端 playground。它对本地玩家表现为可推、可站立的 collision prop，但不是服务端注册的
@@ -490,7 +490,7 @@ Block/Entity，不参与服务端权威碰撞、保存、区块序列化或多�
 - PMX 六轴 joint 当前映射为 spherical joint；旋转盒近似为 cone/twist，三轴平移收紧为固定 anchor。
 - 一个 world 当前只有一个 drag constraint。
 - glTF morph targets 已转换 POSITION / NORMAL 及其权重动画；TANGENT、TEXCOORD / COLOR target、第二套 skin weights、非 triangle primitive 与材质扩展尚未转换。
-- glTF parser 保存 metallic/roughness factor，但当前 Minecraft adapter 只直接上传 base-color；Kasuga 的
+- glTF parser 保存 metallic/roughness factor，但当前 Minecraft adapter 只直接上传 base-color；Lattice 的
   stylized PBR 转换仍使用 [pbr.md](pbr.md) 中的独立规则和 atlas baker。
 
 渲染 pipeline、shader 与 effect API 见 [effect-rendering.md](effect-rendering.md)。
@@ -508,9 +508,9 @@ Block/Entity，不参与服务端权威碰撞、保存、区块序列化或多�
 可复现真实客户端检查：
 
 ```sh
-./scripts/run-headless-client.sh -PkasugaTestSkeletonRelaxation=true \
-  -PkasugaClientDirectory=run/skeleton-relaxation-smoke \
-  -PkasugaQuickPlayWorld=<已有测试世界目录名>
+./scripts/run-headless-client.sh -PlatticeTestSkeletonRelaxation=true \
+  -PlatticeClientDirectory=run/skeleton-relaxation-smoke \
+  -PlatticeQuickPlayWorld=<已有测试世界目录名>
 ```
 
 该检查需要 contentTesting 的 test3 PMX 与 maribel glTF 资源，输出

@@ -1,6 +1,6 @@
 # LDLib2 world-space UI
 
-`LdElement` hosts an LDLib2 `ModularUI` on KasugaLib's world-space canvas. The same
+`LdElement` hosts an LDLib2 `ModularUI` on Lattice's world-space canvas. The same
 LDLib2 controls, styles and local state are rendered into the panel and receive
 input through the existing world-plane picking and capture path.
 
@@ -58,14 +58,14 @@ state still need the application's own networking and validation.
 
 Enter a development world; the demo appears in front of the camera and opens the
 free cursor. The isolated game directory is `run/world-ui-demo` under this module.
-Add `-PkasugaQuickPlayWorld=YourTestWorld` to open a world in that directory directly.
+Add `-PlatticeQuickPlayWorld=YourTestWorld` to open a world in that directory directly.
 
 The module's development client also provides:
 
-- `/ksglib debug ldlib_ui world`: create the world panel and open its free cursor.
-- `/ksglib debug ldlib_ui cursor`: reopen the cursor for the existing panel.
-- `/ksglib debug ldlib_ui stop`: remove the world panel.
-- `/ksglib debug ldlib_ui`: open the same controls as a regular 2D screen.
+- `/lattice debug ldlib_ui world`: create the world panel and open its free cursor.
+- `/lattice debug ldlib_ui cursor`: reopen the cursor for the existing panel.
+- `/lattice debug ldlib_ui stop`: remove the world panel.
+- `/lattice debug ldlib_ui`: open the same controls as a regular 2D screen.
 
 The demo uses LDLib2 2.2.44's built-in MODERN stylesheet and can switch to MC/GDP
 without replacing the controls. It includes a button counter, text field, switch,
@@ -78,9 +78,9 @@ Use an isolated development world; the smoke edits its local UI and exits:
 
 ```sh
 ./gradlew :external:uip:ldlib:runClientWorldDemo \
-  -PkasugaQuickPlayWorld=YourTestWorld \
-  -PkasugaLdlibWorldSmoke=true \
-  -PkasugaLdlibCapture=/tmp/ldlib-world-ui.png
+  -PlatticeQuickPlayWorld=YourTestWorld \
+  -PlatticeLdlibWorldSmoke=true \
+  -PlatticeLdlibCapture=/tmp/ldlib-world-ui.png
 ```
 
 This checks projected button/switch/drag interactions, state-preserving theme
@@ -95,7 +95,7 @@ It writes `world-report.json`; check `passed`, since stopping the
 client after a failed assertion can still produce a successful Gradle exit.
 
 For a 2D comparison, run `:external:uip:ldlib:runClientDemo`; add
-`-PkasugaLdlibCapture=/tmp/ldlib-ui.png` to capture it and exit automatically.
+`-PlatticeLdlibCapture=/tmp/ldlib-ui.png` to capture it and exit automatically.
 Demo/smoke classes live in `contentTesting` and are excluded from the published
 mod JAR. LDLib2 supplies its own resources and nested libraries as a dependency.
 

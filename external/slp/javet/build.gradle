@@ -149,7 +149,7 @@ dependencies {
     implementation 'com.caoccao.javet:javet:5.0.1'
     additionalRuntimeClasspath 'com.caoccao.javet:javet:5.0.1'
     additionalRuntimeClasspath 'com.caoccao.javet:javet-v8-windows-x86_64:5.0.1'
-    // JavetDownloader (the V8-native fetcher, eagerly new'd in KasugaLibJavet's @Mod) uses Apache HttpClient
+    // JavetDownloader (the V8-native fetcher, eagerly new'd in LatticeJavet's @Mod) uses Apache HttpClient
     // 4.x (org.apache.http.*). It's a class-load requirement even when the native is already cached.
     additionalRuntimeClasspath 'org.apache.httpcomponents:httpclient:4.5.13'
     testRuntimeOnly 'com.caoccao.javet:javet-v8-windows-x86_64:5.0.1'
@@ -165,7 +165,7 @@ dependencies {
     // Here IS NO NEED for including the any package because the library are already imported
     // The in-game scripting gametest compiles against scripting/modelling/core via the compileOnly deps above
     // (the gameTest source set inherits main's compileClasspath); at runtime the library shadow "all" jar
-    // (runtimeOnly above) provides the whole kasuga_lib as a SINGLE module — no separate module jars that
+    // (runtimeOnly above) provides the whole lattice as a SINGLE module — no separate module jars that
     // would split packages on the JPMS layer.
 }
 
@@ -178,7 +178,7 @@ tasks.named('processGameTestResources', ProcessResources) {
 def gameTestRun = neoForge.runs.named('gameTestServer')
 def installScriptContentGameTestPack = tasks.register('installScriptContentGameTestPack', Copy) {
     from 'src/gameTest/script-content'
-    into gameTestRun.flatMap { it.gameDirectory.dir('config/kasuga_lib/script-content/kasuga-javet-test') }
+    into gameTestRun.flatMap { it.gameDirectory.dir('config/lattice/script-content/lattice-javet-test') }
 }
 tasks.named('runGameTestServer') {
     dependsOn installScriptContentGameTestPack
@@ -198,7 +198,7 @@ var generateModMetadata = tasks.register("generateModMetadata", ProcessResources
             mod_version            : mod_version,
             mod_authors            : mod_authors,
             mod_description        : mod_description,
-            kasuga_lib_version_range: kasuga_lib_version_range
+            lattice_version_range: lattice_version_range
     ]
     inputs.properties replaceProperties
     expand replaceProperties

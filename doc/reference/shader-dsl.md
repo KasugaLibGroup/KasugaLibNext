@@ -30,7 +30,7 @@
 
 ## GraalJS 脚本入口
 
-可选模块 `:modules:shader-graal` 提供 `lib.kasuga.shader.graal.GraalShaderCompiler`。它在 Java 21 上使用 GraalJS Community 24.1.2，直接调用下面的 Java DSL，返回相同的 `ShaderProgram`。该模块自带声明所需的 Graal Maven 依赖；主库不自动引入它。
+可选模块 `:modules:shader-graal` 提供 `cn.kycraft.lattice.shader.graal.GraalShaderCompiler`。它在 Java 21 上使用 GraalJS Community 24.1.2，直接调用下面的 Java DSL，返回相同的 `ShaderProgram`。该模块自带声明所需的 Graal Maven 依赖；主库不自动引入它。
 
 ```groovy
 dependencies {
@@ -55,8 +55,8 @@ Shader.fullscreen("example:script_tint", shader => {
 宿主读取 UTF-8 文件，或直接传入源名和脚本文本：
 
 ```java
-import lib.kasuga.shader.ShaderProgram;
-import lib.kasuga.shader.graal.GraalShaderCompiler;
+import cn.kycraft.lattice.shader.ShaderProgram;
+import cn.kycraft.lattice.shader.graal.GraalShaderCompiler;
 import java.nio.file.Path;
 
 GraalShaderCompiler compiler = new GraalShaderCompiler();
@@ -68,7 +68,7 @@ ShaderProgram program = compiler.compile(Path.of("shaders/screen-tint.js"));
 
 | 脚本全局量 | Java 类型 |
 | --- | --- |
-| `Shader` | `lib.kasuga.shader.ShaderProgram`，含 `fullscreen` / `graphics` |
+| `Shader` | `cn.kycraft.lattice.shader.ShaderProgram`，含 `fullscreen` / `graphics` |
 | `ShaderParameter` | 参数工厂与 builder |
 | `ShaderParameterType` | 参数类型枚举 |
 | `ShaderStructType` | 具名 struct builder |
@@ -115,9 +115,9 @@ JavaScript 数字传给 `float` 形参时按 Java 的 float 转换舍入，因�
 
 ```sh
 ./gradlew :modules:modelling:runClientHeadless \
-  -PkasugaTestGraalShader=true \
-  -PkasugaClientDirectory=/absolute/path/to/isolated-client \
-  -PkasugaQuickPlayWorld=existing-test-world
+  -PlatticeTestGraalShader=true \
+  -PlatticeClientDirectory=/absolute/path/to/isolated-client \
+  -PlatticeQuickPlayWorld=existing-test-world
 ```
 
 测试通过真实 `ShaderParameterScreen` 的鼠标点击、拖动和释放事件调节 RGB，再点击重置；同时比较世界画面和半透明探针的 GPU 像素、参数值、实际 uniform、program ID 与 generation。成功会打印 `GRAAL_SHADER_CLIENT_SMOKE_PASS` 并退出客户端；必须检查 `debug/graal-shader/report.json` 的 `passed`，因为测试失败时正常退出也可能让 Gradle 显示成功。该目录另含三个生成资源，以及默认、中性、蓝色、重置和参数面板 PNG。测试开关只为本次开发运行添加 Graal 运行时，不进入 modelling 主库依赖。
@@ -178,7 +178,7 @@ handle.parameters().setFloat(EXPOSURE, 1.35f);
 handle.parameters().set(TINT, 1.0, 0.55, 0.2);
 ```
 
-fullscreen 方法收到句柄时，Kasuga 在绘制前上传默认参数块。相关方法是 `PostProcessContext.fullscreen(...)` 和 `PostProcessGraphContext.fullscreen(...)`。Kasuga 无法从一个直接的 `ShaderInstance` 推断出注册，需要用 `.parameters(block)` 绑定参数块。同一个 shader 的每套独立配置都用 `handle.createParameterBlock()` 各建一块。
+fullscreen 方法收到句柄时，Lattice 在绘制前上传默认参数块。相关方法是 `PostProcessContext.fullscreen(...)` 和 `PostProcessGraphContext.fullscreen(...)`。Lattice 无法从一个直接的 `ShaderInstance` 推断出注册，需要用 `.parameters(block)` 绑定参数块。同一个 shader 的每套独立配置都用 `handle.createParameterBlock()` 各建一块。
 
 当前 `ShaderParameterType` 的取值包括 float、integer、boolean、vec2、vec3、vec4、RGB color 和 RGBA color，也包括 mat2、mat3 与 mat4。range 作用于所有分量。布尔参数始终使用 `[0, 1]`。
 
@@ -186,23 +186,23 @@ fullscreen 方法收到句柄时，Kasuga 在绘制前上传默认参数块。�
 
 打开参数面板：
 
-1. 在客户端执行 `/kasuga_effects`。
+1. 在客户端执行 `/lattice_effects`。
 2. 选择 `Parameters`。
 
 参数面板由 schema 生成，不针对某一个效果。面板列出每个暴露了参数的 shader。布尔参数用开关，其他参数类型用分量滑块。
 
 向量、颜色和矩阵使用各自的分量名。参数改动在下次绘制时生效，不会重新生成或重新编译 shader。
 
-Kasuga 把默认参数块异步保存到 `config/kasuga_lib/shader-parameters.json`。客户端重启后，Kasuga 按 shader ID 与参数名恢复取值。`createParameterBlock()` 得到的独立参数块承载效果实例状态，Kasuga 不把它写入全局配置。
+Lattice 把默认参数块异步保存到 `config/lattice/shader-parameters.json`。客户端重启后，Lattice 按 shader ID 与参数名恢复取值。`createParameterBlock()` 得到的独立参数块承载效果实例状态，Lattice 不把它写入全局配置。
 
 配置只保存覆盖 schema 默认值的那些取值，因此一次 reset 之后，后续的 schema 默认值可以重新生效。用 `isDefault(name)` 与 `hasOverrides()` 检查当前状态。
 
 以下客户端命令用于查看、修改和重置暴露的 shader 参数。滑块无法精确设置大整数时用命令，输入完整的向量或矩阵也用命令：
 
 ```text
-/kasuga_effects parameter list <shader-id>
-/kasuga_effects parameter set <shader-id> <name> <value...>
-/kasuga_effects parameter reset <shader-id> <name>
+/lattice_effects parameter list <shader-id>
+/lattice_effects parameter set <shader-id> <name> <value...>
+/lattice_effects parameter reset <shader-id> <name>
 ```
 
 向量和矩阵的各分量用空格或逗号分隔。内置的黑洞示例暴露 `LensingScale`、`DiskBrightness` 与 `ChromaticScale`；屏幕、时间以及按效果打包的 uniform 保持内部。
@@ -500,13 +500,13 @@ raw API 只拒绝空字符串。它不解析源码文本，也不跟踪类型、
 
 ```groovy
 plugins {
-    id 'builder.kasuga.shader'
+    id 'builder.lattice.shader'
 }
 ```
 
-- `builder.kasuga.shader` 插件创建 `shader` 源集。插件读取 `src/shader/java` 和 `src/shader/resources`，并加入 shader DSL 依赖。
+- `builder.lattice.shader` 插件创建 `shader` 源集。插件读取 `src/shader/java` 和 `src/shader/resources`，并加入 shader DSL 依赖。
 
-- `generateKasugaShaders` 在 `processResources` 之前运行。任务先清空生成输出目录，再运行各 shader provider。
+- `generateLatticeShaders` 在 `processResources` 之前运行。任务先清空生成输出目录，再运行各 shader provider。
 
 - provider 必须是非抽象 public 类，实现 `ShaderProgramProvider`，并具备 public 无参构造器。不满足这些条件时生成任务失败。
 

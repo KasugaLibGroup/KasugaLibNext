@@ -1,12 +1,12 @@
-# KasugaLib PMX → PBR 转换
+# Lattice PMX → PBR 转换
 
 接口、配置和调用参考。原理说明见 [pbr.md](../explanation/pbr.md)。
 
-本文说明 KasugaLib 当前的 PMX 风格化 PBR 转换管线、本轮实现变更、可观测性与排障方式，以及玩家配置和 Java API 的自定义方法。
+本文说明 Lattice 当前的 PMX 风格化 PBR 转换管线、本轮实现变更、可观测性与排障方式，以及玩家配置和 Java API 的自定义方法。
 
 ## 1. 工作方式
 
-PMX 原始材质主要提供基础纹理、漫反射色、高光色和高光强度，并不直接包含完整的 PBR 纹理。KasugaLib 在客户端资源加载阶段执行一次预烘焙：
+PMX 原始材质主要提供基础纹理、漫反射色、高光色和高光强度，并不直接包含完整的 PBR 纹理。Lattice 在客户端资源加载阶段执行一次预烘焙：
 
 1. 读取 PMX 材质的数值属性，生成自动转换参数。
 2. 依次应用 Java 注册规则和玩家 JSON 规则。
@@ -59,7 +59,7 @@ atlas 标识由“源纹理 + 最终 PBR 参数”共同决定：
 
 - 首选在渲染线程通过离屏 framebuffer 和 MRT 一次生成法线、specular 两个输出。
 - GPU shader 不可用时，本次会话自动切换到确定性的 CPU reference baker。
-- GPU baker 的 GLSL 位于 `assets/kasuga_lib/shaders/pbr/stylized_bake.vsh` 和 `stylized_bake.fsh`。
+- GPU baker 的 GLSL 位于 `assets/lattice/shaders/pbr/stylized_bake.vsh` 和 `stylized_bake.fsh`。
 - GPU baker 会显式保存、清零并恢复 `GL_PIXEL_PACK_BUFFER`、`GL_PIXEL_UNPACK_BUFFER` 以及 pack/unpack 的 row-length/skip 状态。
 
 ### 加载性能
@@ -70,13 +70,13 @@ atlas 标识由“源纹理 + 最终 PBR 参数”共同决定：
 - 同一源图和 profile 的内容哈希会在一次加载中复用。
 - `BufferedImage` 直接转换为 `NativeImage`，不再先编码为内存 PNG 再解码。
 - CPU fallback 同时最多执行两个 bake，避免占满所有资源加载线程。
-- 世界内资源重载采用分代发布：新模型先在后台构建，atlas 和 sprite 映射全部 ready 后，在游戏线程原子切换跨管线的模型代；重载期间暂停 Kasuga 模型绘制，并清理被替换模型的旧 backend instance。纹理 atlas 和模型加载器的辅助索引不属于模型代事务，发布失败不会回滚这些资源。
+- 世界内资源重载采用分代发布：新模型先在后台构建，atlas 和 sprite 映射全部 ready 后，在游戏线程原子切换跨管线的模型代；重载期间暂停 Lattice 模型绘制，并清理被替换模型的旧 backend instance。纹理 atlas 和模型加载器的辅助索引不属于模型代事务，发布失败不会回滚这些资源。
 
 ## 3. 可观测性
 
 ### 启动 indicator
 
-Minecraft 的资源加载画面会额外显示 KasugaLib 当前阶段和进度，包括：
+Minecraft 的资源加载画面会额外显示 Lattice 当前阶段和进度，包括：
 
 - 扫描模型资源；
 - 当前模型资源；
@@ -112,9 +112,9 @@ Prepared 91 stylized PBR variants from 74 source textures (59.4 MP, 17 shared-so
 ### 客户端命令
 
 ```text
-/kasuga_pbr status
-/kasuga_pbr reload_config
-/kasuga_pbr rebake
+/lattice_pbr status
+/lattice_pbr reload_config
+/lattice_pbr rebake
 ```
 
 `status` 输出：
@@ -129,25 +129,25 @@ Prepared 91 stylized PBR variants from 74 source textures (59.4 MP, 17 shared-so
 - `GPU-time`、`CPU-time`：对应 baker 累计耗时；
 - `write`：写入磁盘缓存的累计耗时。
 
-`reload_config` 重新加载玩家配置并触发资源重载。`rebake` 删除整个 Kasuga PBR 磁盘缓存、清空会话统计并触发完整资源重载。
+`reload_config` 重新加载玩家配置并触发资源重载。`rebake` 删除整个 Lattice PBR 磁盘缓存、清空会话统计并触发完整资源重载。
 
-世界内执行这两个命令时，Kasuga 模型会在资源重载期间暂时隐藏。新模型不会在 atlas ready 之前发布，因此渲染线程不会观察到缺失的 sprite；重载完成后会使用新配置重新创建 backend instance。包括 macOS 在内，缓存未命中项会统一优先使用 GPU baker；只有 GPU shader 或 GL 调用失败时才回退 CPU。
+世界内执行这两个命令时，Lattice 模型会在资源重载期间暂时隐藏。新模型不会在 atlas ready 之前发布，因此渲染线程不会观察到缺失的 sprite；重载完成后会使用新配置重新创建 backend instance。包括 macOS 在内，缓存未命中项会统一优先使用 GPU baker；只有 GPU shader 或 GL 调用失败时才回退 CPU。
 
 ### 排障建议
 
-1. 参数修改后没有变化：执行 `/kasuga_pbr reload_config`。参数参与 cache key，一般不需要手动清缓存。
-2. 怀疑旧缓存损坏：执行 `/kasuga_pbr rebake`。
+1. 参数修改后没有变化：执行 `/lattice_pbr reload_config`。参数参与 cache key，一般不需要手动清缓存。
+2. 怀疑旧缓存损坏：执行 `/lattice_pbr rebake`。
 3. `GPU=0`：如果 `disk-cache` 很高，这是正常的缓存命中；如果出现 GPU unavailable 日志，检查 OpenGL/shader 错误，系统会使用 CPU fallback。
 4. `failures > 0`：搜索日志中的 `Failed to bake stylized PBR texture`，日志会包含 cache key 和异常。
 5. atlas 过大：比较 `variants` 与 `source textures`。差值很大通常表示大量材质使用了不同配置。
-6. 启动仍然慢：根据 indicator 判断停在 PMX、缓存读取还是 atlas，并比较批次日志和 `/kasuga_pbr status` 中的分阶段耗时。
+6. 启动仍然慢：根据 indicator 判断停在 PMX、缓存读取还是 atlas，并比较批次日志和 `/lattice_pbr status` 中的分阶段耗时。
 
 ## 4. 玩家 JSON 自定义
 
 配置文件位于：
 
 ```text
-<游戏目录>/config/kasuga-pbr.json
+<游戏目录>/config/lattice-pbr.json
 ```
 
 文件不存在时会自动生成。基础结构：
@@ -222,21 +222,21 @@ LabPBR 预定义金属代码：
   },
   "rules": [
     {
-      "model": "kasuga_lib:models/pmx/test2.mmd.zip/unfading_flowers_miku_black.pmx",
+      "model": "lattice:models/pmx/test2.mmd.zip/unfading_flowers_miku_black.pmx",
       "material_index": 12,
       "smoothness": 0.72,
       "f0_code": 230,
       "normal_strength": 0.035
     },
     {
-      "model": "kasuga_lib:models/pmx/test2.mmd.zip/unfading_flowers_miku_black.pmx",
+      "model": "lattice:models/pmx/test2.mmd.zip/unfading_flowers_miku_black.pmx",
       "material_index": 18,
       "smoothness": 0.38,
       "subsurface": 0.45,
       "normal_strength": 0.025
     },
     {
-      "model": "kasuga_lib:models/pmx/*",
+      "model": "lattice:models/pmx/*",
       "min_shininess": 96,
       "smoothness": 0.85
     }
@@ -247,7 +247,7 @@ LabPBR 预定义金属代码：
 保存后执行：
 
 ```text
-/kasuga_pbr reload_config
+/lattice_pbr reload_config
 ```
 
 ## 5. Java API 自定义
@@ -255,7 +255,7 @@ LabPBR 预定义金属代码：
 公开 API 位于：
 
 ```text
-lib.kasuga.rendering.models.mc.api.pbr
+cn.kycraft.lattice.rendering.models.mc.api.pbr
 ```
 
 主要类型：
@@ -269,8 +269,8 @@ lib.kasuga.rendering.models.mc.api.pbr
 ### 注册规则
 
 ```java
-import lib.kasuga.rendering.models.mc.api.pbr.PbrConversionRegistry;
-import lib.kasuga.rendering.models.mc.api.pbr.PbrMetalPreset;
+import cn.kycraft.lattice.rendering.models.mc.api.pbr.PbrConversionRegistry;
+import cn.kycraft.lattice.rendering.models.mc.api.pbr.PbrMetalPreset;
 import net.minecraft.resources.ResourceLocation;
 
 PbrConversionRegistry.Registration registration = PbrConversionRegistry.register(
@@ -311,7 +311,7 @@ registration.close();
 - 玩家 JSON 配置注册在 priority `1000`。
 - 希望在玩家配置之前提供基础值时，使用小于 1000 的 priority。
 - 希望强制覆盖玩家配置时，使用大于 1000 的 priority；这会降低玩家自定义能力，应谨慎使用。
-- 规则返回 `null` 或抛出运行时异常时，KasugaLib 会记录 warning，并保留上一条规则的结果继续执行。
+- 规则返回 `null` 或抛出运行时异常时，Lattice 会记录 warning，并保留上一条规则的结果继续执行。
 
 ### `PbrMaterialContext` 字段
 
@@ -334,4 +334,4 @@ registration.close();
 - PBR atlas 与 Iris shader 路径配套；没有 Iris 或 shader pack 时，基础色模型仍可使用，但 PBR 通道是否产生视觉效果取决于实际渲染路径。
 - 同一基础纹理使用大量不同配置会增加 atlas 面积和显存占用。尽量复用完全相同的参数组合。
 - 修改 baker 通道语义或算法时必须提升 `PbrBakeProfile.VERSION`，使旧磁盘缓存失效。
-- `rebake` 会删除全部 Kasuga PBR 缓存，下一次加载成本较高，只应在排障或算法升级时使用。
+- `rebake` 会删除全部 Lattice PBR 缓存，下一次加载成本较高，只应在排障或算法升级时使用。

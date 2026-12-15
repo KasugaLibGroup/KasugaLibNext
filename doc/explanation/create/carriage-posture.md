@@ -1,6 +1,6 @@
 # 车厢垂直姿态原理
 
-KasugaLibNext 在 `Carriage` 上维护一个服务端权威的垂直偏移，让车体相对转向架上下移动，同时保证转向架、轮速和轨道几何不受影响。这是一个独立于多转向架系统的能力，普通两转向架车厢同样适用。使用方式与开关见[使用指南](../../guides/create/carriage-posture.md)；多转向架部分见[多转向架车厢原理](multi-bogey-carriage.md)。
+Lattice 在 `Carriage` 上维护一个服务端权威的垂直偏移，让车体相对转向架上下移动，同时保证转向架、轮速和轨道几何不受影响。这是一个独立于多转向架系统的能力，普通两转向架车厢同样适用。使用方式与开关见[使用指南](../../guides/create/carriage-posture.md)；多转向架部分见[多转向架车厢原理](multi-bogey-carriage.md)。
 
 ## 状态模型
 
@@ -24,7 +24,7 @@ KasugaLibNext 在 `Carriage` 上维护一个服务端权威的垂直偏移，让
 `CarriageMixin` 在 `Carriage#write` 返回时写入一个浮点键：
 
 ```text
-KasugaYOffset: <float>
+LatticeYOffset: <float>
 ```
 
 - 只有 `enable_carriage_y_offset` 开启且当前值非 0 时才写入；
@@ -65,4 +65,4 @@ KasugaYOffset: <float>
 | `enable_carriage_y_offset` | 姿态系统开关；关闭时不发事件、偏移恒为 0，所有消费点为无操作。 |
 | `max_carriage_y_offset` | 偏移上限；事件结果与存档恢复值都会夹紧到该幅度。 |
 
-默认值通过 `ModConfigSpec.Builder#define(path, Supplier<Boolean>)` 延迟求值，其他模组可在配置加载前用 `KasugaLibCreateApi.setCarriageYOffsetDefault(boolean)` 覆盖；配置文件中显式写入的值优先级最高。
+默认值通过 `ModConfigSpec.Builder#define(path, Supplier<Boolean>)` 延迟求值，其他模组可在配置加载前用 `LatticeCreateApi.setCarriageYOffsetDefault(boolean)` 覆盖；配置文件中显式写入的值优先级最高。

@@ -37,7 +37,7 @@ reload 期发生在 `ResourceManager` 首次挂接以及之后每次资源栈重
 | `SourceDescriptor` | 注册视图元数据，在平台身份外补充 namespace 集合和诊断标签 |
 | scene index | 宿主为当前注册场景选择的入口索引集合；Java 层由 `ContentSource.indexes()` 表达 |
 | `LogicalPath` | 相对于来源根的 slash 分隔路径，不允许绝对路径、`.`、`..` 或反斜杠 |
-| index manifest | `data/<ns>/kasuga_lib/data_driven/*.json` 下的索引文件，只列出内容文件路径 |
+| index manifest | `data/<ns>/lattice/data_driven/*.json` 下的索引文件，只列出内容文件路径 |
 | content path | manifest 中相对于 `data/<ns>/` 的路径，必须带 `.json` |
 | owner | 内容来源的归属单位；跨 owner 引用必须显式声明直接依赖 |
 | handler | 解释一个顶层 JSON 字段的扩展类型 |
