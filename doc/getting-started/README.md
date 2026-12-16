@@ -4,6 +4,6 @@
 
 | 页面 | 内容 |
 | --- | --- |
-| [依赖与运行环境](dependencies.md) | Gradle 坐标、仓库地址、支持的 loader 与所需 JDK |
+| [依赖与运行环境](dependencies.md) | 源码复合构建与 Maven 依赖消费、仓库/channel、loader 与 JDK |
 | [最小示例工程](minimal-example.md) | 能直接跑起来的最小示例工程 |
 | [安装与部署](installation.md) | 服主 / 整合包作者的安装与部署 |

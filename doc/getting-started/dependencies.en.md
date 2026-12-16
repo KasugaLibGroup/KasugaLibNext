@@ -30,14 +30,27 @@ The aggregate `:modules:library` mod registers the following NeoForge metadata a
 | `modId` | `lattice` | Runtime mod ID (`Lattice.MODID`) |
 | `displayName` | `Lattice` | Display name |
 | `group` | `cn.kycraft.lattice` | Gradle `mod_group_id` |
-| `version` | `1.0.0` | Current `mod_version`; downstream range `lattice_version_range = [1.0.0,)` |
-| Archive name | `lattice-library-1.0.0-all.jar` | Root `build.gradle` sets `archivesName = "lattice-${project.name}"`; `shadowJar` adds classifier `all` |
+| `version` | `<base>-<channel suffix>` | `mod_version=1.0.0` is the base; default local builds use `1.0.0-nightly-local` in mod metadata |
+| Archive name | `lattice-library-<full-version>-all.jar` | Root `build.gradle` sets `archivesName = "lattice-${project.name}"`; `shadowJar` adds classifier `all`. The Maven main coordinate is `cn.kycraft.lattice:lattice` |
 
 > **Never deploy unshaded thin JARs or split sub-module JARs**: As documented in the root `build.gradle`, ModDev/FML derives module-layer names from JAR filenames; splitting packages or loading individual sub-module JARs alongside `lattice` breaks JPMS/FML classloading.
 
 ### Repository Publishing Status
 
-In the current repository (`modules/library/build.gradle` and sibling `publishing` blocks), only a local file-system Maven repository (`file://${project.projectDir}/repo`) is declared; **no public remote Maven repository URL is configured for `cn.kycraft.lattice:*`**. Within the workspace, downstream mods (such as `KuaYue`) consume Lattice via Gradle **composite builds (`includeBuild`) with dependency substitution**.
+Source composite builds and Maven consumption are supported. `cn.kycraft.lattice:lattice:<full-version>` publishes the complete Shadow aggregate as its unclassified main JAR, named `lattice-<full-version>.jar` in Maven.
+
+The default server is `https://maven.kycraft.cn`; six channels route to four repositories:
+
+| Channel | Repository path | Example for base `1.0.0` |
+| --- | --- | --- |
+| nightly | `/maven/nightly/` | `1.0.0-nightly-abcdef123456` |
+| alpha | `/maven/snapshots/` | `1.0.0-alpha.3` |
+| beta | `/maven/snapshots/` | `1.0.0-beta.3` |
+| rc | `/maven/snapshots/` | `1.0.0-rc.3` |
+| internal | `/maven/internal/` | `1.0.0-internal-abcdef123456` |
+| release | `/maven/releases/` | `1.0.0-release` |
+
+These illustrate the format. Select a full version already published on the server; the configured URL does not imply example versions are available. Publication commands are in [library packaging](../reference/library-packaging.en.md#maven-publication-entry-points-and-artifacts).
 
 ## Module Structure and Coordinates
 
@@ -71,9 +84,9 @@ In the current repository (`modules/library/build.gradle` and sibling `publishin
 
 | Project Path | Artifact / Plugin IDs | Purpose |
 | --- | --- | --- |
-| `./modules/gradle-plugin` | `builder.lattice.monorepo`<br>`builder.lattice.generator`<br>`builder.lattice.resource-compiler`<br>`builder.lattice.shader` | `useModProject`, parallel JSON deep-merge, `@RegGenerator` codegen, `compileResources`, `generateLatticeShaders` |
-| `:modules:generator` | `cn.kycraft.lattice.generator:generator` | `@RegGenerator` / `@CodeTemplate` processor (JavaParser `3.27.1`) |
-| `:modules:resource-compiler` | `cn.kycraft.lattice.resource:resource-compiler` | `ResourceCompilerMain` & `JsonMergeTransformer` |
+| `./modules/gradle-plugin` | `builder.lattice.monorepo`<br>`builder.lattice.generator`<br>`builder.lattice.resource-compiler`<br>`builder.lattice.shader`<br>`builder.lattice.testkit` | `useModProject`, parallel JSON deep-merge, `@RegGenerator` codegen, `compileResources`, `generateLatticeShaders`; implementation coordinate `lattice.build:gradle-plugin` |
+| `:modules:generator` | Internal project; no Maven publication | JavaExec registration/RPC template generator (JavaParser `3.27.1`) |
+| `:modules:resource-compiler` | `cn.kycraft.lattice:resource-compiler` | `ResourceCompilerMain` & `JsonMergeTransformer` |
 | `:modules:shader-graal` | `cn.kycraft.lattice:shader-graal` | Optional GraalVM Polyglot/JS `24.1.2` Shader DSL frontend (runs on plain JVM) |
 | `:external:slp:javet` | `cn.kycraft.lattice.slp.javet` (`modId`: `lattice_javet`) | Optional Javet `5.0.1` V8 JavaScript engine companion mod |
 | `:external:uip:ldlib` | `cn.kycraft.lattice.uip.ldlib` (`modId`: `lattice_ldlib2`) | Optional LDLib2 `2.2.44` world-space UI provider |
@@ -121,6 +134,59 @@ dependencies {
 }
 ```
 
+### Maven Artifact Integration (No Local Sources)
+
+For the release repository, set a full shared artifact version in downstream `gradle.properties`:
+
+```properties
+# Example format; use a version already published on the server.
+latticeVersion=1.0.0-release
+```
+
+Add the repository and main dependency in downstream `build.gradle`:
+
+```groovy
+repositories {
+    maven {
+        url = uri('https://maven.kycraft.cn/maven/releases/')
+        content { includeGroup 'cn.kycraft.lattice' }
+    }
+    mavenCentral()
+}
+
+def latticeVersion = providers.gradleProperty('latticeVersion').get()
+dependencies {
+    implementation("cn.kycraft.lattice:lattice:${latticeVersion}") {
+        transitive = false
+    }
+}
+```
+
+The Maven main artifact is the complete aggregate. Do not request `Bundling.SHADOWED` or an `:all` classifier here. Alpha/beta/rc use `/snapshots/`; other channels use the paths above. Your `neoforge.mods.toml` must still declare `modId="lattice"`. A minimum range `[1.0.0-alpha.0,)` accepts this base's prereleases; `[1.0.0,)` excludes its alpha/beta versions.
+
+For Lattice build plugins, configure the first block of downstream `settings.gradle`:
+
+```groovy
+pluginManagement {
+    def latticeVersion = providers.gradleProperty('latticeVersion').get()
+    repositories {
+        maven { url = uri('https://maven.kycraft.cn/maven/releases/') }
+        gradlePluginPortal()
+    }
+    resolutionStrategy {
+        eachPlugin {
+            if (requested.id.id.startsWith('builder.lattice.')) {
+                useModule("lattice.build:gradle-plugin:${latticeVersion}")
+            }
+        }
+    }
+}
+```
+
+Then apply `builder.lattice.resource-compiler` or `builder.lattice.shader` as needed in `build.gradle`'s `plugins` block. They resolve the matching tools automatically; a library dependency does not apply plugins. The resource compiler reads `resources/`; add `src/compiled/resources` to `sourceSets.main.resources`. The shader plugin attaches its generated resources automatically. See [Gradle plugins](../reference/gradle-and-codegen.md). Generator remains internal and has no downstream Maven dependency.
+
+### Downstream DI Usage
+
 If your mod also creates its own `ModApplicationContext` with `@Context`, `@Configurable`, or `@BeanOnlyIn` beans, add `cn.kycraft.lattice:inject` and Micronaut `4.9.10`:
 
 ```groovy
@@ -163,7 +229,7 @@ The full `Lattice` build (`:modules:library`, `:modules:create`, `:external:*`, 
 | Component / Mod | Requirement | Behavior |
 | --- | --- | --- |
 | Minecraft `1.21.1` + NeoForge `[21.1.268,)` | Required | Enforced in `neoforge.mods.toml` |
-| Create `6.0.10-280` + Ponder + Flywheel + Registrate | Required by aggregate `lattice-library-*-all.jar` | Although DI beans are gated via `@CreateModBeans` (`IfCreateModLoaded`), `:modules:library`'s `neoforge.mods.toml` currently declares `lattice_create.mixins.json` (`required: true`), and `CreateMixinPlugin` inspects `BezierConnection.class`—throwing `IllegalStateException` on client startup if Create is absent |
+| Create `6.0.10-280` + Ponder + Flywheel + Registrate | Optional Auto Compat | `requiredMods=["create"]` gates the config; the plugin skips Create mixins when absent. Create-dependent client subscribers register only after Create/client conditions pass. macOS ARM64 startup with and without Create, both without Iris, was checked; other platforms and in-world behavior remain separate validation |
 | `lattice_javet` (`external/slp/javet`) | Optional | Supplies the Javet `5.0.1` V8 JavaScript engine; only needed when scripts/packs declare `javascript` packages. On first run `JavetDownloader` fetches V8 natives to `<gameDir>/native-libraries/javet/` |
 | Iris `1.8.14-beta.1` + Sodium `0.8.14-beta.2` | Optional (client-only) | `lattice_iris.mixins.json` sets `required: false`; `IrisCameraMixinPlugin` and `IrisCompat` probe Iris/Sodium ABIs at startup and fall back gracefully when absent or incompatible |
 | Voxy / Sable | Optional | `VoxyCompat` and the `Create` Sable adapter detect presence via `ModList` / class checks |
