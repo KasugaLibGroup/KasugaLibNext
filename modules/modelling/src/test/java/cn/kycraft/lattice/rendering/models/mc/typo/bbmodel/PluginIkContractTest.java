@@ -74,7 +74,10 @@ class PluginIkContractTest {
         }
         try (var baseline = getClass().getResourceAsStream("/models/plugin-six-hinge-pre-translation.bits")) {
             assertNotNull(baseline);
-            assertEquals(new String(baseline.readAllBytes(), StandardCharsets.UTF_8), bits.toString());
+            String expected = new String(baseline.readAllBytes(), StandardCharsets.UTF_8)
+                    .replace("\r\n", "\n").replace('\r', '\n');
+            String actual = bits.toString().replace("\r\n", "\n").replace('\r', '\n');
+            assertEquals(expected, actual);
         }
     }
 
