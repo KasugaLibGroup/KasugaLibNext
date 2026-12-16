@@ -1,6 +1,8 @@
 package cn.kycraft.lattice.rendering.effect.particle;
 
-import java.util.LinkedHashMap;
+import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -13,16 +15,17 @@ import org.joml.Vector3f;
 /** Stable pre-update view shared by every controller and behavior in one group step. */
 public final class ParticleGroupSnapshot {
     private final List<ParticleSnapshot> instances;
-    private final Map<Long, ParticleSnapshot> byId;
+    // Populated during construction only; retain the immutable public snapshot API.
+    private final Long2ObjectMap<ParticleSnapshot> byId;
     private final Map<Integer, SpatialIndex> spatialIndexes = new ConcurrentHashMap<>();
 
     ParticleGroupSnapshot(List<ParticleSnapshot> instances) {
         this.instances = List.copyOf(instances);
-        Map<Long, ParticleSnapshot> index = new LinkedHashMap<>();
+        Long2ObjectMap<ParticleSnapshot> index = new Long2ObjectOpenHashMap<>(this.instances.size());
         for (ParticleSnapshot instance : this.instances) {
             index.put(instance.id(), instance);
         }
-        byId = Map.copyOf(index);
+        byId = index;
     }
 
     public List<ParticleSnapshot> instances() {
@@ -34,7 +37,9 @@ public final class ParticleGroupSnapshot {
     }
 
     public ParticleSnapshot require(long id) {
-        return Objects.requireNonNull(byId.get(id), "Unknown particle instance: " + id);
+        ParticleSnapshot particle = byId.get(id);
+        if (particle == null) throw new NullPointerException("Unknown particle instance: " + id);
+        return particle;
     }
 
     public int size() {
