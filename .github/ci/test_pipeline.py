@@ -363,6 +363,12 @@ class PublicationTest(unittest.TestCase):
                 path = base / relative
                 path.write_text('changed')
                 self.assertEqual(linux, pipeline.native_input_hash('linux-x86_64', root), relative)
+            # CRLF/LF checkout differences must not change the fingerprint.
+            core = base / 'box3d/src/core.c'
+            original = core.read_bytes()
+            core.write_bytes(original.replace(b'\n', b'\r\n'))
+            self.assertEqual(linux, pipeline.native_input_hash('linux-x86_64', root))
+            core.write_bytes(original)
             probe_hash = pipeline.probe_fingerprint(root)
             self.assertEqual(probe_hash, pipeline.probe_fingerprint(root))
             (probe_dir / 'build').mkdir()

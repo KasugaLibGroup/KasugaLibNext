@@ -63,6 +63,13 @@ def bytes_digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def normalized_text_digest(path):
+    # Git checkouts on Windows may use CRLF; normalize line endings so the
+    # fingerprint is identical on every runner for the same commit.
+    data = Path(path).read_bytes().replace(b'\r\n', b'\n')
+    return bytes_digest(data)
+
+
 def utc_now():
     return datetime.now(timezone.utc)
 
@@ -156,7 +163,7 @@ def _tree_hashes(base, include):
             continue
         relative = path.relative_to(base).as_posix()
         if include(relative):
-            result[relative] = digest(path)
+            result[relative] = normalized_text_digest(path)
     return result
 
 
@@ -181,18 +188,18 @@ def native_input_hash(platform, root=None):
         path = base / relative
         if not path.is_file():
             raise ValueError(f'Native input file is missing: {relative}')
-        entries[relative] = digest(path)
+        entries[relative] = normalized_text_digest(path)
     for cmake in sorted(base.rglob('CMakeLists.txt')):
         relative = cmake.relative_to(base).as_posix()
         if relative == 'CMakeLists.txt' or relative.startswith('box3d/'):
-            entries[relative] = digest(cmake)
+            entries[relative] = normalized_text_digest(cmake)
     for subdirectory in ('box3d/src', 'box3d/include'):
         folder = base / subdirectory
         if folder.is_dir():
             for path in sorted(folder.rglob('*')):
                 if path.is_file() and path.suffix.lower() in {'.c', '.h', '.inl', '.in'}:
                     relative = path.relative_to(base).as_posix()
-                    entries[relative] = digest(path)
+                    entries[relative] = normalized_text_digest(path)
     config = {
         'schema': NATIVE_INPUT_SCHEMA,
         'platform': platform,
