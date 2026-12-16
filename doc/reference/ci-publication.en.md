@@ -4,7 +4,7 @@
 
 ## Workflows and Artifact Interfaces
 
-The entry is `.github/workflows/build-nightly-lattice.yml`, which calls `reuse-distribution.yml`. Other callers can pass channel, serial and publish via `workflow_call`; publish defaults to false. One matrix job expands the three native builds and another expands the JNI checks; assembly and the gate collect native/JNI artifacts by naming pattern, while consumer evidence and the final distribution still cross jobs through immutable artifact IDs. The client startup matrix is gated by its overall job status.
+The entry is `.github/workflows/build-nightly-lattice.yml`, which calls `reuse-distribution.yml`. Other callers can pass channel, serial, publish and trusted via `workflow_call`; publish and trusted default to false. Native builds and JNI checks both use dynamic matrices: `prepare` computes and restores native caches only on ubuntu, and only missed platforms enter the `reuse-native-build.yml` matrix; after assembly the ubuntu `reuse-jni-cache.yml` restores or creates evidence and only missed platforms enter `reuse-native-check.yml`. Assembly and the gate collect native/JNI artifacts by naming pattern, while consumer evidence and the final distribution still cross jobs through immutable artifact IDs. The client startup matrix is gated by its overall job status.
 
 ```mermaid
 flowchart LR
@@ -24,14 +24,15 @@ flowchart LR
 
 | Reusable file | Responsibility |
 | --- | --- |
-| `reuse-prepare.yml` | Read the Gradle policy; freeze commit, version, channel, repository and build ID, using the short source SHA in nightly/internal file versions |
+| `reuse-prepare.yml` | Read the Gradle policy; freeze commit, version, channel, repository and build ID (short source SHA in nightly/internal versions); compute three native fingerprints on ubuntu, restore hit caches, validate manifests and upload normally named native artifacts, then output the missed-platform matrix |
 | `reuse-build-jvm.yml` | Build, verify and export into a temporary file Maven repository without production credentials |
-| `reuse-native-build.yml` | Build one Box3D platform with CMake, expanded by the caller's native matrix, and require the expected library |
+| `reuse-native-build.yml` | Expand from the prepare dynamic matrix; build one Box3D platform with CMake, write a manifest with fingerprint and provenance, save the exact-key cache after success on trusted nightly/internal runs, and require the expected library |
 | `reuse-assemble.yml` | Collect the three native matrix artifacts by naming pattern, update JAR checksums and freeze a manifest |
 | `reuse-consumer-check.yml` | Resolve library, public inject and plugin markers; compile resources and shaders in a separate fixture |
-| `reuse-native-check.yml` | Run from the caller's JNI matrix; load JNI through the final JAR's production loader, then create, step and destroy a world |
+| `reuse-jni-cache.yml` | After assembly, run on ubuntu to compute three evidence fingerprints, restore and validate unexpired trusted evidence, upload normally named `reused` evidence artifacts, and output the dynamic matrix of platforms needing fresh verification |
+| `reuse-native-check.yml` | Run from the jni-cache dynamic matrix; load JNI through the final JAR's production loader, then create, step and destroy a world, saving the exact-key evidence cache after success on trusted nightly/internal runs |
 | `reuse-client-startup-check.yml` | Expand through the caller matrix into none, create, iris and create-iris Linux Xvfb/Mesa startup checks |
-| `reuse-verification-gate.yml` | Require consumer/JNI evidence to match the same manifest digest, commit and version, and require the complete JNI and client matrices to succeed |
+| `reuse-verification-gate.yml` | Require consumer evidence to match the same manifest digest, commit and version; keep original checks for fresh JNI evidence; for `reused` evidence recompute the fingerprint from the current aggregate JAR and verify library sha256, trusted provenance and 30-day TTL, plus a non-executing static binary check on ubuntu; write a per-platform fresh/reused receipt |
 | `reuse-publish-maven.yml` | Upload fixed files, verify retries, merge metadata and write a publication receipt |
 | `reuse-repository-check.yml` | Use public HTTPS without write credentials, compare bytes and compile a Maven consumer again |
 
@@ -52,6 +53,32 @@ The publisher uploads verified artifact bytes without running Gradle again. The 
 Identical existing files are reused; different files fail. A 409, connection timeout or gateway error such as Cloudflare 524 requires a download comparison. The server may have stored the body before the response timed out; matching content allows publication to continue. A failed receipt records partial publication; retries use the same plan, bundle and evidence to upload missing files. Failures do not automatically delete published versions.
 
 Standard Reposilite PUT has no transaction across publications, so files may be partially visible during upload. After fixed files are complete, the publisher merges maven-metadata.xml and preserves prior versions. An offline index containing only this build must not replace repository history. Publication is serialized per repository group, and this CI should be the sole writer for Lattice coordinates to avoid metadata races across systems. Keep redeployment=false.
+
+## Native and JNI Evidence Caching
+
+The three platforms (`linux-x86_64`, `windows-x86_64`, `macos-aarch64`) share one exact-key caching contract. Native-library caching and JNI verification-evidence caching are independent:
+
+- **Native input fingerprint `native_input_hash`**: computed from the files under `modules/modelling/src/main/native/` that actually participate in compilation (`lattice_box3d_jni.c`, C/H/inl under `box3d/src/**` and `box3d/include/**`, all CMakeLists.txt), platform identity, compile/link configuration (`Release` build type, library name `lattice_box3d`, macOS `CMAKE_OSX_ARCHITECTURES=arm64`, classifier) and the `NATIVE_INPUT_SCHEMA` constant. `README.md`, `BOX3D_SOURCES.json` and `box3d/LICENSE` are excluded (they do not change the binary; upstream integrity remains enforced by `verifyBox3DUpstream`). Cache key: `lattice-native-<platform>-v1-<hash>`.
+- **Evidence fingerprint `evidence_fingerprint(platform, bundle_jar)`**: computed from the assembled aggregate JAR's native library bytes for that platform, JNI binding class bytes (`NativeBox3D.class` and `Box3DBackend.class`), probe content under `.github/ci/fixtures/native/**` (ignoring `build`/`.gradle`) and the `VERIFICATION_VERSION` / fingerprint schema constants. Cache key: `lattice-evidence-<platform>-v1-<fingerprint>`.
+- Both caches use exact keys only, with no `restore-keys`; only successful jobs save caches, and exact keys are immutable.
+
+### Trust Boundary and TTL
+
+Only trusted triggers can read or write caches: scheduled nightly runs and `workflow_dispatch` on trusted repository branches. The `build.yml` push/PR path passes `trusted: false` explicitly, and `pull_request` is also rejected inside the reusable jobs. Cache reuse is enabled only for `nightly` and `internal` channels; `release` and other formal channels always force fresh native builds and fresh JNI verification.
+
+JNI evidence reuse has a 30-day TTL counted from the original fresh verification `verified_at`. Expired, schema/verification_version mismatch, fingerprint mismatch, library sha256 mismatch, untrusted source, missing provenance fields or corrupted cache files are treated as misses and fall back to fresh platform verification. Restored native/evidence caches revalidate the manifest, expected fingerprint and library sha256; invalid entries count as misses. If fresh verification or a build is required but runner queueing fails or is cancelled, the pipeline fails instead of substituting old evidence.
+
+### Hits, Dynamic Matrices and Receipt
+
+- The ubuntu `prepare` node computes all three fingerprints and keys once, restores hit native caches, validates `native_input_hash`/`sha256`/provenance, adds `reused: true` plus source run link, commit and verification time, and uploads normally named `native-<run_id>-<run_attempt>-<platform>` artifacts. Only missed platforms enter the dynamic `fromJSON` matrix mapping `linux-x86_64 → ubuntu-24.04`, `windows-x86_64 → windows-2022`, `macos-aarch64 → macos-15`.
+- `assemble` verifies each platform manifest's `native_input_hash` equals the current expected value and the dylib sha256 equals the manifest value; it no longer rejects reused libraries using the old `source_sha`/`version` equality rule. Packaging provenance is recorded in the final `manifest.json` `natives` field.
+- After assembly, the ubuntu job computes `evidence_fingerprint` and looks up three evidence caches: valid hits emit `reused` evidence JSON (`mode: reused`, `success: true`, `fingerprint`, platform library `sha256`, source run link/commit/time, `source_trusted`, `source_repository`, `verification_version` and schema) uploaded as normally named `jni-evidence-...-<platform>` artifacts without starting platform runners; misses enter the dynamic matrix for fresh verification on the matching system and save the evidence cache after success. Linux, Windows and macOS share the same reuse logic.
+- The verification gate keeps `source_sha`/`version`/`bundle_sha256`/`success` checks for fresh evidence. For `reused` evidence it recomputes the fingerprint from the current aggregate JAR and validates the fingerprint, library hash, trusted provenance and 30-day TTL, plus a non-executing static binary check implemented in Python on ubuntu (ELF/Mach-O/PE headers, 64-bit platform architecture and expected JNI export symbol). `verification.json` adds a `native` field marking per-platform `mode` (`fresh`/`reused`), `source_run_url`, `source_commit`, `fingerprint`, `age_seconds` and `verified_at`; publication and repository-check keep consuming this receipt.
+- If an entry is still present after the 30-day TTL, the immutable exact key cannot be overwritten, so it is treated as an expired miss and fresh verification runs; fresh results still pass the gate. Native/binding/probe changes alter both fingerprints and invalidate caches naturally.
+
+### Removed Duplicate Pipelines
+
+`build.yml` now keeps only the single `distribution` call (`trusted: false`, covering push and PR); the old `build` three-platform matrix and `package-universal` job were removed. Their aggregate-JAR validation capability (structure, version, rendering classes, shaders, three-platform natives and platform patterns) moved into the reusable `check_jar`. `render-harness.yml`'s `portable-harness-build` moved from a Windows/macOS matrix to ubuntu only (it only compiles entry points and runs logic tests without host-OS dependence); `mesa-regression` remains.
 
 ## Manual Execution and Local Checks
 

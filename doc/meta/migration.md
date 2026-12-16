@@ -40,6 +40,7 @@
   - 发布目标为 `https://maven.kycraft.cn/maven/{nightly,snapshots,releases,internal}/`，由 `latticeMaven*Url` 与同名凭据属性配置；各模块内旧的本地 `file://.../repo` 目标已移除。新增 `publishLatticeToMavenLocal` / `publishLatticeChannel` 任务，可用 `-PlatticeLibraryArtifact` 发布已合并原生库的最终 JAR。
 - **CI 发布与验证流水线**（`.github/workflows/reuse-*.yml`、`.github/ci/pipeline.py`）：
   - `build.yml` 调用可复用的发行流水线，`build-nightly-lattice.yml` 负责 nightly 计划与手动触发；流水线包含 JVM 构建、三平台 Box3D 原生构建、独立合并、独立 Maven 消费者、JNI 矩阵、客户端启动矩阵、公开仓库回读校验与 Reposilite 发布。
+  - 三平台原生库与 JNI 验证证据支持精确键缓存：ubuntu 预检查计算指纹、恢复命中缓存并上传正常命名的原生/证据制品，只有未命中平台进入对应系统的动态矩阵；仅可信的 `nightly`/`internal` 运行复用缓存，`release` 强制新鲜构建与验证，证据复用有 30 天 TTL。
 - **单包所有者约束（`lattice-library` 与 `lattice-utils`）**：
   - `modules/library` 的 `shadowJar`（`-all`）内嵌了 `modules/utils` 与重定位后的 `cn.kycraft.lattice.vendors.*`（Micronaut / Jakarta / `inject`）。
   - 外部模组同时依赖 `cn.kycraft.lattice:lattice`（`Bundling.SHADOWED`）与 `cn.kycraft.lattice:inject` 时，需要在 `runtimeClasspath*` / `additionalRuntimeClasspath` 中排除独立的 `cn.kycraft.lattice:utils`，否则 FML 启动阶段会因 `cn.kycraft.lattice.utils` 双重导出抛出 `ResolutionException`（参考 [使用方](users.md)）。
