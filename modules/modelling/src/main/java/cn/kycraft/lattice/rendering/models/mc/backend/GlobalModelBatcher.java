@@ -47,6 +47,7 @@ final class GlobalModelBatcher implements AutoCloseable {
     private static final int MIN_MIXED_BATCH_BYTES_SAVED = 16 * 1024;
 
     private final Map<BatchKey, List<BatchItem>> submissions = new LinkedHashMap<>();
+    private final SubmissionSnapshots snapshots = new SubmissionSnapshots();
     private final FrameResourceCache<CacheKey, BatchBuffer> buffers = new FrameResourceCache<>(BatchBuffer::close);
     private final Set<BackendInstance> preparedInstances = Collections.newSetFromMap(new IdentityHashMap<>());
 
@@ -67,7 +68,7 @@ final class GlobalModelBatcher implements AutoCloseable {
     void begin(Matrix4f modelViewMatrix, Matrix4f projectionMatrix) {
         RenderSystem.assertOnRenderThread();
         if (!buffers.isFrameOpen()) beginFrame();
-        submissions.clear();
+        clearSubmissions();
         this.modelViewMatrix = new Matrix4f(modelViewMatrix);
         this.projectionMatrix = new Matrix4f(projectionMatrix);
         if (textureBufferLimitTexels == 0) {
@@ -91,8 +92,8 @@ final class GlobalModelBatcher implements AutoCloseable {
                 instance.lighting());
         FlatModelData data = instance.getData(pass);
         submissions.computeIfAbsent(key, ignored -> new ArrayList<>())
-                .add(new BatchItem(instance, new Matrix4f(pose), new Matrix3f(normal),
-                        data.getLightmap(), data.getOverlay(), data.getBrightness()));
+                .add(snapshots.capture(instance, pose, normal, data.getLightmap(),
+                        data.getOverlay(), data.getBrightness()));
         return true;
     }
 
@@ -114,13 +115,16 @@ final class GlobalModelBatcher implements AutoCloseable {
         DrawStats stats = new DrawStats();
         if (!collecting) return stats;
         collecting = false;
-        long profileStart = ModelProfiler.start();
+        long profileStart = 0;
+        snapshots.beginFlush();
         try {
+            profileStart = ModelProfiler.start();
             for (Map.Entry<BatchKey, List<BatchItem>> entry : submissions.entrySet()) {
                 drawBatch(entry.getValue(), entry.getKey(), stats);
             }
         } finally {
             submissions.clear();
+            snapshots.endFlush();
             if (profileStart != 0) {
                 ModelProfiler.record("Rendering.globalBatch", profileStart,
                         "objects=" + stats.objects + ", draws=" + stats.draws
@@ -242,8 +246,14 @@ final class GlobalModelBatcher implements AutoCloseable {
         try {
             buffers.close();
         } finally {
-            submissions.clear();
+            clearSubmissions();
+            snapshots.close();
         }
+    }
+
+    private void clearSubmissions() {
+        submissions.clear();
+        snapshots.reset();
     }
 
     static record BatchKey(ModelRenderPass pass, VertexFormat.Mode mode,
@@ -265,8 +275,71 @@ final class GlobalModelBatcher implements AutoCloseable {
 
     private record CacheKey(BatchKey key, int chunk, boolean instanced) {}
 
-    private record BatchItem(BackendInstance instance, Matrix4f pose, Matrix3f normal,
-                             int light, int overlay, float brightness) implements BatchBonePalette.Item {
+    /** Retain only bounded CPU storage between passes, never model instances or caller matrices. */
+    static final class SubmissionSnapshots {
+        static final int MAX_RETAINED = 2048;
+        private final List<BatchItem> retained = new ArrayList<>();
+        private int used;
+        private int flushDepth;
+        private boolean closed;
+
+        BatchItem capture(BackendInstance instance, Matrix4f pose, Matrix3f normal,
+                          int light, int overlay, float brightness) {
+            if (closed || flushDepth != 0 || used == MAX_RETAINED) {
+                // Overflow and views invoked from draw callbacks use one-shot snapshots.
+                // A nested view must not replace matrices used by the outer flush.
+                return new BatchItem().capture(instance, pose, normal, light, overlay, brightness);
+            }
+            if (used == retained.size()) retained.add(new BatchItem());
+            return retained.get(used++).capture(instance, pose, normal, light, overlay, brightness);
+        }
+
+        void beginFlush() { flushDepth++; }
+
+        void endFlush() {
+            flushDepth--;
+            reset();
+        }
+
+        void reset() {
+            if (flushDepth != 0) return;
+            for (int i = 0; i < used; i++) retained.get(i).instance = null;
+            used = 0;
+            if (closed) retained.clear();
+        }
+
+        void close() {
+            closed = true;
+            reset();
+        }
+    }
+
+    static final class BatchItem implements BatchBonePalette.Item {
+        private BackendInstance instance;
+        private final Matrix4f pose = new Matrix4f();
+        private final Matrix3f normal = new Matrix3f();
+        private int light;
+        private int overlay;
+        private float brightness;
+
+        private BatchItem capture(BackendInstance instance, Matrix4f pose, Matrix3f normal,
+                                  int light, int overlay, float brightness) {
+            this.instance = instance;
+            this.pose.set(pose);
+            this.normal.set(normal);
+            this.light = light;
+            this.overlay = overlay;
+            this.brightness = brightness;
+            return this;
+        }
+
+        BackendInstance instance() { return instance; }
+        Matrix4f pose() { return pose; }
+        Matrix3f normal() { return normal; }
+        int light() { return light; }
+        int overlay() { return overlay; }
+        float brightness() { return brightness; }
+
         @Override public @Nullable BoneTransformTBO bones() {
             return instance.usesCpuSkinning() ? null : instance.getBoneTransformTBO();
         }
