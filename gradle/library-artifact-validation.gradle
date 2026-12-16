@@ -1,0 +1,31 @@
+// Validate an explicitly supplied final JAR without rebuilding its Shadow output.
+def externalLibraryArtifact = providers.gradleProperty('latticeLibraryArtifact')
+if (externalLibraryArtifact.isPresent()) {
+    def supplied = rootProject.file(externalLibraryArtifact.get())
+    def expectedVersion = rootProject.latticePublicationVersion.toString()
+    tasks.withType(org.gradle.api.publish.maven.tasks.AbstractPublishToMaven).configureEach {
+        doFirst {
+            if (!supplied.isFile()) throw new GradleException("Missing assembled library JAR: ${supplied}")
+            new java.util.zip.ZipFile(supplied).withCloseable { zip ->
+                def metadata = zip.getEntry('META-INF/neoforge.mods.toml')
+                if (zip.getEntry('cn/kycraft/lattice/Lattice.class') == null || metadata == null) {
+                    throw new GradleException('The supplied library artifact must contain the aggregate implementation and mod metadata.')
+                }
+                def text = zip.getInputStream(metadata).getText('UTF-8')
+                // Read fields from the canonical generated [[mods]] table only;
+                // a dependency, comment or companion's version cannot validate Lattice.
+                def modTables = text.split(/(?m)^\h*\[\[mods\]\]\h*(?:#.*)?$/).drop(1)
+                        .collect { it.split(/(?m)^\h*\[/, 2)[0] }
+                def latticeTables = modTables.findAll {
+                    it =~ /(?m)^\h*modId\h*=\h*["']lattice["']\h*(?:#.*)?$/
+                }
+                def versions = latticeTables.size() == 1 ?
+                        (latticeTables.first() =~ /(?m)^\h*version\h*=\h*["']([^"'\r\n]+)["']\h*(?:#.*)?$/)
+                                .collect { match -> match[1] } : []
+                if (versions != [expectedVersion]) {
+                    throw new GradleException("The supplied library JAR's lattice mod does not have publication version ${expectedVersion}.")
+                }
+            }
+        }
+    }
+}

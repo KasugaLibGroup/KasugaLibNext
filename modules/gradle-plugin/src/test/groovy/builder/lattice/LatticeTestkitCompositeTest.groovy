@@ -20,6 +20,11 @@ class LatticeTestkitCompositeTest {
         File consumer = new File(temporaryDirectory, 'consumer')
         write(producer, 'settings.gradle', "rootProject.name = 'Lattice'\nincludeBuild 'gradle-plugin'\ninclude ':modules:testkit'\n")
         write(producer, 'build.gradle', '')
+        // The plugin build shares the root publication convention and properties.
+        write(temporaryDirectory, 'gradle/publication-channel.gradle',
+                new File(sourceRoot, 'gradle/publication-channel.gradle').text)
+        write(temporaryDirectory, 'gradle.properties',
+                new File(sourceRoot, 'gradle.properties').text)
 
         // Keep included-build outputs independent of the plugin build running this test.
         // Compile its production sources rather than substituting a fake plugin classpath.

@@ -18,7 +18,7 @@ class LatticeShaderPlugin implements Plugin<Project> {
         }
 
         def shaderProject = project.rootProject.findProject(':modules:shader')
-        def shaderVersion = project.findProperty('mod_version') ?: '1.0.0'
+        def shaderVersion = project.findProperty('latticeVersion') ?: project.findProperty('mod_version') ?: '1.0.0'
         def shaderDependency = shaderProject != null ? shaderProject : "cn.kycraft.lattice:shader:${shaderVersion}"
         project.dependencies.add(shader.implementationConfigurationName, shaderDependency)
 
