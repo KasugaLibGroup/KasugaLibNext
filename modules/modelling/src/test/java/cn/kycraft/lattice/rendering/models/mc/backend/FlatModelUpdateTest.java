@@ -97,6 +97,108 @@ class FlatModelUpdateTest {
         }
     }
 
+    @Test void uniformDrawsReuseGeometryUntilAPackedConsumerNeedsTheLatestValues() throws Exception {
+        try (ModelInstance model = fixture().model; FlatModelData data = data(model, false)) {
+            data.updateModel();
+            data.getDirtyVertices().clear();
+            long version = data.getContentVersion();
+            Object geometry = data.getBatchGeometry();
+            int originalLight = data.getBuffer().getInt(data.getLightmapOffset());
+            int originalOverlay = data.getBuffer().getInt(data.getOverlayOffset());
+            for (int i = 1; i <= 11; i++) {
+                data.setLight(0x00400000 | (i << 4));
+                data.setOverlay(0x00030000 | i);
+                assertFalse(data.updateForDraw(true));
+                assertFalse(data.updateModel(false, false));
+                assertTrue(data.getDirtyVertices().isEmpty());
+                assertEquals(version, data.getContentVersion());
+                assertSame(geometry, data.getBatchGeometry());
+                assertEquals(originalLight, data.getBuffer().getInt(data.getLightmapOffset()));
+                assertEquals(originalOverlay, data.getBuffer().getInt(data.getOverlayOffset()));
+            }
+            assertEquals(0x004000b0, data.getLightmap());
+            assertEquals(0x0003000b, data.getOverlay());
+            assertTrue(data.updateForDraw(false));
+            assertEquals(version + 1, data.getContentVersion());
+            assertEquals(data.getVertexCount(), data.getDirtyVertices().cardinality());
+            for (int i = 0; i < data.getVertexCount(); i++) {
+                int base = i * data.getVertexSize();
+                assertEquals(176, data.getBuffer().getShort(base + data.getLightmapOffset()));
+                assertEquals(64, data.getBuffer().getShort(base + data.getLightmapOffset() + 2));
+                assertEquals(11, data.getBuffer().getShort(base + data.getOverlayOffset()));
+                assertEquals(3, data.getBuffer().getShort(base + data.getOverlayOffset() + 2));
+            }
+            data.getDirtyVertices().clear();
+            assertFalse(data.updateForDraw(false));
+            assertTrue(data.getDirtyVertices().isEmpty());
+        }
+    }
+
+    @Test void uniformLightingStillPublishesColorAlphaAndGeometryChanges() throws Exception {
+        try (ModelInstance model = fixture().model; FlatModelData data = data(model, false)) {
+            data.updateModel();
+            data.getDirtyVertices().clear();
+            int color = data.getColorOffset();
+            data.setVertexColor(0, new Vector4f(.5f, 1, 1, .25f));
+            data.setLight(0x00f00040);
+            assertTrue(data.updateForDraw(true));
+            assertEquals(128, Byte.toUnsignedInt(data.getBuffer().get(color)));
+            assertEquals(64, Byte.toUnsignedInt(data.getBuffer().get(color + 3)));
+            data.getDirtyVertices().clear();
+            data.setReadAlpha(false);
+            data.setLight(0x00f00060);
+            assertTrue(data.updateForDraw(true));
+            assertEquals(255, Byte.toUnsignedInt(data.getBuffer().get(color + 3)));
+            assertEquals(data.getVertexCount(), data.getDirtyVertices().cardinality());
+            data.getDirtyVertices().clear();
+            model.getMorph().activateMorph("pos", 1f);
+            model.update();
+            data.setOverlay(0x00030002);
+            assertTrue(data.updateForDraw(true));
+            assertEquals(2f, data.getBuffer().getFloat(data.getPosOffset()));
+            assertTrue(data.getDirtyVertices().get(0));
+            data.getDirtyVertices().clear();
+            data.updateForDraw(false);
+            assertEquals(96, data.getBuffer().getShort(data.getLightmapOffset()));
+            assertEquals(2, data.getBuffer().getShort(data.getOverlayOffset()));
+        }
+    }
+
+    @Test void materialMorphAndAlphaTogglesDoNotMakeLaterLightChangesRewriteGeometry() throws Exception {
+        try (ModelInstance model = fixture().model; FlatModelData data = data(model, false)) {
+            data.updateModel();
+            data.getDirtyVertices().clear();
+            model.getMorph().activateMorph("color", 1f);
+            model.update();
+            data.setLight(0x00400030);
+            assertTrue(data.updateForDraw(true));
+            int alpha = data.getColorOffset() + 3;
+            assertEquals(128, Byte.toUnsignedInt(data.getBuffer().get(alpha)));
+            data.getDirtyVertices().clear();
+            data.setLight(0x00800040);
+            assertFalse(data.updateForDraw(true));
+            assertTrue(data.getDirtyVertices().isEmpty());
+
+            data.setReadAlpha(false);
+            assertTrue(data.updateForDraw(true));
+            for (int i = 0; i < data.getVertexCount(); i++) {
+                assertEquals(255, Byte.toUnsignedInt(data.getBuffer().get(i * data.getVertexSize() + alpha)));
+            }
+            data.setReadAlpha(true);
+            assertTrue(data.updateForDraw(true));
+            for (int i = 0; i < data.getVertexCount(); i++) {
+                assertEquals(128, Byte.toUnsignedInt(data.getBuffer().get(i * data.getVertexSize() + alpha)));
+            }
+            data.getDirtyVertices().clear();
+            data.setOverlay(0x00030004);
+            assertFalse(data.updateForDraw(true));
+            assertTrue(data.getDirtyVertices().isEmpty());
+            assertTrue(data.updateForDraw(false));
+            assertEquals(64, data.getBuffer().getShort(data.getLightmapOffset()));
+            assertEquals(4, data.getBuffer().getShort(data.getOverlayOffset()));
+        }
+    }
+
     @Test void lightingRefreshPicksUpColorSettersAndAlphaWithoutConsumingDeferredLight() throws Exception {
         try (ModelInstance model = fixture().model; FlatModelData data = data(model, false)) {
             data.updateModel();

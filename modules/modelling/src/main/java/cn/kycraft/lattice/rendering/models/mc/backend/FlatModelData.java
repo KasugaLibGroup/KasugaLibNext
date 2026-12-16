@@ -401,6 +401,12 @@ public class FlatModelData implements AutoCloseable {
         return updateModel(evaluateModel, true);
     }
 
+    boolean updateForDraw(boolean uniformLighting) {
+        // Keep pending UVs for the next vertex-based consumer (e.g. after an Iris switch).
+        // Direct color edits still rely on a lighting refresh to repack RGBA.
+        return updateModel(false, !uniformLighting || colorsChanged);
+    }
+
     boolean updateModel(boolean evaluateModel, boolean updatePackedLighting) {
         boolean modelUpdated = evaluateModel && model.checkForUpdate();
         if (modelUpdated) model.update();
@@ -474,10 +480,19 @@ public class FlatModelData implements AutoCloseable {
     private boolean updateBOL(boolean updatePackedLighting) {
         if (!alphaDirty && !(updatePackedLighting && packedLightingDirty)) return false;
         // A light or overlay change alone does not affect the packed RGBA values.
-        boolean writeColors = alphaDirty || colorsChanged;
-        for (int i = 0, offset = 0; i < vertexCount; i++, offset += vertexSize) {
-            if (updatePackedLighting) fillLightAndOverlayToBuffer(offset);
-            if (writeColors) fillColorToBuffer(i, offset);
+        boolean writeColors = alphaDirty || colorsChanged || !dirtyMaterials.isEmpty();
+        if (!updatePackedLighting && !readAlpha && !colorsChanged && colorOffset >= 0) {
+            // The packed format is RGBA in memory on both byte orders.
+            for (int i = 0; i < vertexCount; i++) buffer.put(i * vertexSize + colorOffset + 3, (byte) 0xff);
+        } else if (!updatePackedLighting) {
+            for (int i = 0; i < vertexCount; i++) fillColorToBuffer(i, i * vertexSize);
+        } else if (!writeColors) {
+            for (int i = 0; i < vertexCount; i++) fillLightAndOverlayToBuffer(i * vertexSize);
+        } else {
+            for (int i = 0; i < vertexCount; i++) {
+                fillLightAndOverlayToBuffer(i * vertexSize);
+                fillColorToBuffer(i, i * vertexSize);
+            }
         }
         dirtyVertices.set(0, vertexCount);
         colorsChanged = false;
@@ -694,8 +709,8 @@ public class FlatModelData implements AutoCloseable {
         Material materialCache = materials[materialIndex];
         setMaterialUvBounds(materialIndex, materialCache);
         calculateMaterialColor(materialCache, matColor, consumer);
-        setMaterialColor(materialIndex, matColor);
         dirtyMaterials.set(materialIndex);
+        setMaterialColor(materialIndex, matColor);
         allMorphedMaterials.clear(materialIndex);
     }
 
@@ -1093,11 +1108,12 @@ public class FlatModelData implements AutoCloseable {
     }
 
     protected void setMaterialColor(int index, Vector4f org) {
-        materialColors[index * 4] =  org.x();
+        // Material morphs already schedule their own vertices for a full rewrite.
+        if (!dirtyMaterials.get(index)) colorsChanged = true;
+        materialColors[index * 4] = org.x();
         materialColors[index * 4 + 1] = org.y();
         materialColors[index * 4 + 2] = org.z();
         materialColors[index * 4 + 3] = org.w();
-        colorsChanged = true;
     }
 
     protected void fillMaterialColor(int index, Vector4f dest) {

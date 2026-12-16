@@ -241,7 +241,7 @@ public class MCBackend extends Backend<MCBridge, BackendInstance, MCBackendConte
                     model, BackendInstance.isIrisEnabled());
             instance.updateLightData(lightData.packedLight(), overlay, lightData.brightness());
             if (prepared != null) {
-                if (instance.prepareDraw(pass)) {
+                if (instance.prepareDraw(pass, renderType)) {
                     prepared.add(new PreparedModelDraw(instance, poseStack.last().copy(),
                             emissive, ambientLightEnhancement, model.getDepthBias(), instance.lighting()));
                 }

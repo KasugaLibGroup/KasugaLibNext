@@ -44,6 +44,9 @@ public class LatticeShaderInstance extends ShaderInstance {
     @Getter
     private float stylizedShadingStrength = 0.65f;
 
+    @Getter
+    private final boolean uniformLighting;
+
     private int packedLight = 0;
     private int packedOverlay = 0;
     private boolean gpuSkinningEnabled = false;
@@ -69,6 +72,9 @@ public class LatticeShaderInstance extends ShaderInstance {
 
     public LatticeShaderInstance(ResourceProvider p_173336_, ResourceLocation shaderLocation, VertexFormat p_173338_) throws IOException {
         super(p_173336_, shaderLocation, p_173338_);
+        // A resource pack may replace the vertex program. Inspect the linked inputs once per reload.
+        uniformLighting = getUniform("ksg_PackedLight") != null && getUniform("ksg_PackedOverlay") != null
+                && GL20.glGetAttribLocation(getId(), "UV1") < 0 && GL20.glGetAttribLocation(getId(), "UV2") < 0;
     }
 
     public void setEmissiveStrength(float emissiveStrength) {
