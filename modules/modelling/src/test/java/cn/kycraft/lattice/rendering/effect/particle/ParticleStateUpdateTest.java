@@ -123,6 +123,75 @@ class ParticleStateUpdateTest {
         assertEquals(List.of(1, 2), observedAges);
     }
 
+    @Test
+    void derivedStatesOwnReplacementsAndKeepTheirAncestorsUnchanged() {
+        ParticleSnapshot snapshot = originalSnapshot();
+        ParticleState original = ParticleState.from(snapshot, 2, 8);
+        Transform transform = new Transform().scale(0.625f, 1.25f, 0.75f)
+                .rotate(7, 19, 23, true).translateWorld(new Vector3f(1, 2, 3));
+        Transform expectedTransform = transform.copy();
+        Vector3f velocity = new Vector3f(0.05f, 0.25f, 0.75f);
+        Vector4f color = new Vector4f(0.0625f, 0.2f, 0.3f, 0.45f);
+        float[] attributes = {Float.intBitsToFloat(0x7fc00011), -0.0f, 0.0625f, 7};
+
+        ParticleState moved = original.withTransform(transform);
+        transform.translateWorld(new Vector3f(5, 7, 11)).scale(2, 3, 4);
+        ParticleState accelerated = moved.withVelocity(velocity);
+        velocity.zero();
+        ParticleState tinted = accelerated.withColor(color);
+        color.set(0);
+        ParticleState decorated = tinted.withAttributes(attributes);
+        attributes[2] = 9;
+        ParticleState hidden = decorated.withVisible(false);
+        ParticleState removed = hidden.remove();
+
+        // None of these public copy-returning accessors may expose a shared mutable field.
+        hidden.transform().translateWorld(new Vector3f(-5));
+        hidden.velocity().set(9);
+        hidden.color().set(8);
+        hidden.attributes()[2] = 99;
+
+        assertEquals(snapshot.transform().transform(), original.transform().transform());
+        assertEquals(snapshot.velocity(), moved.velocity());
+        assertEquals(snapshot.color(), accelerated.color());
+        assertArrayEquals(snapshot.attributes(), tinted.attributes());
+        assertTrue(decorated.visible());
+        assertFalse(decorated.removed());
+        assertFalse(hidden.visible());
+        assertFalse(hidden.removed());
+        assertFalse(removed.visible());
+        assertTrue(removed.removed());
+        for (ParticleState state : List.of(decorated, hidden, removed)) {
+            assertEquals(expectedTransform.transform(), state.transform().transform());
+            assertEquals(expectedTransform.normal(), state.transform().normal());
+            assertEquals(new Vector3f(0.05f, 0.25f, 0.75f), state.velocity());
+            assertEquals(new Vector4f(0.0625f, 0.2f, 0.3f, 0.45f), state.color());
+            assertEquals(0x7fc00011, Float.floatToRawIntBits(state.attributes()[0]));
+            assertEquals(0x80000000, Float.floatToRawIntBits(state.attributes()[1]));
+            assertEquals(0.0625f, state.attributes()[2]);
+            assertEquals(7.0f, state.attributes()[3]);
+            assertEquals(2, state.ageTicks());
+            assertEquals(8, state.lifetimeTicks());
+            assertEquals(0.25f, state.lifetimeProgress());
+        }
+    }
+
+    @Test
+    void directStateDerivationRetainsNullValidationForExternalInputs() {
+        ParticleState state = ParticleState.from(originalSnapshot(), 2, 8);
+
+        assertEquals("snapshot", assertThrows(NullPointerException.class,
+                () -> ParticleState.from(null, 2, 8)).getMessage());
+        assertEquals("transform", assertThrows(NullPointerException.class,
+                () -> state.withTransform(null)).getMessage());
+        assertEquals("velocity", assertThrows(NullPointerException.class,
+                () -> state.withVelocity(null)).getMessage());
+        assertEquals("color", assertThrows(NullPointerException.class,
+                () -> state.withColor(null)).getMessage());
+        assertEquals("attributes", assertThrows(NullPointerException.class,
+                () -> state.withAttributes((float[]) null)).getMessage());
+    }
+
     private static ParticleSnapshot originalSnapshot() {
         return new ParticleSnapshot(
                 17, new Transform().scale(1.5f, 2, 3).rotate(5, 10, 15, true),
