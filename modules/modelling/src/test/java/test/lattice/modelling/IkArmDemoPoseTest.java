@@ -75,6 +75,38 @@ class IkArmDemoPoseTest {
     }
 
     @Test
+    void demoAssetDeclaresExplicitRotationDofPerLink() throws Exception {
+        var root = JsonParser.parseString(readModel()).getAsJsonObject();
+        var lattice = root.getAsJsonObject("lattice");
+        assertEquals(lattice, root.getAsJsonObject("unhandled_root_fields").getAsJsonObject("lattice"),
+                "root lattice and unhandled_root_fields backup must stay identical");
+        var links = lattice.getAsJsonObject("ik").getAsJsonObject("asset").getAsJsonArray("chains")
+                .get(0).getAsJsonObject().getAsJsonArray("links");
+        assertEquals(6, links.size());
+        for (var element : links) {
+            var link = element.getAsJsonObject();
+            assertFalse(link.has("min") || link.has("max"), "explicit DOF must replace scalar min/max");
+            var rotation = link.getAsJsonObject("dof").getAsJsonObject("rotation");
+            var axis = link.getAsJsonArray("axis");
+            String expected = axis.get(0).getAsInt() != 0 ? "x" : axis.get(1).getAsInt() != 0 ? "y" : "z";
+            int limited = 0;
+            for (String name : new String[]{"x", "y", "z"}) {
+                var def = rotation.getAsJsonObject(name);
+                if ("LIMITED".equals(def.get("state").getAsString())) {
+                    limited++;
+                    assertEquals(expected, name);
+                    assertEquals(-180, def.get("min").getAsInt());
+                    assertEquals(180, def.get("max").getAsInt());
+                } else {
+                    assertEquals("LOCKED", def.get("state").getAsString());
+                    assertFalse(def.has("min") || def.has("max"), "LOCKED axes must omit bounds");
+                }
+            }
+            assertEquals(1, limited, "each hinge link needs exactly one LIMITED rotation axis");
+        }
+    }
+
+    @Test
     void realIkArmAssetProducesGeometryDespiteHavingNoTextures() throws Exception {
         Model model = KsgBbModelLoader.loadGeometry(
                 ResourceLocation.fromNamespaceAndPath("lattice", "models/components/ik_arm.bbmodel"), readModel());
