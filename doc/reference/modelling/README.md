@@ -1,6 +1,6 @@
 # Modelling 模块
 
-`modules/modelling` 提供 KasugaLib 的客户端模型加载、模型实例生命周期、Minecraft 渲染后端、纹理图集集成，以及相关的动画和物理功能。
+`modules/modelling` 提供 Lattice 的客户端模型加载、模型实例生命周期、Minecraft 渲染后端、纹理图集集成，以及相关的动画和物理功能。
 
 方块实体通过 Proxy Session 驱动模型时，先阅读 [Proxy 系统原理](../../explanation/proxy/README.md) 和
 [Proxy 接入指南](../../guides/proxy-integration.md)。
@@ -11,7 +11,7 @@
 
 - Java 21。模块的 Gradle toolchain 固定为 Java 21。
 - 被扫描到的模型只能在客户端资源重载完成后实例化。开发环境修改模型资源或 `model_proxy.json` 后，重启客户端或按 `F3 + T` 重载资源。
-- `lib.kasuga.rendering.models.mc.Constants` 负责初始化模块，并注册内置管线和资源重载监听器。
+- `cn.kycraft.lattice.rendering.models.mc.Constants` 负责初始化模块，并注册内置管线和资源重载监听器。
 
 ## 从资源加载模型
 
@@ -82,10 +82,10 @@ JSON 对象的键是命名空间，值为需要扫描的资源路径模式数组
 资源重载发布模型后，解析其管线、创建实例，并将实例添加到 Minecraft bridge/backend。内置名称分别是 `mc_bridge` 和 `mc_backend`。
 
 ```java
-import lib.kasuga.rendering.models.mc.registry.PipelineRegistry;
-import lib.kasuga.rendering.models.uml.dynamic.ModelInstance;
-import lib.kasuga.rendering.models.uml.dynamic.ModelPipeLine;
-import lib.kasuga.rendering.models.uml.math.Transform;
+import cn.kycraft.lattice.rendering.models.mc.registry.PipelineRegistry;
+import cn.kycraft.lattice.rendering.models.uml.dynamic.ModelInstance;
+import cn.kycraft.lattice.rendering.models.uml.dynamic.ModelPipeLine;
+import cn.kycraft.lattice.rendering.models.uml.math.Transform;
 import net.minecraft.resources.ResourceLocation;
 
 ResourceLocation modelKey = ResourceLocation.fromNamespaceAndPath(
@@ -136,23 +136,23 @@ Blockbench 的 UV 坐标单位是纹理像素。`KsgBbModelLoader` 在创建顶�
 仓库中的可运行内容测试示例位于：
 
 ```text
-modules/modelling/src/contentTesting/resources/assets/kasuga_lib/models/block/test/blockbench/
+modules/modelling/src/contentTesting/resources/assets/lattice/models/block/test/blockbench/
 ```
 
 ## 光照模式、全局合批、组装与实时同步
 
 ### 光照模式（`ModelLightingMode` / `ModelLighting` / `ModelLightingDefaults`）
 
-- `ModelLightingMode`（`lib.kasuga.rendering.models.uml.backend.ModelLightingMode`）定义实例级光照模式：`PBR`（默认）与 `BLOCK`（原版方块/物品明暗）。
-- `ModelLightingDefaults.register(ResourceLocation model, ModelLightingMode mode)` 为指定模型键登记默认光照模式；默认值跨资源重载保留，`KasugaModelPipelines.createAndBind` 创建实例时会自动调用 `ModelLightingDefaults.resolve(modelLoc)`（未登记时默认 `ModelLightingMode.PBR`）。
+- `ModelLightingMode`（`cn.kycraft.lattice.rendering.models.uml.backend.ModelLightingMode`）定义实例级光照模式：`PBR`（默认）与 `BLOCK`（原版方块/物品明暗）。
+- `ModelLightingDefaults.register(ResourceLocation model, ModelLightingMode mode)` 为指定模型键登记默认光照模式；默认值跨资源重载保留，`LatticeModelPipelines.createAndBind` 创建实例时会自动调用 `ModelLightingDefaults.resolve(modelLoc)`（未登记时默认 `ModelLightingMode.PBR`）。
 - 宿主可通过 `ModelInstance.setLightingMode(mode)` 或 `McModelHandle.setLightingMode(mode)` 覆写单个实例的光照模式（未挂载时暂存并在资源替换后重新应用）；数据驱动 `proxy_model_be` 方块实体可在 `params.lighting_mode` 中配置 `"pbr"` 或 `"vanilla_block"`。
-- `ModelLighting`（`lib.kasuga.rendering.models.mc.backend.ModelLighting`）将策略与方向遮光系数打包为不可变记录，通过 `ModelLighting.world(mode, level)`（按 `level.getShade(...)` 采样四向方块明暗）或 `ModelLighting.item(mode)` 构造，并作为 `GlobalModelBatcher` 的批处理键组成部分，向 `KasugaShaderInstance` / `KasugaGlobalBatchShaderInstance` 传递 `ksg_LightingMode`（`0` = PBR、`1` = 世界方块明暗、`2` = 原版物品漫反射）与 `ksg_BlockShade`。
+- `ModelLighting`（`cn.kycraft.lattice.rendering.models.mc.backend.ModelLighting`）将策略与方向遮光系数打包为不可变记录，通过 `ModelLighting.world(mode, level)`（按 `level.getShade(...)` 采样四向方块明暗）或 `ModelLighting.item(mode)` 构造，并作为 `GlobalModelBatcher` 的批处理键组成部分，向 `LatticeShaderInstance` / `LatticeGlobalBatchShaderInstance` 传递 `ksg_LightingMode`（`0` = PBR、`1` = 世界方块明暗、`2` = 原版物品漫反射）与 `ksg_BlockShade`。
 
-### 全局合批与自动实例化（`GlobalModelBatcher` / `FlatModelData` / `KasugaGlobalBatchShaderInstance`）
+### 全局合批与自动实例化（`GlobalModelBatcher` / `FlatModelData` / `LatticeGlobalBatchShaderInstance`）
 
 - 在非 Iris 路径的 `OPAQUE` 与 `MASK` 阶段，`MCBackend.renderObjectsInternal` 会启用 `GlobalModelBatcher`；`TRANSLUCENT` 阶段不进入全局合批，以保持 WBOIT 或由远及近排序语义。
-- `GlobalModelBatcher` 按 `BatchKey`（包含 pass、`VertexFormat.Mode`、自发光强度、环境光增强、`DepthBias` 与 `ModelLighting`）分组，将每个实例的变换矩阵、法线矩阵、亮度、骨骼偏移、GPU 蒙皮标志、打包光照与 overlay 写入 `ksg_InstanceData` TBO（每对象 `9` 个 texel / `36` 个 float，纹理单元 `10`），并将骨骼变换写入 `ksg_BoneTransforms` TBO（每骨骼 `36` 个 float，纹理单元 `11`），通过 `TextureUploadRing` 上传并由 `KasugaGlobalBatchShaderInstance`（`kasuga_lib:ksglib_global_batch`）绘制。
-- **自动实例化**：当 `KasugaGlobalBatchShaderInstance` 具备 `ksg_Instanced` uniform，且连续若干采用 GPU 蒙皮（`!usesCpuSkinning()`）的实例属于同一 `Model` 且通过 `FlatModelData.shareBatchGeometry(...)` 校验（忽略可从实例 TBO 读取的 `UV1`/`UV2` 光照与 overlay 字段）确认顶点载荷一致时，若满足 `shouldInstance`（连续至少 2 个实例，且整批只有一个连续段或 `(count - 1) * meshBytes >= 16 KiB`），`GlobalModelBatcher` 改用共享 VBO 与 `GL31.glDrawElementsInstanced`（shader 中 `ksg_Instanced = 1` 读取 `gl_InstanceID`），不再合并重复顶点并改写 `UV1.x`。每个 chunk 上限受 `MAX_OBJECTS_PER_BATCH`（`Short.MAX_VALUE`）与硬件 `GL_MAX_TEXTURE_BUFFER_SIZE` 约束。
+- `GlobalModelBatcher` 按 `BatchKey`（包含 pass、`VertexFormat.Mode`、自发光强度、环境光增强、`DepthBias` 与 `ModelLighting`）分组，将每个实例的变换矩阵、法线矩阵、亮度、骨骼偏移、GPU 蒙皮标志、打包光照与 overlay 写入 `ksg_InstanceData` TBO（每对象 `9` 个 texel / `36` 个 float，纹理单元 `10`），并将骨骼变换写入 `ksg_BoneTransforms` TBO（每骨骼 `36` 个 float，纹理单元 `11`），通过 `TextureUploadRing` 上传并由 `LatticeGlobalBatchShaderInstance`（`lattice:lattice_global_batch`）绘制。
+- **自动实例化**：当 `LatticeGlobalBatchShaderInstance` 具备 `ksg_Instanced` uniform，且连续若干采用 GPU 蒙皮（`!usesCpuSkinning()`）的实例属于同一 `Model` 且通过 `FlatModelData.shareBatchGeometry(...)` 校验（忽略可从实例 TBO 读取的 `UV1`/`UV2` 光照与 overlay 字段）确认顶点载荷一致时，若满足 `shouldInstance`（连续至少 2 个实例，且整批只有一个连续段或 `(count - 1) * meshBytes >= 16 KiB`），`GlobalModelBatcher` 改用共享 VBO 与 `GL31.glDrawElementsInstanced`（shader 中 `ksg_Instanced = 1` 读取 `gl_InstanceID`），不再合并重复顶点并改写 `UV1.x`。每个 chunk 上限受 `MAX_OBJECTS_PER_BATCH`（`Short.MAX_VALUE`）与硬件 `GL_MAX_TEXTURE_BUFFER_SIZE` 约束。
 
 ### 模型组装与 Dummy 分组（`McModelAssemblies` / `McDummyModels`）
 
@@ -161,9 +161,9 @@ modules/modelling/src/contentTesting/resources/assets/kasuga_lib/models/block/te
 
 ### 本地实时模型同步（`LiveModelSync`）
 
-- `LiveModelSync`（`lib.kasuga.rendering.models.mc.component.LiveModelSync`）提供可选的本地开发预览桥接：将客户端游戏目录下的 `resourcepacks/kasuga_live` 通过 `DirectoryVfs` 与 `ResourceSystem.mountClientScoped(...)` 挂载为 `file/kasuga_live` 资源包（自动生成 `pack.mcmeta`，`pack_format: 34`），并在客户端未显示加载遮罩时每 `100 ms` 轮询 `.kasuga-sync.json`（`version: 1`、`generation`，最大 8 KiB）。
+- `LiveModelSync`（`cn.kycraft.lattice.rendering.models.mc.component.LiveModelSync`）提供可选的本地开发预览桥接：将客户端游戏目录下的 `resourcepacks/lattice_live` 通过 `DirectoryVfs` 与 `ResourceSystem.mountClientScoped(...)` 挂载为 `file/lattice_live` 资源包（自动生成 `pack.mcmeta`，`pack_format: 34`），并在客户端未显示加载遮罩时每 `100 ms` 轮询 `.lattice-sync.json`（`version: 1`、`generation`，最大 8 KiB）。
 - `LiveModelSyncState` 提供 `350 ms` 去抖与单飞（single-flight）控制，检测到有效变更后触发 `Minecraft#reloadResourcePacks()` 并在完成后记录 `KASUGA_LIVE_MODEL_RELOAD_COMPLETE`。
-- 客户端命令：`/kasuga_models live start`、`/kasuga_models live stop`、`/kasuga_models live status`。
+- 客户端命令：`/lattice_models live start`、`/lattice_models live stop`、`/lattice_models live status`。
 
 ## 开发与调试
 
@@ -180,7 +180,7 @@ modules/modelling/src/contentTesting/resources/assets/kasuga_lib/models/block/te
 只运行 Blockbench loader 测试：
 
 ```powershell
-.\gradlew.bat :modules:modelling:test --tests lib.kasuga.rendering.models.mc.typo.bbmodel.BbModelDefinitionTest
+.\gradlew.bat :modules:modelling:test --tests cn.kycraft.lattice.rendering.models.mc.typo.bbmodel.BbModelDefinitionTest
 ```
 
 `modelUnitTest` 是模块的纯 Java 测试任务；常规 `test` 使用已配置的 NeoForge 测试运行时。
@@ -191,11 +191,11 @@ modules/modelling/src/contentTesting/resources/assets/kasuga_lib/models/block/te
 
 ```powershell
 .\gradlew.bat :modules:modelling:runClient `
-  '-PkasugaTestModel=bbmodel' `
-  '-PkasugaTestBbmodel=qj_bogey_main.bbmodel'
+  '-PlatticeTestModel=bbmodel' `
+  '-PlatticeTestBbmodel=qj_bogey_main.bbmodel'
 ```
 
-简写形式的 `kasugaTestBbmodel` 会在下面目录中解析：
+简写形式的 `latticeTestBbmodel` 会在下面目录中解析：
 
 ```text
 models/block/test/blockbench/
@@ -206,10 +206,10 @@ models/block/test/blockbench/
 其他内置烟雾测试类型为 `obj`、`be`、`je`；其他任意值会走 MMD 测试路径：
 
 ```powershell
-.\gradlew.bat :modules:modelling:runClient '-PkasugaTestModel=obj'
+.\gradlew.bat :modules:modelling:runClient '-PlatticeTestModel=obj'
 ```
 
-排查与模型无关的渲染问题时，可向 JVM 传入 `-Dkasuga.renderTestModels=false` 来关闭全部硬编码烟雾模型。
+排查与模型无关的渲染问题时，可向 JVM 传入 `-Dlattice.renderTestModels=false` 来关闭全部硬编码烟雾模型。
 
 ### 日志与故障定位
 
@@ -224,7 +224,7 @@ modules/modelling/run/client/
 | 现象 | 检查项 |
 | --- | --- |
 | 模型未显示 | 确认精确的 `ResourceLocation`，检查 `model_proxy.json` 是否匹配，随后重启/重载资源。查找 `Test bbmodel ... is unavailable after resource reload` 警告。 |
-| 出现了错误模型 | 同时确认 `kasugaTestModel` 和 `kasugaTestBbmodel` Gradle 属性。bbmodel 简写始终会从测试 Blockbench 目录解析。 |
+| 出现了错误模型 | 同时确认 `latticeTestModel` 和 `latticeTestBbmodel` Gradle 属性。bbmodel 简写始终会从测试 Blockbench 目录解析。 |
 | 绿色或缺失贴图 | 检查外部纹理的命名空间和路径，确认纹理存在于 `assets/<命名空间>/textures` 下，并搜索图集/sprite 错误。 |
 | 贴图呈颗粒状或平铺 | 检查纹理的 UV 画布而不只是图片：loader 按 `uv_width`/`uv_height`（退回声明尺寸、再退回项目 `resolution`）归一化像素 UV，因此图片小于画布时，所有面 UV 仍必须落在画布内。不要通过修改共享后端 UV 来补偿。 |
 | 面出现镜像、旋转错误或受光方向相反 | 面 `uv` 矩形按 Blockbench 约定映射（从外侧看 `u` 指向右手、`v` 向下；`rotation` 为顺时针），并按朝外绕序输出。可与 `KsgBbModelLoaderFaceUvTest` 对照；不要单独调整某个面的角点顺序而不连带移动其 UV。 |
@@ -236,11 +236,11 @@ modules/modelling/run/client/
 
 | 范围 | 源码 |
 | --- | --- |
-| 客户端初始化和烟雾渲染器 | `modules/modelling/src/main/java/lib/kasuga/rendering/models/mc/Constants.java` |
-| 内置模型管线和扩展名路由 | `modules/modelling/src/main/java/lib/kasuga/rendering/models/mc/registry/PipelineRegistry.java` |
-| 模型生命周期 API | `modules/modelling/src/main/java/lib/kasuga/rendering/models/uml/dynamic/ModelPipeLine.java` |
-| Blockbench loader | `modules/modelling/src/main/java/lib/kasuga/rendering/models/mc/typo/bbmodel/KsgBbModelLoader.java` |
-| FMT 压缩包 / 二进制 / MTB loader | `modules/modelling/src/main/java/lib/kasuga/rendering/models/mc/typo/fmt/FmtArchiveLoader.java`、`FmtBinaryLoader.java`、`mtb/KsgMtbLoader.java` |
+| 客户端初始化和烟雾渲染器 | `modules/modelling/src/main/java/cn/kycraft/lattice/rendering/models/mc/Constants.java` |
+| 内置模型管线和扩展名路由 | `modules/modelling/src/main/java/cn/kycraft/lattice/rendering/models/mc/registry/PipelineRegistry.java` |
+| 模型生命周期 API | `modules/modelling/src/main/java/cn/kycraft/lattice/rendering/models/uml/dynamic/ModelPipeLine.java` |
+| Blockbench loader | `modules/modelling/src/main/java/cn/kycraft/lattice/rendering/models/mc/typo/bbmodel/KsgBbModelLoader.java` |
+| FMT 压缩包 / 二进制 / MTB loader | `modules/modelling/src/main/java/cn/kycraft/lattice/rendering/models/mc/typo/fmt/FmtArchiveLoader.java`、`FmtBinaryLoader.java`、`mtb/KsgMtbLoader.java` |
 | 模型光照、合批、组装、Dummy 与实时同步 | `ModelLightingDefaults.java`、`ModelLighting.java`、`GlobalModelBatcher.java`、`McModelAssemblies.java`、`McDummyModels.java`、`LiveModelSync.java` |
-| 资源代理匹配器 | `modules/modelling/src/main/java/lib/kasuga/rendering/models/mc/source/model/ModelProxyConfig.java` |
+| 资源代理匹配器 | `modules/modelling/src/main/java/cn/kycraft/lattice/rendering/models/mc/source/model/ModelProxyConfig.java` |
 | Iris 兼容与内置效果/音频 | [Iris 兼容层](../iris-compat.md)、[内置效果与空间音频](../builtin-effects-and-audio.md) |

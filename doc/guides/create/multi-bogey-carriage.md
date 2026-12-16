@@ -1,17 +1,17 @@
 # 多转向架列车车厢
 
-KasugaLibNext 的 Create 集成允许一节车厢装配超过原版的两个转向架：结构中第一个转向架作为前转向架，最后一个作为后转向架，中间的全部作为"内部转向架"随车厢一起运动、渲染、保存和同步，并在弯道上按真实轨道几何贴轨。机制细节见[多转向架车厢原理](../../explanation/create/multi-bogey-carriage.md)。车体相对转向架的垂直起伏是独立系统，见[车厢垂直姿态](carriage-posture.md)。
+Lattice 的 Create 集成允许一节车厢装配超过原版的两个转向架：结构中第一个转向架作为前转向架，最后一个作为后转向架，中间的全部作为"内部转向架"随车厢一起运动、渲染、保存和同步，并在弯道上按真实轨道几何贴轨。机制细节见[多转向架车厢原理](../../explanation/create/multi-bogey-carriage.md)。车体相对转向架的垂直起伏是独立系统，见[车厢垂直姿态](carriage-posture.md)。
 
 ## 前提
 
 - 已安装 Create，且列车通过 Create 车站的装配流程组装；
 - 车厢结构在装配时捕获到**至少 3 个**转向架；
 - 这些转向架在车站的转向架列表中**连续且有序**（沿装配方向从前往后），中间不能夹着别的结构或缺失的转向架；
-- `kasuga_lib` 的 common 配置 `enable_multi_bogey_carriage` 为 `true`。
+- `lattice` 的 common 配置 `enable_multi_bogey_carriage` 为 `true`。
 
 ## 配置项
 
-编辑 `config/kasuga_lib-common.toml`：
+编辑 `config/lattice-common.toml`：
 
 ```toml
 enable_multi_bogey_carriage = true
@@ -53,8 +53,8 @@ derailed_on_bogey_offset_overflow = false
 依赖该功能的模组可以在自己的 `@Mod` 构造函数或 `FMLConstructModEvent` 中调用：
 
 ```java
-KasugaLibCreateApi.setMultiBogeyCarriageDefault(true);
-KasugaLibCreateApi.setDerailedOnBogeyOffsetDefault(true);
+LatticeCreateApi.setMultiBogeyCarriageDefault(true);
+LatticeCreateApi.setDerailedOnBogeyOffsetDefault(true);
 ```
 
 默认值在配置加载时才求值（`ModConfigSpec.Builder#define(path, Supplier<Boolean>)`），而配置加载发生在所有 mod 构造完成之后，因此不存在时序问题。它只影响"配置缺省"的场景：新生成的配置文件、或缺少该键的旧文件；用户显式写入的值始终优先。该 API 不提供"无视用户配置强制开启"的能力。

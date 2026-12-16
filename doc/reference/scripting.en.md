@@ -1,6 +1,6 @@
 # Scripting and Javet Runtime Reference
 
-`:modules:scripting` (package prefix `lib.kasuga.scripting`) provides the engine-agnostic scripting runtime, package discovery, `package.toml` parsing, module registries, `@Api` security enforcement, timers, and the animation state-machine (FSM) scripting bridge. `:external:slp:javet` (package prefix `lib.kasuga.slp.javet`, standalone NeoForge mod ID `kasuga_lib_javet`) provides the Javet / V8 5.0.1 JavaScript engine backend and automatic native library downloader.
+`:modules:scripting` (package prefix `cn.kycraft.lattice.scripting`) provides the engine-agnostic scripting runtime, package discovery, `package.toml` parsing, module registries, `@Api` security enforcement, timers, and the animation state-machine (FSM) scripting bridge. `:external:slp:javet` (package prefix `cn.kycraft.lattice.slp.javet`, standalone NeoForge mod ID `lattice_javet`) provides the Javet / V8 5.0.1 JavaScript engine backend and automatic native library downloader.
 
 > For `ScriptBlockRegistry`, `ScriptSubmissionRing`, `ManagedScriptEntryPoint`, and the asynchronous `ScriptTicket` contract in the unified resource platform, see [Unified Resource Platform and Script Tickets](resource-platform.md#script-blocks-and-tickets).
 
@@ -10,19 +10,19 @@ The global `Game` API exposes gameplay objects, events, network requests and for
 
 | Module | Gradle Project | Mod ID / Packaging | Responsibility |
 | --- | --- | --- | --- |
-| Core scripting runtime | `:modules:scripting` | Merged into `kasuga_lib` (`useModProject`) | Engine abstraction, package scanning, threading model, module registries, timer, `@Api` security feature, FSM API |
-| Javet V8 backend | `:external:slp:javet` | `kasuga_lib_javet` (requires `kasuga_lib`, `AFTER`) | `JavetScriptEngine`, `FastJavetClassConverter`, `JsModuleResolver`, `JavetDownloader` |
-| GraalPy backend | `:external:slp:graalpy` | `kasuga_lib_graalpy` (requires `kasuga_lib`, `AFTER`) | `GraalPyScriptEngine`, `GraalPyHome`, `GraalPyHost`, `PyClassAccessor`, `PyModuleResolver` |
+| Core scripting runtime | `:modules:scripting` | Merged into `lattice` (`useModProject`) | Engine abstraction, package scanning, threading model, module registries, timer, `@Api` security feature, FSM API |
+| Javet V8 backend | `:external:slp:javet` | `lattice_javet` (requires `lattice`, `AFTER`) | `JavetScriptEngine`, `FastJavetClassConverter`, `JsModuleResolver`, `JavetDownloader` |
+| GraalPy backend | `:external:slp:graalpy` | `lattice_graalpy` (requires `lattice`, `AFTER`) | `GraalPyScriptEngine`, `GraalPyHome`, `GraalPyHost`, `PyClassAccessor`, `PyModuleResolver` |
 
 `modules/library/build.gradle` bundles `:modules:scripting` into the primary distribution via `useModProject(project(':modules:scripting'))`; `:external:slp:javet` and `:external:slp:graalpy` ship as optional companion mods (see [Library Packaging and Multiversion Structure](library-packaging.md)).
 
-Both backends depend only on the `:modules:scripting` abstraction, and the core layer has zero coupling to any concrete engine: nothing under `modules/scripting/src/main/java` imports `caoccao` or `slp.javet`, and nothing hard-codes `.js` or `"js"`. The language-neutral `RequireResolver`, `MapScriptModuleHandle` and `PackageAwareRequireResolver` live in the core layer's `lib.kasuga.scripting.module` and are shared by both backends.
+Both backends depend only on the `:modules:scripting` abstraction, and the core layer has zero coupling to any concrete engine: nothing under `modules/scripting/src/main/java` imports `caoccao` or `slp.javet`, and nothing hard-codes `.js` or `"js"`. The language-neutral `RequireResolver`, `MapScriptModuleHandle` and `PackageAwareRequireResolver` live in the core layer's `cn.kycraft.lattice.scripting.module` and are shared by both backends.
 
 ## Engine Abstraction and Registry
 
 ### ScriptEngine and ScriptEngineType
 
-`lib.kasuga.scripting.ScriptEngine` defines the per-instance script engine lifecycle:
+`cn.kycraft.lattice.scripting.ScriptEngine` defines the per-instance script engine lifecycle:
 
 | Method | Description |
 | --- | --- |
@@ -36,7 +36,7 @@ Both backends depend only on the `:modules:scripting` abstraction, and the core 
 | `tick()` / `close()` | Advances the engine and active `ScriptModule` instances each tick, or tears down the runtime on close |
 | `registerGlobal(String name, Object api)` | Registers an engine-global object (such as `Animator`, `AnimatorBuilder`, `ScriptBlocks`) |
 
-`lib.kasuga.scripting.ScriptEngineType<T>` encapsulates engine instantiation and metadata via `ScriptEngineType.builder(Supplier<T>)`:
+`cn.kycraft.lattice.scripting.ScriptEngineType<T>` encapsulates engine instantiation and metadata via `ScriptEngineType.builder(Supplier<T>)`:
 
 | Builder Method | Field / Default | Description |
 | --- | --- | --- |
@@ -53,7 +53,7 @@ Both backends depend only on the `:modules:scripting` abstraction, and the core 
 
 ### ScriptEngineRegistry
 
-`lib.kasuga.scripting.ScriptEngineRegistry` (`@Singleton`) indexes engines by `ResourceLocation` and language type strings:
+`cn.kycraft.lattice.scripting.ScriptEngineRegistry` (`@Singleton`) indexes engines by `ResourceLocation` and language type strings:
 
 - `register(ResourceLocation location, List<String> types, ScriptEngineType<?> engineType, int priority)`: records the exact `location` entry and pushes `(location, priority)` into a max-priority queue for every declared language string in `types`.
 - `resolve(String requiredEngine, boolean allowLoadingIssueWhenNoEnginePresent)`:
@@ -66,7 +66,7 @@ Both backends depend only on the `:modules:scripting` abstraction, and the core 
 Two package execution paths exist:
 
 - **Legacy pack runtime (`ScriptingSystem` + `ScriptRuntime`)**: `@Context` singleton `ScriptingApplication` registers `ScriptingSystem` as a `ScopedResourceManagerConsumer` on `ResourceSystem`. Each `ScopedResourceManager` (client `server == null`, or server `MinecraftServer`) owns a `ScriptRuntime`. `onReloaded(...)` serializes shutdown of the prior `ScriptThreadGroup` (observing a 5-second timeout warning without blocking game threads), scans `ScopedPackResources`, builds the `ScriptPackage` tree, and starts threads. `ServerTickEvent.Pre` and `ClientTickEvent.Pre` call `ScriptRuntime.tick()`.
-- **Managed resource entry (`ManagedScriptEntryPoint`)**: registered under ID `"kasuga:script_blocks"`, accepting `RESOURCE_RELOAD`, `CLIENT_STARTUP`, `SERVER_STARTUP` and `CLIENT`, `SERVER`, `NONE`. Prepares an isolated `ScriptBlockRegistry`, `PackageRegistry`, and `ScriptThreadGroup` per generation, starting packages via `ScriptPackage.startManaged(...)` and exposing `ScriptBlockHandle` / `ScriptTicket` (see [Unified Resource Platform and Script Tickets](resource-platform.md#script-blocks-and-tickets)).
+- **Managed resource entry (`ManagedScriptEntryPoint`)**: registered under ID `"lattice:script_blocks"`, accepting `RESOURCE_RELOAD`, `CLIENT_STARTUP`, `SERVER_STARTUP` and `CLIENT`, `SERVER`, `NONE`. Prepares an isolated `ScriptBlockRegistry`, `PackageRegistry`, and `ScriptThreadGroup` per generation, starting packages via `ScriptPackage.startManaged(...)` and exposing `ScriptBlockHandle` / `ScriptTicket` (see [Unified Resource Platform and Script Tickets](resource-platform.md#script-blocks-and-tickets)).
 
 ### Client and Dedicated-Server Error Handling
 
@@ -82,7 +82,7 @@ Two package execution paths exist:
 | Key | Java Type | Required | Description |
 | --- | --- | --- | --- |
 | `name` | `@Nullable String` | Recommended | Unique package name (e.g., `"@test/scripting-test"`); duplicate names throw `DuplicatePackageException` into `loadingErrors` |
-| `engine` | `String` | Required for runnable packages | Engine language type (e.g., `"javascript"`) or `ResourceLocation` string (e.g., `"kasuga_lib_javet:javet"`) |
+| `engine` | `String` | Required for runnable packages | Engine language type (e.g., `"javascript"`) or `ResourceLocation` string (e.g., `"lattice_javet:javet"`) |
 | `description` | `String` | No | Human-readable description |
 | `version` | `String` | No | Package version string |
 | `main` | `String` | No | Main entry resolved by `require("<packageName>")` (extensionless logical path, e.g., `"index"`) |
@@ -134,15 +134,15 @@ Threading and queue invariants:
 
 ### ModuleResolver, BuiltinModuleRegistry, and PackageRegistry
 
-- `lib.kasuga.scripting.module.ModuleResolver`: declares `locateScript(ResolvedPackage pkg, List<String> relativeSegments)` and `getExtension()`, resolving segments into `ResolvedScript(filePath, pack, ModuleId, owner)`.
-- `lib.kasuga.scripting.module.BuiltinModuleRegistry` (`@Context`):
+- `cn.kycraft.lattice.scripting.module.ModuleResolver`: declares `locateScript(ResolvedPackage pkg, List<String> relativeSegments)` and `getExtension()`, resolving segments into `ResolvedScript(filePath, pack, ModuleId, owner)`.
+- `cn.kycraft.lattice.scripting.module.BuiltinModuleRegistry` (`@Context`):
   - `register(String moduleName, Supplier<Object> supplier)`: registers shared global built-in modules.
   - `registerFactory(ScriptModuleFactory<M> factory)`: registers per-engine `ScriptModule` factories (`init()`, `tick()`, `close()`); created automatically during `JavetScriptEngine.init(...)`.
-- `lib.kasuga.scripting.module.PackageRegistry` (`@Context`): thread-safe map of `name -> ResolvedPackage`; rejects duplicates with `DuplicatePackageException`. Managed generations keep an isolated `PackageRegistry` in `ScriptBlockRegistry.modulePackages()`.
+- `cn.kycraft.lattice.scripting.module.PackageRegistry` (`@Context`): thread-safe map of `name -> ResolvedPackage`; rejects duplicates with `DuplicatePackageException`. Managed generations keep an isolated `PackageRegistry` in `ScriptBlockRegistry.modulePackages()`.
 
-### TimerModule and KasugaTimer
+### TimerModule and LatticeTimer
 
-`lib.kasuga.scripting.timer.TimerModule` (`TimerModule.FACTORY`, name `"kasuga:timer"`, registered by `KasugaLibJavet`) delegates to `KasugaTimer` (a `PriorityQueue<CallbackEntry>` tick scheduler):
+`cn.kycraft.lattice.scripting.timer.TimerModule` (`TimerModule.FACTORY`, name `"lattice:timer"`, registered by `LatticeJavet`) delegates to `LatticeTimer` (a `PriorityQueue<CallbackEntry>` tick scheduler):
 
 | `@Api` Method | Signature | Semantics and Units |
 | --- | --- | --- |
@@ -151,9 +151,9 @@ Threading and queue invariants:
 | `clearInterval` | `void clearInterval(@Nullable Integer id)` | Unregisters timer `id`, unpins and closes its cloned `ScriptFunction` |
 | `clearTimeout` | `void clearTimeout(@Nullable Integer id)` | Delegates to `clearInterval(id)` |
 
-`TimerModule.close()` unpins and closes all active callbacks and clears `KasugaTimer`.
+`TimerModule.close()` unpins and closes all active callbacks and clears `LatticeTimer`.
 
-## Script FSM API (`lib.kasuga.scripting.fsm`)
+## Script FSM API (`cn.kycraft.lattice.scripting.fsm`)
 
 `FsmApiRegistration.install(ScriptEngineType.Builder)` registers `"Animator"` (`AnimatorApi`) and `"AnimatorBuilder"` (`AnimatorBuilderApi`) with back-references to the owning `ScriptEngine`. See [State Machine and Animation Clip JSON Reference](fsm.md) for the FSM JSON schema.
 
@@ -161,7 +161,7 @@ Threading and queue invariants:
 
 - **`AnimatorBuilderApi` (authoring / registration, fail-fast)**: throws `IllegalArgumentException` on invalid JSON/definitions, unknown definition IDs, or missing engine binding.
 - **`AnimatorApi` (runtime control, never throws across the boundary)**: unknown handles, unknown var IDs, or wrong types log a warning once per key (256-entry LRU) and return inert defaults (`null`, `false`, `0`, `0.0`, `""`, `-1`, or empty arrays).
-- **`FsmAutoTickModule` (`FACTORY.name() == "kasuga:fsm_autotick"`)**: per-engine `ScriptModule` that ticks registered scripting handles on the owning `ScriptThread`, honoring the FSM single-ticker invariant.
+- **`FsmAutoTickModule` (`FACTORY.name() == "lattice:fsm_autotick"`)**: per-engine `ScriptModule` that ticks registered scripting handles on the owning `ScriptThread`, honoring the FSM single-ticker invariant.
 
 ### AnimatorBuilderApi Methods
 
@@ -199,7 +199,7 @@ JS guard/action callbacks receive `ScriptFsmContext` with `@Api` methods:
 
 ## `@Api` Export and Security Model
 
-`lib.kasuga.scripting.security` enforces member-level access checks on exported Java objects:
+`cn.kycraft.lattice.scripting.security` enforces member-level access checks on exported Java objects:
 
 - **`@Api`** (`RetentionPolicy.RUNTIME`):
   - `boolean export() default true`: excludes a public member when `false`.
@@ -214,41 +214,41 @@ JS guard/action callbacks receive `ScriptFsmContext` with `@Api` methods:
 
 ## Javet Engine Backend (`:external:slp:javet`)
 
-### KasugaLibJavet and JavetDownloader
+### LatticeJavet and JavetDownloader
 
-`KasugaLibJavet` (`@Mod("kasuga_lib_javet")`):
+`LatticeJavet` (`@Mod("lattice_javet")`):
 
 1. Registers `JavetDownloader` via `JavetLibLoader.setLibLoadingListener`.
 2. Loads the native V8 library via `V8Host.getV8Instance().loadLibrary()` and evaluates `"1 + 1"`, recording any failure into `ENGINE_RUNTIME_ISSUES`.
-3. Upon `KasugaLibStartupEvent`, registers `TimerModule.FACTORY` and `FsmAutoTickModule.FACTORY` in `BuiltinModuleRegistry`, builds `KasugaLibJavet.ENGINE_TYPE` (`"javascript"`, `JsModuleResolver`, `SecurityEngineFeatureType.INSTANCE`, `FsmApiRegistration.install`, `ScriptingTestApi`), and registers it in `ScriptEngineRegistry` under `kasuga_lib_javet:javet` with priority `0`.
+3. Upon `LatticeStartupEvent`, registers `TimerModule.FACTORY` and `FsmAutoTickModule.FACTORY` in `BuiltinModuleRegistry`, builds `LatticeJavet.ENGINE_TYPE` (`"javascript"`, `JsModuleResolver`, `SecurityEngineFeatureType.INSTANCE`, `FsmApiRegistration.install`, `ScriptingTestApi`), and registers it in `ScriptEngineRegistry` under `lattice_javet:javet` with priority `0`.
 
 `JavetDownloader` extracts missing V8 natives into `<gamePath>/native-libraries/javet/` (up to 3 attempts, reporting `ModLoadingManager` / `ModLoadingProgress`):
 
 1. `Alibaba Cloud Mirror`: `https://maven.aliyun.com/repository/public/com/caoccao/javet/javet-{0}-{1}-{2}{3}/{4}/javet-{0}-{1}-{2}{3}-{4}.jar`
 2. `Maven Repository`: `https://repo1.maven.org/maven2/com/caoccao/javet/com/caoccao/javet/javet-{0}-{1}-{2}{3}/{4}/javet-{0}-{1}-{2}{3}-{4}.jar`
 
-Android and unsupported OS/architectures fail fast with a message recommending GraalJS mode. `external/slp/javet/build.gradle` explicitly places `org.apache.httpcomponents:httpclient:4.5.13` on `additionalRuntimeClasspath` because `KasugaLibJavet` eagerly instantiates `JavetDownloader` at mod construction.
+Android and unsupported OS/architectures fail fast with a message recommending GraalJS mode. `external/slp/javet/build.gradle` explicitly places `org.apache.httpcomponents:httpclient:4.5.13` on `additionalRuntimeClasspath` because `LatticeJavet` eagerly instantiates `JavetDownloader` at mod construction.
 
 ### JavetScriptEngine and FastJavetClassConverter
 
 Each `JavetScriptEngine` owns an isolated `V8Runtime`:
 
-- Attaches `KasugaJavetConsoleInterceptor` forwarding `console.*` to `ScriptConsole`.
+- Attaches `LatticeJavetConsoleInterceptor` forwarding `console.*` to `ScriptConsole`.
 - Logs unhandled promise rejections (`event.getCode() == 0`) to `console.error`.
 - Calls `runtime.lowMemoryNotification()` every 21 ticks (`gcTicks++ > 20`).
 - Wraps modules and entries in CommonJS `function(require, exports, module)` signatures; inserts a `null` placeholder in `loadedModules` before execution to break circular `require`s.
 
 `FastJavetClassConverter` (with `ClassAccessor`, `NativeProxyAccessor`, `MethodOverrideMap`, `ScriptConverter`, `V8ScriptFunctionProxy`):
 
-- **Java -> V8 (`toV8Value`)**: unwraps/clones `JavetValue`, `ScriptValue` (via `ScriptConverter`), and `V8Value`; delegates primitives/primitive arrays/`BigInteger` to `JavetObjectConverter`; proxies arbitrary Java objects by caching prototypes of `@Api(export = true)` public methods/fields (plus `@FunctionalInterface` abstract methods), tagging V8 proxies with `"KasugaLib#Address"` (`WeakReference` map + `__nGCTracker__` + `setWeak()`).
-- **V8 -> Java (`toObject`)**: resolves `"KasugaLib#Address"` back to live Java instances; wraps plain JS objects via `JavetValueBridge.wrap(object.toClone())` to preserve object identity across callbacks. `JavetValueBridge` checks `V8ValueArray` before `V8ValueObject` so JS arrays arrive as `JavetValueArray` rather than string-keyed objects.
+- **Java -> V8 (`toV8Value`)**: unwraps/clones `JavetValue`, `ScriptValue` (via `ScriptConverter`), and `V8Value`; delegates primitives/primitive arrays/`BigInteger` to `JavetObjectConverter`; proxies arbitrary Java objects by caching prototypes of `@Api(export = true)` public methods/fields (plus `@FunctionalInterface` abstract methods), tagging V8 proxies with `"Lattice#Address"` (`WeakReference` map + `__nGCTracker__` + `setWeak()`).
+- **V8 -> Java (`toObject`)**: resolves `"Lattice#Address"` back to live Java instances; wraps plain JS objects via `JavetValueBridge.wrap(object.toClone())` to preserve object identity across callbacks. `JavetValueBridge` checks `V8ValueArray` before `V8ValueObject` so JS arrays arrive as `JavetValueArray` rather than string-keyed objects.
 - **Per-arity overload dispatch (`ClassAccessor` + `MethodOverrideMap`)**: parameter slots typed as `ScriptValue` (or `ScriptFunction`, `ScriptObject`, `ScriptArray`, `ScriptPrimitive`) clear their `converterMask` bit so arguments use `JavetValueBridge.wrap(...)` instead of `provider.toObject(...)`, allowing JS arrow functions to match `ScriptFunction` overloads directly.
 
 ### JsModuleResolver and PackageAwareRequireResolver
 
 `JavetScriptEngine` resolves `require(moduleName)` in three stages:
 
-1. Per-engine `ScriptModule` instances (`scriptModules`, e.g., `require("kasuga:timer").default`).
+1. Per-engine `ScriptModule` instances (`scriptModules`, e.g., `require("lattice:timer").default`).
 2. Global built-in suppliers in `BuiltinModuleRegistry.resolve(moduleName)` wrapped with `"default"` export in `MapScriptModuleHandle`.
 3. `PackageAwareRequireResolver`:
    - **By package name**: `PackageRegistry.lookup(moduleName)` (scoped registry when configured, otherwise global bean) -> package `main`.
@@ -258,13 +258,13 @@ Each `JavetScriptEngine` owns an isolated `V8Runtime`:
 
 ## GraalPy engine backend (`:external:slp:graalpy`)
 
-The optional `kasuga_lib_graalpy` mod registers the `python` engine, which runs Python 3.11 on Truffle. `graal_version` pins the GraalVM dependencies in both this mod and the optional Shader DSL frontend.
+The optional `lattice_graalpy` mod registers the `python` engine, which runs Python 3.11 on Truffle. `graal_version` pins the GraalVM dependencies in both this mod and the optional Shader DSL frontend.
 
 ### Installation
 
-Build the companion mod with `./gradlew :external:slp:graalpy:shadowJar`. The `-all.jar` contains the Polyglot API, the Python language implementation and the Truffle runtime. Install it alongside the main KasugaLib mod.
+Build the companion mod with `./gradlew :external:slp:graalpy:shadowJar`. The `-all.jar` contains the Polyglot API, the Python language implementation and the Truffle runtime. Install it alongside the main Lattice mod.
 
-Provide Maven artifact `org.graalvm.python:python-isolate-<os>-<arch>:24.1.2` for the game JVM’s platform. Put the archive at `<game directory>/native-libraries/graalpy/python-isolate-<os>-<arch>-24.1.2.jar` or pass its path as `-Dkasuga.graalpy.isolate=/path/to/jar`. Development runs can read the archive from the classpath. `-Dkasuga.graalpy.home=/path/to/cache` overrides the default extraction directory.
+Provide Maven artifact `org.graalvm.python:python-isolate-<os>-<arch>:24.1.2` for the game JVM’s platform. Put the archive at `<game directory>/native-libraries/graalpy/python-isolate-<os>-<arch>-24.1.2.jar` or pass its path as `-Dlattice.graalpy.isolate=/path/to/jar`. Development runs can read the archive from the classpath. `-Dlattice.graalpy.home=/path/to/cache` overrides the default extraction directory.
 
 At startup, `GraalPyHome` extracts the Python home subtree under `META-INF/resources/engine/<isolate>/libvm/`. It publishes a fingerprinted cache directory under a file lock and reuses completed extractions. Startup probes `json` before making the engine available.
 

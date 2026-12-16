@@ -153,7 +153,7 @@ var generateModMetadata = tasks.register("generateModMetadata", ProcessResources
             mod_version            : mod_version,
             mod_authors            : mod_authors,
             mod_description        : mod_description,
-            kasuga_lib_version_range: kasuga_lib_version_range
+            lattice_version_range: lattice_version_range
     ]
     inputs.properties replaceProperties
     expand replaceProperties
@@ -164,7 +164,7 @@ sourceSets.main.resources.srcDir generateModMetadata
 neoForge.ideSyncTask generateModMetadata
 
 def generateGraalVersion = tasks.register('generateGraalVersion', WriteProperties) {
-    destinationFile = layout.buildDirectory.file('generated/graalpy/META-INF/kasuga-graalpy.properties').get().asFile
+    destinationFile = layout.buildDirectory.file('generated/graalpy/META-INF/lattice-graalpy.properties').get().asFile
     property 'graal.version', graal_version
 }
 tasks.named('processResources') {

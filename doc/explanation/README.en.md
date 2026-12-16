@@ -7,6 +7,7 @@ This directory explains algorithms, data flow, module boundaries, timing, and re
 | Topic | Explanation |
 | --- | --- |
 | Thread confinement, bounded/lock-free cross-thread handoffs, and generational atomic publication | [Threading Model](threads.md) |
+| Two execution shapes, the client/server thread bridge, multiplayer barriers, and report verdicts | [Testkit](testkit.md) |
 
 ## Models, Physics, Animation, and Proxy
 
@@ -43,7 +44,7 @@ This directory explains algorithms, data flow, module boundaries, timing, and re
 | Topic | Explanation |
 | --- | --- |
 | Content tree, property conversion, factories, and registration dispatch overview | [Data-Driven Registration](data-driven-registration.md) |
-| v2 fixed sources, dual registration entry points, four data domains, and key invariants | [KasugaLib Data-Driven System](data-driven/README.md) |
+| v2 fixed sources, dual registration entry points, four data domains, and key invariants | [Lattice Data-Driven System](data-driven/README.md) |
 | Fixed sources, registration domain, reload domain, `prepare`/`build`, and startup ordering | [Concepts and Lifecycle](data-driven/01-concepts-lifecycle.md) |
 | Standard layout, scene indexing, main/parcel roots, manifests, and strict JSON | [Index and JSON Format](data-driven/02-index-and-content-format.md) |
 | `TypeHandler` lifecycle, identity, dependency visibility, validation, and registry claims | [TypeHandler and Preflight](data-driven/03-handlers-and-preflight.md) |

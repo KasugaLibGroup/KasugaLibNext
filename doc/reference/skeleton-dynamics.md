@@ -9,24 +9,24 @@
 
 | 类型 | 完整包名 | 用途 |
 | --- | --- | --- |
-| `Skeleton`, `SkeletonDynamics` | `lib.kasuga.rendering.models.uml.structure.skeleton` | 骨骼和共享动力学定义 |
+| `Skeleton`, `SkeletonDynamics` | `cn.kycraft.lattice.rendering.models.uml.structure.skeleton` | 骨骼和共享动力学定义 |
 | `SkeletonDynamics.*` | 同上，`SkeletonDynamics` 的嵌套类型 | 物理、IK 和闭环数据 |
-| `SkeletonDynamicsBuilder`, `SkeletonDynamicsReader<T>`, `SkeletonBuilder` | `lib.kasuga.rendering.models.uml.loaders` | 构建、校验和外部格式扩展 |
-| `SkeletonInstance`, `ModelInstance` | `lib.kasuga.rendering.models.uml.dynamic` | 每实例控制和姿态求值 |
-| `CalikoIkSolver` | `lib.kasuga.rendering.models.uml.dynamic.ik` | 求解适配与诊断结果 |
-| `IkTargetModule` | `lib.kasuga.rendering.models.uml.dynamic.tick_loop.handler` | 每 tick 外部 IK 目标 |
-| `MmdSkeletonDynamicsReader` | `lib.kasuga.rendering.models.uml.typo.miku_miku_dance` | PMX/已转换 PMD 数据转换 |
-| `GltfSkeletonDynamicsReader` | `lib.kasuga.rendering.models.uml.typo.gltf` | glTF 节点物理候选转换 |
+| `SkeletonDynamicsBuilder`, `SkeletonDynamicsReader<T>`, `SkeletonBuilder` | `cn.kycraft.lattice.rendering.models.uml.loaders` | 构建、校验和外部格式扩展 |
+| `SkeletonInstance`, `ModelInstance` | `cn.kycraft.lattice.rendering.models.uml.dynamic` | 每实例控制和姿态求值 |
+| `CalikoIkSolver` | `cn.kycraft.lattice.rendering.models.uml.dynamic.ik` | 求解适配与诊断结果 |
+| `IkTargetModule` | `cn.kycraft.lattice.rendering.models.uml.dynamic.tick_loop.handler` | 每 tick 外部 IK 目标 |
+| `MmdSkeletonDynamicsReader` | `cn.kycraft.lattice.rendering.models.uml.typo.miku_miku_dance` | PMX/已转换 PMD 数据转换 |
+| `GltfSkeletonDynamicsReader` | `cn.kycraft.lattice.rendering.models.uml.typo.gltf` | glTF 节点物理候选转换 |
 
 本页代码块除独立声明外使用以下 imports；`model` 表示已经加载的 `Model`：
 
 ```java
-import lib.kasuga.rendering.models.uml.dynamic.ModelInstance;
-import lib.kasuga.rendering.models.uml.loaders.SkeletonDynamicsBuilder;
-import lib.kasuga.rendering.models.uml.loaders.SkeletonDynamicsReader;
-import lib.kasuga.rendering.models.uml.structure.skeleton.Skeleton;
-import lib.kasuga.rendering.models.uml.structure.skeleton.SkeletonDynamics;
-import lib.kasuga.rendering.models.uml.structure.skeleton.SkeletonDynamics.*;
+import cn.kycraft.lattice.rendering.models.uml.dynamic.ModelInstance;
+import cn.kycraft.lattice.rendering.models.uml.loaders.SkeletonDynamicsBuilder;
+import cn.kycraft.lattice.rendering.models.uml.loaders.SkeletonDynamicsReader;
+import cn.kycraft.lattice.rendering.models.uml.structure.skeleton.Skeleton;
+import cn.kycraft.lattice.rendering.models.uml.structure.skeleton.SkeletonDynamics;
+import cn.kycraft.lattice.rendering.models.uml.structure.skeleton.SkeletonDynamics.*;
 import org.joml.Vector3f;
 import java.util.List;
 ```
@@ -408,7 +408,7 @@ target.setEnabled(false);
 ```
 
 构造器只校验链 ID 非空白和目标数值，不验证链是否存在；运行时按有效链 ID 解析，未知 ID 不发布目标。
-`addPreIk` 把模块放在 `kasuga:apply` 之前、IK 之前，瞬态目标在同周期内供 IK 与物理共同消费。
+`addPreIk` 把模块放在 `lattice:apply` 之前、IK 之前，瞬态目标在同周期内供 IK 与物理共同消费。
 模块写入的 pending transforms 也由本周期的默认 apply 消费；显式控制槽位时可使用 `addBefore(SLOT_APPLY, ...)`。
 
 ## 格式 Reader 的实际默认行为

@@ -9,24 +9,24 @@ format manifest/profile are covered in [MMD/glTF configuration](mmd-ragdoll.md).
 
 | Type | Full package name | Purpose |
 | --- | --- | --- |
-| `Skeleton`, `SkeletonDynamics` | `lib.kasuga.rendering.models.uml.structure.skeleton` | Bones and shared dynamics definitions |
+| `Skeleton`, `SkeletonDynamics` | `cn.kycraft.lattice.rendering.models.uml.structure.skeleton` | Bones and shared dynamics definitions |
 | `SkeletonDynamics.*` | same as above; nested types of `SkeletonDynamics` | Physics, IK, and closure data |
-| `SkeletonDynamicsBuilder`, `SkeletonDynamicsReader<T>`, `SkeletonBuilder` | `lib.kasuga.rendering.models.uml.loaders` | Construction, validation, and external format extension |
-| `SkeletonInstance`, `ModelInstance` | `lib.kasuga.rendering.models.uml.dynamic` | Per-instance control and pose evaluation |
-| `CalikoIkSolver` | `lib.kasuga.rendering.models.uml.dynamic.ik` | Solver adaptation and diagnostic results |
-| `IkTargetModule` | `lib.kasuga.rendering.models.uml.dynamic.tick_loop.handler` | Per-tick external IK targets |
-| `MmdSkeletonDynamicsReader` | `lib.kasuga.rendering.models.uml.typo.miku_miku_dance` | PMX/converted PMD data conversion |
-| `GltfSkeletonDynamicsReader` | `lib.kasuga.rendering.models.uml.typo.gltf` | glTF node physics candidate conversion |
+| `SkeletonDynamicsBuilder`, `SkeletonDynamicsReader<T>`, `SkeletonBuilder` | `cn.kycraft.lattice.rendering.models.uml.loaders` | Construction, validation, and external format extension |
+| `SkeletonInstance`, `ModelInstance` | `cn.kycraft.lattice.rendering.models.uml.dynamic` | Per-instance control and pose evaluation |
+| `CalikoIkSolver` | `cn.kycraft.lattice.rendering.models.uml.dynamic.ik` | Solver adaptation and diagnostic results |
+| `IkTargetModule` | `cn.kycraft.lattice.rendering.models.uml.dynamic.tick_loop.handler` | Per-tick external IK targets |
+| `MmdSkeletonDynamicsReader` | `cn.kycraft.lattice.rendering.models.uml.typo.miku_miku_dance` | PMX/converted PMD data conversion |
+| `GltfSkeletonDynamicsReader` | `cn.kycraft.lattice.rendering.models.uml.typo.gltf` | glTF node physics candidate conversion |
 
 Unless declared standalone, the code blocks on this page use the following imports; `model` denotes an already loaded `Model`:
 
 ```java
-import lib.kasuga.rendering.models.uml.dynamic.ModelInstance;
-import lib.kasuga.rendering.models.uml.loaders.SkeletonDynamicsBuilder;
-import lib.kasuga.rendering.models.uml.loaders.SkeletonDynamicsReader;
-import lib.kasuga.rendering.models.uml.structure.skeleton.Skeleton;
-import lib.kasuga.rendering.models.uml.structure.skeleton.SkeletonDynamics;
-import lib.kasuga.rendering.models.uml.structure.skeleton.SkeletonDynamics.*;
+import cn.kycraft.lattice.rendering.models.uml.dynamic.ModelInstance;
+import cn.kycraft.lattice.rendering.models.uml.loaders.SkeletonDynamicsBuilder;
+import cn.kycraft.lattice.rendering.models.uml.loaders.SkeletonDynamicsReader;
+import cn.kycraft.lattice.rendering.models.uml.structure.skeleton.Skeleton;
+import cn.kycraft.lattice.rendering.models.uml.structure.skeleton.SkeletonDynamics;
+import cn.kycraft.lattice.rendering.models.uml.structure.skeleton.SkeletonDynamics.*;
 import org.joml.Vector3f;
 import java.util.List;
 ```
@@ -398,7 +398,7 @@ Control methods: `void setTarget(Vector3f)`, `void setTarget(Vector3f,float)`, `
 Setting the target preserves the enabled state; the one-argument setter preserves the current weight.
 
 ```java
-var target = new lib.kasuga.rendering.models.uml.dynamic.tick_loop.handler.IkTargetModule(
+var target = new cn.kycraft.lattice.rendering.models.uml.dynamic.tick_loop.handler.IkTargetModule(
         "left-arm", new Vector3f(1, 2, 0));
 instance.getTickLoop().addPreIk("hand-target-input", target);
 target.setTarget(new Vector3f(1.2f, 2, 0), 0.6f);

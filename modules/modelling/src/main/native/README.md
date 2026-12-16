@@ -3,7 +3,7 @@
 `BOX3D_VERSION` records the upstream repository, branch and exact source commit.
 The entire `box3d` directory is an immutable copy of that commit's vendored
 `CMakeLists.txt`, `include`, `src` and `LICENSE`. Do not patch, reformat or apply
-build-time substitutions to upstream files. Adaptations belong in Kasuga's
+build-time substitutions to upstream files. Adaptations belong in Lattice's
 JNI bridge, parent CMake project or Java adapter, using public Box3D APIs.
 
 ## Source verification

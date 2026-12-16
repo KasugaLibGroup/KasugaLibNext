@@ -36,10 +36,10 @@ modelling JVM 测试、contentTesting 编译及 jar/source/javadoc 产物，以�
 ## 开发客户端
 
 ```sh
-./gradlew :modules:modelling:runClient -PkasugaTestModel=mmd
+./gradlew :modules:modelling:runClient -PlatticeTestModel=mmd
 ./gradlew :modules:modelling:runClientHeadless \
-  -PkasugaClientDirectory=/absolute/path/to/isolated-client \
-  -PkasugaQuickPlayWorld=world-view-test
+  -PlatticeClientDirectory=/absolute/path/to/isolated-client \
+  -PlatticeQuickPlayWorld=world-view-test
 ```
 
 Quick Play 的存档需预先存在于隔离目录 `saves/` 下，使用专用测试世界或副本。
@@ -53,7 +53,7 @@ Quick Play 的存档需预先存在于隔离目录 `saves/` 下，使用专用�
 | 摄像机、共享时间轴与窗口 | [Camera Animation](../reference/camera-animation.md)、[多机位](../reference/multi-camera-output.md) |
 | Alpha/OIT 提交顺序与调试缓冲 | [Alpha/OIT](../reference/render-alpha-passes.md#可视化验收场景contenttesting) |
 | 世界 UI 自由光标、文本、滚轮和拖拽 | [World UI Input](../reference/world-ui-input.md#开发验收) |
-| GraalJS shader 生成、真实世界像素与参数面板 | [Shader DSL](../reference/shader-dsl.md#graaljs-脚本入口)，`-PkasugaTestGraalShader=true`；检查 `debug/graal-shader/report.json` |
+| GraalJS shader 生成、真实世界像素与参数面板 | [Shader DSL](../reference/shader-dsl.md#graaljs-脚本入口)，`-PlatticeTestGraalShader=true`；检查 `debug/graal-shader/report.json` |
 | 多层天空与单云 | [体积云](../reference/volumetric-clouds.md#示例与验证) |
 
 ## 记录验证范围

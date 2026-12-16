@@ -54,9 +54,9 @@ flowchart TD
 package com.example.mymod.data;
 
 import com.google.gson.JsonObject;
-import lib.kasuga.registration.Reg;
-import lib.kasuga.registration.data_driven.handler.RegTypeHandler;
-import lib.kasuga.registration.factory.FactoryRegistry;
+import cn.kycraft.lattice.registration.Reg;
+import cn.kycraft.lattice.registration.data_driven.handler.RegTypeHandler;
+import cn.kycraft.lattice.registration.factory.FactoryRegistry;
 
 public final class EffectTypeHandler extends RegTypeHandler<EffectTypeHandler.EffectDef> {
 
@@ -177,7 +177,7 @@ public class MyModDataDriven {
 { "on_register": [ "mymod_content/effects.json" ] }
 ```
 
-清单与内容文件的路径、语法、D1–D6 规则见 `schema.md` §1、§2；如何组织多个内容文件见 `guide-content.md`。清单位置固定在 `data/<mod_id>/kasuga_lib/data_driven/`（`JsonTreeBuilder.indexDirectorySegments:745-747`）。
+清单与内容文件的路径、语法、D1–D6 规则见 `schema.md` §1、§2；如何组织多个内容文件见 `guide-content.md`。清单位置固定在 `data/<mod_id>/lattice/data_driven/`（`JsonTreeBuilder.indexDirectorySegments:745-747`）。
 
 ### 1.8 去重 identity（可选）
 
@@ -270,7 +270,7 @@ Generic 工厂的 `params` 没有 `@Nullable` 标注，实现里要么接受 nul
 
 ### 3.2 bean 装配：`@Context` + `@PostConstruct`
 
-工厂要在索引读取之前注册，所以放进 `@Context` bean 的 `@PostConstruct`。下面的写法取自 `FanDataDrivenFactories`（`modules/modelling/src/contentTesting/java/test/kasuga/modelling/FanDataDrivenFactories.java:45-115`）与 `DataDrivenTestFactories`（`modules/data-driven/src/contentTesting/java/test/kasuga/data_driven/DataDrivenTestFactories.java:21-55`）：
+工厂要在索引读取之前注册，所以放进 `@Context` bean 的 `@PostConstruct`。下面的写法取自 `FanDataDrivenFactories`（`modules/modelling/src/contentTesting/java/test/lattice/modelling/FanDataDrivenFactories.java:45-115`）与 `DataDrivenTestFactories`（`modules/data-driven/src/contentTesting/java/test/lattice/data_driven/DataDrivenTestFactories.java:21-55`）：
 
 ```java
 @Context
@@ -430,13 +430,13 @@ JsonItemParser.INSTANCE.registerParser("mymod:durability_bonus", (key, value) ->
 
 ### 5.4 reload 域走 domain 维（`Domain.RELOAD_DATA`）
 
-reload 侧的错误通过 `ReloadOrchestrator.reportError`（`:566-573`）与各 handler 的 `reportError` / `reportWarning`（如 `FsmReloadHandler.java:118-130`）上报，两者都调 `Diagnostics.report(Domain.RELOAD_DATA, namespace, ...)`，其中 `namespace` 是出错文件所在的**命名空间**。也就是说 reload 错误落在**域/源键维**（`Domain.RELOAD_DATA`，键 = 命名空间），与注册期的 mod 维分开。两维在 `/kasuga_data errors` 的输出里用不同 label 区分（mod 维 `[<mod>] <error>`，reload 维 `[RELOAD_DATA[<命名空间>]] <error>`）；reload 维在每轮开头清空（`runCycle` 的 `Diagnostics.clear(Domain.RELOAD_DATA)`，`:208`），连续 `/reload` 不会累积。
+reload 侧的错误通过 `ReloadOrchestrator.reportError`（`:566-573`）与各 handler 的 `reportError` / `reportWarning`（如 `FsmReloadHandler.java:118-130`）上报，两者都调 `Diagnostics.report(Domain.RELOAD_DATA, namespace, ...)`，其中 `namespace` 是出错文件所在的**命名空间**。也就是说 reload 错误落在**域/源键维**（`Domain.RELOAD_DATA`，键 = 命名空间），与注册期的 mod 维分开。两维在 `/lattice_data errors` 的输出里用不同 label 区分（mod 维 `[<mod>] <error>`，reload 维 `[RELOAD_DATA[<命名空间>]] <error>`）；reload 维在每轮开头清空（`runCycle` 的 `Diagnostics.clear(Domain.RELOAD_DATA)`，`:208`），连续 `/reload` 不会累积。
 
 `Diagnostics.Domain` 的四个常量与 `errorsBySource` 表都在，reload 域已写入 `RELOAD_DATA`（`Diagnostics.java:40-49, 55`）。新扩展按失败归属选维：按 mod 归属用 `report(modId, ...)`；「属于某个源而非某个 mod」的失败用 `report(Domain, key, ...)`。assets / config 域仍预留。
 
 ### 5.5 读侧
 
-- 游戏内：`/kasuga_data errors [mod]`。无参打印每个非空桶一行汇总（`Diagnostics.summarize():143`），带 mod id 列出该 mod 的两维逐条失败（mod 维与 `RELOAD_DATA[<命名空间>]` 源维）。命令树定义在 `DataDiagnosticsCommands.kasugaDataCommand:45`，注册于 `onRegisterCommands:57`，需要权限等级 2。
+- 游戏内：`/lattice_data errors [mod]`。无参打印每个非空桶一行汇总（`Diagnostics.summarize():143`），带 mod id 列出该 mod 的两维逐条失败（mod 维与 `RELOAD_DATA[<命名空间>]` 源维）。命令树定义在 `DataDiagnosticsCommands.latticeDataCommand:45`，注册于 `onRegisterCommands:57`，需要权限等级 2。
 - 测试：断言 `JsonTreeBuilder.getLoadingErrors(modId)` 为空，或用 `Diagnostics.errors(modId)`（等价）。
 - 汇总行格式（`summarize`）：mod 桶为 `<mod>: N error(s)`，source 桶为 `<DOMAIN>[<key>]: N error(s)`，顺序确定，便于断言（`DiagnosticsTest.summarizePrintsOneLinePerNonEmptyBucketDeterministically`）。
 
@@ -448,7 +448,7 @@ reload 期内容（`/reload` 时从包栈读取、可被数据包覆盖）由 `R
 
 接口对称于注册期的 `TypeHandler`：一个 `TypeHandler` 管一种注册类型的 parse/apply，一个 `ReloadHandler` 管一种 reload 类型的 decode/register。两者各自的注册表（`TypeHandlerRegistry` / `ReloadHandlerRegistry`）都由 data-driven 拥有，所以 data-driven **仍然不依赖 modelling**（见 §8 第 1 条）。
 
-前提：**handler 的实现必须落在能 import data-driven 的模块**。`ReloadHandler` / `ReloadHandlerRegistry` / `Decoded` / `Reloaded` 都在 data-driven 的 `lib.kasuga.registration.data_driven.reload` 包；本仓的两个 FSM handler 放在 modelling（消费方模块），依赖方向仍是 modelling → data-driven。data-driven 侧只提供可复用的纯函数（`JsonTreeBuilder.parseIndexManifest` / `resolveIndexManifests` / `validateSourcePath`、`DuplicateIdResolver`）。
+前提：**handler 的实现必须落在能 import data-driven 的模块**。`ReloadHandler` / `ReloadHandlerRegistry` / `Decoded` / `Reloaded` 都在 data-driven 的 `cn.kycraft.lattice.registration.data_driven.reload` 包；本仓的两个 FSM handler 放在 modelling（消费方模块），依赖方向仍是 modelling → data-driven。data-driven 侧只提供可复用的纯函数（`JsonTreeBuilder.parseIndexManifest` / `resolveIndexManifests` / `validateSourcePath`、`DuplicateIdResolver`）。
 
 ### 6.2 实现并注册一个 `ReloadHandler`
 
@@ -458,8 +458,8 @@ reload 期内容（`/reload` 时从包栈读取、可被数据包覆盖）由 `R
 package com.example.mymod.reload;
 
 import com.google.gson.JsonObject;
-import lib.kasuga.registration.data_driven.reload.Decoded;
-import lib.kasuga.registration.data_driven.reload.ReloadHandler;
+import cn.kycraft.lattice.registration.data_driven.reload.Decoded;
+import cn.kycraft.lattice.registration.data_driven.reload.ReloadHandler;
 
 public final class MyThingsReloadHandler implements ReloadHandler<MyThing> {
 
@@ -558,7 +558,7 @@ assertEquals(List.of(), JsonTreeBuilder.getLoadingErrors(MOD));   // 干净加�
 
 ### 7.2 记录型 fake 工厂：测 parse → apply 全链
 
-要验证自己的 handler 从抽取到工厂参数原样传递，用「记录型 fake 工厂」：注册一个捕获参数的工厂、返回一个最小 `Reg`，再手工构造 `RegBuildContext` 驱动 `extractEmbedded → parse → apply`。范例是 `FactoryParamsForwardingTest`（现位于 modelling 的 `test` 源集：`modules/modelling/src/test/java/lib/kasuga/test/registration/data_driven/FactoryParamsForwardingTest.java`；`registerRecordingFactory:47-56`，`shippedBlockForwardsStateMachineAndModelIntoFactoryParams:66-103`，`buildContext:124-129`）：
+要验证自己的 handler 从抽取到工厂参数原样传递，用「记录型 fake 工厂」：注册一个捕获参数的工厂、返回一个最小 `Reg`，再手工构造 `RegBuildContext` 驱动 `extractEmbedded → parse → apply`。范例是 `FactoryParamsForwardingTest`（现位于 modelling 的 `test` 源集：`modules/modelling/src/test/java/cn/kycraft/lattice/test/registration/data_driven/FactoryParamsForwardingTest.java`；`registerRecordingFactory:47-56`，`shippedBlockForwardsStateMachineAndModelIntoFactoryParams:66-103`，`buildContext:124-129`）：
 
 ```java
 private static JsonObject capturedParams;
@@ -659,7 +659,7 @@ private static boolean neoForgeRuntimeLoaded() {
 
 ## 相关文档
 
-- `api-extension.md` §8（TypeHandler 体系）、§9（BuildContext / RegBuildContext）、§10（FactoryRegistry）、§11（属性解析器），`api-diagnostics.md` §12（错误分类）、§6（Diagnostics）、§7（/kasuga_data 命令），`api-reload.md` §13（重载 API）——本文引用的每个签名都在这里查。
+- `api-extension.md` §8（TypeHandler 体系）、§9（BuildContext / RegBuildContext）、§10（FactoryRegistry）、§11（属性解析器），`api-diagnostics.md` §12（错误分类）、§6（Diagnostics）、§7（/lattice_data 命令），`api-reload.md` §13（重载 API）——本文引用的每个签名都在这里查。
 - `schema.md` §1（索引清单与 D1–D6）、§2（注册期内容文件）、§2.5（block_entities 内嵌）、§4（reload 内容）、§5（错误分类与出口）——字段级规则。
 - `guide-content.md`——纯 JSON 的内容组织：建目录、写索引、写 blocks/items/block_entity、属性速查。
 - `intro.md`——从零跑通的第一条路径。

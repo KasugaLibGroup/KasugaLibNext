@@ -70,7 +70,7 @@ buffers、目标、camera、资源 getter 指向当前机位，world stage 收�
 
 ## 远处区块与实体
 
-服务端也需安装包含该功能的 KasugaLib；单人集成服务器同样使用协议。
+服务端也需安装包含该功能的 Lattice；单人集成服务器同样使用协议。
 不支持 channel 的服务器会让机位明确失败，不假装加载了远处世界。
 
 服务端按 camera UUID、epoch、维度和中心管理订阅，分批申请 FULL/non-ticking

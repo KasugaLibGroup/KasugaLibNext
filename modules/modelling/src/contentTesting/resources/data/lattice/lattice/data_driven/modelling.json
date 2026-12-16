@@ -1,0 +1,10 @@
+{
+  "on_register": [
+    "lattice_content/example_fan_data_driven.json",
+    "lattice_content/fsm_blocks.json",
+    "lattice_content/ik_arm_demo.json"
+  ],
+  "on_reload": [
+    "animation_clips/fan_fsm_data_driven.json"
+  ]
+}

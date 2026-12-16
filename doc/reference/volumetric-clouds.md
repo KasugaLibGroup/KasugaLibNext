@@ -10,8 +10,8 @@
 ## 开启天空云场
 
 ```java
-import lib.kasuga.rendering.cloud.SkyCloudSettings;
-import lib.kasuga.rendering.effect.builtin.cloud.CloudEffects;
+import cn.kycraft.lattice.rendering.cloud.SkyCloudSettings;
+import cn.kycraft.lattice.rendering.effect.builtin.cloud.CloudEffects;
 
 CloudEffects.sky().settings(SkyCloudSettings.DEFAULT);
 CloudEffects.setSkyEnabled(true);
@@ -45,7 +45,7 @@ CloudEffects.setEnabled(false);
 
 ```java
 import java.util.List;
-import lib.kasuga.rendering.cloud.SkyCloudLayer;
+import cn.kycraft.lattice.rendering.cloud.SkyCloudLayer;
 
 CloudEffects.sky().settings(SkyCloudSettings.CLOUDY.withLayers(List.of(
         new SkyCloudLayer(SkyCloudLayer.Type.CUMULUS, 900, 2100, 5200, 0, 2),
@@ -63,8 +63,8 @@ CloudEffects.sky().settings(SkyCloudSettings.CLOUDY.withLayers(List.of(
 分辨率值为零时使用质量预设。可以在运行中替换配置：
 
 ```java
-import lib.kasuga.rendering.cloud.SkyCloudRendering;
-import lib.kasuga.rendering.cloud.SkyCloudTemporal;
+import cn.kycraft.lattice.rendering.cloud.SkyCloudRendering;
+import cn.kycraft.lattice.rendering.cloud.SkyCloudTemporal;
 
 var rendering = SkyCloudRendering.DEFAULT
         .withDensityDetail(.009f, .12f, 4)
@@ -85,9 +85,9 @@ CloudEffects.sky().settings(CloudEffects.sky().settings()
 单云 API 保留，可与天空云场一起使用，也可关闭云场单独观察：
 
 ```java
-import lib.kasuga.rendering.cloud.CloudPose;
-import lib.kasuga.rendering.cloud.CloudSettings;
-import lib.kasuga.rendering.effect.builtin.cloud.CumulonimbusCloud;
+import cn.kycraft.lattice.rendering.cloud.CloudPose;
+import cn.kycraft.lattice.rendering.cloud.CloudSettings;
+import cn.kycraft.lattice.rendering.effect.builtin.cloud.CumulonimbusCloud;
 
 var cloud = new CumulonimbusCloud(CloudPose.at(100, 900, 1800).withYaw(20),
         CloudSettings.CUMULONIMBUS);
@@ -148,29 +148,29 @@ sRGB；线性 HDR 模式不做色调映射或截断，宿主负责最终曝光�
 
 开发客户端：
 
-- `/ksglib debug cloud` 开启整个天空云场。
-- `/ksglib debug cloud sparse` 切换为稀疏、多层的少云状态。
-- `/ksglib debug cloud dense` 切换为云团相连的多云状态。
-- `/ksglib debug cloud overcast` 切换为连续云幕。
-- `/ksglib debug cloud single` 在前方放置一个积雨云，关闭天空云场。
-- `/ksglib debug cloud stop` 关闭体积云并恢复原版云。
+- `/lattice debug cloud` 开启整个天空云场。
+- `/lattice debug cloud sparse` 切换为稀疏、多层的少云状态。
+- `/lattice debug cloud dense` 切换为云团相连的多云状态。
+- `/lattice debug cloud overcast` 切换为连续云幕。
+- `/lattice debug cloud single` 在前方放置一个积雨云，关闭天空云场。
+- `/lattice debug cloud stop` 关闭体积云并恢复原版云。
 
 独立预览，无需启动 Minecraft：
 
 ```bash
-./gradlew :modules:modelling:renderPreview -PkasugaRenderScene=sky \
-  -PkasugaRenderWidth=1920 -PkasugaRenderHeight=1080 --offline --no-daemon
+./gradlew :modules:modelling:renderPreview -PlatticeRenderScene=sky \
+  -PlatticeRenderWidth=1920 -PlatticeRenderHeight=1080 --offline --no-daemon
 ```
 
-方向键改变观察方向，W/S 飞行，Escape 退出。`-PkasugaRenderFrames=60` 自动结束并
-保存预览图；`-PkasugaRenderScene=cloud` 保留原来的单朵积雨云环绕预览。
+方向键改变观察方向，W/S 飞行，Escape 退出。`-PlatticeRenderFrames=60` 自动结束并
+保存预览图；`-PlatticeRenderScene=cloud` 保留原来的单朵积雨云环绕预览。
 图片与报告位于 `modules/modelling/build/reports/renderHarness/`。
 
 ```bash
 ./gradlew renderingReleaseCheck :modules:modelling:renderGlTest --offline --no-daemon
-./gradlew :modules:modelling:renderBench -PkasugaRenderScene=sky \
-  -PkasugaRenderWidth=1280 -PkasugaRenderHeight=720 \
-  -PkasugaRenderWarmup=20 -PkasugaRenderFrames=60 --offline --no-daemon
+./gradlew :modules:modelling:renderBench -PlatticeRenderScene=sky \
+  -PlatticeRenderWidth=1280 -PlatticeRenderHeight=720 \
+  -PlatticeRenderWarmup=20 -PlatticeRenderFrames=60 --offline --no-daemon
 ```
 
 基准使用 `GL_TIME_ELAPSED`，包含深度复制、完整云场、合成，覆盖地面、少云、阴天、
@@ -196,7 +196,7 @@ HIGH 在密集场景和云层内部的成本明显更高，因此实际默认使
 画面覆盖差异、各层单独可见性、预算相对双倍采样的误差、多个方向、远处/云内/
 上方视角、遮挡、重定位连续性、状态恢复及缓存，并保留单云回归。
 
-临时世界的客户端验收用 `-PkasugaTestSkyCloud=true`，验证近处与 40000 单位外的
+临时世界的客户端验收用 `-PlatticeTestSkyCloud=true`，验证近处与 40000 单位外的
 真实摄像机、主画面、共享时钟和原版云开关恢复。成功日志为 `SKY_CLOUD_SMOKE_PASS`，
-报告和截图位于游戏目录的 `debug/sky-cloud/`。`-PkasugaTestCloud=true` 保留单云验收。
+报告和截图位于游戏目录的 `debug/sky-cloud/`。`-PlatticeTestCloud=true` 保留单云验收。
 这些开关只用于专门创建的临时测试世界。

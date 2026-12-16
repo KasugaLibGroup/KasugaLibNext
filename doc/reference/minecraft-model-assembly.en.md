@@ -55,7 +55,7 @@ The body and the clothing must already be in the same bind space; this is not an
 
 ## McModelHandle
 
-Package: `lib.kasuga.rendering.models.mc.api`.
+Package: `cn.kycraft.lattice.rendering.models.mc.api`.
 
 ```java
 McModelHandle handle = McModelHandle.ofAssembly(
@@ -100,9 +100,9 @@ The instanceId of a global Actor should be managed uniquely by the host; the sam
 ## Programmatic registration and custom services
 
 ```java
-import lib.kasuga.rendering.models.uml.loaders.assembly.ModelAssemblyDefinition;
-import lib.kasuga.rendering.models.mc.api.McModelAssemblies;
-import lib.kasuga.rendering.models.mc.registry.PipelineRegistry;
+import cn.kycraft.lattice.rendering.models.uml.loaders.assembly.ModelAssemblyDefinition;
+import cn.kycraft.lattice.rendering.models.mc.api.McModelAssemblies;
+import cn.kycraft.lattice.rendering.models.mc.registry.PipelineRegistry;
 
 var definition = ModelAssemblyDefinition.builder("body",
         new McModelAssemblies.Reference(bodyLocation))
@@ -147,7 +147,7 @@ instances; if a resource-pack definition exists it is restored, and the return v
 `close` is idempotent and reclaims derived instances, cache references and source publication subscriptions; after closing, calling the resolve/register interfaces is an error.
 Service operations and model publication/render mounting must run serially on the game thread; the independent synchronization semantics of the base cache are still as described in the generic API.
 
-The default source adapter reuses `KasugaModelPipelines.publishedSource(Reference)`; while a resource reload is in progress it does not resolve
+The default source adapter reuses `LatticeModelPipelines.publishedSource(Reference)`; while a resource reload is in progress it does not resolve
 resources of the old publication generation. A custom source function can integrate any published Model pipeline, without restricting its format.
 
 ## Generic resource definitions and publication lifecycle

@@ -1,12 +1,12 @@
 # Nebula 曲速飞行 demo
 
-Nebula 是 `contentTesting` 中的完整渲染示例：OBJ 星舰穿过体积星云，经过蓄能、跃迁、曲速和脱出，镜头从近景逐渐拉到远景。它演示 Kasuga 后处理图、受管 MRT、OBJ/MTL 加载、GPU 资源、shader 参数和共享动画时钟的组合方式，不随正式库 jar 发布。
+Nebula 是 `contentTesting` 中的完整渲染示例：OBJ 星舰穿过体积星云，经过蓄能、跃迁、曲速和脱出，镜头从近景逐渐拉到远景。它演示 Lattice 后处理图、受管 MRT、OBJ/MTL 加载、GPU 资源、shader 参数和共享动画时钟的组合方式，不随正式库 jar 发布。
 
 ## 运行与录制
 
 ### Homecoming：七号艇归舰
 
-《Homecoming》全长 100 秒。用单人开发世界中的 `/kasuga_nebula cinematic` 播放或重播，`/kasuga_nebula` 返回普通飞行。电影模式按固定时间线控制曲速。所有镜头由同一个 Minecraft 客户端场景渲染。空间站、企业号和七号艇共用深度、星云光场与时钟。镜头切换时保留飞行轨迹，背景为星空与云层。
+《Homecoming》全长 100 秒。用单人开发世界中的 `/lattice_nebula cinematic` 播放或重播，`/lattice_nebula` 返回普通飞行。电影模式按固定时间线控制曲速。所有镜头由同一个 Minecraft 客户端场景渲染。空间站、企业号和七号艇共用深度、星云光场与时钟。镜头切换时保留飞行轨迹，背景为星空与云层。
 
 | 时间（秒） | 画面 |
 | --- | --- |
@@ -39,7 +39,7 @@ python3 scripts/nebula-sim.py --cinematic --fresh-world --record-seconds 100 \
 
 开场先听到维修广播，再听见四号拖船与调度员的通话。8.48 秒的两声换频提示引出 9.12 秒的七号艇放行指令。全片使用六个合成英语音色，中英字幕各十条。19 Hz 高通滤除接近直流的成分，立体声差分信号在 77 Hz 以下逐渐衰减，让重低音集中在中央。脉冲点火和曲速各有独立的低频起伏。跃迁前短暂压低环境声与乐队，保留起跳的冲击。
 
-游戏和录制脚本默认使用[内置的 48 kHz 立体声混音](../../modules/modelling/src/contentTesting/resources/assets/kasuga_demo/sounds/nebula/homecoming.ogg)。退出或重播会停止前一次播放。可通过 `--audio-master /path/to/mix.wav` 替换导出音轨。自备混音需要从第零秒开始对齐并覆盖完整录制时长。
+游戏和录制脚本默认使用[内置的 48 kHz 立体声混音](../../modules/modelling/src/contentTesting/resources/assets/lattice_demo/sounds/nebula/homecoming.ogg)。退出或重播会停止前一次播放。可通过 `--audio-master /path/to/mix.wav` 替换导出音轨。自备混音需要从第零秒开始对齐并覆盖完整录制时长。
 
 ### 普通飞行模式
 
@@ -55,10 +55,10 @@ build/nebula-venv/bin/python scripts/nebula-sim.py --world /absolute/path/to/wor
 
 | 操作 | 行为 |
 | --- | --- |
-| `/kasuga_nebula` | 启动或重启展示 |
-| `/kasuga_nebula warp` / 空格 | 允许手动触发的巡航阶段进入曲速蓄能 |
+| `/lattice_nebula` | 启动或重启展示 |
+| `/lattice_nebula warp` / 空格 | 允许手动触发的巡航阶段进入曲速蓄能 |
 | 鼠标右键拖动 | 调整跟随镜头方位 |
-| `/kasuga_nebula stop` / Esc | 停止并恢复玩家状态 |
+| `/lattice_nebula stop` / Esc | 停止并恢复玩家状态 |
 | F3+T | 通过资源重载链重建 shader、模型和纹理 |
 
 画面不绘制左上角面板，放电频率默认保持 `0.25 Hz`。镜头在 10.5–15 秒间拉远；远景使用场景时间，不随 15 秒曲速周期回绕。
@@ -75,7 +75,7 @@ build/nebula-venv/bin/python scripts/nebula-sim.py --record-seconds 15 \
 
 ## 代码与资源入口
 
-Java 示例位于 `modules/modelling/src/contentTesting/java/test/kasuga/modelling/demo/nebula/`。
+Java 示例位于 `modules/modelling/src/contentTesting/java/test/lattice/modelling/demo/nebula/`。
 
 | 类 | 职责 |
 | --- | --- |
@@ -87,7 +87,7 @@ Java 示例位于 `modules/modelling/src/contentTesting/java/test/kasuga/modelli
 | `NebulaFlight` | 星舰轨迹、尾流、局部坐标和镜头业务曲线 |
 | `NebulaRecorder` | 将固定步长采集的画面送入 FFmpeg，保存电影关键帧并报告进度 |
 
-资源在 `modules/modelling/src/contentTesting/resources/assets/kasuga_demo/`：`models/constitution_starship.obj`、配套 MTL/PNG，`shaders/core/nebula_starship.{vert,frag}`、`nebula_volume.{json,vsh,fsh}` 和 `shaders/include/`。OBJ、MTL、贴图和几何 shader 均从 Minecraft `ResourceManager` 读取，支持资源包覆盖。
+资源在 `modules/modelling/src/contentTesting/resources/assets/lattice_demo/`：`models/constitution_starship.obj`、配套 MTL/PNG，`shaders/core/nebula_starship.{vert,frag}`、`nebula_volume.{json,vsh,fsh}` 和 `shaders/include/`。OBJ、MTL、贴图和几何 shader 均从 Minecraft `ResourceManager` 读取，支持资源包覆盖。
 
 ## 渲染管线
 
@@ -142,7 +142,7 @@ flowchart LR
 
 主碟直径约占全舰长度的 47%。推进舱的前肩宽于尾段。以 OBJ 局部坐标计，收集器中心位于 `x=±0.116, y=0.098`，下倾的椭圆喷口中心为 `(±0.116, 0.054, -0.560)`。顶点着色器让两侧叶片反向旋转，充能时打开分体尾鳍并带动作动杆。相机和反射阴影图使用相同的变形，金属蒙皮的 UV 沿用静止坐标。前端玻璃按视线折射到内层绕组，与转动的叶片共享曲面高光。运行 `python3 scripts/generate-nebula-starship-obj.py` 可重建两艘船、轨道站的网格和共用 MTL，保留已有图像。
 
-电影使用[十张 1254 × 1254 的 sRGB 分区贴图](../../modules/modelling/src/contentTesting/resources/assets/kasuga_demo/models/)，覆盖船壳、维修面板、推进舱、港区模块、散热器、飞行甲板和管线等表面。公共 `GpuTexture2D.png` 支持按需请求各向异性过滤。这里的 sRGB 图请求 4 倍，取硬件支持上限，无扩展时回退到三线性过滤。
+电影使用[十张 1254 × 1254 的 sRGB 分区贴图](../../modules/modelling/src/contentTesting/resources/assets/lattice_demo/models/)，覆盖船壳、维修面板、推进舱、港区模块、散热器、飞行甲板和管线等表面。公共 `GpuTexture2D.png` 支持按需请求各向异性过滤。这里的 sRGB 图请求 4 倍，取硬件支持上限，无扩展时回退到三线性过滤。
 
 | 分区 | 映射方式 |
 | --- | --- |
@@ -167,7 +167,7 @@ flowchart LR
 
 ### 光照与限制
 
-六个世界方向沿用 Kasuga `DiffuseIrradiance` 的顺序和方向余弦平方权重。`nebula_irradiance.fsh` 每帧采样 96 个球面方向，每个半球内的射线步进 16 次。相机和探针共用云密度场与远处尘埃。`nebula_hull_lighting.glsl` 计算 GGX 与 Schlick 反射、16 点过滤阴影、反射阴影图的一次漫反射回弹以及近场深度遮蔽。电影模式的体积积分上限为 144 步，漫反射回弹取 48 个样本，接触遮蔽取 32 个样本。普通飞行对应 72 步、24 个和 16 个样本。阴影过滤会根据接收平面修正每个采样点的深度。近场采样还从可见舷窗和引导灯估算邻近表面的彩色溢光，离屏灯具无法参加这部分估算。机库另有四组顶灯、随小艇移动的软影和甲板灯光的屏幕空间反射。该 GI 近似会丢失被遮住的反射面和多次反弹。体积积分在最近表面处截止。
+六个世界方向沿用 Lattice `DiffuseIrradiance` 的顺序和方向余弦平方权重。`nebula_irradiance.fsh` 每帧采样 96 个球面方向，每个半球内的射线步进 16 次。相机和探针共用云密度场与远处尘埃。`nebula_hull_lighting.glsl` 计算 GGX 与 Schlick 反射、16 点过滤阴影、反射阴影图的一次漫反射回弹以及近场深度遮蔽。电影模式的体积积分上限为 144 步，漫反射回弹取 48 个样本，接触遮蔽取 32 个样本。普通飞行对应 72 步、24 个和 16 个样本。阴影过滤会根据接收平面修正每个采样点的深度。近场采样还从可见舷窗和引导灯估算邻近表面的彩色溢光，离屏灯具无法参加这部分估算。机库另有四组顶灯、随小艇移动的软影和甲板灯光的屏幕空间反射。该 GI 近似会丢失被遮住的反射面和多次反弹。体积积分在最近表面处截止。
 
 ## 动态数据与参数
 

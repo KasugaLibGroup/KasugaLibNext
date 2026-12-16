@@ -1,0 +1,38 @@
+{
+  "blocks": [
+    {
+      "id": "lattice:simple_panel",
+      "type": "simple_block",
+      "registry_group": "lattice:detail_panels",
+      "properties": {
+        "destroy_time": 2.0
+      }
+    },
+    {
+      "id": "lattice:detail_slab",
+      "type": "simple_block",
+      "registry_group": "lattice:detail_panels"
+    },
+    {
+      "id": "lattice:standalone_block",
+      "type": "simple_block",
+      "registry_group": "lattice:data_driven_group"
+    },
+    {
+      "id": "lattice:occluding_by_params",
+      "type": "params_block",
+      "registry_group": "lattice:data_driven_group",
+      "params": {
+        "occluding": true
+      }
+    },
+    {
+      "id": "lattice:simple_by_params",
+      "type": "params_block",
+      "registry_group": "lattice:data_driven_group",
+      "params": {
+        "occluding": false
+      }
+    }
+  ]
+}

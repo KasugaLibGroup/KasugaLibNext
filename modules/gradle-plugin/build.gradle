@@ -3,8 +3,21 @@ plugins {
     id 'groovy'
 }
 
-group = 'kasuga.build'
+processResources {
+    from('../../LICENSE.txt') {
+        into 'META-INF/licenses'
+        rename { 'lattice-LICENSE.txt' }
+    }
+}
+
+group = 'lattice.build'
 version = '1.0.0'
+
+// The game host and launcher compile the same Minecraft-free report contract.
+sourceSets.main.java {
+    srcDir '../testkit/src/main/java'
+    include 'builder/**', 'cn/kycraft/lattice/testkit/report/ReportV2.java', 'cn/kycraft/lattice/testkit/report/StrictJson.java'
+}
 
 repositories {
     mavenCentral()
@@ -22,25 +35,35 @@ dependencies {
 
 test {
     useJUnitPlatform()
+    def sourceRoot = projectDir.parentFile.parentFile
+    systemProperty 'lattice.testkit.sourceRoot', sourceRoot.absolutePath
+    inputs.files(fileTree(new File(sourceRoot, 'modules/testkit/src/processor')),
+            fileTree(new File(sourceRoot, 'modules/testkit/src/main/java/cn/kycraft/lattice/testkit')) {
+                include 'LatticeTest.java', 'ExecutionEnvironment.java', 'TestCapability.java'
+            }).withPropertyName('compositeProcessorSources')
 }
 
 gradlePlugin {
     plugins {
-        kasugaBuilder {
-            id = 'builder.kasuga.generator'
-            implementationClass = 'builder.kasuga.KasugaGeneratorPlugin'
+        latticeBuilder {
+            id = 'builder.lattice.generator'
+            implementationClass = 'builder.lattice.LatticeGeneratorPlugin'
         }
-        kasugaMonorepo {
-            id = 'builder.kasuga.monorepo'
-            implementationClass = 'builder.kasuga.KasugaMonorepoPlugin'
+        latticeMonorepo {
+            id = 'builder.lattice.monorepo'
+            implementationClass = 'builder.lattice.LatticeMonorepoPlugin'
         }
-        kasugaResourceCompiler {
-            id = 'builder.kasuga.resource-compiler'
-            implementationClass = 'builder.kasuga.KasugaResourceCompilerPlugin'
+        latticeResourceCompiler {
+            id = 'builder.lattice.resource-compiler'
+            implementationClass = 'builder.lattice.LatticeResourceCompilerPlugin'
         }
-        kasugaShader {
-            id = 'builder.kasuga.shader'
-            implementationClass = 'builder.kasuga.KasugaShaderPlugin'
+        latticeShader {
+            id = 'builder.lattice.shader'
+            implementationClass = 'builder.lattice.LatticeShaderPlugin'
+        }
+        latticeTestkit {
+            id = 'builder.lattice.testkit'
+            implementationClass = 'builder.lattice.LatticeTestkitPlugin'
         }
     }
 }

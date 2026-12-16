@@ -97,7 +97,7 @@ final class ClientSetup {
 | | 世界内 | 物品 |
 | --- | --- | --- |
 | 驱动 | `ProxyInstance.tick` → `FsmAnimatedModel` / `McModelHandle` | `ItemModelRenderer.renderByItem` |
-| 实例身份 | `ProxyIdentity`（维度+坐标 / UUID / 外部 id） | `kasuga_lib:item/<ns>/<path>`，每个物品一个 |
+| 实例身份 | `ProxyIdentity`（维度+坐标 / UUID / 外部 id） | `lattice:item/<ns>/<path>`，每个物品一个 |
 | 调度 | 世界 pass（`ALWAYS` / `VANILLA_RENDERER`） | 仅 `VANILLA_RENDERER`，绘制时临时放开 |
 | 状态机 | 有（服务端权威 + 同步） | **没有**：物品没有 tick 通道，只能静态预览 |
 

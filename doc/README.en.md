@@ -1,6 +1,6 @@
-# KasugaLibNext Documentation
+# Lattice Documentation
 
-This site is the development documentation for KasugaLibNext and its downstream mods, aimed at mod authors who want to integrate core registration, dependency injection, scripting, rendering, modelling, data-driven content, and Create integration.
+This site is the development documentation for Lattice and its downstream mods, aimed at mod authors who want to integrate core registration, dependency injection, scripting, rendering, modelling, data-driven content, and Create integration.
 
 ## Site Structure
 

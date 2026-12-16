@@ -52,7 +52,7 @@ try (InMemoryVfs runtime = new InMemoryVfs("runtime");
 
 `VfsWatchService` 为可选组件，使用单个守护轮询线程并在每次轮询结束后按固定延迟调度。请随其所属生命周期一并关闭该服务及其订阅。`ResourceSystem.getUnifiedVfs()` 暴露进程级挂载表；对于按 `MinecraftServer` 隔离的挂载请使用 `mountScoped(server, ...)` / `registerManagedCloseable(server, ...)`，客户端作用域挂载请使用 `mountClientScoped(...)` / `registerClientManagedCloseable(...)`，避免停止某个服务端时拆毁客户端或其他服务端实例的挂载。只读 ZIP 索引仅在同一个已打开 `ZipFile` 实例的适配器之间共享；新句柄会构建新索引。
 
-`ScopedPackResources.toLogicalPath(...)` 在目录、ZIP（`ScopedVanillaFileResourcePack`）和 VFS（`VfsScopedPackResourcesAdapter`）资源包以及 `PackageSystem.scanWorkspace(...)` 中统一剥离 `.` 恒等段，同时仍拒绝 `..` 穿越与空路径段。由 VFS 支持的自定义资源包实现 `VfsBackedPackResources`（包括 `VfsPackResourcesBridge` 与 `modelling` 的 `KsgPackResource`），`ScopedResourceManager` 会在 `PathPackResources` / `FilePackResources` 之前优先适配它。在 `modelling` 中，`GeneratedShaderResourceProvider` 通过 `VfsPackResourcesBridge` 从 `InMemoryVfs` 提供生成的 shader，而 `LiveModelSync` 通过 `DirectoryVfs` 与 `ResourceSystem.mountClientScoped(...)` 读取 `.kasuga-sync.json` / `pack.mcmeta`。
+`ScopedPackResources.toLogicalPath(...)` 在目录、ZIP（`ScopedVanillaFileResourcePack`）和 VFS（`VfsScopedPackResourcesAdapter`）资源包以及 `PackageSystem.scanWorkspace(...)` 中统一剥离 `.` 恒等段，同时仍拒绝 `..` 穿越与空路径段。由 VFS 支持的自定义资源包实现 `VfsBackedPackResources`（包括 `VfsPackResourcesBridge` 与 `modelling` 的 `KsgPackResource`），`ScopedResourceManager` 会在 `PathPackResources` / `FilePackResources` 之前优先适配它。在 `modelling` 中，`GeneratedShaderResourceProvider` 通过 `VfsPackResourcesBridge` 从 `InMemoryVfs` 提供生成的 shader，而 `LiveModelSync` 通过 `DirectoryVfs` 与 `ResourceSystem.mountClientScoped(...)` 读取 `.lattice-sync.json` / `pack.mcmeta`。
 
 ## 验证与诊断基准测试
 

@@ -2,7 +2,7 @@
 
 Interface, configuration, and call reference. For the underlying principles see [physics.md](../explanation/physics.md).
 
-Native physics in Kasuga modelling is handled by the official Box3D C17 engine. The Java layer only handles object mapping, fixed steps, Minecraft
+Native physics in Lattice modelling is handled by the official Box3D C17 engine. The Java layer only handles object mapping, fixed steps, Minecraft
 collision data, animation targets, and bone writeback; there is no Java fallback integrator or contact solver.
 
 The currently vendored version is pinned to the official Box3D `main` commit
@@ -20,8 +20,8 @@ All procedural stages hang off the single ordered `ModelTickLoop` pipeline. The 
 modules such as physics and IK implement only their own internal logic:
 
 ```text
-[user pre-IK modules] -> kasuga:apply -> kasuga:ik -> [user post-IK modules]
-  -> kasuga:physics -> [user post-physics modules] -> kasuga:anchor
+[user pre-IK modules] -> lattice:apply -> lattice:ik -> [user post-IK modules]
+  -> lattice:physics -> [user post-physics modules] -> lattice:anchor
 ```
 
 The complete data flow within one frame for a model with physics:
@@ -83,7 +83,7 @@ all poses commit, then post-physics/anchor observers run. `beforePhysicsStep` ap
 Main package:
 
 ```text
-lib.kasuga.rendering.models.uml.dynamic.physics.core
+cn.kycraft.lattice.rendering.models.uml.dynamic.physics.core
 ```
 
 ### 2.1 Shape and Body
@@ -329,10 +329,10 @@ Every `ModelInstance` carries its own `ModelTickLoop` pipeline (`instance.getTic
 
 | Slot | Module | Responsibility |
 | --- | --- | --- |
-| `kasuga:apply` | `SkeletonApplyModule` | flushes pending transforms into the skeleton; the identity slot skips, and does not overwrite bones the animation already wrote |
-| `kasuga:ik` | `IkModule` | same-frame constrained animation/IK target for all motion states |
-| `kasuga:physics` | `SkeletonPhysicsModule` | advances the SkeletonRagdoll (Box3D) and writes back; no-op when physics is not enabled |
-| `kasuga:anchor` | `AnchorModule` | recomputes the anchor world transform and notifies the display children |
+| `lattice:apply` | `SkeletonApplyModule` | flushes pending transforms into the skeleton; the identity slot skips, and does not overwrite bones the animation already wrote |
+| `lattice:ik` | `IkModule` | same-frame constrained animation/IK target for all motion states |
+| `lattice:physics` | `SkeletonPhysicsModule` | advances the SkeletonRagdoll (Box3D) and writes back; no-op when physics is not enabled |
+| `lattice:anchor` | `AnchorModule` | recomputes the anchor world transform and notifies the display children |
 
 User modules attach between the standard slots with typed helpers, and ordering is provided entirely by the pipeline:
 
@@ -410,13 +410,13 @@ instance.attachToAnchor("hand_r", worldTransform -> {
 instance.detachFromAnchor("hand_r", attachment);
 ```
 
-`AnchorModule` pushes these transforms in the last stage of every pipeline (`kasuga:anchor`), so an anchor always follows the final pose
+`AnchorModule` pushes these transforms in the last stage of every pipeline (`lattice:anchor`), so an anchor always follows the final pose
 (including IK and physics). You can also call `instance.anchorTransform(name)` directly to query it immediately.
 
 ## 6. glTF Animation Compatibility
 
 `.glb` and `.gltf` are registered as built-in resource pipelines. The parser API is in
-`lib.kasuga.rendering.models.uml.typo.gltf`:
+`cn.kycraft.lattice.rendering.models.uml.typo.gltf`:
 
 ```java
 GltfAsset asset = GltfLoader.load(path);                    // does not read animation tracks
@@ -451,7 +451,7 @@ In Minecraft you can place a `<model>.gltf.json` manifest next to the model:
 manifest and does not choose a profile by file name or model name. The generic command is:
 
 ```text
-/kasuga_ragdoll deploy example:models/character.glb
+/lattice_ragdoll deploy example:models/character.glb
 ```
 
 ## 7. Minecraft Physics Block
@@ -478,9 +478,9 @@ collision gaps. The visual is still drawn by the vanilla block renderer.
 Debug commands:
 
 ```text
-/kasuga_physics block [1-32]
-/kasuga_physics status
-/kasuga_physics clear
+/lattice_physics block [1-32]
+/lattice_physics status
+/lattice_physics clear
 ```
 
 This is a client-side playground. To the local player it shows as a pushable, standable collision prop, but it is not a server-registered
@@ -493,7 +493,7 @@ normal block" semantics that include those network and save behaviors, add a ser
 - A PMX six-axis joint is currently mapped to a spherical joint; the rotation box is approximated as cone/twist, and the three translation axes are tightened to a fixed anchor.
 - A world currently has only one drag constraint.
 - glTF morph targets already convert POSITION / NORMAL and their weight animations; TANGENT, TEXCOORD / COLOR targets, a second set of skin weights, non-triangle primitives, and material extensions are not converted yet.
-- The glTF parser stores the metallic/roughness factor, but the current Minecraft adapter only uploads base-color directly; Kasuga's
+- The glTF parser stores the metallic/roughness factor, but the current Minecraft adapter only uploads base-color directly; Lattice's
   stylized PBR conversion still uses its own rules and atlas baker from [pbr.md](pbr.md).
 
 For the render pipeline, shader, and effect APIs see [effect-rendering.md](effect-rendering.md).

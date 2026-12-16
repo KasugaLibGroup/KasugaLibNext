@@ -1,0 +1,9 @@
+{
+  "block.lattice.test_fluid_block": "Test Fluid",
+  "item.lattice.test_fluid_bucket": "Test Fluid Bucket",
+  "fluid_type.lattice.test_fluid": "Test Fluid",
+
+  "block.lattice.cola_fluid_block": "Cola",
+  "item.lattice.cola_fluid_bucket": "Cola Bucket",
+  "fluid_type.lattice.cola_fluid": "Cola"
+}

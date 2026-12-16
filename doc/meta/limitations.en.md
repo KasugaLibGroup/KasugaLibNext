@@ -5,20 +5,20 @@ This page summarizes verified limitations, platform-specific constraints, and co
 ## Graphics Backends and Legacy Modules
 
 - **Only OpenGL and the Minecraft Blaze3D host adapter are implemented**: `modules/render-core` defines graphics-API-neutral contracts, while concrete rendering implementations currently exist only in `modules/render-opengl` and `modules/modelling`. Vulkan and Metal backends are not implemented; the leftover `modules/render-metal` directory on disk is neither included in `settings.gradle` nor tracked in Git.
-- **Legacy modelling UI prototype does not compile**: `modules/old` preserves historical prototype sources behind `-PkasugaIncludeOld=true` using Gradle's `base` plugin for source browsing only; it references retired registration APIs and is excluded from default builds.
+- **Legacy modelling UI prototype does not compile**: `modules/old` preserves historical prototype sources behind `-PlatticeIncludeOld=true` using Gradle's `base` plugin for source browsing only; it references retired registration APIs and is excluded from default builds.
 
 ## macOS and Platform Caveats
 
 - **macOS TBO upload path**: Because Apple OpenGL drivers incur heavy validation penalties after mapped/`subdata` updates on texture buffer objects, `modules/render-opengl` uses `MacTboUploadDevice` (`macos-tbo-orphan`, re-allocating storage via `glBufferData` on every upload) while keeping fenced mapping for VBOs.
-- **macOS depth precision and main-thread flag**: `ksglib_main.fsh` documents 1-ULP fixed-function depth rounding and water-layer ordering sensitivity on macOS; standalone LWJGL tasks (`renderGlTest`, `renderPreview`, `renderBench`) require `-XstartOnFirstThread` on macOS.
+- **macOS depth precision and main-thread flag**: `lattice_main.fsh` documents 1-ULP fixed-function depth rounding and water-layer ordering sensitivity on macOS; standalone LWJGL tasks (`renderGlTest`, `renderPreview`, `renderBench`) require `-XstartOnFirstThread` on macOS.
 - **Desktop display requirement for `hidden` mode**: `runClientHeadless` defaults to `hidden` (hidden GLFW window) on macOS and Windows and still requires a desktop display session; only Linux supports display-free `egl` (`EGL_PLATFORM=surfaceless`) via the patched GLFW 3.4 Null platform.
 
 ## Iris, Sodium, and Shader-Pack Compatibility
 
-- **Bytecode ABI gating and graceful fallback**: `IrisCameraMixinPlugin` and `CompatCapability` in `modules/iris-compat` inspect Iris/Sodium signatures at startup. If an installed Iris/Sodium build fails ABI checks, Kasuga logs a warning and shows a fallback toast (`kasuga_lib.iris.models.unavailable.message` / `kasuga_lib.oit.fallback.iris`), degrading to non-shader rendering or sorted translucency rather than crashing.
+- **Bytecode ABI gating and graceful fallback**: `IrisCameraMixinPlugin` and `CompatCapability` in `modules/iris-compat` inspect Iris/Sodium signatures at startup. If an installed Iris/Sodium build fails ABI checks, Lattice logs a warning and shows a fallback toast (`lattice.iris.models.unavailable.message` / `lattice.oit.fallback.iris`), degrading to non-shader rendering or sorted translucency rather than crashing.
 - **Weighted-Blended OIT (WBOIT) scope**:
-  - Runs at `AFTER_TRANSLUCENT_BLOCKS` and composites KasugaLib `BLEND` layers over the already rendered scene; it does **not** merge vanilla water or shader-pack translucent fragments into the same OIT equation.
-  - With an active Iris shader pack, Kasuga cannot inject its depth weight into unmodified shader-pack fragment shaders, so it uses unit-weight WBOIT (subject to Iris's `entities_translucent` ~`0.1` alpha test), resolves only the main color buffer, and falls back to far-to-near sorted translucency when float targets or Iris world framebuffers are unavailable. Shader packs relying on extra custom gbuffer channels for translucent surfaces may require pack-specific integration.
+  - Runs at `AFTER_TRANSLUCENT_BLOCKS` and composites Lattice `BLEND` layers over the already rendered scene; it does **not** merge vanilla water or shader-pack translucent fragments into the same OIT equation.
+  - With an active Iris shader pack, Lattice cannot inject its depth weight into unmodified shader-pack fragment shaders, so it uses unit-weight WBOIT (subject to Iris's `entities_translucent` ~`0.1` alpha test), resolves only the main color buffer, and falls back to far-to-near sorted translucency when float targets or Iris world framebuffers are unavailable. Shader packs relying on extra custom gbuffer channels for translucent surfaces may require pack-specific integration.
 - **Sequential multi-camera rendering**: Multi-camera world views render sequentially on a single OpenGL context (concurrent multi-threaded camera drawing is unsupported). Extra camera views omit HUD/GUI, first-person hand, and glowing outlines.
 - **Weather filters and shader packs**: `WeatherFilters` automatically falls back from GPU top-down depth filtering to CPU column-height filtering when an Iris shader pack is active ([Managed Effects and Post-Processing](../reference/effects-and-postfx.md)). [Sky Volumetric Clouds](../reference/volumetric-clouds.md) and [World-Space Lights](../guides/world-lights.md) are not validated across arbitrary third-party shader-pack custom gbuffers.
 
@@ -34,7 +34,7 @@ This page summarizes verified limitations, platform-specific constraints, and co
 ## Physics, Ragdolls, Model Formats, and Collisions
 
 - **Box3D native build and feature boundaries** ([PMX and glTF Ragdoll Configuration](../reference/mmd-ragdoll.md)):
-  - When `cmake` is absent from `PATH`, Gradle skips building `kasuga_box3d` and excludes `box3d`-tagged tests.
+  - When `cmake` is absent from `PATH`, Gradle skips building `lattice_box3d` and excludes `box3d`-tagged tests.
   - Box3D provides no fluid-volume/buoyancy API; legacy JSON fields (`simulation.solver_iterations`, `max_angular_speed`, `limit_stiffness`, `sleeping.delay_seconds`) are accepted for compatibility only and do not alter Box3D solving. PMX 6-DOF joints tighten 3-axis translation to fixed anchors.
   - PMX 2.1 per-vertex soft-body data is parsed only and not wired into Box3D solving or vertex writeback.
   - glTF ragdolls require an adjacent `.gltf.json` manifest with an explicit `ragdoll` profile; humanoid body topologies are not auto-guessed without a profile.
@@ -51,7 +51,7 @@ This page summarizes verified limitations, platform-specific constraints, and co
 
 ## Scripting and Java Shader DSL
 
-- **Javet native download requirement** (`JavetDownloader.java`): `kasuga_lib_javet` throws on Android; if the host platform V8 library is not pre-staged in `<gameDir>/native-libraries/javet/`, first launch requires network access to Maven mirrors or manual placement of the native file.
+- **Javet native download requirement** (`JavetDownloader.java`): `lattice_javet` throws on Android; if the host platform V8 library is not pre-staged in `<gameDir>/native-libraries/javet/`, first launch requires network access to Maven mirrors or manual placement of the native file.
 - **Java Shader DSL typed IR gaps** ([Java Shader DSL Reference](../reference/shader-dsl.md)): The typed API omits user-defined functions, struct uniforms, struct stage inputs/outputs, non-float uniform arrays, arbitrary swizzles, `discard`, derivatives, and advanced texture sampling; those currently require `@DelicateShaderApi` raw GLSL escape hatches or resource shaders.
 
 ## Data-Driven v2 and Packaging Boundaries
@@ -59,7 +59,7 @@ This page summarizes verified limitations, platform-specific constraints, and co
 - **v2 build pipeline boundaries** ([Troubleshooting and Migration](../explanation/data-driven/08-troubleshooting-migration.md)):
   - `DataDrivenBuildPipeline` reload preflight does not scan `globDirectories()` (such as unlisted `state_machines/` files) and does not construct `ResourceLocation`, so uppercase or illegal path characters in `on_reload` can still fail at runtime `/reload`.
   - `build()` has no transactional rollback on `FAILED`; `DataDrivenRegistrationProviders` allows one provider per host; `FactoryRegistry` and `DataDrivenBuildHooks` have no unregister API.
-  - World-save compatibility, pack-history guards, and physical pack discovery belong to the host mod rather than KasugaLib.
+  - World-save compatibility, pack-history guards, and physical pack discovery belong to the host mod rather than Lattice.
 - **Create / Sable and JPMS conflicts**:
   - `SableSceneHosts` targets Sable `2.0.6` / Aeronautics `1.3.2` (`Companion 1.6.0`), does not cover Valkyrien Skies or dedicated-server smoke testing, and `ContraptionLod` syncs within 512 blocks without force-loading chunks.
-  - Downstream NeoForge mods pulling `kasuga-library` (`-all`) alongside `kasuga-inject` must exclude standalone `lib.kasuga:utils` from runtime classpaths to avoid JPMS `ResolutionException` at startup.
+  - Downstream NeoForge mods pulling `lattice-library` (`-all`) alongside `lattice-inject` must exclude standalone `cn.kycraft.lattice:utils` from runtime classpaths to avoid JPMS `ResolutionException` at startup.

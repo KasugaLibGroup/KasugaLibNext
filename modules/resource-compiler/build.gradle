@@ -2,7 +2,7 @@ plugins {
     id 'java'
 }
 
-group = 'lib.kasuga.resource'
+group = 'cn.kycraft.lattice.resource'
 version = '1.0-SNAPSHOT'
 
 // Mojang ships Java 21 to end users in 1.21.1, so mods should target Java 21.

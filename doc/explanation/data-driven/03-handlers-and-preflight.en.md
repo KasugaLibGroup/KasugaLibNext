@@ -26,7 +26,7 @@ public interface TypeHandler<T> {
 }
 ```
 
-Source: [TypeHandler.java](../../../modules/data-driven/src/main/java/lib/kasuga/registration/data_driven/TypeHandler.java).
+Source: [TypeHandler.java](../../../modules/data-driven/src/main/java/cn/kycraft/lattice/registration/data_driven/TypeHandler.java).
 
 ## Handler Registration
 

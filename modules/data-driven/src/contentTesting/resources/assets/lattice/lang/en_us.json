@@ -1,0 +1,14 @@
+{
+  "itemGroup.lattice.data_driven_test": "Lattice Data-Driven Tests",
+
+  "block.lattice.simple_panel": "Simple Panel",
+  "block.lattice.detail_slab": "Detail Slab",
+  "block.lattice.standalone_block": "Standalone Block",
+  "block.lattice.be_test_block": "BE Test Block",
+  "block.lattice.occluding_by_params": "Occluding by Params",
+  "block.lattice.simple_by_params": "Simple by Params",
+  "block.lattice.inherited_block": "Inherited Block",
+  "block.lattice.overridden_block": "Overridden Block",
+
+  "item.lattice.test_material": "Test Material"
+}

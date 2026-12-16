@@ -43,7 +43,7 @@ handle.hide() / show() / markRenderedThisFrame();
 
 ```java
 // ① 本地数据驱动：按定义 id 构建，逻辑端拿绑定对象 tick
-var binding = handle.attachLocalStateMachine(Id.of("kasuga_lib", "door"));
+var binding = handle.attachLocalStateMachine(Id.of("lattice", "door"));
 if (binding != null) {
     binding.machine().mutableVars().set(OPEN, true);  // 逻辑端触发转移
     binding.tick();                                   // BE/Entity 的 game tick 里调
@@ -105,7 +105,7 @@ public class MyEntityRenderer extends UmlModelEntityRenderer<MyEntity> {
     public MyEntityRenderer(EntityRendererProvider.Context ctx) { super(ctx); }
 
     @Override protected ModelInstance resolveModel(MyEntity entity) {
-        return entity.getKasugaModel();   // 宿主持有的实例
+        return entity.getLatticeModel();   // 宿主持有的实例
     }
 
     @Override protected ResourceLocation modelTexture(MyEntity entity) {
@@ -126,7 +126,7 @@ public class MyEntityRenderer extends UmlModelEntityRenderer<MyEntity> {
 ```java
 BlockEntityRenderers.register(MY_BE_TYPE,
         context -> new UmlBlockEntityRenderer<>(context,
-                be -> be.getKasugaRender().getModelInstance("main")));
+                be -> be.getLatticeRender().getModelInstance("main")));
 ```
 
 同样配合 `VANILLA_RENDERER` 模式挂载。`getViewDistance` 可在构造时调整。
@@ -156,7 +156,7 @@ BlockEntityRenderers.register(MY_BE_TYPE,
 vanilla pass: entities + block entities
   └─ EntityRenderer.render / BER.render
        └─ ModelRenderScheduler.markRenderedThisFrame(instance)
-kasuga pipelines:
+lattice pipelines:
   └─ AFTER_ENTITIES (priority 0 → 1)
        ├─ OPAQUE: no blend + depth write
        └─ MASK: alpha discard + depth write
@@ -171,3 +171,20 @@ kasuga pipelines:
 
 标记缓冲采用双 buffer 交换：vanilla pass 写入的标记在管线开始时被固化，
 下一帧的标记写入另一份缓冲，两个阶段无需同步屏障。
+
+## 6. 姿态更新与远景动画
+
+局部骨骼变化只重新求值受影响的子树。IK、继承约束、物理回写、根变换和跳过版本的消费者保留全量更新。
+需要同步读取变更时，调用 `skeleton.forEachChangedBone(previousVersion, visitor)`。回调期间请保持姿态不变。
+跨帧保留局部变更时可用 `getLastDirtyBones()`，先检查 `isLastFullUpdate()` 和版本是否连续。
+CPU 蒙皮合并形变和骨骼变更，GPU 路径在 CPU 侧增量更新矩阵表，上传时仍提供完整矩阵表。
+
+```java
+instance.setAnimationLod(new AnimationLod(32, 0.05f, 3));
+```
+
+这个示例让距离至少 32 个方块且估计高度不超过画面 5% 的模型每 3 个主帧采样一次渲染插值。
+多个视图共享采样，后出现的近景机位会让下一帧恢复采样。物理、根变换驱动和独立动画渲染接口保留原采样方式。
+逻辑 tick 的频率保持不变。默认值为 `AnimationLod.EVERY_FRAME`。
+
+运行 `./gradlew :modules:modelling:modelBench -PlatticeBenchmark=FlatModelBenchmark` 可测量 64 根骨骼、6,144 个顶点的模型初始化、CPU 蒙皮和 GPU 矩阵准备。`RenderPreparationBenchmark` 包含 64 和 512 根骨骼的 tick 测试。两组都不含实际绘制时间。

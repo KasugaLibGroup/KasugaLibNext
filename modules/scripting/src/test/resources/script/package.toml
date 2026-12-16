@@ -1,7 +1,7 @@
-name = "@kasugalibnext/test"
+name = "@lattice/test"
 version = "0.0.1"
-description = "Test package for KasugaLibNext"
-authors = ["KasugaLibNext Contributors"]
+description = "Test package for Lattice"
+authors = ["Lattice Contributors"]
 license = "MIT"
 workspaces = [
     "./packages/*"

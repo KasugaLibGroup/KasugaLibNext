@@ -1,6 +1,6 @@
 # Scripting 与 Javet 运行时参考
 
-`:modules:scripting`（包前缀 `lib.kasuga.scripting`）提供引擎无关的脚本运行时、包发现、`package.toml` 解析、模块注册、`@Api` 安全拦截、定时器以及动画状态机（FSM）脚本桥接。`:external:slp:javet`（包前缀 `lib.kasuga.slp.javet`，独立 NeoForge mod ID `kasuga_lib_javet`）提供基于 Javet / V8 5.0.1 的 JavaScript 引擎实现与原生库自动下载器。
+`:modules:scripting`（包前缀 `cn.kycraft.lattice.scripting`）提供引擎无关的脚本运行时、包发现、`package.toml` 解析、模块注册、`@Api` 安全拦截、定时器以及动画状态机（FSM）脚本桥接。`:external:slp:javet`（包前缀 `cn.kycraft.lattice.slp.javet`，独立 NeoForge mod ID `lattice_javet`）提供基于 Javet / V8 5.0.1 的 JavaScript 引擎实现与原生库自动下载器。
 
 > 面向统一资源平台的 `ScriptBlockRegistry`、`ScriptSubmissionRing`、`ManagedScriptEntryPoint` 与 `ScriptTicket` 异步调用契约另见 [统一资源平台与 Script Ticket](resource-platform.md#脚本块与-ticket)。
 
@@ -10,19 +10,19 @@
 
 | 模块 | Gradle 项目 | Mod ID / 类型 | 职责 |
 | --- | --- | --- | --- |
-| 脚本核心运行时 | `:modules:scripting` | 并入 `kasuga_lib`（`useModProject`） | 引擎抽象、包扫描、线程模型、模块注册表、Timer、`@Api` 安全特征与 FSM API |
-| Javet V8 后端 | `:external:slp:javet` | `kasuga_lib_javet`（要求 `kasuga_lib`，`AFTER`） | `JavetScriptEngine`、`FastJavetClassConverter`、`JsModuleResolver`、`JavetDownloader` |
-| GraalPy 后端 | `:external:slp:graalpy` | `kasuga_lib_graalpy`（要求 `kasuga_lib`，`AFTER`） | `GraalPyScriptEngine`、`GraalPyHome`、`GraalPyHost`、`PyClassAccessor`、`PyModuleResolver` |
+| 脚本核心运行时 | `:modules:scripting` | 并入 `lattice`（`useModProject`） | 引擎抽象、包扫描、线程模型、模块注册表、Timer、`@Api` 安全特征与 FSM API |
+| Javet V8 后端 | `:external:slp:javet` | `lattice_javet`（要求 `lattice`，`AFTER`） | `JavetScriptEngine`、`FastJavetClassConverter`、`JsModuleResolver`、`JavetDownloader` |
+| GraalPy 后端 | `:external:slp:graalpy` | `lattice_graalpy`（要求 `lattice`，`AFTER`） | `GraalPyScriptEngine`、`GraalPyHome`、`GraalPyHost`、`PyClassAccessor`、`PyModuleResolver` |
 
 `modules/library/build.gradle` 已通过 `useModProject(project(':modules:scripting'))` 将 `:modules:scripting` 打包进主发行包；`:external:slp:javet` 与 `:external:slp:graalpy` 作为可选配套 mod 独立运行（见 [库打包与多版本结构](library-packaging.md)）。
 
-两个后端都只依赖 `:modules:scripting` 的抽象，核心层对具体引擎零耦合：`modules/scripting/src/main/java` 内没有任何 `caoccao` 或 `slp.javet` 的 import，也没有硬编码 `.js` / `"js"`。语言中立的 `RequireResolver`、`MapScriptModuleHandle`、`PackageAwareRequireResolver` 都住在核心层的 `lib.kasuga.scripting.module` 下，由两个后端共用。
+两个后端都只依赖 `:modules:scripting` 的抽象，核心层对具体引擎零耦合：`modules/scripting/src/main/java` 内没有任何 `caoccao` 或 `slp.javet` 的 import，也没有硬编码 `.js` / `"js"`。语言中立的 `RequireResolver`、`MapScriptModuleHandle`、`PackageAwareRequireResolver` 都住在核心层的 `cn.kycraft.lattice.scripting.module` 下，由两个后端共用。
 
 ## 引擎抽象与注册表
 
 ### ScriptEngine 与 ScriptEngineType
 
-`lib.kasuga.scripting.ScriptEngine` 定义单实例脚本引擎生命周期：
+`cn.kycraft.lattice.scripting.ScriptEngine` 定义单实例脚本引擎生命周期：
 
 | 方法 | 说明 |
 | --- | --- |
@@ -36,7 +36,7 @@
 | `tick()` / `close()` | 每游戏 tick 推进一次引擎与已加载 `ScriptModule`，或在关闭时释放运行时 |
 | `registerGlobal(String name, Object api)` | 注册引擎全局对象（如 `Animator`、`AnimatorBuilder`、`ScriptBlocks`） |
 
-`lib.kasuga.scripting.ScriptEngineType<T>` 封装某种引擎的构造工厂与元数据，通过 `ScriptEngineType.builder(Supplier<T>)` 构造：
+`cn.kycraft.lattice.scripting.ScriptEngineType<T>` 封装某种引擎的构造工厂与元数据，通过 `ScriptEngineType.builder(Supplier<T>)` 构造：
 
 | Builder 方法 | 字段 / 默认值 | 说明 |
 | --- | --- | --- |
@@ -53,7 +53,7 @@
 
 ### ScriptEngineRegistry
 
-`lib.kasuga.scripting.ScriptEngineRegistry`（`@Singleton`）按 `ResourceLocation` 和语言类型名索引可用引擎：
+`cn.kycraft.lattice.scripting.ScriptEngineRegistry`（`@Singleton`）按 `ResourceLocation` 和语言类型名索引可用引擎：
 
 - `register(ResourceLocation location, List<String> types, ScriptEngineType<?> engineType, int priority)`：写入精确 `location` 映射，并为 `types` 中每个类型名将 `(location, priority)` 加入优先级队列（按 `priority` 降序排列）。
 - `resolve(String requiredEngine, boolean allowLoadingIssueWhenNoEnginePresent)`：
@@ -66,7 +66,7 @@
 仓库同时存在两条包驱动链路：
 
 - **传统 pack 运行时（`ScriptingSystem` + `ScriptRuntime`）**：`@Context` 单例 `ScriptingApplication` 将 `ScriptingSystem` 注册到 `ResourceSystem`。每个 `ScopedResourceManager`（客户端 `server == null` 或服务端 `MinecraftServer`）对应一个 `ScriptRuntime`。`onReloaded(...)` 串行排队关闭旧 `ScriptThreadGroup`（最多观测 5 秒超时日志，不阻塞游戏线程），并在后台线程扫描 `ScopedPackResources`、构建包树并启动 `ScriptThreadGroup`。`ServerTickEvent.Pre` 与 `ClientTickEvent.Pre` 分别触发对应 `ScriptRuntime.tick()`。
-- **受管资源平台入口（`ManagedScriptEntryPoint`）**：ID 为 `"kasuga:script_blocks"`，支持 `RESOURCE_RELOAD`、`CLIENT_STARTUP`、`SERVER_STARTUP` 事件与 `CLIENT`、`SERVER`、`NONE` 端侧。每代创建独立的 `ScriptBlockRegistry`、`PackageRegistry` 与 `ScriptThreadGroup`，通过 `ScriptPackage.startManaged(...)` 启动包并在准备完成后暴露异步 `ScriptBlockHandle` 与 `ScriptTicket`（详见 [统一资源平台与 Script Ticket](resource-platform.md#脚本块与-ticket)）。
+- **受管资源平台入口（`ManagedScriptEntryPoint`）**：ID 为 `"lattice:script_blocks"`，支持 `RESOURCE_RELOAD`、`CLIENT_STARTUP`、`SERVER_STARTUP` 事件与 `CLIENT`、`SERVER`、`NONE` 端侧。每代创建独立的 `ScriptBlockRegistry`、`PackageRegistry` 与 `ScriptThreadGroup`，通过 `ScriptPackage.startManaged(...)` 启动包并在准备完成后暴露异步 `ScriptBlockHandle` 与 `ScriptTicket`（详见 [统一资源平台与 Script Ticket](resource-platform.md#脚本块与-ticket)）。
 
 ### 端侧报错与缺失引擎处理
 
@@ -82,7 +82,7 @@
 | 键 | Java 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
 | `name` | `String`（可为 `null`） | 建议填写 | 包唯一名称（如 `"@test/scripting-test"`）；注册进 `PackageRegistry` 时同名冲突会抛出 `DuplicatePackageException` 并记入 `loadingErrors` |
-| `engine` | `String` | 运行包必填 | 引擎语言类型（如 `"javascript"`）或 `ResourceLocation` 字符串（如 `"kasuga_lib_javet:javet"`） |
+| `engine` | `String` | 运行包必填 | 引擎语言类型（如 `"javascript"`）或 `ResourceLocation` 字符串（如 `"lattice_javet:javet"`） |
 | `description` | `String` | 否 | 描述文本 |
 | `version` | `String` | 否 | 版本号 |
 | `main` | `String` | 否 | `require("<packageName>")` 时的包主入口（无扩展名逻辑路径，如 `"index"`） |
@@ -135,26 +135,26 @@ client = ["index"]
 
 ### ModuleResolver、BuiltinModuleRegistry 与 PackageRegistry
 
-- `lib.kasuga.scripting.module.ModuleResolver`：定义 `locateScript(ResolvedPackage pkg, List<String> relativeSegments)` 与 `getExtension()`，将包内逻辑段定位为 `ResolvedScript(filePath, pack, ModuleId, owner)`。
-- `lib.kasuga.scripting.module.BuiltinModuleRegistry`（`@Context`）：
+- `cn.kycraft.lattice.scripting.module.ModuleResolver`：定义 `locateScript(ResolvedPackage pkg, List<String> relativeSegments)` 与 `getExtension()`，将包内逻辑段定位为 `ResolvedScript(filePath, pack, ModuleId, owner)`。
+- `cn.kycraft.lattice.scripting.module.BuiltinModuleRegistry`（`@Context`）：
   - `register(String moduleName, Supplier<Object> supplier)`：注册共享全局模块或无状态对象供应商。
   - `registerFactory(ScriptModuleFactory<M> factory)`：注册每引擎独立实例化的 `ScriptModule`（实现 `init()`、`tick()`、`close()`）；每个引擎初始化时调用 `createModules(ScriptEngine)` 并随引擎 `tick()` / `close()` 自动驱动。
-- `lib.kasuga.scripting.module.PackageRegistry`（`@Context`）：线程安全存储已解析包（`register` / `lookup` / `all` / `clear`）；包名重复抛出 `DuplicatePackageException`。受管入口在 `ScriptBlockRegistry.modulePackages()` 中持有每代独立的 `PackageRegistry`，不与全局实例共享状态。
+- `cn.kycraft.lattice.scripting.module.PackageRegistry`（`@Context`）：线程安全存储已解析包（`register` / `lookup` / `all` / `clear`）；包名重复抛出 `DuplicatePackageException`。受管入口在 `ScriptBlockRegistry.modulePackages()` 中持有每代独立的 `PackageRegistry`，不与全局实例共享状态。
 
-### TimerModule 与 KasugaTimer
+### TimerModule 与 LatticeTimer
 
-`lib.kasuga.scripting.timer.TimerModule` 实现 `ScriptModule`，工厂常量 `TimerModule.FACTORY` 的模块名为 `"kasuga:timer"`（由 `KasugaLibJavet` 在启动时注册到 `BuiltinModuleRegistry`）。底层使用基于 `PriorityQueue` 的 tick 调度器 `KasugaTimer`：
+`cn.kycraft.lattice.scripting.timer.TimerModule` 实现 `ScriptModule`，工厂常量 `TimerModule.FACTORY` 的模块名为 `"lattice:timer"`（由 `LatticeJavet` 在启动时注册到 `BuiltinModuleRegistry`）。底层使用基于 `PriorityQueue` 的 tick 调度器 `LatticeTimer`：
 
 | `@Api` 方法 | 签名 | 行为与单位 |
 | --- | --- | --- |
 | `setInterval` | `int setInterval(ScriptValue callback, int ms)` | 要求 `callback` 为 `ScriptFunction`（否则返回 `-1`）；克隆并 pin 引用，每 `Math.max(1, ms / 50)` 个 tick 重复触发（按 50 ms/tick 换算） |
 | `setTimeout` | `int setTimeout(ScriptValue callback, int ms)` | 单次延迟 `Math.max(1, ms / 50)` 个 tick 后触发一次 |
-| `clearInterval` | `void clearInterval(@Nullable Integer id)` | 从 `KasugaTimer` 注销并释放对应的 pinned `ScriptFunction` |
+| `clearInterval` | `void clearInterval(@Nullable Integer id)` | 从 `LatticeTimer` 注销并释放对应的 pinned `ScriptFunction` |
 | `clearTimeout` | `void clearTimeout(@Nullable Integer id)` | 委托给 `clearInterval(id)` |
 
 `TimerModule.close()` 会清空待执行队列并对所有未清理回调执行 `removePin()` 与 `close()`。
 
-## 脚本 FSM API（`lib.kasuga.scripting.fsm`）
+## 脚本 FSM API（`cn.kycraft.lattice.scripting.fsm`）
 
 `FsmApiRegistration.install(ScriptEngineType.Builder)` 将 `AnimatorApi`（全局名 `"Animator"`）和 `AnimatorBuilderApi`（全局名 `"AnimatorBuilder"`）挂载到脚本引擎，并与引擎实例绑定以支持回调包装。脚本与 JSON schema 本身参考 [状态机与动画剪辑 JSON 参考](fsm.md)。
 
@@ -162,7 +162,7 @@ client = ["index"]
 
 - **`AnimatorBuilderApi`（构建与注册期，快速失败）**：非法 JSON/定义、未知状态机 ID 或缺失引擎引用时直接抛出 `IllegalArgumentException`。
 - **`AnimatorApi`（运行时控制面，不抛异常跨边界）**：传入无效句柄或未注册变量 ID 时按 `"category:key"` 在容量为 256 的 LRU 中记录一次 `WARN` 后静默返回默认值（`null`、`false`、`0`、`0.0`、`""`、`-1` 或空数组）。
-- **`FsmAutoTickModule`（`FACTORY.name() == "kasuga:fsm_autotick"`）**：每引擎单例 `ScriptModule`，在所属 `ScriptThread` 的每次 `engine.tick()` 上按 tick 推进已注册句柄并驱动 `onTick` / `onStateChanged` 回调，满足 FSM 的单线程 tick 约束。
+- **`FsmAutoTickModule`（`FACTORY.name() == "lattice:fsm_autotick"`）**：每引擎单例 `ScriptModule`，在所属 `ScriptThread` 的每次 `engine.tick()` 上按 tick 推进已注册句柄并驱动 `onTick` / `onStateChanged` 回调，满足 FSM 的单线程 tick 约束。
 
 ### AnimatorBuilderApi 方法清单
 
@@ -207,7 +207,7 @@ JS 守卫和动作回调收到的 `ctx` 为 `ScriptFsmContext`，仅暴露带 `@
 
 ## `@Api` 导出与安全模型
 
-`lib.kasuga.scripting.security` 提供细粒度的成员级访问控制注解与运行时检查机制：
+`cn.kycraft.lattice.scripting.security` 提供细粒度的成员级访问控制注解与运行时检查机制：
 
 - **`@Api`**（`RetentionPolicy.RUNTIME`）：
   - `boolean export() default true`：为 `false` 时不向脚本暴露（`typeof obj.hidden === "undefined"`）。
@@ -222,13 +222,13 @@ JS 守卫和动作回调收到的 `ctx` 为 `ScriptFsmContext`，仅暴露带 `@
 
 ## Javet 引擎后端（`:external:slp:javet`）
 
-### KasugaLibJavet 与 JavetDownloader
+### LatticeJavet 与 JavetDownloader
 
-`KasugaLibJavet`（`@Mod("kasuga_lib_javet")`）在构造期完成：
+`LatticeJavet`（`@Mod("lattice_javet")`）在构造期完成：
 
 1. 将 `JavetDownloader` 设为 `JavetLibLoader` 的全局加载监听器（`JavetLibLoader.setLibLoadingListener`）。
 2. 加载原生 V8 库（`V8Host.getV8Instance().loadLibrary()`）并执行 `"1 + 1"` 烟雾校验，异常记录到 `ENGINE_RUNTIME_ISSUES`。
-3. 在 `KasugaLibStartupEvent`（且原生库加载完成后）向 `BuiltinModuleRegistry` 注册 `TimerModule.FACTORY` 与 `FsmAutoTickModule.FACTORY`，并构建 `KasugaLibJavet.ENGINE_TYPE`（语言 `"javascript"`、`JsModuleResolver`、`SecurityEngineFeatureType.INSTANCE`、`FsmApiRegistration.install`、全局测试 API `ScriptingTestApi`）注册至 `ScriptEngineRegistry`（ID `kasuga_lib_javet:javet`，优先级 `0`）。
+3. 在 `LatticeStartupEvent`（且原生库加载完成后）向 `BuiltinModuleRegistry` 注册 `TimerModule.FACTORY` 与 `FsmAutoTickModule.FACTORY`，并构建 `LatticeJavet.ENGINE_TYPE`（语言 `"javascript"`、`JsModuleResolver`、`SecurityEngineFeatureType.INSTANCE`、`FsmApiRegistration.install`、全局测试 API `ScriptingTestApi`）注册至 `ScriptEngineRegistry`（ID `lattice_javet:javet`，优先级 `0`）。
 
 `JavetDownloader` 在未检测到本地库时从预设镜像按顺序下载 `javet-{runtime}-{os}-{arch}{i18n}-{version}.jar` 中的原生动态库至 `<gamePath>/native-libraries/javet/`，最多重试 3 次并通过 `ModLoadingManager` / `ModLoadingProgress` 汇报进度：
 
@@ -241,7 +241,7 @@ JS 守卫和动作回调收到的 `ctx` 为 `ScriptFsmContext`，仅暴露带 `@
 
 `JavetScriptEngine` 为每个线程/包创建一个独立的 `V8Runtime`：
 
-- 绑定 `KasugaJavetConsoleInterceptor` 将 `console.{log,info,warn,error,debug,trace}` 转发至 `ScriptConsole`。
+- 绑定 `LatticeJavetConsoleInterceptor` 将 `console.{log,info,warn,error,debug,trace}` 转发至 `ScriptConsole`。
 - 监听 `setPromiseRejectCallback`，未捕获 Promise rejection（`event.getCode() == 0`）记录到 `console.error`。
 - 每 21 次 `tick()`（`gcTicks++ > 20`）调用一次 `runtime.lowMemoryNotification()` 触发 V8 GC。
 - 以 CommonJS 形式编译模块与入口函数 `function(require, exports, module)`；加载模块时先写入 `loadedModules.put(sourcePath, null)` 占位以支持循环 `require`。
@@ -250,9 +250,9 @@ JS 守卫和动作回调收到的 `ctx` 为 `ScriptFsmContext`，仅暴露带 `@
 
 - **Java -> V8（`toV8Value`）**：
   - `JavetValue`、`ScriptValue`（交由 `ScriptConverter`）、`V8Value` 直接转换或克隆；基本类型、包装类型、原生数组与 `BigInteger` 走父类原生转换。
-  - 其他 Java 对象由 `ClassAccessor.collect(...)` 缓存原型，仅导出带 `@Api(export = true)` 的 `public` 方法与字段（以及 `@FunctionalInterface` 的抽象方法作为可调用 V8 函数）。每个封装对象写入私有属性 `"KasugaLib#Address"`（`System.identityHashCode`），在 `cachedObjects` 中保存 `WeakReference` 并调用 `setWeak()` 配合 V8 GC 回收。
+  - 其他 Java 对象由 `ClassAccessor.collect(...)` 缓存原型，仅导出带 `@Api(export = true)` 的 `public` 方法与字段（以及 `@FunctionalInterface` 的抽象方法作为可调用 V8 函数）。每个封装对象写入私有属性 `"Lattice#Address"`（`System.identityHashCode`），在 `cachedObjects` 中保存 `WeakReference` 并调用 `setWeak()` 配合 V8 GC 回收。
 - **V8 -> Java（`toObject`）**：
-  - 含 `"KasugaLib#Address"` 私有属性的 `V8ValueObject` 还原为原 Java 实例。
+  - 含 `"Lattice#Address"` 私有属性的 `V8ValueObject` 还原为原 Java 实例。
   - 普通 JS 对象通过 `JavetValueBridge.wrap(object.toClone())` 包装为强引用的 `JavetValueObject`（`ScriptValue`），保留跨边界对象身份一致性；数组经 `JavetValueBridge` 优先于普通对象匹配为 `JavetValueArray`，函数匹配为 `JavetValueFunction`，原始值匹配为 `JavetValuePrimitive`。
 - **重载与快速路径（`ClassAccessor` + `MethodOverrideMap`）**：
   - 按参数个数分桶并维护 `BitSet converterMask`；凡声明为 `ScriptValue`（及子接口 `ScriptFunction`、`ScriptObject`、`ScriptArray`、`ScriptPrimitive`）的形参会跳过 `toObject`、直接通过 `JavetValueBridge.wrap` 传入包装句柄，使 JS 箭头函数可准确匹配 `ScriptFunction` 重载（如 `AnimatorBuilder.registerCondition`、`TimerModule.setInterval`）。
@@ -261,7 +261,7 @@ JS 守卫和动作回调收到的 `ctx` 为 `ScriptFsmContext`，仅暴露带 `@
 
 `JavetScriptEngine` 内置 `require(moduleName)` 的三级解析顺序：
 
-1. **引擎内 `ScriptModule`**：匹配 `scriptModules`（如 `require("kasuga:timer").default`）。
+1. **引擎内 `ScriptModule`**：匹配 `scriptModules`（如 `require("lattice:timer").default`）。
 2. **全局无状态内置模块**：查询 `BuiltinModuleRegistry.resolve(moduleName)`，包装为带 `"default"` 导出的 `MapScriptModuleHandle`。
 3. **`PackageAwareRequireResolver`**：
    - **按包名导入**（如 `require("@my/pkg")`）：查找 `PackageRegistry.lookup(moduleName)`（优先作用域 `scopedPackages`，否则全局 bean），解析包 `main` 入口。
@@ -271,13 +271,13 @@ JS 守卫和动作回调收到的 `ctx` 为 `ScriptFsmContext`，仅暴露带 `@
 
 ## GraalPy 引擎后端（`:external:slp:graalpy`）
 
-可选模组 `kasuga_lib_graalpy` 注册 `python` 引擎，在 Truffle 上运行 Python 3.11。该模组和可选 Shader DSL 前端通过 `graal_version` 固定 GraalVM 依赖版本。
+可选模组 `lattice_graalpy` 注册 `python` 引擎，在 Truffle 上运行 Python 3.11。该模组和可选 Shader DSL 前端通过 `graal_version` 固定 GraalVM 依赖版本。
 
 ### 安装
 
-用 `./gradlew :external:slp:graalpy:shadowJar` 构建配套模组。`-all.jar` 包含 Polyglot API、Python 语言实现和 Truffle 运行时，和 KasugaLib 主模组一起安装。
+用 `./gradlew :external:slp:graalpy:shadowJar` 构建配套模组。`-all.jar` 包含 Polyglot API、Python 语言实现和 Truffle 运行时，和 Lattice 主模组一起安装。
 
-准备与游戏 JVM 平台匹配的 Maven 构件 `org.graalvm.python:python-isolate-<os>-<arch>:24.1.2`。把 JAR 放到 `<游戏目录>/native-libraries/graalpy/python-isolate-<os>-<arch>-24.1.2.jar`，或用 `-Dkasuga.graalpy.isolate=/path/to/jar` 指定路径。开发环境也可从 classpath 读取构件。`-Dkasuga.graalpy.home=/path/to/cache` 可覆盖默认解包目录。
+准备与游戏 JVM 平台匹配的 Maven 构件 `org.graalvm.python:python-isolate-<os>-<arch>:24.1.2`。把 JAR 放到 `<游戏目录>/native-libraries/graalpy/python-isolate-<os>-<arch>-24.1.2.jar`，或用 `-Dlattice.graalpy.isolate=/path/to/jar` 指定路径。开发环境也可从 classpath 读取构件。`-Dlattice.graalpy.home=/path/to/cache` 可覆盖默认解包目录。
 
 启动时，`GraalPyHome` 展开 `META-INF/resources/engine/<isolate>/libvm/` 下的 Python home 子树，在文件锁内发布带指纹的缓存目录，并复用已完成的缓存。启动探针通过 `json` 导入检查引擎可用性。
 

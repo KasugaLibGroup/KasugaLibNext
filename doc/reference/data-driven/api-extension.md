@@ -157,7 +157,7 @@ public final class ContentStructure {
 
 ### 8.8 HandlerCapability、DefinitionKey 与 RegistryClaim
 
-这四个类型位于 `lib.kasuga.registration.data_driven.pipeline`，构成 v2 多来源管线的能力模型与跨来源占坑（claim）模型：
+这四个类型位于 `cn.kycraft.lattice.registration.data_driven.pipeline`，构成 v2 多来源管线的能力模型与跨来源占坑（claim）模型：
 
 #### HandlerCapability（`pipeline/HandlerCapability.java:6-26`）
 
@@ -302,7 +302,7 @@ enum FactoryType { BLOCK, ITEM, BLOCK_ENTITY, GENERIC }                         
 
 ### 10.1 FactoryRegistry
 
-`modules/core/src/main/java/lib/kasuga/registration/factory/FactoryRegistry.java:15-121`。data-driven 的 handler 从这里按 JSON `type` 字段查找并创建注册对象。
+`modules/core/src/main/java/cn/kycraft/lattice/registration/factory/FactoryRegistry.java:15-121`。data-driven 的 handler 从这里按 JSON `type` 字段查找并创建注册对象。
 
 ```java
 public interface BlockFactory       { Reg<?, Block> create(String id, @Nullable JsonObject params); } // :18
@@ -327,7 +327,7 @@ public static GenericFactory getGeneric(String type);                           
 public static boolean containsGeneric(String type);                                                  // :118
 ```
 
-若方块需要支持 JSON 里的 `state_properties`，工厂必须实现 `lib.kasuga.registration.data_driven.state.StatefulBlockFactory`（扩展 `BlockFactory`，提供 `create(String id, @Nullable JsonObject params, StatePropertySet properties)`，`StatefulBlockFactory.java:10-19`）。
+若方块需要支持 JSON 里的 `state_properties`，工厂必须实现 `cn.kycraft.lattice.registration.data_driven.state.StatefulBlockFactory`（扩展 `BlockFactory`，提供 `create(String id, @Nullable JsonObject params, StatePropertySet properties)`，`StatefulBlockFactory.java:10-19`）。
 
 - 内部使用 `ConcurrentHashMap`，同名注册静默覆盖。
 - `createsBlockItem` 标志：双参 `register(type, factory)` 默认设为 `false`；仅当传 `true`（如调用了 `.withDefaultBlockItem(id)` 的工厂）时，`BlockTypeHandler.claims` 才会在 `REGISTRY_CLAIMS` 预检阶段同步认领 `minecraft:item` 注册位。

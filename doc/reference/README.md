@@ -8,7 +8,7 @@
 
 | 文档 | 内容 |
 | --- | --- |
-| [Core 模组入口与注册系统](core-registration.md) | `KasugaLib` 入口、`Reg` / `RegistryGroup` / `Registry`、阶段分发与 Minecraft/自定义注册 DSL |
+| [Core 模组入口与注册系统](core-registration.md) | `Lattice` 入口、`Reg` / `RegistryGroup` / `Registry`、阶段分发与 Minecraft/自定义注册 DSL |
 | [Core 运行时基础设施与内容子系统](core-runtime.md) | 网络 RPC、`SavedSystem`、`CompatCapability`、Codec/Holder、核心渲染钩子与设备/文档/图/QR 子系统 |
 | [Inject 依赖注入与环境装配](inject.md) | Micronaut 4.9.10 引导、`@BeanOnlyIn`、`Configurable`、`Saved<T>` 与 `ServiceMixinPlugin` |
 | [Utils 工具模块](utils.md) | 条件 Mixin、代码生成标记注解、`LazyRecomputable`/`MapSet`/`Pair`、路径/glob 匹配与 `GsonBindings` |
@@ -16,8 +16,9 @@
 | [配置项](configuration.md) | `Configurable` / `ModConfigSpec` 配置项、JSON/TOML 运行时配置、JVM 系统属性与环境变量 |
 | [扩展点目录](extensions.md) | DI、注册阶段、数据驱动、脚本引擎、模型与渲染管线的公开 SPI 目录与注销契约 |
 | [侧边模型](sidedness.md) | 物理侧（`Dist` / `@BeanOnlyIn`）、逻辑侧（`LogicalSide`）、Mixin 隔离与各子系统侧别矩阵 |
-| [Gradle 插件、代码生成与资源编译参考](gradle-and-codegen.md) | `builder.kasuga.*` 四插件、`@RegGenerator`/`@CodeTemplate` 代码生成与 `compileResources` |
+| [Gradle 插件、代码生成与资源编译参考](gradle-and-codegen.md) | `builder.lattice.*` 四插件、`@RegGenerator`/`@CodeTemplate` 代码生成与 `compileResources` |
 | [库打包、阴影重定位与多版本结构参考](library-packaging.md) | 根构建约定、`:modules:library` Shadow 重定位、`neoforge.mods.toml` 与多版本模块边界 |
+| [Testkit 游戏内测试 API](testkit.md) | `@LatticeTest` / `@LatticeMultiplayerTest`、`LatticeTestCase` 生命周期、玩家/输入/世界门面、客户端观察、报告 schema v1/v2 与 `runInGameTests` |
 
 ## 模型、骨骼与动画
 
@@ -42,17 +43,17 @@
 
 | 文档 | 内容 |
 | --- | --- |
-| [Kasuga 自定义渲染规范](effect-rendering.md) | 宿主作用域、世界管线注册、着色器与后处理接入规范 |
+| [Lattice 自定义渲染规范](effect-rendering.md) | 宿主作用域、世界管线注册、着色器与后处理接入规范 |
 | [Java Shader DSL 参考](shader-dsl.md) | Java/GraalJS Shader DSL、GLSL 生成、Gradle 集成与运行时参数 |
 | [托管效果与后处理](effects-and-postfx.md) | 托管效果管线、后处理图、世界空间天气滤镜与诊断命令 |
-| [内置效果、水体仿真与空间音频参考](builtin-effects-and-audio.md) | 黑洞引力透镜、浅水自由表面仿真与光学、空间音频与 `/kasuga_effects` |
+| [内置效果、水体仿真与空间音频参考](builtin-effects-and-audio.md) | 黑洞引力透镜、浅水自由表面仿真与光学、空间音频与 `/lattice_effects` |
 | [天空体积云与积雨云实例](volumetric-clouds.md) | 多层天空配置、单云实例、质量、预览与验证入口 |
 | [UML 渲染 framework 与后端接口](uml-render-framework.md) | backend/context/factory、调度与 buffer 的公共接口和生命周期契约 |
 | [渲染后端接入参考](rendering-backends.md) | 独立后端模块、宿主帧上下文、上传与输出适配 |
 | [Iris 兼容层参考](iris-compat.md) | `modules/iris-compat` 模块隔离、`CompatCapability` 探测、mixin 门控与 framebuffer/顶点桥接 |
 | [模型渲染调度（Render Scheduling）](render-scheduling.md) | McModelHandle、可见性、Entity/BlockEntity renderer 接入 |
 | [模型材质 Alpha 渲染参考](render-alpha-passes.md) | 材质 pass、Iris OIT 回退、调试场景、命令、快捷键和验收指标 |
-| [KasugaLib PMX → PBR 转换](pbr.md) | 玩家 JSON、Java 转换规则、上下文、优先级和诊断命令 |
+| [Lattice PMX → PBR 转换](pbr.md) | 玩家 JSON、Java 转换规则、上下文、优先级和诊断命令 |
 | [模型深度偏移](model-depth-bias.md) | `DepthBias` 策略、实例级偏移参数、合批分组与 OpenGL 后端行为 |
 | [物品模型渲染](item-model-renderers.md) | `ItemModelRenderers` 映射、共享 BEWLR、`builtin/entity` 前提、显示变换与调度 |
 | [MC 最终画面离屏输出](frame-output.md) | 订阅、共享帧、MIRROR/OFFSCREEN_ONLY、异常与关闭 |
@@ -72,7 +73,7 @@
 | [数据驱动方块状态属性](data-driven/block-state-properties.md) | `state_properties` 方块状态声明、原版属性引用与工厂扩展 |
 | [数据驱动注册期 API](data-driven/api-registration.md) | v2 多来源构建管线、宿主 Provider、快照来源与旧入口 `JsonTreeBuilder` |
 | [数据驱动扩展 API](data-driven/api-extension.md) | `TypeHandler`、`HandlerCapability`、`ValidationContext`、`FactoryRegistry` 与属性解析器 |
-| [数据驱动诊断 API](data-driven/api-diagnostics.md) | `Diagnostics` 门面、`/kasuga_data` 命令、`BuildDiagnostic`、`/kasuga_proxy list` 与错误分类 |
+| [数据驱动诊断 API](data-driven/api-diagnostics.md) | `Diagnostics` 门面、`/lattice_data` 命令、`BuildDiagnostic`、`/lattice_proxy list` 与错误分类 |
 | [数据驱动重载 API](data-driven/api-reload.md) | `ReloadOrchestrator`、`ReloadHandler`、`ManagedReloadAllowlist` 与纯函数测试面 |
 | [统一资源平台与 Script Ticket](resource-platform.md) | 来源/URI、magic number、目录路由、MC 首次发现、scope/generation、脚本注册与异步 Ticket |
 | [虚拟文件系统（VFS）](vfs.md) | `VirtualFileSystem`、`VfsPath`、目录/内存/ZIP 后端、叠加挂载、事务与 MC 资源桥接 |

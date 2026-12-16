@@ -7,7 +7,7 @@
 
 /* Runs the production resolve shader against float and fixed-point main depth.
  * clang peel_depth_handoff.c -framework OpenGL -o /tmp/peel-handoff
- * /tmp/peel-handoff path/to/ksglib_peel_resolve.fsh
+ * /tmp/peel-handoff path/to/lattice_peel_resolve.fsh
  * No Minecraft process, CPU query ring, or screenshot timing is involved.
  */
 #define W 5

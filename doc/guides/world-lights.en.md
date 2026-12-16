@@ -28,7 +28,7 @@ EffectHandle<WorldLight> mist = WorldLights.spawn(level,
                 .build());
 ```
 
-Import `lib.kasuga.rendering.lighting.LightSource`, `lib.kasuga.rendering.effect.EffectHandle`, and `WorldLights` / `WorldLight` from `lib.kasuga.rendering.effect.builtin.light`.
+Import `cn.kycraft.lattice.rendering.lighting.LightSource`, `cn.kycraft.lattice.rendering.effect.EffectHandle`, and `WorldLights` / `WorldLight` from `cn.kycraft.lattice.rendering.effect.builtin.light`.
 Spawn lights after client registration completes; `WorldLights.ready()` reports whether the resource shader is ready.
 Rendering and updates are client-only; the server does not load these classes.
 
@@ -57,7 +57,7 @@ scene.remove(light);                        // Close this node and remove its li
 models.close();                             // Close the mount, scene, and all child lights
 ```
 
-Call all of these APIs on the client render thread. `WorldDisplayScene` and `WorldLightTarget` live in `lib.kasuga.rendering.models.mc.scene.display`; `SceneModels` lives in `lib.kasuga.scene`.
+Call all of these APIs on the client render thread. `WorldDisplayScene` and `WorldLightTarget` live in `cn.kycraft.lattice.rendering.models.mc.scene.display`; `SceneModels` lives in `cn.kycraft.lattice.scene`.
 `mount.follow(host)` can reuse a `SceneHost` to follow moving objects; each camera view only samples the current pose without advancing scene time.
 When a scene closes, a node is removed, or a host disappears, the mount's lifecycle cleans up the lights. Hiding removes the rendered light instances and re-mounts them when made visible again.
 
@@ -91,27 +91,35 @@ Color temperature uses [Tanner Helland's approximation fit](https://tannerhellan
 
 Reuses the existing shader registration, post-process graph, scene color/depth copy, fullscreen draw, and `TBOBuffer`.
 Collection and shading run at `POST_PROCESS` priorities 700 and 701, before the built-in water pass.
-All three light types are evaluated in a single fullscreen pass, uploading only the actually visible lights with no fixed count cap.
+The default path evaluates all three light types in one fullscreen pass and uploads the visible lights.
 Each camera view uses its own matrices, world, position, and output dimensions; rendering never advances light time.
 
-The shader files are at `assets/kasuga_lib/shaders/core/lighting/world_lights.{json,vsh,fsh}`, loaded from resources and compatible with the standard resource reload flow. No new GLSL is embedded in Java code.
+The shader files are at `assets/lattice/shaders/core/lighting/world_lights.{json,vsh,fsh}`, loaded from resources and compatible with the standard resource reload flow. No new GLSL is embedded in Java code.
 
-This is screen-depth dynamic lighting: it illuminates vanilla blocks and Kasuga models that write to scene depth, reconstructing surface normals from neighboring depth samples.
+This is screen-depth dynamic lighting: it illuminates vanilla blocks and Lattice models that write to scene depth, reconstructing surface normals from neighboring depth samples.
 Scene color approximates surface albedo; there are no separate PBR material channels, shadow maps, offscreen occlusion queries, or indirect light bounces.
 Consequently, walls do not cast shadows from these lights onto surfaces behind them, and translucent materials without separate depth/normals are not shaded independently.
 These lights do not change vanilla block lighting values and do not affect mob spawning or game logic. When a shader pack is enabled, its depth and color conventions must be verified separately.
 
-Volumetric lights integrate across 48 steps through a spherical medium with smooth radial density, extinction, and the Henyey–Greenstein phase function; the integration range is clamped to the visible scene depth along each ray and supports the camera being inside the medium. It is not a billboard.
+By default, volumetric lights integrate across 48 steps through a spherical medium with smooth radial density, extinction, and the Henyey–Greenstein phase function; the integration range is clamped to the visible scene depth along each ray and supports the camera being inside the medium. It is not a billboard.
 Multiple volumes add their scattered light and optical depths without solving multi-scattering between overlapping media.
-Cost scales with visible light count: area lights take 16 samples per pixel, and each intersected volumetric light takes 48 steps.
+Area lights use 16 samples. With at least eight visible lights or any volume with positive density, the renderer tries 64×64 pixel tiles, preserving light order within each tile. Lights crossing the eye plane cover every tile. Dense lists or lists exceeding texture buffer capacity fall back to direct iteration.
+
+### Adjusting volumetric quality
+
+```java
+WorldLights.setVolumeQuality(new WorldLights.VolumeQuality(24, true));
+```
+
+This setting applies to every view. The first argument selects 1–128 integration steps per ray. The second enables a scattering buffer at half width and half height. The composite filters nearby samples by depth and integrates again when an edge has no suitable neighbors. Surface lighting stays at full resolution. Lower step counts and half resolution can soften details. Pass `new WorldLights.VolumeQuality(48, false)` to restore the default. Add `-PlatticeTestHalfVolume=true` to the client command below to try the example settings.
 
 ## Demo and Verification
 
 ```sh
 ./gradlew :modules:modelling:modelUnitTest :modules:modelling:renderGlTest --offline
 ./gradlew :modules:modelling:runClientHeadless \
-  -PkasugaTestWorldLights=true \
-  -PkasugaClientDirectory=run/world-lights-demo --offline
+  -PlatticeTestWorldLights=true \
+  -PlatticeClientDirectory=run/world-lights-demo --offline
 ```
 
 Each client run automatically creates a disposable `world-light-demo-<timestamp>` world, builds a test room near spawn, and captures 30 images across two camera views (`960×600` and `480×300`) covering baseline, warm/cool point lights, intensity, area light, volumetric light, combined lights, single-light movement, parent scene movement, hide, restore, close, and Blockbench exported lights before and after bone rotation and model close.

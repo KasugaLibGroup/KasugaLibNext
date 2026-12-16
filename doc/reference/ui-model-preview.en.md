@@ -11,7 +11,7 @@ instance in the world backend or change an existing world's model pose.
 
 ```java
 var preview = new GuiModelPreview(
-        ResourceLocation.parse("kasuga_lib:models/gltf/maribel.glb"), null);
+        ResourceLocation.parse("lattice:models/gltf/maribel.glb"), null);
 preview.setView(-0.55f, 0.25f, 1f); // yaw / pitch in radians; positive zoom
 ```
 
@@ -43,14 +43,14 @@ Windows, Linux and Iris combinations have not been exercised.
 ## Development demos
 
 ```sh
-./gradlew :external:uip:ldlib:runClientModelDemo -PkasugaModelToolkit=vanilla
-./gradlew :external:uip:ldlib:runClientModelDemo -PkasugaModelToolkit=ldlib
+./gradlew :external:uip:ldlib:runClientModelDemo -PlatticeModelToolkit=vanilla
+./gradlew :external:uip:ldlib:runClientModelDemo -PlatticeModelToolkit=ldlib
 # Place an isolated world in this module's run/model-demo/saves first.
-./gradlew :external:uip:ldlib:runClientModelDemo -PkasugaModelToolkit=world -PkasugaQuickPlayWorld=YourTestWorld
+./gradlew :external:uip:ldlib:runClientModelDemo -PlatticeModelToolkit=world -PlatticeQuickPlayWorld=YourTestWorld
 ./gradlew :external:uip:modernui:runClientModelDemo
 ```
 
-Add `-PkasugaModelCapture=/absolute/path/model.png` to run the smoke, capture and exit. Inspect
+Add `-PlatticeModelCapture=/absolute/path/model.png` to run the smoke, capture and exit. Inspect
 `passed` in the adjacent `model-report.json`: a failed client assertion can still yield a successful
 Gradle exit. Vanilla/LDLib2 check actual model pixels, rotation, repeated GUI resizing, current
 attachment dimensions/completeness and close cleanup. `:modules:modelling:renderGlTest` checks

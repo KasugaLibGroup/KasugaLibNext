@@ -1,6 +1,6 @@
 # 版本兼容矩阵
 
-本页汇总 `KasugaLibNext` 在仓库构建配置（`gradle.properties`、`build.gradle`、`gradle/wrapper/gradle-wrapper.properties`、各子模块 `build.gradle`）以及既有验证文档中直接可查的版本基线与可选集成矩阵。
+本页汇总 `Lattice` 在仓库构建配置（`gradle.properties`、`build.gradle`、`gradle/wrapper/gradle-wrapper.properties`、各子模块 `build.gradle`）以及既有验证文档中直接可查的版本基线与可选集成矩阵。
 
 ## 核心基线版本
 
@@ -8,8 +8,8 @@
 
 | 组件 | 声明基线 / 范围 | 来源 |
 | --- | --- | --- |
-| KasugaLib (`mod_id`: `kasuga_lib`) | `1.0.0`（下游范围 `[1.0.0,)`） | `gradle.properties` |
-| Maven 组名 | `lib.kasuga` | `gradle.properties` |
+| Lattice (`mod_id`: `lattice`) | `1.0.0`（下游范围 `[1.0.0,)`） | `gradle.properties` |
+| Maven 组名 | `cn.kycraft.lattice` | `gradle.properties` |
 | Java 工具链 | Java `21`（CI 使用 Temurin JDK 21） | `build.gradle`、`.github/workflows/build.yml` |
 | Gradle Wrapper | `8.14.3` | `gradle/wrapper/gradle-wrapper.properties` |
 | ModDevGradle | `2.0.107` | `build.gradle` |
@@ -28,7 +28,7 @@
 | --- | --- | --- |
 | `modules/render-core` | `joml:1.10.5`、`datafixerupper:8.0.16`、`gson:2.10.1`、`guava:32.1.2-jre`、`jgltf-model:2.0.4`、`jgltf-impl-v2:2.0.4`、`caliko-1.3.8.jar` | 纯 Java 库；`checkGraphicsApiIsolation` 禁止引入 Minecraft、NeoForge 或 LWJGL |
 | `modules/render-opengl` | `lwjgl:3.3.3`、`lwjgl-opengl:3.3.3`、`lwjgl-glfw:3.3.3`、`slf4j-api:2.0.9` | 不应用 ModDev；由宿主提供当前 OpenGL 上下文与线程 |
-| `modules/modelling` | 固定 vendored Box3D C17（提交 `336263320469e5e9febfe18697ab562488f7e97a`）、`modules/iris-compat`、JMH `1.37`（仅 benchmark） | 运行时需要对应平台 CMake 编译出的 `kasuga_box3d` JNI 库；默认开发运行可加载本地 Iris/Sodium jar |
+| `modules/modelling` | 固定 vendored Box3D C17（提交 `336263320469e5e9febfe18697ab562488f7e97a`）、`modules/iris-compat`、JMH `1.37`（仅 benchmark） | 运行时需要对应平台 CMake 编译出的 `lattice_box3d` JNI 库；默认开发运行可加载本地 Iris/Sodium jar |
 | `modules/core` | `jgrapht-core:1.5.2`、`zxing:core:3.5.3`、Micronaut `4.9.10` | `shadowJar`（`-all`）内嵌 `jgrapht-core`、`zxing`、`utils` 与重定位后的 Micronaut / `inject` |
 | `modules/library` | `zxing:core:3.5.3`、Micronaut `4.9.10`、CC:Tweaked `1.116.1`、Create 生态依赖 | `shadowJar`（`-all`）聚合各子模块与 `jgltf`、`caliko`、`zxing`、`formula`、`shader` 等（注意 `jgrapht-core` 声明在 `modules/core` 而非 `modules/library` 的 `shadowLibrary` 中） |
 | `modules/generator` | `javaparser-core:3.27.1`、`javaparser-symbol-solver-core:3.27.1` | 仅构建期代码生成使用 |
@@ -48,9 +48,9 @@
 | Sable / Aeronautics | 仅 `compileOnly` 依赖 `sable-companion-common-1.21.1:1.6.0` | macOS ARM64 上与官方 Sable `2.0.6`、航空学 `1.3.2`、Companion `1.6.0`、NeoForge `21.1.228`、Create `6.0.10-280`、Flywheel `1.0.6` 完成实机验收 | `modules/create`、[Sable 场景宿主](../reference/sable-scene-hosts.md) |
 | Voxy | 可选客户端集成 | NeoForge `21.1.228`、Sodium `0.6.13`、Voxy NeoForge `0.6.0`、Forgified Fabric API `0.116.7+2.2.0`（要求 NeoForge >= `21.1.217`） | [模型碰撞与远景](../guides/world-model-collision-and-lod.md) |
 | LDLib2 | `external/uip/ldlib/gradle.properties` 声明 `ldlib2_version=2.2.44` 与 `neo_version=21.1.268`（模板范围 `[2.2.44,)`） | `runClientDemo` / `runClientWorldDemo` / `runClientModelDemo` 均针对 `ldlib2-neoforge-1.21.1:2.2.44:all` 运行 | `external/uip/ldlib`、[UI 模型预览](../reference/ui-model-preview.md) |
-| LDLib2 Compose | `ldlib2-compose-1.21.1:21.0.0.1:all`、Kotlin `2.1.20`、Compose `1.8.2` | 显式固定 `neoForge.version = '21.1.268'`（`neoforge.mods.toml` 要求 `kasuga_lib_ldlib2 [1.0.0,)` 与 `ldlib2_compose [21.0.0.1,)`） | `external/uip/ldlib-compose`、[LDLib2 Compose 接入](../reference/ldlib-compose.md) |
+| LDLib2 Compose | `ldlib2-compose-1.21.1:21.0.0.1:all`、Kotlin `2.1.20`、Compose `1.8.2` | 显式固定 `neoForge.version = '21.1.268'`（`neoforge.mods.toml` 要求 `lattice_ldlib2 [1.0.0,)` 与 `ldlib2_compose [21.0.0.1,)`） | `external/uip/ldlib-compose`、[LDLib2 Compose 接入](../reference/ldlib-compose.md) |
 | ModernUI | `modern-ui:eMf1VSQd`（`neoforge.mods.toml` 要求 `modernui [3.13.0.1,)`） | NeoForge `21.1.268`，仅客户端预览适配器 | `external/uip/modernui` |
-| Javet (`kasuga_lib_javet`) | `com.caoccao.javet:javet:5.0.1`、`httpcomponents:httpclient:4.5.13` | `JavetDownloader` 按系统拉取 `windows-x86_64`、`linux-x86_64/arm64`、`macos-x86_64/arm64` 原生库（不支持 Android） | `external/slp/javet` |
+| Javet (`lattice_javet`) | `com.caoccao.javet:javet:5.0.1`、`httpcomponents:httpclient:4.5.13` | `JavetDownloader` 按系统拉取 `windows-x86_64`、`linux-x86_64/arm64`、`macos-x86_64/arm64` 原生库（不支持 Android） | `external/slp/javet` |
 
 ## 平台与图形运行环境
 

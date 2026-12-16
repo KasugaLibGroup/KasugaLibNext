@@ -8,7 +8,7 @@
 
 路径保留 Unicode、空格及大小写；序列化使用规范 UTF-8 percent encoding。拒绝绝对路径、反斜线、空段、`.`/`..`、控制字符、query、非法 UTF-8 和编码后的分隔符。为拒绝二次解码，原始名称也不能含 `%` 后紧跟两位十六进制字符。使用 `ResourceUri.file(...)`/`.child(...)`，不要手工拼 URI。
 
-例如原始 `模型/列车 A.bbmodel` 与子资源 `#texture/uuid/…` 各有独立身份。`MinecraftNameCodec` 在保留命名空间 `kasuga_generated` 中以版本前缀 `v1/` 和完整 URI 的十六进制 UTF-8 编码生成可逆名称。MC 适配器再加 `models/`、`textures/` 和格式后缀。已有 `assets/<namespace>/...`、`data/<namespace>/...` 保留原生 ResourceLocation，必须符合原版小写命名规则。
+例如原始 `模型/列车 A.bbmodel` 与子资源 `#texture/uuid/…` 各有独立身份。`MinecraftNameCodec` 在保留命名空间 `lattice_generated` 中以版本前缀 `v1/` 和完整 URI 的十六进制 UTF-8 编码生成可逆名称。MC 适配器再加 `models/`、`textures/` 和格式后缀。已有 `assets/<namespace>/...`、`data/<namespace>/...` 保留原生 ResourceLocation，必须符合原版小写命名规则。
 
 `ResourceSourceDescriptor` 携带 owner/source/root、显式 rank 及来源类别。rank 从低到高叠加；同逻辑路径同 rank 冲突会失败，不依赖 HashMap 顺序。`ResourceCatalog` 同时保存全部 provider 和可见 winner。权限先过滤 provider，再选择 winner；winner 类型错误会报错，不会悄悄回退到低层。
 
@@ -30,7 +30,7 @@
     {
       "id": "scripts", "source_id": "example", "source_prefix": "scripts",
       "outputs": [{
-        "id": "blocks", "entry_point_id": "kasuga:script_blocks",
+        "id": "blocks", "entry_point_id": "lattice:script_blocks",
         "when": "resource_reload", "side": "server", "target_prefix": "scripts"
       }]
     }
@@ -38,7 +38,7 @@
 }
 ```
 
-`source_prefix` 按完整路径段匹配。先选择最长匹配 binding，再检查其输出的 event/side；子 binding 没有当前端侧输出时不会回到父 binding。`a/b` 不匹配 `a/bc`。路径剥去 source_prefix 后加 target_prefix；根级 `kasuga.resources.json` 不作为普通消费者输入。
+`source_prefix` 按完整路径段匹配。先选择最长匹配 binding，再检查其输出的 event/side；子 binding 没有当前端侧输出时不会回到父 binding。`a/b` 不匹配 `a/bc`。路径剥去 source_prefix 后加 target_prefix；根级 `lattice.resources.json` 不作为普通消费者输入。
 
 模板使用 `id`、单个 `extends`、`remove_outputs`、`outputs`。继承输出按稳定 output ID 整项替换，不能删后又新增同 ID；删除不存在的 ID 失败。单个 binding 可以显式输出到多个消费者；同一文件投给同消费者同目标的重复输出失败。模板最长继承链为 32。模板注册表由宿主传给 `ResourceRouting.decode`，JSON 中没有外部 `$ref` 或远程 schema 加载。
 
@@ -123,7 +123,7 @@ ticket 状态为 `QUEUED/RUNNING/SUCCEEDED/FAILED/CANCELLED/REJECTED`；满环�
 ```sh
 ./gradlew :modules:core:test :modules:data-driven:test :modules:scripting:test :modules:modelling:modelUnitTest
 ./gradlew :modules:modelling:test --tests '*ModelResourceSourceTest' :external:slp:javet:test --tests '*ResourceScriptTicketIntegrationTest'
-./gradlew :modules:modelling:runClientHeadless -PkasugaClientDirectory="$PWD/build/resource-platform-client" -PkasugaTestResources=true
+./gradlew :modules:modelling:runClientHeadless -PlatticeClientDirectory="$PWD/build/resource-platform-client" -PlatticeTestResources=true
 ```
 
 客户端 smoke 在菜单中验证首次模型与 GPU 纹理、同 ID 新像素、删除后的模型与 sprite，写 `debug/resource-platform/report.json` 并退出，不打开世界。FML 集成测试使用真实 pack/manager，Javet 集成测试实际注册和执行 JS。纯 JVM `modelUnitTest` 不运行带 `minecraft-resource-integration` 标记的 vanilla metadata 集成场景；该场景在正常 `test` 中执行。

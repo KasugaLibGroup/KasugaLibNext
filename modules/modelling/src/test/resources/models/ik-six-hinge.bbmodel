@@ -4,8 +4,8 @@
     "model_format": "bedrock",
     "box_uv": true
   },
-  "name": "kasuga_lib_ik_six_hinge",
-  "model_identifier": "kasuga_lib_ik_six_hinge",
+  "name": "lattice_ik_six_hinge",
+  "model_identifier": "lattice_ik_six_hinge",
   "resolution": {
     "width": 16,
     "height": 16
@@ -566,10 +566,10 @@
         0
       ],
       "export": true,
-      "kasuga_bone": {
+      "lattice_bone": {
         "ik_role": "j1"
       },
-      "kasuga_components": {},
+      "lattice_components": {},
       "children": []
     },
     {
@@ -586,10 +586,10 @@
         0
       ],
       "export": true,
-      "kasuga_bone": {
+      "lattice_bone": {
         "ik_role": "j2"
       },
-      "kasuga_components": {},
+      "lattice_components": {},
       "children": []
     },
     {
@@ -606,10 +606,10 @@
         0
       ],
       "export": true,
-      "kasuga_bone": {
+      "lattice_bone": {
         "ik_role": "j3"
       },
-      "kasuga_components": {},
+      "lattice_components": {},
       "children": []
     },
     {
@@ -626,10 +626,10 @@
         0
       ],
       "export": true,
-      "kasuga_bone": {
+      "lattice_bone": {
         "ik_role": "j4"
       },
-      "kasuga_components": {},
+      "lattice_components": {},
       "children": []
     },
     {
@@ -646,10 +646,10 @@
         0
       ],
       "export": true,
-      "kasuga_bone": {
+      "lattice_bone": {
         "ik_role": "j5"
       },
-      "kasuga_components": {},
+      "lattice_components": {},
       "children": []
     },
     {
@@ -666,10 +666,10 @@
         0
       ],
       "export": true,
-      "kasuga_bone": {
+      "lattice_bone": {
         "ik_role": "j6"
       },
-      "kasuga_components": {},
+      "lattice_components": {},
       "children": []
     },
     {
@@ -686,10 +686,10 @@
         0
       ],
       "export": true,
-      "kasuga_bone": {
+      "lattice_bone": {
         "ik_role": "tip"
       },
-      "kasuga_components": {},
+      "lattice_components": {},
       "children": []
     },
     {
@@ -706,10 +706,10 @@
         0
       ],
       "export": true,
-      "kasuga_bone": {
+      "lattice_bone": {
         "ik_role": "goal"
       },
-      "kasuga_components": {},
+      "lattice_components": {},
       "children": []
     },
     {
@@ -726,8 +726,8 @@
         0
       ],
       "export": true,
-      "kasuga_bone": {},
-      "kasuga_components": {},
+      "lattice_bone": {},
+      "lattice_components": {},
       "children": []
     }
   ],
@@ -791,7 +791,7 @@
       "children": []
     }
   ],
-  "kasuga_lib": {
+  "lattice": {
     "ik": {
       "asset": {
         "format_version": 1,
@@ -971,7 +971,7 @@
             "failure_policy": "KEEP_LAST_VALID",
             "pose_policy": "COMPOSE",
             "solver": {
-              "algorithm": "kasuga:dls",
+              "algorithm": "lattice:dls",
               "position_tolerance": 0.16,
               "orientation_tolerance": 0.57,
               "max_rotation_step": 10,
@@ -1198,7 +1198,7 @@
     "bindings": []
   },
   "unhandled_root_fields": {
-    "kasuga_lib": {
+    "lattice": {
       "ik": {
         "asset": {
           "format_version": 1,
@@ -1378,7 +1378,7 @@
               "failure_policy": "KEEP_LAST_VALID",
               "pose_policy": "COMPOSE",
               "solver": {
-                "algorithm": "kasuga:dls",
+                "algorithm": "lattice:dls",
                 "position_tolerance": 0.16,
                 "orientation_tolerance": 0.57,
                 "max_rotation_step": 10,

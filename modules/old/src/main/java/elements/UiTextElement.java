@@ -1,11 +1,11 @@
-package lib.kasuga.widget.renderer.ui.elements;
+package cn.kycraft.lattice.widget.renderer.ui.elements;
 
-import lib.kasuga.widget.dom.DomAttributeType;
-import lib.kasuga.widget.dom.DomElement;
-import lib.kasuga.widget.dom.DomSchema;
-import lib.kasuga.widget.dom.tree.AttributeType;
-import lib.kasuga.widget.renderer.ElementRenderer;
-import lib.kasuga.widget.renderer.ui.UiElement;
+import cn.kycraft.lattice.widget.dom.DomAttributeType;
+import cn.kycraft.lattice.widget.dom.DomElement;
+import cn.kycraft.lattice.widget.dom.DomSchema;
+import cn.kycraft.lattice.widget.dom.tree.AttributeType;
+import cn.kycraft.lattice.widget.renderer.ElementRenderer;
+import cn.kycraft.lattice.widget.renderer.ui.UiElement;
 
 public class UiTextElement extends UiElement {
 

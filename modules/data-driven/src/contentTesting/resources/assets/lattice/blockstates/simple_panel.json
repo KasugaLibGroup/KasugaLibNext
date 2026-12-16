@@ -1,0 +1,5 @@
+{
+  "variants": {
+    "": {"model": "lattice:block/simple_panel"}
+  }
+}

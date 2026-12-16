@@ -2,8 +2,8 @@
 
 物品侧的模型入口：把 `Item` 映射到管线模型，并提供一个 `BlockEntityWithoutLevelRenderer`（BEWLR），让 GUI、手持与掉落物使用本项目渲染。
 
-包名：`lib.kasuga.rendering.models.mc.api.item`
-源码：`modules/modelling/src/main/java/lib/kasuga/rendering/models/mc/api/item/`
+包名：`cn.kycraft.lattice.rendering.models.mc.api.item`
+源码：`modules/modelling/src/main/java/cn/kycraft/lattice/rendering/models/mc/api/item/`
 
 接入步骤与 JSON 写法见 [内容接入：方块与物品的模型资源](../guides/model-content.md)。
 
@@ -40,7 +40,7 @@ public record Binding(ResourceLocation model, @Nullable String modelName, float 
 
 行为细节：
 
-- **实例身份**：`kasuga_lib:item/<namespace>/<path>`，每个 `Item` 一个，不区分 `ItemStack`。
+- **实例身份**：`lattice:item/<namespace>/<path>`，每个 `Item` 一个，不区分 `ItemStack`。
 - **调度模式**：实例常驻 `VANILLA_RENDERER`，绘制前临时改为 `ALWAYS`、绘制后恢复。这保证世界 pass 不会在世界原点再画一次。
 - **采样**：每次绘制都释放采样标记，因此同帧多次绘制（GUI + 手持 + 掉落物）都会按当前 `partialTick` 重新采样。
 - **变换**：`ItemRenderer` 已应用 `translate(-0.5)`（原版 `[0,1]` 模型空间），BEWLR 先 `translate(0.5)` 抵消，再套用与 `block/block.json` 一致的 display 表（见指南第 5 节）。
@@ -60,5 +60,5 @@ public record Binding(ResourceLocation model, @Nullable String modelName, float 
 | 现象 | 记录点 | 含义 |
 | --- | --- | --- |
 | 物品不可见 | 无日志 | 通常是 item model 未写 `builtin/entity`，或没有 `registerItem` |
-| 模型延迟出现 | `[KasugaModelPipelines] bound ...` | 资源刚发布，属正常懒加载 |
+| 模型延迟出现 | `[LatticeModelPipelines] bound ...` | 资源刚发布，属正常懒加载 |
 | 物品固定不可见 | 无 | 检查 `ItemModelRenderers.binding(item)` 是否为 `null` |

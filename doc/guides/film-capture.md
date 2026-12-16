@@ -13,13 +13,13 @@
 
 ```bash
 scripts/run-headless-client.sh \
-  -PkasugaFilm=dustlight,gravity \
-  -PkasugaRendererMods=false \
-  -PkasugaClientDirectory=/absolute/path/to/isolated/game \
-  -PkasugaFilmShaderpack=shaderpacks/ComplementaryUnbound_r5.9.3.zip
+  -PlatticeFilm=dustlight,gravity \
+  -PlatticeRendererMods=false \
+  -PlatticeClientDirectory=/absolute/path/to/isolated/game \
+  -PlatticeFilmShaderpack=shaderpacks/ComplementaryUnbound_r5.9.3.zip
 ```
 
-`-PkasugaFilm` 接受 `all` 或逗号分隔的 id。客户端会创建以
+`-PlatticeFilm` 接受 `all` 或逗号分隔的 id。客户端会创建以
 `film-stage` 开头的单人世界，然后依次进入每部影片的临时维度录制。
 用兼容的 Iris 和 Sodium JAR 填充隔离客户端的 `mods/`，并将光影包放入 `shaderpacks/`。
 官网录制使用 Iris 1.8.12、Sodium 0.6.13 和 Complementary Unbound r5.9.3。
@@ -33,19 +33,19 @@ scripts/run-headless-client.sh \
 <gameDirectory>/debug/films/homecoming.mp4
 ```
 
-需要本机 `ffmpeg`（可用 `-PkasugaFilmFfmpeg=/path/to/ffmpeg` 指定）。编码参数为
+需要本机 `ffmpeg`（可用 `-PlatticeFilmFfmpeg=/path/to/ffmpeg` 指定）。编码参数为
 H.264、`-crf 16`、`-preset slow`，因此素材可以直接再剪辑。
 
 ### 常用开关
 
 | Gradle 属性 | 系统属性 | 作用 |
 | --- | --- | --- |
-| `kasugaFilm` | `kasuga.film` | 影片选择，`all` 或逗号分隔 |
-| `kasugaFilmPreview` | `kasuga.film.preview` | 取片头、中段与片尾各一帧，输出 `-preview.mp4` |
-| `kasugaFilmQuit` | `kasuga.film.quit` | 全部完成后退出游戏，默认 `true` |
-| `kasugaFilmWorld` | `kasuga.film.world` | 承载客户端的世界名，默认 `film-stage` |
-| `kasugaFilmShaderpack` | `kasuga.film.shaderpack` | 该机位使用的第三方光影包（zip 或目录） |
-| `kasugaFilmFfmpeg` | `kasuga.film.ffmpeg` | ffmpeg 可执行文件 |
+| `latticeFilm` | `lattice.film` | 影片选择，`all` 或逗号分隔 |
+| `latticeFilmPreview` | `lattice.film.preview` | 取片头、中段与片尾各一帧，输出 `-preview.mp4` |
+| `latticeFilmQuit` | `lattice.film.quit` | 全部完成后退出游戏，默认 `true` |
+| `latticeFilmWorld` | `lattice.film.world` | 承载客户端的世界名，默认 `film-stage` |
+| `latticeFilmShaderpack` | `lattice.film.shaderpack` | 该机位使用的第三方光影包（zip 或目录） |
+| `latticeFilmFfmpeg` | `lattice.film.ffmpeg` | ffmpeg 可执行文件 |
 
 光影包路径接受绝对路径和相对游戏目录的路径。指定的路径不存在时，录制报错退出。
 省略光影包属性可使用原版机位管线。

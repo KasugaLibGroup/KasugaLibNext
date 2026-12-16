@@ -8,9 +8,9 @@
 
 | 接口 | 包名 | 行为 |
 | --- | --- | --- |
-| `AnimationLibrary Model.getAnimations()` | `lib.kasuga.rendering.models.uml.structure` | Model 共享的命名片段库 |
-| `ModelPosing ModelInstance.getPosing()` | `lib.kasuga.rendering.models.uml.dynamic` | 延迟创建该实例的通用姿态控制器；取用本身不安装驱动 |
-| `void ModelData.configureSkeleton(Skeleton)` | `lib.kasuga.rendering.models.uml.structure.data` | 构造 Model 时转换骨架能力，默认空实现 |
+| `AnimationLibrary Model.getAnimations()` | `cn.kycraft.lattice.rendering.models.uml.structure` | Model 共享的命名片段库 |
+| `ModelPosing ModelInstance.getPosing()` | `cn.kycraft.lattice.rendering.models.uml.dynamic` | 延迟创建该实例的通用姿态控制器；取用本身不安装驱动 |
+| `void ModelData.configureSkeleton(Skeleton)` | `cn.kycraft.lattice.rendering.models.uml.structure.data` | 构造 Model 时转换骨架能力，默认空实现 |
 | `void ModelData.configureModel(Model)` | 同上 | Model 的公共字段初始化完成后接入通用子系统，默认空实现 |
 
 glTF Converter 将所加载的动画注册到片段库；未加载的轨道不在库中。
@@ -27,7 +27,7 @@ VMD/VPD、通用 AnimationClip 或自定义格式使用 sampler/data 接入，�
 
 ## AnimationLibrary
 
-包：`lib.kasuga.rendering.models.uml.dynamic.animation`。
+包：`cn.kycraft.lattice.rendering.models.uml.dynamic.animation`。
 
 ```java
 new AnimationLibrary();
@@ -52,11 +52,11 @@ FSM 的公式 Namespace 透传给原 sampler；命名绑定不会丢失公式上
 `pose` 生成未命名、时长为 0 的常量片段。
 
 ```java
-import lib.kasuga.rendering.models.uml.dynamic.ModelInstance;
-import lib.kasuga.rendering.models.uml.dynamic.fsm.Pose;
-import lib.kasuga.rendering.models.uml.math.Transform;
-import lib.kasuga.rendering.models.uml.typo.miku_miku_dance.vmd.VmdSampler;
-import lib.kasuga.rendering.models.uml.typo.miku_miku_dance.vpd.VpdSampler;
+import cn.kycraft.lattice.rendering.models.uml.dynamic.ModelInstance;
+import cn.kycraft.lattice.rendering.models.uml.dynamic.fsm.Pose;
+import cn.kycraft.lattice.rendering.models.uml.math.Transform;
+import cn.kycraft.lattice.rendering.models.uml.typo.miku_miku_dance.vmd.VmdSampler;
+import cn.kycraft.lattice.rendering.models.uml.typo.miku_miku_dance.vpd.VpdSampler;
 
 // model 是任意来源的 Model；motion / vpd 是对应 Reader 已读取的数据。
 model.getAnimations().register("dance", new VmdSampler(), motion);
@@ -66,13 +66,13 @@ instance.getPosing().play("dance", true);
 
 // 静态姿态也可以直接使用通用 Pose。
 instance.getPosing().pose(new Pose.Builder()
-        .bone("head", new Transform(), lib.kasuga.rendering.models.uml.dynamic.fsm.ApplyMode.REPLACE)
+        .bone("head", new Transform(), cn.kycraft.lattice.rendering.models.uml.dynamic.fsm.ApplyMode.REPLACE)
         .ikEnabled("left-arm", false).build());
 ```
 
 ## ModelPosing
 
-包：`lib.kasuga.rendering.models.uml.dynamic`；实现 `PoseDriver`。
+包：`cn.kycraft.lattice.rendering.models.uml.dynamic`；实现 `PoseDriver`。
 
 | 方法 | 行为 |
 | --- | --- |
@@ -102,7 +102,7 @@ instance.getPosing().pose(new Pose.Builder()
 
 ## Pose 的 IK 通道
 
-包：`lib.kasuga.rendering.models.uml.dynamic.fsm`。
+包：`cn.kycraft.lattice.rendering.models.uml.dynamic.fsm`。
 
 ```java
 new Pose(Map<Object, Pose.Morph> morphs, Map<String, Pose.Bone> bones,
@@ -145,7 +145,7 @@ FSM JSON 的 `pose.ik_enabled` 为可选的名称到布尔值的 object，默认
 | 原接口 | 当前接口 |
 | --- | --- |
 | `GltfAnimationPoseDriver` | `ModelInstance.getPosing()` / 通用 `ModelPosing` |
-| `MmdRagdoll` | `lib.kasuga.rendering.models.uml.dynamic.physics.SkeletonRagdoll` |
+| `MmdRagdoll` | `cn.kycraft.lattice.rendering.models.uml.dynamic.physics.SkeletonRagdoll` |
 | `MmdPhysicsScene` | 同包的 `ModelPhysicsScene` |
 | `MmdPhysicsClusterManager` | 同包的 `ModelPhysicsClusterManager` |
 | `SkeletonInstance.getPmxBones()` | 格式 Reader 自行维护文件索引映射；实例仅公开通用 Skeleton/Bone |

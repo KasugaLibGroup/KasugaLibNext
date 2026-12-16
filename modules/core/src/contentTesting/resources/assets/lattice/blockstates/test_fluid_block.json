@@ -1,0 +1,52 @@
+{
+  "variants": {
+    "level=0": {
+      "model": "lattice:block/test_fluid_block"
+    },
+    "level=1": {
+      "model": "lattice:block/test_fluid_block"
+    },
+    "level=2": {
+      "model": "lattice:block/test_fluid_block"
+    },
+    "level=3": {
+      "model": "lattice:block/test_fluid_block"
+    },
+    "level=4": {
+      "model": "lattice:block/test_fluid_block"
+    },
+    "level=5": {
+      "model": "lattice:block/test_fluid_block"
+    },
+    "level=6": {
+      "model": "lattice:block/test_fluid_block"
+    },
+    "level=7": {
+      "model": "lattice:block/test_fluid_block"
+    },
+    "level=8": {
+      "model": "lattice:block/test_fluid_block"
+    },
+    "level=9": {
+      "model": "lattice:block/test_fluid_block"
+    },
+    "level=10": {
+      "model": "lattice:block/test_fluid_block"
+    },
+    "level=11": {
+      "model": "lattice:block/test_fluid_block"
+    },
+    "level=12": {
+      "model": "lattice:block/test_fluid_block"
+    },
+    "level=13": {
+      "model": "lattice:block/test_fluid_block"
+    },
+    "level=14": {
+      "model": "lattice:block/test_fluid_block"
+    },
+    "level=15": {
+      "model": "lattice:block/test_fluid_block"
+    }
+  }
+}

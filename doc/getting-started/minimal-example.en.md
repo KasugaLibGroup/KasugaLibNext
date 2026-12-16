@@ -1,8 +1,8 @@
 # Minimal Example Project
 
-This page walks through a complete, runnable NeoForge `1.21.1` minimal downstream mod project wired to `KasugaLibNext` via a Gradle composite build. It demonstrates `Registry`, `BlockReg`, `ItemReg`, and `CreativeTabReg`, plus notes on optional Micronaut DI and data-driven integration.
+This page walks through a complete, runnable NeoForge `1.21.1` minimal downstream mod project wired to `Lattice` via a Gradle composite build. It demonstrates `Registry`, `BlockReg`, `ItemReg`, and `CreativeTabReg`, plus notes on optional Micronaut DI and data-driven integration.
 
-> See [Dependencies and Runtime Environment](dependencies.md) for prerequisite versions. The setup below assumes your mod directory sits next to `KasugaLibNext` (`../KasugaLibNext`).
+> See [Dependencies and Runtime Environment](dependencies.md) for prerequisite versions. The setup below assumes your mod directory sits next to `Lattice` (`../KasugaLibNext`).
 
 ## 1. Directory Layout
 
@@ -40,8 +40,8 @@ rootProject.name = 'examplemod'
 
 includeBuild('../KasugaLibNext') {
     dependencySubstitution {
-        substitute module('lib.kasuga:kasuga_lib') using project(':modules:library')
-        substitute module('lib.kasuga:inject') using project(':modules:inject')
+        substitute module('cn.kycraft.lattice:lattice') using project(':modules:library')
+        substitute module('cn.kycraft.lattice:inject') using project(':modules:inject')
     }
 }
 ```
@@ -58,15 +58,15 @@ neo_version=21.1.268
 parchment_minecraft_version=1.21.1
 parchment_mappings_version=2024.11.17
 loader_version_range=[1,)
-kasuga_lib_version_range=[1.0.0,)
+lattice_version_range=[1.0.0,)
 
 mod_id=examplemod
 mod_name=Example Mod
-mod_license=All Rights Reserved
+mod_license=MIT
 mod_version=1.0.0
 mod_group_id=com.example.examplemod
 mod_authors=Author
-mod_description=Minimal KasugaLibNext example mod.
+mod_description=Minimal Lattice example mod.
 
 create_version=6.0.11-346
 ponder_version=1.0.92
@@ -76,7 +76,7 @@ registrate_version=MC1.21-1.3.0+67
 
 ### `build.gradle`
 
-Because the aggregate `kasuga-library-*-all.jar` currently declares `kasuga_lib_create.mixins.json`, dev runs (`runClient` / `runServer`) also provide Create, Ponder, Flywheel, and Registrate (matching `modules/library/build.gradle` and `KuaYue/modules/core/build.gradle`):
+Because the aggregate `lattice-library-*-all.jar` currently declares `lattice_create.mixins.json`, dev runs (`runClient` / `runServer`) also provide Create, Ponder, Flywheel, and Registrate (matching `modules/library/build.gradle` and `KuaYue/modules/core/build.gradle`):
 
 ```groovy
 plugins {
@@ -121,14 +121,14 @@ neoForge {
 }
 
 dependencies {
-    implementation('lib.kasuga:kasuga_lib:1.0.0') {
+    implementation('cn.kycraft.lattice:lattice:1.0.0') {
         attributes {
             attribute(Bundling.BUNDLING_ATTRIBUTE, objects.named(Bundling, Bundling.SHADOWED))
         }
         transitive = false
     }
 
-    // Companion mods expected at runtime by kasuga_lib_create.mixins.json
+    // Companion mods expected at runtime by lattice_create.mixins.json
     implementation("com.simibubi.create:create-${minecraft_version}:${create_version}") { transitive = false }
     implementation("net.createmod.ponder:ponder-neoforge:${ponder_version}+mc${minecraft_version}")
     compileOnly("dev.engine-room.flywheel:flywheel-neoforge-api-${minecraft_version}:${flywheel_version}")
@@ -142,7 +142,7 @@ def generateModMetadata = tasks.register('generateModMetadata', ProcessResources
             minecraft_version_range : minecraft_version_range,
             neo_version             : neo_version,
             loader_version_range    : loader_version_range,
-            kasuga_lib_version_range: kasuga_lib_version_range,
+            lattice_version_range: lattice_version_range,
             mod_id                  : mod_id,
             mod_name                : mod_name,
             mod_license             : mod_license,
@@ -192,26 +192,26 @@ description='''${mod_description}'''
     side="BOTH"
 
 [[dependencies.${mod_id}]]
-    modId="kasuga_lib"
+    modId="lattice"
     type="required"
-    versionRange="${kasuga_lib_version_range}"
+    versionRange="${lattice_version_range}"
     ordering="AFTER"
     side="BOTH"
 ```
 
 ## 4. Minimal Java Entry Point `ExampleMod.java`
 
-When using only `KasugaLibRegistry` and the `Reg` builders, your downstream mod does not need Micronaut or annotation processing: `Registry.register(modEventBus)` delegates via `KasugaLib.afterRunning` (`KasugaLibStartupEvent`) to `KasugaLib`'s own `ApplicationContext` and dispatches registration stages as well as `JsonTreeIntegration` (automatically loading `data/examplemod/kasuga_lib/data_driven/*.json` if present).
+When using only `LatticeRegistry` and the `Reg` builders, your downstream mod does not need Micronaut or annotation processing: `Registry.register(modEventBus)` delegates via `Lattice.afterRunning` (`LatticeStartupEvent`) to `Lattice`'s own `ApplicationContext` and dispatches registration stages as well as `JsonTreeIntegration` (automatically loading `data/examplemod/lattice/data_driven/*.json` if present).
 
 ```java
 package com.example.examplemod;
 
-import lib.kasuga.KasugaLibRegistry;
-import lib.kasuga.registration.Registry;
-import lib.kasuga.registration.core.CreativeTabModifiers;
-import lib.kasuga.registration.minecraft.block.BlockReg;
-import lib.kasuga.registration.minecraft.creative_tab.CreativeTabReg;
-import lib.kasuga.registration.minecraft.item.ItemReg;
+import cn.kycraft.lattice.LatticeRegistry;
+import cn.kycraft.lattice.registration.Registry;
+import cn.kycraft.lattice.registration.core.CreativeTabModifiers;
+import cn.kycraft.lattice.registration.minecraft.block.BlockReg;
+import cn.kycraft.lattice.registration.minecraft.creative_tab.CreativeTabReg;
+import cn.kycraft.lattice.registration.minecraft.item.ItemReg;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -226,7 +226,7 @@ import net.neoforged.fml.loading.FMLEnvironment;
 public class ExampleMod {
     public static final String MODID = "examplemod";
 
-    public static final Registry REGISTRY = KasugaLibRegistry.getRegistryOf(MODID);
+    public static final Registry REGISTRY = LatticeRegistry.getRegistryOf(MODID);
 
     public static final CreativeTabReg EXAMPLE_TAB = new CreativeTabReg("example_tab")
             .title(Component.translatable("itemGroup.examplemod.example_tab"))
@@ -256,7 +256,7 @@ public class ExampleMod {
 
 Key behaviors (from `modules/core`):
 
-- `KasugaLibRegistry.getRegistryOf(MODID)` creates the root `Registry` and attaches `ResourceLocationModifiers.withNamespace(MODID)`, so child entries resolve under `examplemod:<name>`.
+- `LatticeRegistry.getRegistryOf(MODID)` creates the root `Registry` and attaches `ResourceLocationModifiers.withNamespace(MODID)`, so child entries resolve under `examplemod:<name>`.
 - `BlockReg.withDefaultBlockItem("example_block")` attaches a child `ItemReg<BlockItem>`; configuring `CreativeTabModifiers.set(EXAMPLE_TAB::getResourceLocation)` on the `BlockReg` (or a parent `RegistryGroup`) propagates down to that child `BlockItem`.
 - Call `EXAMPLE_ITEM.getEntry()` / `EXAMPLE_BLOCK.getEntry()` only after `RegisterEvent` has run (e.g., inside `Supplier` callbacks or gameplay code), never during static field initialization.
 - `REGISTRY.registerClient(modEventBus)` is annotated `@OnlyIn(Dist.CLIENT)` and handles client-only stages (menu screens, model baking completion, fluid client extensions), so guard it behind `FMLEnvironment.dist == Dist.CLIENT` or a `@BeanOnlyIn.Client` bean.
@@ -281,13 +281,13 @@ From `examplemod/`:
 ./gradlew runServer
 ```
 
-The startup log prints `KasugaLibApplication initialized.`, and in-game you will find the `Example Mod` creative tab containing `Example Item` and `Example Block`.
+The startup log prints `LatticeApplication initialized.`, and in-game you will find the `Example Mod` creative tab containing `Example Item` and `Example Block`.
 
 ## 6. Next Steps: Micronaut DI and Data-Driven Content
 
-For larger mods that want modular dependency injection or `@Configurable` NeoForge configs, mirror the `KasugaLib` / `KuaYue` pattern:
+For larger mods that want modular dependency injection or `@Configurable` NeoForge configs, mirror the `Lattice` / `KuaYue` pattern:
 
-1. Add `lib.kasuga:inject` and Micronaut `4.9.10` (plus `annotationProcessor 'io.micronaut:micronaut-inject-java:4.9.10'`) as shown in [Dependencies and Runtime Environment](dependencies.md).
+1. Add `cn.kycraft.lattice:inject` and Micronaut `4.9.10` (plus `annotationProcessor 'io.micronaut:micronaut-inject-java:4.9.10'`) as shown in [Dependencies and Runtime Environment](dependencies.md).
 2. Initialize your mod's `ApplicationContext` inside your `@Mod` constructor:
 
 ```java

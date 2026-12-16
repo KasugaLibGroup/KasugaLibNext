@@ -120,7 +120,7 @@ stable `id`, model resource, and optional `local` transforms. Registration build
 `CompiledModelGroup` containing only resolved geometry and part identities; handles,
 `ModelInstance`s, and playback state are created in later runtime phases. `model_by_state` selects a
 whole group ID, and every group must keep the same ordered list of part IDs so switching groups
-preserves `kasuga:part_root` target addresses and the visual layer atomically swaps the underlying
+preserves `lattice:part_root` target addresses and the visual layer atomically swaps the underlying
 model instances. Gameplay interactions and animation policies remain owned by the content mod's
 dedicated `Block` and controller.
 
@@ -253,13 +253,13 @@ and do not create a session per rendered frame.
 
 Use the existing boundary tests as templates:
 
-- [ProxyKernelTest](../../modules/render-core/src/test/java/lib/kasuga/rendering/models/uml/dynamic/proxy/ProxyKernelTest.java): session ticks,
+- [ProxyKernelTest](../../modules/render-core/src/test/java/cn/kycraft/lattice/rendering/models/uml/dynamic/proxy/ProxyKernelTest.java): session ticks,
   frames, commands, revisions, and lifecycle;
-- [ProxyKernelBoundaryTest](../../modules/render-core/src/test/java/lib/kasuga/rendering/models/uml/dynamic/proxy/ProxyKernelBoundaryTest.java): recovery and port
+- [ProxyKernelBoundaryTest](../../modules/render-core/src/test/java/cn/kycraft/lattice/rendering/models/uml/dynamic/proxy/ProxyKernelBoundaryTest.java): recovery and port
   boundaries;
-- [ProxyTickersKernelTest](../../modules/modelling/src/test/java/lib/kasuga/rendering/models/mc/proxies/ProxyTickersKernelTest.java): automatic first-tick
+- [ProxyTickersKernelTest](../../modules/modelling/src/test/java/cn/kycraft/lattice/rendering/models/mc/proxies/ProxyTickersKernelTest.java): automatic first-tick
   attachment;
-- [CreateBogeyProxyAdapterTest](../../modules/create/src/test/java/lib/kasuga/create/client/rendering/CreateBogeyProxyAdapterTest.java): external host
+- [CreateBogeyProxyAdapterTest](../../modules/create/src/test/java/cn/kycraft/lattice/create/client/rendering/CreateBogeyProxyAdapterTest.java): external host
   lifecycle.
 
 At minimum, assert that:

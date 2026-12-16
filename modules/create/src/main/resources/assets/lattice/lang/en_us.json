@@ -1,0 +1,7 @@
+{
+  "lattice.configuration.enable_multi_bogey_carriage": "Multi-Bogey Carriages",
+  "lattice.configuration.enable_carriage_yoffset": "Carriage Y Offset",
+  "lattice.configuration.max_bogey_offset": "Max Curve Bogey Offset",
+  "lattice.configuration.max_carriage_y_offset": "Max Carriage Y Offset",
+  "lattice.configuration.derailed_on_bogey_offset_overflow": "Derail on Bogey Offset Overflow"
+}

@@ -96,7 +96,7 @@
       0.9401660121925304
     ]
   },
-  "kasuga_lib": {
+  "lattice": {
     "version": 1,
     "bones": [
       {
@@ -319,7 +319,7 @@
             },
             "target_id": "goalTarget",
             "solver": {
-              "algorithm": "kasuga:dls",
+              "algorithm": "lattice:dls",
               "iterations": 220,
               "damping": 0.05,
               "max_translation_step": 32,

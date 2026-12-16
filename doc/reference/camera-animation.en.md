@@ -191,8 +191,8 @@ Run the real camera track smoke test with a copied test world:
 
 ```bash
 ./gradlew :modules:modelling:runClientHeadless \
-  -PkasugaClientDirectory=build/camera-animation-smoke \
-  -PkasugaQuickPlayWorld=world-view-test -PkasugaTestCameraAnimation=true --offline
+  -PlatticeClientDirectory=build/camera-animation-smoke \
+  -PlatticeQuickPlayWorld=world-view-test -PlatticeTestCameraAnimation=true --offline
 ```
 
 The test directory must already contain `saves/world-view-test`. On success it prints `CAMERA_ANIMATION_SMOKE_PASS`

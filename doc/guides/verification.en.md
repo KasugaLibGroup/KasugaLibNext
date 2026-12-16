@@ -34,10 +34,10 @@ These tasks start a standalone OpenGL context. Shaders, upload, framebuffer, GPU
 ## Development Client
 
 ```sh
-./gradlew :modules:modelling:runClient -PkasugaTestModel=mmd
+./gradlew :modules:modelling:runClient -PlatticeTestModel=mmd
 ./gradlew :modules:modelling:runClientHeadless \
-  -PkasugaClientDirectory=/absolute/path/to/isolated-client \
-  -PkasugaQuickPlayWorld=world-view-test
+  -PlatticeClientDirectory=/absolute/path/to/isolated-client \
+  -PlatticeQuickPlayWorld=world-view-test
 ```
 
 A Quick Play save must already exist under `saves/` in the isolated directory; use a dedicated test world or a copy.
@@ -51,7 +51,7 @@ A Quick Play save must already exist under `saves/` in the isolated directory; u
 | Cameras, shared timeline and windows | [Camera Animation](../reference/camera-animation.md), [multi-camera](../reference/multi-camera-output.md) |
 | Alpha/OIT submit order and debug buffers | [Alpha/OIT](../reference/render-alpha-passes.md#visual-acceptance-scene-contenttesting) |
 | World UI free cursor, text, scrolling, and dragging | [World UI Input](../reference/world-ui-input.md#development-acceptance) |
-| GraalJS shader generation, world pixels, and parameter editor | [Shader DSL](../reference/shader-dsl.md#graaljs-scripting), `-PkasugaTestGraalShader=true`; check `debug/graal-shader/report.json` |
+| GraalJS shader generation, world pixels, and parameter editor | [Shader DSL](../reference/shader-dsl.md#graaljs-scripting), `-PlatticeTestGraalShader=true`; check `debug/graal-shader/report.json` |
 | Multi-layer sky and a single cloud | [Volumetric clouds](../reference/volumetric-clouds.md#examples-and-verification) |
 
 ## Recording The Verification Scope

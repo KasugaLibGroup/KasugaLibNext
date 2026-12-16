@@ -1,16 +1,16 @@
 # 车厢垂直姿态
 
-KasugaLibNext 的 Create 集成允许车厢车体相对转向架做垂直偏移：车体可以上下起伏，转向架始终留在轨道上。偏移由服务端权威计算，经实体同步数据下发，客户端平滑追上。这是一个独立于多转向架系统的能力——普通两转向架车厢同样可用。机制细节见[车厢垂直姿态原理](../../explanation/create/carriage-posture.md)。
+Lattice 的 Create 集成允许车厢车体相对转向架做垂直偏移：车体可以上下起伏，转向架始终留在轨道上。偏移由服务端权威计算，经实体同步数据下发，客户端平滑追上。这是一个独立于多转向架系统的能力——普通两转向架车厢同样可用。机制细节见[车厢垂直姿态原理](../../explanation/create/carriage-posture.md)。
 
 ## 前提
 
 - 已安装 Create，列车通过 Create 车站装配；
-- `kasuga_lib` 的 common 配置 `enable_carriage_y_offset` 为 `true`；
+- `lattice` 的 common 配置 `enable_carriage_y_offset` 为 `true`；
 - 有代码监听 `ModifyCarriagePostureEvent` 提供姿态值（没有监听者时偏移恒为 0）。
 
 ## 配置项
 
-编辑 `config/kasuga_lib-common.toml`：
+编辑 `config/lattice-common.toml`：
 
 ```toml
 enable_carriage_y_offset = true
@@ -28,7 +28,7 @@ max_carriage_y_offset = 0.5
 
 ## 提供姿态：`ModifyCarriagePostureEvent`
 
-开关开启后，服务端每 tick 每节车厢发布一次 `lib.kasuga.create.content.train.event.ModifyCarriagePostureEvent`。监听并给出该 tick 的垂直偏移：
+开关开启后，服务端每 tick 每节车厢发布一次 `cn.kycraft.lattice.create.content.train.event.ModifyCarriagePostureEvent`。监听并给出该 tick 的垂直偏移：
 
 ```java
 @EventBusSubscriber(modid = "your_mod")
@@ -55,14 +55,14 @@ public final class CarriagePosture {
 
 ## 参考实现
 
-contentTesting 中的 `test.kasuga.create.train.CarriagePostureBobDemo` 是一个完整示例：正弦 ±0.5 格、100 tick 周期。
+contentTesting 中的 `test.lattice.create.train.CarriagePostureBobDemo` 是一个完整示例：正弦 ±0.5 格、100 tick 周期。
 
 ## 其他模组：修改默认值
 
 依赖该功能的模组可以在自己的 `@Mod` 构造函数或 `FMLConstructModEvent` 中调用：
 
 ```java
-KasugaLibCreateApi.setCarriageYOffsetDefault(true);
+LatticeCreateApi.setCarriageYOffsetDefault(true);
 ```
 
 默认值在配置加载时才求值，配置加载发生在所有 mod 构造完成之后，因此不存在时序问题；它只影响配置缺省场景，用户显式写入的值始终优先。

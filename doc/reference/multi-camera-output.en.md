@@ -3,8 +3,8 @@
 ## Final main frame WYSIWYG output
 
 ```java
-import lib.kasuga.rendering.output.FrameOutputMode;
-import lib.kasuga.rendering.output.mc.MinecraftFrameOutputs;
+import cn.kycraft.lattice.rendering.output.FrameOutputMode;
+import cn.kycraft.lattice.rendering.output.mc.MinecraftFrameOutputs;
 
 var output = MinecraftFrameOutputs.open(FrameOutputMode.MIRROR, frame -> {
     var texture = frame.resource();
@@ -31,9 +31,9 @@ schedule work with
 `Minecraft.getInstance().execute(...)`; the first creation requires a loaded level.
 
 ```java
-import lib.kasuga.rendering.output.WorldCameraView;
-import lib.kasuga.rendering.output.camera.CameraRenderSettings;
-import lib.kasuga.rendering.output.mc.MinecraftCameras;
+import cn.kycraft.lattice.rendering.output.WorldCameraView;
+import cn.kycraft.lattice.rendering.output.camera.CameraRenderSettings;
+import cn.kycraft.lattice.rendering.output.mc.MinecraftCameras;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -147,7 +147,7 @@ releases its native buffers, sky VBO, pipeline, and FBO after stopping its terra
 
 ## Distant chunks and entities
 
-The server must also have KasugaLib with this feature installed; the integrated server in single
+The server must also have Lattice with this feature installed; the integrated server in single
 player uses the protocol as well.
 A server without the channel support makes the camera view fail explicitly rather than pretending
 the distant world was loaded.
@@ -257,9 +257,9 @@ the camera happens on the render thread and disk writes happen on a separate thr
 should create the output directory first:
 
 ```java
-import lib.kasuga.rendering.output.WorldCameraView;
-import lib.kasuga.rendering.output.gl.RgbaReadback;
-import lib.kasuga.rendering.output.mc.MinecraftCameras;
+import cn.kycraft.lattice.rendering.output.WorldCameraView;
+import cn.kycraft.lattice.rendering.output.gl.RgbaReadback;
+import cn.kycraft.lattice.rendering.output.mc.MinecraftCameras;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.ArrayBlockingQueue;

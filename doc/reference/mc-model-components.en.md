@@ -1,20 +1,22 @@
 # Minecraft Model Components v1
 
-The Blockbench editing and preview plugin is maintained in the standalone repository [KasugaLib-BlockBenchPlugin](https://github.com/KasugaLibGroup/KasugaLib-BlockBenchPlugin); the data format and game-side loading behavior described here remain maintained in KasugaLibNext.
+The v1 key below belongs to the standalone Blockbench plugin, not the Minecraft namespace. Use `lattice:` for Lattice resource IDs; keep the model extension key unchanged.
 
-Adds a `kasuga_lib` object to existing model JSON files. This object does not replace the base model structure: native geometry, textures, hierarchy, display transforms, animations, and related data are still emitted verbatim by the original codecs. Removing `kasuga_lib` leaves the exact same base model; ordinary readers do not need to understand these components to load static geometry. Specific tools using strict validators that reject unknown fields need to be verified separately for acceptance.
+The Blockbench editing and preview plugin is maintained in the standalone repository [Lattice-BlockBenchPlugin](https://github.com/KasugaLibGroup/Lattice-BlockBenchPlugin); the data format and game-side loading behavior described here remain maintained in Lattice.
+
+Adds a `lattice` object to existing model JSON files. This object does not replace the base model structure: native geometry, textures, hierarchy, display transforms, animations, and related data are still emitted verbatim by the original codecs. Removing `lattice` leaves the exact same base model; ordinary readers do not need to understand these components to load static geometry. Specific tools using strict validators that reject unknown fields need to be verified separately for acceptance.
 
 | Model | Field location | Bone source |
 |---|---|---|
-| `.bbmodel` | Root `kasuga_lib` | Native outliner groups |
-| Java block/item JSON | Root `kasuga_lib` | Extension `bones`; base `elements` unchanged |
-| Bedrock geometry JSON | Each `minecraft:geometry[i].kasuga_lib` | Native bones + empty control bones from the extension |
+| `.bbmodel` | Root `lattice` | Native outliner groups |
+| Java block/item JSON | Root `lattice` | Extension `bones`; base `elements` unchanged |
+| Bedrock geometry JSON | Each `minecraft:geometry[i].lattice` | Native bones + empty control bones from the extension |
 
 ```json
 {
   "elements": [],
   "textures": {},
-  "kasuga_lib": {
+  "lattice": {
     "version": 1,
     "bones": [],
     "bindings": [],
@@ -35,7 +37,7 @@ Java `bindings` map **zero-based indices** of the finally exported `elements` to
 
 ## Inverse Kinematics (IK)
 
-IK is stored in a root-level `kasuga_lib.ik`: `asset` holds the skeleton-independent IK definition and `role_bindings` maps roles to bone IDs in this model. Create an IK asset in the plugin's IK sidebar; the plugin exports this structure and the game strictly parses and mounts it on the same skeleton.
+IK is stored in a root-level `lattice.ik`: `asset` holds the skeleton-independent IK definition and `role_bindings` maps roles to bone IDs in this model. Create an IK asset in the plugin's IK sidebar; the plugin exports this structure and the game strictly parses and mounts it on the same skeleton.
 
 ```json
 "ik": {
@@ -54,7 +56,7 @@ IK is stored in a root-level `kasuga_lib.ik`: `asset` holds the skeleton-indepen
       "effector_role": "tip",
       "target_id": "goal_target",
       "solver": {
-        "algorithm": "kasuga:dls",
+        "algorithm": "lattice:dls",
         "iterations": 32, "damping": 0.05,
         "max_translation_step": 4, "characteristic_length": 8,
         "variable_scales": [1], "seed_strategy": "current",
@@ -72,11 +74,11 @@ IK is stored in a root-level `kasuga_lib.ik`: `asset` holds the skeleton-indepen
 }
 ```
 
-`links` are ordered from base to tip and must be contiguous ancestors of the effector bone, excluding the effector itself; the target must lie outside the driven chain and may be a control bone without geometry. The game strictly validates `asset` format version, units, roles, chains, targets, and solver settings; lengths and tolerances are in pixels and angles in degrees, converted once to blocks and radians on load. Evaluation follows animation → IK → physics → attachments. The editor uses CCD and the game uses its solver backend, so exact pose-for-pose parity is not guaranteed near singular poses. Legacy per-bone `components.ik` and top-level `diamonds` remain readable for compatibility; new content should use `kasuga_lib.ik`.
+`links` are ordered from base to tip and must be contiguous ancestors of the effector bone, excluding the effector itself; the target must lie outside the driven chain and may be a control bone without geometry. The game strictly validates `asset` format version, units, roles, chains, targets, and solver settings; lengths and tolerances are in pixels and angles in degrees, converted once to blocks and radians on load. Evaluation follows animation → IK → physics → attachments. The editor uses CCD and the game uses its solver backend, so exact pose-for-pose parity is not guaranteed near singular poses. Legacy per-bone `components.ik` and top-level `diamonds` remain readable for compatibility; new content should use `lattice.ik`.
 
 ## Diamond Closure and Active Inputs
 
-`asset.diamonds` in `kasuga_lib.ik` closes the endpoints of two IK chains onto a shared pin:
+`asset.diamonds` in `lattice.ik` closes the endpoints of two IK chains onto a shared pin:
 
 ```json
 "diamonds": [
@@ -114,7 +116,7 @@ At most one `components.physics` per bone:
 
 ## Lights
 
-Blockbench's "Kasuga: Place Light" ("Kasuga：放置光源") action creates a native Locator. Lights are stored in an optional `lights` array at the same level as `emitters`:
+Blockbench's "Lattice: Place Light" ("Lattice：放置光源") action creates a native Locator. Lights are stored in an optional `lights` array at the same level as `emitters`:
 
 ```json
 "lights": [{

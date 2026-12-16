@@ -4,7 +4,7 @@
 
 `diagnostics/Diagnostics.java` 是 v1 注册路径与 reload 域共用的统一诊断出口。错误按两个互不混合的维度寻址：
 
-> **v1 / reload 桶与 v2 `BuildDiagnostic` 的边界**：`Diagnostics` 面向 v1 `JsonTreeBuilder` 与 `ReloadOrchestrator` / `FsmReloadHandler`（游戏内由 `/kasuga_data errors` 查看）。v2 多来源管线 `DataDrivenBuildPipeline` 返回结构化的 `List<BuildDiagnostic>`（挂在 `PreparedContent.diagnostics()` 与 `BuildResult.diagnostics()` 上，见第 19 节），**不会**写入 `Diagnostics` 桶。
+> **v1 / reload 桶与 v2 `BuildDiagnostic` 的边界**：`Diagnostics` 面向 v1 `JsonTreeBuilder` 与 `ReloadOrchestrator` / `FsmReloadHandler`（游戏内由 `/lattice_data errors` 查看）。v2 多来源管线 `DataDrivenBuildPipeline` 返回结构化的 `List<BuildDiagnostic>`（挂在 `PreparedContent.diagnostics()` 与 `BuildResult.diagnostics()` 上，见第 19 节），**不会**写入 `Diagnostics` 桶。
 
 ### 6.1 维度
 
@@ -63,23 +63,23 @@ public static List<String> summarize()   // Diagnostics.java:143
 
 reload 域错误走**域/源键维**（`Domain.RELOAD_DATA`），键 = 出错文件所在命名空间。`ReloadOrchestrator.reportError`（`:617-627`）与各 handler 的 `reportError` / `reportWarning`（如 `FsmReloadHandler.java:118-130`）均调用 `Diagnostics.report(Domain.RELOAD_DATA, namespace, ...)`。v1 注册期错误走 mod 维。两维输出使用 `Diagnostics.bucketLabel`（`:166`）：mod 维 `[<mod>] <error>`，reload 维 `[RELOAD_DATA[<命名空间>]] <error>`。reload 维在每轮 `runCycle` 开头清空（`Diagnostics.clear(Domain.RELOAD_DATA)`，`ReloadOrchestrator.java:208`），不累积。
 
-## 7. /kasuga_data errors 命令
+## 7. /lattice_data errors 命令
 
-`DataDiagnosticsCommands.java` 是 `Diagnostics` 门面的游戏内命令入口（代理层诊断命令 `/kasuga_proxy list` 见 19.2）。
+`DataDiagnosticsCommands.java` 是 `Diagnostics` 门面的游戏内命令入口（代理层诊断命令 `/lattice_proxy list` 见 19.2）。
 
 ```java
-public static LiteralArgumentBuilder<CommandSourceStack> kasugaDataCommand()   // DataDiagnosticsCommands.java:45
+public static LiteralArgumentBuilder<CommandSourceStack> latticeDataCommand()   // DataDiagnosticsCommands.java:45
 ```
 
 命令语法：
 
-- `/kasuga_data errors`（`printSummary`，`:63`）：打印 `Diagnostics.summarize()` 的每桶一行汇总，包含 mod 维与源维；无错误时打印 `Kasuga data: no loading errors recorded`。
-- `/kasuga_data errors <mod>`（`printMod`，`:81`）：同时列出该 mod 的两维错误（mod 维 `[<mod>] <throwable>` 与 `RELOAD_DATA[<mod>]` 源维 `[RELOAD_DATA[<mod>]] <throwable>`）；无错误时打印 `Kasuga data: no loading errors for '<mod>'`。
+- `/lattice_data errors`（`printSummary`，`:63`）：打印 `Diagnostics.summarize()` 的每桶一行汇总，包含 mod 维与源维；无错误时打印 `Lattice data: no loading errors recorded`。
+- `/lattice_data errors <mod>`（`printMod`，`:81`）：同时列出该 mod 的两维错误（mod 维 `[<mod>] <throwable>` 与 `RELOAD_DATA[<mod>]` 源维 `[RELOAD_DATA[<mod>]] <throwable>`）；无错误时打印 `Lattice data: no loading errors for '<mod>'`。
 
 约束与注册：
 
 - 权限等级 2（`requires(source -> source.hasPermission(2))`，`:47`）。
-- `kasugaDataCommand()` 不依赖 dispatcher 或事件，纯测试可直接构造后断言命令树形状。
+- `latticeDataCommand()` 不依赖 dispatcher 或事件，纯测试可直接构造后断言命令树形状。
 - 类带 `@EventBusSubscriber`（`:31`），由 `onRegisterCommands`（`:57`）在 `RegisterCommandsEvent` 注册，返回打印行数。
 
 ## 12. 错误分类（v1 注册桶与 reload 域）
@@ -166,17 +166,17 @@ public record BuildDiagnostic(
 | `CLAIMS` | `CLAIM_CONFLICT`, `CLAIM_FAILED` | 两个定义竞争同一 `(registry, id)`、或与 `reservedRegistryClaims`（如宿主 Java 注册项）冲突、或 `TypeHandler.claims` 抛异常 |
 | `APPLY` / `FINALIZE` | `APPLY_FAILED`, `FINALIZER_FAILED` | `build` 阶段 `apply` 或 `BuildFinalizer.afterBuild` 抛出运行时异常（同时导致 `BuildResult.status() == Status.FAILED`） |
 
-### 19.2 `/kasuga_proxy list` 与 `ProxyDebug`
+### 19.2 `/lattice_proxy list` 与 `ProxyDebug`
 
 代理渲染与动态模型宿主（含 `proxy_model` / `proxy_model_be`）除加载期诊断外，还提供运行时状态快照与追踪工具：
 
-- **命令 `/kasuga_proxy list`**（`ProxyCommands.java:40-76`，`@EventBusSubscriber` 自动注册，双端可用）：
+- **命令 `/lattice_proxy list`**（`ProxyCommands.java:40-76`，`@EventBusSubscriber` 自动注册，双端可用）：
   - **权限等级 0**（`source.hasPermission(0)`，单人测试存档无需作弊权限即可使用）。
   - 输出摘要行 `[proxy] instances=N live=L mounted=M`，随后最多打印 64 条（`MAX_LINES = 64`）`ProxyInstance.describe()`（`ProxyInstance.java:410-420`）：
     ```text
     <identity|<unresolved>> side=client|server|? element=<class> stage=NEW|LIVE|FAILED|RELEASED machine=<id> model=<loc> [parts=M/T] mounted=<bool> lastTick=never|<gameTime>
     ```
   - 排查含义：`stage=NEW` 表示宿主尚未 tick、`FAILED` 表示 `configure` 返回 `null` 或抛异常、`LIVE` 且 `mounted=false` 指向客户端资源发布/模型加载失败、`lastTick=never` 表示未进入 tick 驱动。
-- **JVM 追踪开关 `-Dkasuga.proxy.debug=true`**（`ProxyDebug.java:20-49`）：`[proxy]` 追踪日志默认写到 DEBUG（仅进 `logs/debug.log`）；开启 `ProxyDebug.PROPERTY` 后提升至 INFO 实时输出到控制台与 `latest.log`。
+- **JVM 追踪开关 `-Dlattice.proxy.debug=true`**（`ProxyDebug.java:20-49`）：`[proxy]` 追踪日志默认写到 DEBUG（仅进 `logs/debug.log`）；开启 `ProxyDebug.PROPERTY` 后提升至 INFO 实时输出到控制台与 `latest.log`。
 
 > 数据驱动专题其它页：[注册期 API](api-registration.md) · [扩展 API](api-extension.md) · [诊断 API](api-diagnostics.md) · [重载 API](api-reload.md) · [Schema 规范](schema.md) · [方块状态属性](block-state-properties.md) · [专题索引](README.md)

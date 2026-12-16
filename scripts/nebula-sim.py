@@ -15,7 +15,7 @@ from fractions import Fraction
 
 ROOT = Path(__file__).resolve().parents[1]
 HOME_COMING_AUDIO = (ROOT / "modules/modelling/src/contentTesting/resources/assets/"
-                     "kasuga_demo/sounds/nebula/homecoming.ogg")
+                     "lattice_demo/sounds/nebula/homecoming.ogg")
 
 
 class RenderProgress:
@@ -303,21 +303,21 @@ def main():
         launcher = [str(java), "-classpath", str(ROOT / "gradle/wrapper/gradle-wrapper.jar"),
                     "org.gradle.wrapper.GradleWrapperMain"]
     command = [*launcher, f":modules:modelling:{task}", "--console=plain",
-               f"-PkasugaClientDirectory={client}",
-               "-PkasugaNebulaAuto=true", "-PkasugaRendererMods=false"]
-    command.append("-PkasugaNebulaFreshWorld=true" if args.fresh_world else "-PkasugaQuickPlayWorld=nebula-sim")
+               f"-PlatticeClientDirectory={client}",
+               "-PlatticeNebulaAuto=true", "-PlatticeRendererMods=false"]
+    command.append("-PlatticeNebulaFreshWorld=true" if args.fresh_world else "-PlatticeQuickPlayWorld=nebula-sim")
     if args.cinematic:
-        command.append("-PkasugaNebulaCinematic=true")
+        command.append("-PlatticeNebulaCinematic=true")
     if args.offline:
         command.append("--offline")
     if not args.record_seconds:
         subprocess.run(command, cwd=ROOT, check=True)
         return
-    command += [f"-PkasugaNebulaOutput={output}", f"-PkasugaNebulaRecordFrames={args.record_seconds * args.fps}",
-                f"-PkasugaNebulaFirstFrame={args.first_frame}", f"-PkasugaNebulaFilmSamples={args.film_samples}",
-                f"-PkasugaNebulaCaptureFps={args.fps}", f"-PkasugaHeadlessFps={client_fps}",
-                f"-PkasugaNebulaCaptureWidth={args.width}", f"-PkasugaNebulaCaptureHeight={args.height}",
-                f"-PkasugaNebulaTimeoutSeconds={args.timeout_seconds}"]
+    command += [f"-PlatticeNebulaOutput={output}", f"-PlatticeNebulaRecordFrames={args.record_seconds * args.fps}",
+                f"-PlatticeNebulaFirstFrame={args.first_frame}", f"-PlatticeNebulaFilmSamples={args.film_samples}",
+                f"-PlatticeNebulaCaptureFps={args.fps}", f"-PlatticeHeadlessFps={client_fps}",
+                f"-PlatticeNebulaCaptureWidth={args.width}", f"-PlatticeNebulaCaptureHeight={args.height}",
+                f"-PlatticeNebulaTimeoutSeconds={args.timeout_seconds}"]
     if args.fresh_world and args.cinematic:
         # The isolated cinematic has no physics bodies and needs no native toolchain.
         command += ["-x", ":modules:modelling:buildBox3D"]

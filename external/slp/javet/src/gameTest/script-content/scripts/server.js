@@ -1,7 +1,7 @@
 // @ts-check
-/// <reference path="../../../../../../../modules/scripting/src/main/resources/assets/kasuga_lib/scripting/game.d.ts" />
+/// <reference path="../../../../../../../modules/scripting/src/main/resources/assets/lattice/scripting/game.d.ts" />
 
-/** @typedef {import("../../../../../../../modules/scripting/src/main/resources/assets/kasuga_lib/scripting/game").ScriptDevice} ScriptDevice */
+/** @typedef {import("../../../../../../../modules/scripting/src/main/resources/assets/lattice/scripting/game").ScriptDevice} ScriptDevice */
 
 const blocks = Game.blocks()
 const entities = Game.entities()
@@ -169,7 +169,7 @@ entities.behavior("worker", "goal_stop", async ({entity, snapshot}) => {
     }
 })
 
-/** @param {import("../../../../../../../modules/scripting/src/main/resources/assets/kasuga_lib/scripting/game").BlockBehavior<"place" | "load">} event */
+/** @param {import("../../../../../../../modules/scripting/src/main/resources/assets/lattice/scripting/game").BlockBehavior<"place" | "load">} event */
 function checkBlock({block, snapshot}) {
     check(block === blocks.at(snapshot.dimension, snapshot.x, snapshot.y, snapshot.z), "block handle is not pooled")
 }
@@ -289,18 +289,18 @@ statusEffects.behavior("focus", "tick", ({snapshot}) => {
 statusEffects.behavior("focus", "remove", () => count("focus_remove"))
 statusEffects.behavior("focus", "expire", () => count("focus_expire"))
 
-/** @param {import("../../../../../../../modules/scripting/src/main/resources/assets/kasuga_lib/scripting/game").ScriptEntity} entity */
+/** @param {import("../../../../../../../modules/scripting/src/main/resources/assets/lattice/scripting/game").ScriptEntity} entity */
 async function verifyEffectRemoval(entity) {
     check(await operation(done => entity.removeEffect("javet_content_test:focus", done)), "could not remove the custom effect")
     check(await operation(done => entity.addEffect("javet_content_test:focus", {duration: 8}, done)), "could not reapply the custom effect")
 }
 
 /**
- * @param {import("../../../../../../../modules/scripting/src/main/resources/assets/kasuga_lib/scripting/game").ScriptEntity} entity
- * @param {import("../../../../../../../modules/scripting/src/main/resources/assets/kasuga_lib/scripting/game").EntitySnapshot} snapshot
+ * @param {import("../../../../../../../modules/scripting/src/main/resources/assets/lattice/scripting/game").ScriptEntity} entity
+ * @param {import("../../../../../../../modules/scripting/src/main/resources/assets/lattice/scripting/game").EntitySnapshot} snapshot
  */
 async function verifyEntityControls(entity, snapshot) {
-    /** @type {readonly import("../../../../../../../modules/scripting/src/main/resources/assets/kasuga_lib/scripting/game").PlayerSnapshot[]} */
+    /** @type {readonly import("../../../../../../../modules/scripting/src/main/resources/assets/lattice/scripting/game").PlayerSnapshot[]} */
     const players = await operation(done => entities.players(done))
     const target = players.find(player => player.dimension === snapshot.dimension)
     if (!target) throw Error("Test player is missing")
@@ -328,7 +328,7 @@ async function verifyEntityControls(entity, snapshot) {
 
     check(await operation(done => entity.addEffect("minecraft:speed",
         {duration: -1, amplifier: 1, ambient: true, particles: false}, done)), "could not apply an infinite effect")
-    /** @type {readonly import("../../../../../../../modules/scripting/src/main/resources/assets/kasuga_lib/scripting/game").EntityEffectSnapshot[]} */
+    /** @type {readonly import("../../../../../../../modules/scripting/src/main/resources/assets/lattice/scripting/game").EntityEffectSnapshot[]} */
     const effects = await operation(done => entity.effects(done))
     const speed = effects.find(effect => effect.id === "minecraft:speed")
     check(speed?.duration === -1 && speed.amplifier === 1 && speed.ambient && !speed.particles && !speed.icon,
@@ -345,7 +345,7 @@ async function verifyEntityControls(entity, snapshot) {
     const registered = await operation(done => focus.get(done))
     check(registered.id === focus.id() && registered.color === 0xa1b2c3 && registered.category === "beneficial",
         "custom effect registry metadata was lost")
-    /** @type {readonly import("../../../../../../../modules/scripting/src/main/resources/assets/kasuga_lib/scripting/game").EffectTypeSnapshot[]} */
+    /** @type {readonly import("../../../../../../../modules/scripting/src/main/resources/assets/lattice/scripting/game").EffectTypeSnapshot[]} */
     const types = await operation(done => statusEffects.list(done))
     check(types.some(type => type.id === focus.id()), "registered custom effect is missing from the listing")
     check(await operation(done => entity.addEffect(focus.id(), {duration: -1, amplifier: 1}, done)),
@@ -356,7 +356,7 @@ async function verifyEntityControls(entity, snapshot) {
     const cart = entities.get(spawned.dimension, spawned.entity)
     check(!(await operation(done => entity.mount(entity, done))), "allowed the entity to mount itself")
     check(await operation(done => entity.mount(cart, done)), "could not mount the minecart")
-    /** @type {import("../../../../../../../modules/scripting/src/main/resources/assets/kasuga_lib/scripting/game").EntityRiding} */
+    /** @type {import("../../../../../../../modules/scripting/src/main/resources/assets/lattice/scripting/game").EntityRiding} */
     const cartRide = await operation(done => cart.riding(done))
     check((await operation(done => entity.riding(done))).vehicle?.entity === spawned.entity
         && cartRide.passengers.some(passenger => passenger.entity === snapshot.entity),
@@ -405,7 +405,7 @@ items.behavior("marker", "craft", () => count("block_item_craft"))
 
 /**
  * @template Value
- * @param {(done: import("../../../../../../../modules/scripting/src/main/resources/assets/kasuga_lib/scripting/game").Done<Value>) => void} invoke
+ * @param {(done: import("../../../../../../../modules/scripting/src/main/resources/assets/lattice/scripting/game").Done<Value>) => void} invoke
  * @returns {Promise<Value>}
  */
 function operation(invoke) {
@@ -613,7 +613,7 @@ async function verifyDevices() {
     }
 }
 
-/** @param {import("../../../../../../../modules/scripting/src/main/resources/assets/kasuga_lib/scripting/game").CommandInvocation} source */
+/** @param {import("../../../../../../../modules/scripting/src/main/resources/assets/lattice/scripting/game").CommandInvocation} source */
 async function verifyGameplay(source) {
     try {
         const gameplay = Game.gameplay()
@@ -692,9 +692,9 @@ async function verifyGameplay(source) {
             const document = items.slot(actor, 8)
             const text = {"javet_content_test:document_title": "Script document", "javet_content_test:document_banner": "test"}
             await operation(done => document.set("javet_content_test:document", 1, done))
-            check(await operation(done => document.setComponent("kasuga_lib:document_components", text, done)),
+            check(await operation(done => document.setComponent("lattice:document_components", text, done)),
                 "Script document component was rejected")
-            const savedText = await operation(done => document.component("kasuga_lib:document_components", done))
+            const savedText = await operation(done => document.component("lattice:document_components", done))
             check(savedText["javet_content_test:document_title"] === text["javet_content_test:document_title"]
                 && savedText["javet_content_test:document_banner"] === text["javet_content_test:document_banner"],
             "Document values did not round-trip through the persistent codec")
@@ -733,7 +733,7 @@ async function verifyGameplay(source) {
         }
         const alias = await operation(done => commands.tree("ksg_options_alias", 1, done))
         check(alias.nodes.length === 0, "Console can see a player-only command")
-        /** @type {import("../../../../../../../modules/scripting/src/main/resources/assets/kasuga_lib/scripting/game").CommandTree} */
+        /** @type {import("../../../../../../../modules/scripting/src/main/resources/assets/lattice/scripting/game").CommandTree} */
         const timeTree = await operation(done => commands.tree("time", 64, done))
         check(timeTree.nodes.some(node => node.path.join(" ") === "time query daytime" && node.executable),
             "Command tree missed the native time command")
@@ -825,8 +825,8 @@ async function verifyGameplay(source) {
 }
 
 /**
- * @param {import("../../../../../../../modules/scripting/src/main/resources/assets/kasuga_lib/scripting/game").ScriptCreate} create
- * @param {import("../../../../../../../modules/scripting/src/main/resources/assets/kasuga_lib/scripting/game").ScriptBlock} origin
+ * @param {import("../../../../../../../modules/scripting/src/main/resources/assets/lattice/scripting/game").ScriptCreate} create
+ * @param {import("../../../../../../../modules/scripting/src/main/resources/assets/lattice/scripting/game").ScriptBlock} origin
  * @param {string} player
  */
 async function verifyCreate(create, origin, player) {
@@ -848,7 +848,7 @@ async function verifyCreate(create, origin, player) {
     const alignment = await operation(done => track.align(1, 0, 0, done))
     check(alignment?.material === "create:andesite" && alignment.axis?.length === 3, "Create track geometry was not available")
     check(await operation(done => track.connect(end.x(), end.y(), end.z(), player, true, done)), "Native curve placement failed")
-    /** @type {{source: import("../../../../../../../modules/scripting/src/main/resources/assets/kasuga_lib/scripting/game").ScriptCreateTrack, target: readonly [number, number, number]} | undefined} */
+    /** @type {{source: import("../../../../../../../modules/scripting/src/main/resources/assets/lattice/scripting/game").ScriptCreateTrack, target: readonly [number, number, number]} | undefined} */
     let curve
     for (let dx = 0; dx <= 8 && curve === undefined; dx++) {
         const source = create.trackAt(dimension, x + dx, y, z)
@@ -906,7 +906,7 @@ async function verifyDimensions() {
         check(await operation(done => block.set("minecraft:diamond_block", done)), "Could not write to the test dimension")
         check(await operation(done => worlds.unload(id, done)), "Could not unload the test dimension")
         check(!(await operation(done => worlds.unload(id, done))), "Unloading the absent dimension reported a transition")
-        /** @type {readonly import("../../../../../../../modules/scripting/src/main/resources/assets/kasuga_lib/scripting/game").WorldSnapshot[]} */
+        /** @type {readonly import("../../../../../../../modules/scripting/src/main/resources/assets/lattice/scripting/game").WorldSnapshot[]} */
         const loaded = await operation(done => worlds.list(done))
         check(!loaded.some(snapshot => snapshot.dimension === id),
             "The unloaded dimension is still present in the server")
@@ -931,7 +931,7 @@ async function verifyDimensions() {
     }
 }
 
-/** @param {import("../../../../../../../modules/scripting/src/main/resources/assets/kasuga_lib/scripting/game").CommandInvocation} source */
+/** @param {import("../../../../../../../modules/scripting/src/main/resources/assets/lattice/scripting/game").CommandInvocation} source */
 async function verifyNativeEntityTypes(source) {
     try {
         const {dimension, player} = source
@@ -944,7 +944,7 @@ async function verifyNativeEntityTypes(source) {
         const seat = entities.get(dimension, prop.entity)
         const rider = entities.get(dimension, passenger.entity)
         check(await operation(done => rider.mount(seat, done)), "Script prop refused a native rider")
-        /** @type {import("../../../../../../../modules/scripting/src/main/resources/assets/kasuga_lib/scripting/game").EntityRiding} */
+        /** @type {import("../../../../../../../modules/scripting/src/main/resources/assets/lattice/scripting/game").EntityRiding} */
         const riding = await operation(done => seat.riding(done))
         check(riding.passengers.some(occupant => occupant.entity === passenger.entity),
             "Script prop did not accept a native rider")
@@ -952,7 +952,7 @@ async function verifyNativeEntityTypes(source) {
         await operation(done => seat.discard(done))
 
         const type = "javet_content_test:probe_bolt"
-        /** @type {Promise<import("../../../../../../../modules/scripting/src/main/resources/assets/kasuga_lib/scripting/game").ProjectileImpactEvent>} */
+        /** @type {Promise<import("../../../../../../../modules/scripting/src/main/resources/assets/lattice/scripting/game").ProjectileImpactEvent>} */
         const detected = new Promise(resolve => {
             const token = events.on("entity.projectile_impact", type, event => {
                 events.off(token)
@@ -967,7 +967,7 @@ async function verifyNativeEntityTypes(source) {
 
         /** @type {number} */
         let interception = 0
-        /** @type {Promise<import("../../../../../../../modules/scripting/src/main/resources/assets/kasuga_lib/scripting/game").ProjectileImpactEvent>} */
+        /** @type {Promise<import("../../../../../../../modules/scripting/src/main/resources/assets/lattice/scripting/game").ProjectileImpactEvent>} */
         const taken = new Promise(resolve => {
             interception = events.intercept("entity.projectile_impact", type, resolve)
         })

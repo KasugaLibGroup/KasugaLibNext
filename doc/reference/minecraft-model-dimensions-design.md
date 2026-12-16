@@ -1,7 +1,7 @@
 # 3D 模型方块尺寸接口设计
 
 状态：Implemented
-目标：KasugaLibNext `master`
+目标：Lattice `master`
 关联实现：KuaYue PR #14
 
 ## 结论

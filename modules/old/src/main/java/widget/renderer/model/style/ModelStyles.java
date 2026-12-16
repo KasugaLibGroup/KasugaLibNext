@@ -1,4 +1,4 @@
-package lib.kasuga.widget.renderer.model.style;
+package cn.kycraft.lattice.widget.renderer.model.style;
 
 public class ModelStyles {
     public static RotationStyle ROTATION = new RotationStyle();

@@ -10,9 +10,9 @@ import sys
 
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_OUTPUT = ROOT / "modules/modelling/src/contentTesting/resources/assets/kasuga_demo/sounds/cobalt/instant_blue.ogg"
-TRACK = ROOT / "modules/modelling/src/contentTesting/resources/assets/kasuga_demo/cobalt_blue/track.json"
-RESOURCE_NAME = "kasuga_demo:sounds/cobalt/instant_blue.ogg"
+DEFAULT_OUTPUT = ROOT / "modules/modelling/src/contentTesting/resources/assets/lattice_demo/sounds/cobalt/instant_blue.ogg"
+TRACK = ROOT / "modules/modelling/src/contentTesting/resources/assets/lattice_demo/cobalt_blue/track.json"
+RESOURCE_NAME = "lattice_demo:sounds/cobalt/instant_blue.ogg"
 
 
 def run(*command):

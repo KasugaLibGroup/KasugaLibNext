@@ -45,16 +45,16 @@ world.step(dt, RigidBodyWorld.KinematicDriver.none());
 绘制，地形碰撞复用布娃娃的增量方块环境，并通过 kinematic AABB proxy 与本地玩家交互。
 完整 API 与客户端/服务端边界见 [physics.md](physics.md)。命令入口：
 
-- `/kasuga_physics block [1-32]`：在视线前方生成物理方块。
-- `/kasuga_physics status` / `clear`：查看或清除全部物理方块。
+- `/lattice_physics block [1-32]`：在视线前方生成物理方块。
+- `/lattice_physics status` / `clear`：查看或清除全部物理方块。
 
 上限 `MAX_PROPS = 256`；掉出世界底部的方块自动回收，切换维度时整体清空。
 
 ## 调试命令
 
-- `/kasuga_ragdoll deploy`：使用内置演示模型在脚下前方部署布娃娃。
-- `/kasuga_ragdoll deploy <model资源位置>`：读取模型 manifest，部署任意已发布且声明了 ragdoll 的 glTF。
-- `/kasuga_ragdoll list`、`remove all`：查看与卸载部署。
+- `/lattice_ragdoll deploy`：使用内置演示模型在脚下前方部署布娃娃。
+- `/lattice_ragdoll deploy <model资源位置>`：读取模型 manifest，部署任意已发布且声明了 ragdoll 的 glTF。
+- `/lattice_ragdoll list`、`remove all`：查看与卸载部署。
 
 生命周期：维度切换/退出世界时自动清理全部部署并释放鼠标拖拽；
 方块碰撞环境的失效通知由 core 的 `ClientBlockUpdateHooks`
@@ -66,9 +66,9 @@ world.step(dt, RigidBodyWorld.KinematicDriver.none());
 - Box3D 固定在官方 `main` 提交 `336263320469e5e9febfe18697ab562488f7e97a`，
   源码位于 `modules/modelling/src/main/native/box3d`；许可证见
   `modules/modelling/THIRD_PARTY_NOTICES.md`。
-- CMake 将 Box3D 静态链接进 `kasuga_box3d` JNI 库；Gradle 把当前平台产物放入
+- CMake 将 Box3D 静态链接进 `lattice_box3d` JNI 库；Gradle 把当前平台产物放入
   `native/<os>-<arch>/`，运行时从 jar 解压并加载。CI 在 Linux x86-64、Windows x86-64、
-  macOS ARM64 上分别构建和测试，再合并为 `kasuga-modelling-universal` 通用 jar。
+  macOS ARM64 上分别构建和测试，再合并为 `lattice-modelling-universal` 通用 jar。
 - Box3D 独占积分、broad phase、窄相位、接触、CCD、休眠和关节求解；Java 不包含备用求解器。
 - PMX 球、盒、胶囊直接映射为 Box3D shape。PMX 六轴关节映射为 spherical joint；
   旋转范围近似为 cone/twist，三轴平移范围当前收紧为固定锚点。
@@ -79,9 +79,9 @@ world.step(dt, RigidBodyWorld.KinematicDriver.none());
 
 Minecraft 侧可用 `MinecraftRagdollConfig.load(resourceManager, location)` 从资源包读取配置，
 再调用 `config.attach(instance, levelSupplier)`。内置示例位于
-`assets/kasuga_lib/ragdolls/test_mmd.json`，资源包可以覆盖它或提供新的资源位置。
+`assets/lattice/ragdolls/test_mmd.json`，资源包可以覆盖它或提供新的资源位置。
 当前内置渲染演示改用 `test3.mmd.zip` 中的 `TDA Bunny Miku 2.0.pmx`，其主体刚体映射位于
-`assets/kasuga_lib/ragdolls/tda_bunny_miku.json`。不同 PMX 的刚体索引不可复用。
+`assets/lattice/ragdolls/tda_bunny_miku.json`。不同 PMX 的刚体索引不可复用。
 
 模型尺寸由压缩包旁边的 `.mmd.json` 控制。例如 `test2.mmd.zip` 对应
 `test2.mmd.json`：
@@ -170,10 +170,10 @@ profile 人形拾取使用按骨骼生成的胶囊；无 profile 的兼容模式
 
 ```java
 var request = new MinecraftRagdollDeployments.Request(
-        ResourceLocation.fromNamespaceAndPath("kasuga_lib", "models/pmx/test3.mmd.zip"),
+        ResourceLocation.fromNamespaceAndPath("lattice", "models/pmx/test3.mmd.zip"),
         "TDA Bunny Miku 2.0.pmx",
         ResourceLocation.fromNamespaceAndPath("example", "ragdoll/1"),
-        ResourceLocation.fromNamespaceAndPath("kasuga_lib", "ragdolls/tda_bunny_miku.json"),
+        ResourceLocation.fromNamespaceAndPath("lattice", "ragdolls/tda_bunny_miku.json"),
         new Transform().translate(x, y, z),
         true
 );

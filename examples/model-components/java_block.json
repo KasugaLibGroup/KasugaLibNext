@@ -27,7 +27,7 @@
       }
     }
   ],
-  "kasuga_lib": {
+  "lattice": {
     "version": 1,
     "bones": [
       {
@@ -123,7 +123,7 @@
             "effector_role": "tip",
             "target_id": "goal_target",
             "solver": {
-              "algorithm": "kasuga:dls",
+              "algorithm": "lattice:dls",
               "iterations": 32,
               "damping": 0.05,
               "max_translation_step": 4,

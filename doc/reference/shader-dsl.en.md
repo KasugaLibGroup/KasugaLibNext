@@ -30,7 +30,7 @@
 
 ## GraalJS Scripting
 
-The optional `:modules:shader-graal` module provides `lib.kasuga.shader.graal.GraalShaderCompiler`. It uses GraalJS Community 24.1.2 on Java 21 to call the Java DSL directly and return the same `ShaderProgram` type. The module declares its Graal Maven dependencies; the main library does not include it automatically.
+The optional `:modules:shader-graal` module provides `cn.kycraft.lattice.shader.graal.GraalShaderCompiler`. It uses GraalJS Community 24.1.2 on Java 21 to call the Java DSL directly and return the same `ShaderProgram` type. The module declares its Graal Maven dependencies; the main library does not include it automatically.
 
 ```groovy
 dependencies {
@@ -55,8 +55,8 @@ Shader.fullscreen("example:script_tint", shader => {
 The host reads a UTF-8 file or supplies a diagnostic name and source text:
 
 ```java
-import lib.kasuga.shader.ShaderProgram;
-import lib.kasuga.shader.graal.GraalShaderCompiler;
+import cn.kycraft.lattice.shader.ShaderProgram;
+import cn.kycraft.lattice.shader.graal.GraalShaderCompiler;
 import java.nio.file.Path;
 
 GraalShaderCompiler compiler = new GraalShaderCompiler();
@@ -68,7 +68,7 @@ Pass `program` to `RenderShaderDescriptor.generated(program)` for registration, 
 
 | Script global | Java type |
 | --- | --- |
-| `Shader` | `lib.kasuga.shader.ShaderProgram`, including `fullscreen` / `graphics` |
+| `Shader` | `cn.kycraft.lattice.shader.ShaderProgram`, including `fullscreen` / `graphics` |
 | `ShaderParameter` | Parameter factories and builder |
 | `ShaderParameterType` | Parameter type enum |
 | `ShaderStructType` | Named struct builder |
@@ -115,9 +115,9 @@ The real-client regression compiles the original `screen-tint.js` once and insta
 
 ```sh
 ./gradlew :modules:modelling:runClientHeadless \
-  -PkasugaTestGraalShader=true \
-  -PkasugaClientDirectory=/absolute/path/to/isolated-client \
-  -PkasugaQuickPlayWorld=existing-test-world
+  -PlatticeTestGraalShader=true \
+  -PlatticeClientDirectory=/absolute/path/to/isolated-client \
+  -PlatticeQuickPlayWorld=existing-test-world
 ```
 
 The test dispatches real mouse click, drag, and release events through `ShaderParameterScreen`, adjusts RGB, and clicks reset. It checks GPU pixels from the world and a translucent probe, parameter values, uploaded uniforms, program ID, and generation. Success logs `GRAAL_SHADER_CLIENT_SMOKE_PASS` and exits. Check `passed` in `debug/graal-shader/report.json`: a normal client shutdown after a failed assertion can still make Gradle report success. This directory also contains the three generated resources and PNGs for the default, neutral, blue, reset, and parameter-editor states. The opt-in flag adds Graal to that development run only, without a modelling main-library dependency.
@@ -178,7 +178,7 @@ handle.parameters().setFloat(EXPOSURE, 1.35f);
 handle.parameters().set(TINT, 1.0, 0.55, 0.2);
 ```
 
-When a fullscreen method receives a handle, Kasuga uploads the default parameter block before the draw. The applicable methods are `PostProcessContext.fullscreen(...)` and `PostProcessGraphContext.fullscreen(...)`. Kasuga cannot infer a registration from a direct `ShaderInstance`. Use `.parameters(block)` to bind a parameter block. Use `handle.createParameterBlock()` for each independent configuration of one shader.
+When a fullscreen method receives a handle, Lattice uploads the default parameter block before the draw. The applicable methods are `PostProcessContext.fullscreen(...)` and `PostProcessGraphContext.fullscreen(...)`. Lattice cannot infer a registration from a direct `ShaderInstance`. Use `.parameters(block)` to bind a parameter block. Use `handle.createParameterBlock()` for each independent configuration of one shader.
 
 The current `ShaderParameterType` values include float, integer, boolean, vec2, vec3, vec4, RGB color, and RGBA color. `ShaderParameterType` also includes mat2, mat3, and mat4. The range applies to all components. Boolean parameters always use `[0, 1]`.
 
@@ -186,23 +186,23 @@ For floating-point parameters, values and range endpoints are compared after rou
 
 To open the parameter panel:
 
-1. Enter `/kasuga_effects` in the client.
+1. Enter `/lattice_effects` in the client.
 2. Select `Parameters`.
 
 The schema generates the parameter panel. The panel is not specific to one effect. The panel shows each shader that exposes parameters. A boolean parameter uses a switch. Other parameter types use component sliders.
 
 Vectors, colors, and matrices use the applicable component names. A parameter change applies during the next draw. The change does not regenerate or recompile the shader.
 
-Kasuga saves the default parameter blocks asynchronously in `config/kasuga_lib/shader-parameters.json`. After a client restart, Kasuga restores values by shader ID and parameter name. An independent block from `createParameterBlock()` contains effect-instance state. Kasuga does not store this block in the global configuration.
+Lattice saves the default parameter blocks asynchronously in `config/lattice/shader-parameters.json`. After a client restart, Lattice restores values by shader ID and parameter name. An independent block from `createParameterBlock()` contains effect-instance state. Lattice does not store this block in the global configuration.
 
 The configuration stores only values that override schema defaults. A reset permits a later schema default to apply. Use `isDefault(name)` and `hasOverrides()` to examine the current state.
 
 The following client commands examine, change, and reset exposed shader parameters. Use a command when a slider cannot set a large integer accurately. Also use a command to enter a complete vector or matrix:
 
 ```text
-/kasuga_effects parameter list <shader-id>
-/kasuga_effects parameter set <shader-id> <name> <value...>
-/kasuga_effects parameter reset <shader-id> <name>
+/lattice_effects parameter list <shader-id>
+/lattice_effects parameter set <shader-id> <name> <value...>
+/lattice_effects parameter reset <shader-id> <name>
 ```
 
 Spaces or commas separate vector and matrix components. The built-in black-hole example exposes `LensingScale`, `DiskBrightness`, and `ChromaticScale`. The screen, time, and per-effect packed uniforms stay internal.
@@ -500,13 +500,13 @@ The typed API does not currently supply user functions, struct uniforms, struct 
 
 ```groovy
 plugins {
-    id 'builder.kasuga.shader'
+    id 'builder.lattice.shader'
 }
 ```
 
-- The `builder.kasuga.shader` plugin creates the `shader` source set. The plugin reads `src/shader/java` and `src/shader/resources`. The plugin also adds the shader DSL dependency.
+- The `builder.lattice.shader` plugin creates the `shader` source set. The plugin reads `src/shader/java` and `src/shader/resources`. The plugin also adds the shader DSL dependency.
 
-- `generateKasugaShaders` runs before `processResources`. The task first clears the generated-output directory. The task then runs the shader providers.
+- `generateLatticeShaders` runs before `processResources`. The task first clears the generated-output directory. The task then runs the shader providers.
 
 - A provider must be a non-abstract public class that implements `ShaderProgramProvider`. The provider must have a public no-argument constructor. The generation task fails if the provider does not meet these conditions.
 

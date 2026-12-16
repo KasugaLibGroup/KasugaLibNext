@@ -1,13 +1,13 @@
 # 数据驱动注册期 API（JsonTreeBuilder、索引与内容分派）
 
-> 本篇是 reference（查阅用）。对象是 KasugaLibNext data-driven 的 Java API：类、方法、签名、调用时机与失败行为。
+> 本篇是 reference（查阅用）。对象是 Lattice data-driven 的 Java API：类、方法、签名、调用时机与失败行为。
 > 适用版本：Minecraft 1.21.1 / NeoForge 21.1.203 / Parchment 2024.11.17 / Java 21。文中签名与行号对应当前工作树（`modules/data-driven`、`modules/core` 与 `modules/modelling`），覆盖 v2 多来源构建管线（`DataDrivenRegistrationProviders`、`ContentSourceFactory.snapshot`、`DataDrivenBuildPipeline`）与兼容单 mod 入口（`JsonTreeBuilder`）。
 > 边界：JSON 字段写哪个键、什么类型、是否必填，归 [schema.md](schema.md)；上手教程归 [intro.md](../../guides/data-driven/intro.md)，内容作者与扩展作者的步骤归 [guide-content.md](../../guides/data-driven/guide-content.md) / [guide-extension.md](../../guides/data-driven/guide-extension.md)。
 > 术语：**域（domain）** 指索引清单里的两个数组 `on_register`（注册域）与 `on_reload`（重载域）；**桶（bucket）** 指旧入口与 reload 域的诊断列表（mod 维按 mod id，源键维 `RELOAD_DATA[<命名空间>]`），而 v2 多来源构建管线产生结构化 `BuildDiagnostic`（不写入 `Diagnostics`）。
 
 ## 1. 模块与包结构
 
-代码根：`modules/data-driven/src/main/java/lib/kasuga/registration/data_driven/`。
+代码根：`modules/data-driven/src/main/java/cn/kycraft/lattice/registration/data_driven/`。
 
 ```text
 data_driven/
@@ -27,7 +27,7 @@ data_driven/
 │   └── EffectiveId.java                  # id 归一化（of / ofLegacy）
 ├── diagnostics/
 │   ├── Diagnostics.java                  # 诊断门面（mod 维 + 域/源键维）
-│   └── DataDiagnosticsCommands.java      # /kasuga_data errors [mod]
+│   └── DataDiagnosticsCommands.java      # /lattice_data errors [mod]
 ├── handler/
 │   ├── MetaTypeHandler.java              # 标记基类
 │   ├── RegistryGroupDef.java / RegistryGroupHandler.java    # registry_groups，PHASE_GROUPS
@@ -77,9 +77,9 @@ data_driven/
 
 相关外部模块：
 
-- `modules/core/src/main/java/lib/kasuga/core/resource/`：`ResourceSource`、`ResourceSnapshot`、`FixedResourceSource`、`ResourceSources`、`ResourceSourceDescriptor`、`InputPolicy`、`StrictResourceJson`、`ApprovedResourcePacks`、`MappedPackResources`；以及 `lib.kasuga.registration.RegistryGroup`（`dispatchWhen`）、`lib.kasuga.registration.factory.FactoryRegistry`。
-- `modules/modelling/src/main/java/lib/kasuga/rendering/models/mc/dynamic/fsm/`：`FsmReloadHandler`、`FsmClipsReloadHandler`、`FsmReloadHandlerRegistrar`、`FsmBlockEntityFactories`、`StateMachineDefinitionLoader`、`AnimationClipLoader`。
-- `modules/modelling/src/main/java/lib/kasuga/rendering/models/mc/proxies/`：`ProxyModelBlockFactories`（`proxy_model` / `proxy_model_be`）、`ProxyModelBlock`、`ProxyModelBlockEntity`、`ProxyModelSelection`、`CompiledModelGroup`、`CompiledModelPart`、`ProxyCommands`（`/kasuga_proxy list`）。
+- `modules/core/src/main/java/cn/kycraft/lattice/core/resource/`：`ResourceSource`、`ResourceSnapshot`、`FixedResourceSource`、`ResourceSources`、`ResourceSourceDescriptor`、`InputPolicy`、`StrictResourceJson`、`ApprovedResourcePacks`、`MappedPackResources`；以及 `cn.kycraft.lattice.registration.RegistryGroup`（`dispatchWhen`）、`cn.kycraft.lattice.registration.factory.FactoryRegistry`。
+- `modules/modelling/src/main/java/cn/kycraft/lattice/rendering/models/mc/dynamic/fsm/`：`FsmReloadHandler`、`FsmClipsReloadHandler`、`FsmReloadHandlerRegistrar`、`FsmBlockEntityFactories`、`StateMachineDefinitionLoader`、`AnimationClipLoader`。
+- `modules/modelling/src/main/java/cn/kycraft/lattice/rendering/models/mc/proxies/`：`ProxyModelBlockFactories`（`proxy_model` / `proxy_model_be`）、`ProxyModelBlock`、`ProxyModelBlockEntity`、`ProxyModelSelection`、`CompiledModelGroup`、`CompiledModelPart`、`ProxyCommands`（`/lattice_proxy list`）。
 
 依赖方向：`modelling → data-driven → core`。`data-driven` 不依赖 `modelling`。
 
@@ -101,7 +101,7 @@ public static JsonRegistryGroup buildForMod(String modId)   // JsonTreeBuilder.j
 
 1. `ensureHandlersRegistered()`（`:57`），幂等，注册 `DataDrivenBlockFactory` 与四个内置 `TypeHandler` 一次。
 2. `clearLoadingErrors(modId)`（`:69`），只清该 mod 的桶。
-3. 定位索引目录 `data/<modId>/kasuga_lib/data_driven/`（`findIndexDir`，`:797`）。
+3. 定位索引目录 `data/<modId>/lattice/data_driven/`（`findIndexDir`，`:797`）。
 4. 逐个读取索引清单（`listIndexFiles` 扫目录，`readIndexManifest` 解析），再聚合（`resolveIndexManifests`）。
 5. 只解析 `on_register` 指向的内容文件；`on_reload` 这一段在这里被识别、校验，但不解析（`:106-117`）。
 6. 在任何 apply 副作用之前解决重复 id（`:125`）。
@@ -148,7 +148,7 @@ public static Map<String, JsonRegistryGroup> buildAll()   // JsonTreeBuilder.jav
 
 ## 3. 索引 API
 
-索引目录：`data/<modId>/kasuga_lib/data_driven/`。目录下每个 `.json` 都是一份清单，清单只声明内容文件路径，不声明类型。
+索引目录：`data/<modId>/lattice/data_driven/`。目录下每个 `.json` 都是一份清单，清单只声明内容文件路径，不声明类型。
 
 ### 3.1 IndexManifest
 
@@ -241,7 +241,7 @@ public static String[] indexDirectorySegments(String modId)       // JsonTreeBui
 
 `validateSourcePath`：内容文件路径校验。返回 `null` 表示合法，否则返回人类可读原因。规则：非空、无前导 `/`、以 `.json` 结尾、无空段、无 `.`/`..` 段。路径相对 `data/<mod>/` 解析。纯函数，无 NeoForge 依赖。
 
-`indexDirectorySegments`：返回索引目录相对 mod 文件根的段数组，固定为 `{"data", modId, "kasuga_lib", "data_driven"}`。每次调用返回**新数组**。`ReloadOrchestrator.indexResourcePath` 会退掉前两段，得到包栈路径 `kasuga_lib/data_driven`。
+`indexDirectorySegments`：返回索引目录相对 mod 文件根的段数组，固定为 `{"data", modId, "lattice", "data_driven"}`。每次调用返回**新数组**。`ReloadOrchestrator.indexResourcePath` 会退掉前两段，得到包栈路径 `lattice/data_driven`。
 
 ## 4. 内容分派与 apply
 
@@ -386,12 +386,12 @@ public static final class Attachment implements AutoCloseable {
 
 v2 生产接线把物理读取与注册视图拆分为两层（源码分属 `modules/core` 与 `modules/data-driven`）：
 
-1. **平台捕获层（`modules/core` `lib.kasuga.core.resource.source`）**：
+1. **平台捕获层（`modules/core` `cn.kycraft.lattice.core.resource.source`）**：
    - `ResourceSourceDescriptor(String ownerId, String sourceId, String rootId, int rank, Origin origin)`（`ResourceSourceDescriptor.java:6-16`）：唯一平台身份。`ownerId` / `sourceId` / `rootId` 均须符合平台 ID 规则（`ResourcePaths.id`，不含冒号），`rank >= 0`，`origin` 为 `EXTERNAL` / `MC_MANAGED` / `DERIVED`。
    - `ResourceSource`（`ResourceSource.java:5-9`）：通过 `ResourceSources.mod` / `directory` / `readOnlyDirectory` / `archive` / `vfs` 创建；`ResourceSources.fixed(descriptor, source, policy)`（`ResourceSources.java:94-118`）立即捕获一份不可变 `baseline` 并关闭底层 `liveSource`，返回 `FixedResourceSource`，之后每次 `capture()` 返回互相独立的 `ResourceSnapshot`，避免原目录在启动过程中被修改。
    - `ResourceSnapshot`（`ResourceSnapshot.java:17-187`）：不可变捕获字节（不超过 `InputPolicy.memoryThresholdBytes` 存内存，更大文件写私有临时 spool 文件）；`open()` / `lease()` 引用计数保证已打开流在 `snapshot.close()` 后仍可读完，但关闭后不能新建 lease（`STALE_REFERENCE`）。
    - `InputPolicy.DEFAULT`（`InputPolicy.java:6`）：单 JSON 文件 8 MiB、单文件 256 MiB、单 snapshot 总量 1 GiB、最多 50,000 文件、JSON 最大深度 64、内存阈值 1 MiB。
-2. **注册视图层（`modules/data-driven` `lib.kasuga.registration.data_driven.source`）**：由 `ContentSource` 将单个已捕获 root 暴露给 `DataDrivenBuildPipeline`。
+2. **注册视图层（`modules/data-driven` `cn.kycraft.lattice.registration.data_driven.source`）**：由 `ContentSource` 将单个已捕获 root 暴露给 `DataDrivenBuildPipeline`。
 
 ### 17.2 ContentSource 与辅助值类型
 
@@ -403,7 +403,7 @@ public interface ContentSource extends AutoCloseable {
     Optional<InputStream> open(LogicalPath path) throws IOException;  // :24
     boolean exists(LogicalPath path);                             // :26
     List<LocatedFile> files();                                    // :31 按逻辑路径排序的不可变列表
-    default List<LocatedFile> indexes()                           // :37 data/<ns>/kasuga_lib/data_driven/*.json
+    default List<LocatedFile> indexes()                           // :37 data/<ns>/lattice/data_driven/*.json
     default InputStream requireOpen(LogicalPath path) throws IOException; // :44 缺失抛 NOT_FOUND
     @Override default void close() throws IOException
 }
@@ -443,7 +443,7 @@ public interface ContentSource extends AutoCloseable {
   - 不允许重复 `logicalPath`（`:43-47`）；
   - 按 `path` 升序排列并保留 `uri`、`revision`、`tags`、`size`。
 - **`declaredIndexes` 语义**（`:40, 121-129`）：
-  - 传入 `null`：沿用 `ContentSource.super.indexes()`，自动发现所有 `data/<declared-ns>/kasuga_lib/data_driven/*.json`；
+  - 传入 `null`：沿用 `ContentSource.super.indexes()`，自动发现所有 `data/<declared-ns>/lattice/data_driven/*.json`；
   - 传入具体路径集合：只保留路径在 `declaredIndexes` 中的文件作为 `indexes()` 返回值（传空集即零 manifest 的纯资源 root）。注意它**不裁剪** `files()` 或 `open()`，宿主须在构建前自行核对声明的索引路径真实存在于快照中。
 - **所有权与关闭语义**：`SnapshotContentSource` 接管传入 `ResourceSnapshot` 的所有权，调用 `close()` 时调用 `snapshot.close()`（`:132-137`）。关闭后访问 `open`、`exists`、`files` 抛 `IllegalStateException`（`:139-144`）。注意：**不要把同一份 `ResourceSnapshot` 交给多个 `SnapshotContentSource` 或消费者**；需要共享同一捕获字节时，应从 `FixedResourceSource` 多次 `capture()`。
 
@@ -602,10 +602,10 @@ public static List<BuildFinalizer> finalizersFor(String hostModId)              
 |---|---|---|
 | 触发接入 | `JsonTreeIntegration` 回退 `buildForMod(modId)` | `DataDrivenRegistrationProviders.install(modId, provider)` |
 | 来源与快照 | 直接扫当前 mod JAR 文件 | `ResourceSources.fixed` → `ResourceSnapshot` → `ContentSourceFactory.snapshot` |
-| 索引筛选 | 全量扫描 `data/<mod>/kasuga_lib/data_driven/*.json` | 默认同左，或通过 `declaredIndexes` 精确指定（Scene indexing） |
+| 索引筛选 | 全量扫描 `data/<mod>/lattice/data_driven/*.json` | 默认同左，或通过 `declaredIndexes` 精确指定（Scene indexing） |
 | JSON 解码 | Gson 宽容解析 | `BuildOptions.STRICT` 使用 `StrictResourceJson`（拒绝重复键/注释/尾逗号/畸形 UTF-8） |
 | `minecraft:` ID | `EffectiveId.ofLegacy` 重写为 `<hostModId>:path` | `STRICT` 使用 `EffectiveId.of` 保留 `minecraft:`，且拒绝裸 ID |
-| 诊断出口 | `JsonTreeBuilder.getLoadingErrors` / `Diagnostics` / `/kasuga_data errors` | `PreparedContent.diagnostics()` / `BuildResult.diagnostics()`（`BuildDiagnostic`） |
+| 诊断出口 | `JsonTreeBuilder.getLoadingErrors` / `Diagnostics` / `/lattice_data errors` | `PreparedContent.diagnostics()` / `BuildResult.diagnostics()`（`BuildDiagnostic`） |
 
 
 > 数据驱动专题其它页：[注册期 API](api-registration.md) · [扩展 API](api-extension.md) · [诊断 API](api-diagnostics.md) · [重载 API](api-reload.md) · [专题索引](README.md)

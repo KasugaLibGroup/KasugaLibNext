@@ -1,10 +1,10 @@
 # Nebula Warp Flight Demo
 
-Nebula is a full rendering demo in `contentTesting`: an OBJ starship flies through a volumetric nebula, passing through charging, jump, warp, and exit stages while the camera gradually pulls back from a close-up to a wide shot. It demonstrates how Kasuga's post-processing graph, managed MRT, OBJ/MTL loading, GPU resources, shader parameters, and a shared animation clock work together. It is not shipped in the release library JAR.
+Nebula is a full rendering demo in `contentTesting`: an OBJ starship flies through a volumetric nebula, passing through charging, jump, warp, and exit stages while the camera gradually pulls back from a close-up to a wide shot. It demonstrates how Lattice's post-processing graph, managed MRT, OBJ/MTL loading, GPU resources, shader parameters, and a shared animation clock work together. It is not shipped in the release library JAR.
 
 ## Running and Recording
 
-**Homecoming** runs for 100 seconds. Start or replay it with `/kasuga_nebula cinematic` in a private singleplayer development world. Use `/kasuga_nebula` for ordinary flight. The cinematic controls the jump timing. The station, Enterprise and Shuttle Seven share a clock, depth buffer and nebula lighting across the entire Minecraft sequence.
+**Homecoming** runs for 100 seconds. Start or replay it with `/lattice_nebula cinematic` in a private singleplayer development world. Use `/lattice_nebula` for ordinary flight. The cinematic controls the jump timing. The station, Enterprise and Shuttle Seven share a clock, depth buffer and nebula lighting across the entire Minecraft sequence.
 
 | Seconds | Action |
 | --- | --- |
@@ -39,7 +39,7 @@ One metre corresponds to one Minecraft block in the film. `NebulaCinematic` uses
 
 A maintenance page opens the film, followed by a tug and its dispatcher. Two channel tones at 8.48 s lead into Seven's clearance at 9.12 s. Six synthesized English voices share ten cues, with matching English and Chinese subtitles. A 19 Hz high-pass filter removes near-DC energy. Rolling off the side signal below 77 Hz keeps the deep bass centred. Impulse and warp have separate bass envelopes, with a brief dip just before the jump.
 
-Playback and recording use the [bundled 48 kHz stereo mix](../../modules/modelling/src/contentTesting/resources/assets/kasuga_demo/sounds/nebula/homecoming.ogg). The client stops playback on restart or exit. To replace the export soundtrack, pass `--audio-master /path/to/mix.wav` with a mix aligned to time zero that covers the entire recording.
+Playback and recording use the [bundled 48 kHz stereo mix](../../modules/modelling/src/contentTesting/resources/assets/lattice_demo/sounds/nebula/homecoming.ogg). The client stops playback on restart or exit. To replace the export soundtrack, pass `--audio-master /path/to/mix.wav` with a mix aligned to time zero that covers the entire recording.
 
 Use JDK 21 and Python 3. The recorder also needs `ffmpeg` and `ffprobe` on `PATH`. Install `nbtlib==2.0.4` only for the copied-world workflow below.
 
@@ -53,10 +53,10 @@ Without `--fresh-world`, the script copies the selected save into the isolated c
 
 | Input / Command | Behavior |
 | --- | --- |
-| `/kasuga_nebula` | Start or restart the showcase |
-| `/kasuga_nebula warp` / `Space` | Enter warp charging during cruise phases that allow manual trigger |
+| `/lattice_nebula` | Start or restart the showcase |
+| `/lattice_nebula warp` / `Space` | Enter warp charging during cruise phases that allow manual trigger |
 | Hold right mouse button + drag | Adjust the follow camera's orbit orientation |
-| `/kasuga_nebula stop` / `Esc` | Stop and restore player state |
+| `/lattice_nebula stop` / `Esc` | Stop and restore player state |
 | `F3+T` | Rebuild shaders, models, and textures through the resource reload chain |
 
 The demo draws no top-left control panel and keeps the lightning discharge frequency at `0.25 Hz` by default. The camera pulls back between 10.5 and 15 seconds; the wide shot uses scene time and does not wrap with the 15-second warp cycle.
@@ -73,7 +73,7 @@ The client records 900 frames to `nebula-sim.mp4`. The simulation clock advances
 
 ## Code and Resource Entry Points
 
-The Java demo lives in `modules/modelling/src/contentTesting/java/test/kasuga/modelling/demo/nebula/`.
+The Java demo lives in `modules/modelling/src/contentTesting/java/test/lattice/modelling/demo/nebula/`.
 
 | Class | Responsibility |
 | --- | --- |
@@ -85,7 +85,7 @@ The Java demo lives in `modules/modelling/src/contentTesting/java/test/kasuga/mo
 | `NebulaFlight` | Starship trajectory, wake, local coordinates, and camera curves |
 | `NebulaRecorder` | Sends fixed-step frames to FFmpeg, saves cinematic stills and reports progress |
 
-Resources are under `modules/modelling/src/contentTesting/resources/assets/kasuga_demo/`: `models/constitution_starship.obj` with matching MTL/PNGs, `shaders/core/nebula_starship.{vert,frag}`, `nebula_volume.{json,vsh,fsh}`, and `shaders/include/`. The OBJ, MTL, textures, and geometry shaders are all loaded via Minecraft's `ResourceManager`, supporting resource pack overrides.
+Resources are under `modules/modelling/src/contentTesting/resources/assets/lattice_demo/`: `models/constitution_starship.obj` with matching MTL/PNGs, `shaders/core/nebula_starship.{vert,frag}`, `nebula_volume.{json,vsh,fsh}`, and `shaders/include/`. The OBJ, MTL, textures, and geometry shaders are all loaded via Minecraft's `ResourceManager`, supporting resource pack overrides.
 
 ## Render Pipeline
 
@@ -116,7 +116,7 @@ flowchart LR
 | color 2 | metallic / roughness / AO / emission |
 | depth | Sampleable depth for integration up to the first hit. |
 
-`NebulaPipeline` declares six managed targets. The camera and core-light views share the same animated vertices. `nebula_march` reads both views and the moving probe through Kasuga color and depth samplers. For Homecoming it writes linear HDR radiance. Two half-float downsampling passes extract the highlights and spread them across progressively wider areas. `nebula_optics.fsh` combines the filtered light, rolls off highlights, applies the display curve once and dithers before output to SDR. Classic flight and debug passes skip both filters and use `copyColor` to present display-mapped frames.
+`NebulaPipeline` declares six managed targets. The camera and core-light views share the same animated vertices. `nebula_march` reads both views and the moving probe through Lattice color and depth samplers. For Homecoming it writes linear HDR radiance. Two half-float downsampling passes extract the highlights and spread them across progressively wider areas. `nebula_optics.fsh` combines the filtered light, rolls off highlights, applies the display curve once and dithers before output to SDR. Classic flight and debug passes skip both filters and use `copyColor` to present display-mapped frames.
 
 `--film-samples 4` doubles the G-buffer width and height and raises the reflective shadow map from 1024² to 2048². Four subpixels resolve depth, material, lighting and volume independently. The linear HDR average feeds the optics passes. Before charging, pixels where all four depth tests miss use one sky ray. From charging through warp, every pixel uses four rays. The default is `--film-samples 1`. The four-sample UHD camera attachments alone use about 886 MiB at 7680 × 4320.
 
@@ -150,7 +150,7 @@ In this demo, `map_Pr` carries a packed data texture. That channel layout is a N
 
 The saucer spans 47% of overall ship length. The nacelles taper from broad shoulders to canted elliptical nozzles. In OBJ coordinates the collector hubs sit at `x=±0.116, y=0.098` and the exhaust origins at `(±0.116, 0.054, -0.560)`. The rotors turn in opposite directions. Charge opens the split covers and extends the pistons. Both the camera and reflective shadow map use the same vertex motion, keeping the hull UVs in the bind pose. The collector refracts the view onto a second winding below the cover. Its moving vanes share the cover's highlight. Rebuild all three meshes and their shared MTL with `python3 scripts/generate-nebula-starship-obj.py`. The generated images stay intact.
 
-The [ten 1254 × 1254 sRGB detail sheets](../../modules/modelling/src/contentTesting/resources/assets/kasuga_demo/models/) cover the hull, maintenance panels, nacelles, berth, radiators, flight deck, bulkheads, conduits and insulation. `GpuTexture2D.png` accepts an optional anisotropy level. The sRGB sheets request 4× filtering, clamped to the device limit, with a trilinear fallback.
+The [ten 1254 × 1254 sRGB detail sheets](../../modules/modelling/src/contentTesting/resources/assets/lattice_demo/models/) cover the hull, maintenance panels, nacelles, berth, radiators, flight deck, bulkheads, conduits and insulation. `GpuTexture2D.png` accepts an optional anisotropy level. The sRGB sheets request 4× filtering, clamped to the device limit, with a trilinear fallback.
 
 | Surface | Mapping |
 | --- | --- |
@@ -163,7 +163,7 @@ Named materials follow the physical geometry. Mip-filtered luminance gradients d
 
 ### Lighting and limits
 
-The six world-aligned lobes use Kasuga's `DiffuseIrradiance` ordering and squared directional weights. Each frame `nebula_irradiance.fsh` samples 96 directions, marching 16 steps for each ray in the lobe's hemisphere. The camera and the probe share the density field and distant dust. `nebula_hull_lighting.glsl` combines GGX and Schlick reflection, 16-tap filtered shadows, one diffuse bounce from the reflective shadow map and near-field depth occlusion. Cinematic mode uses up to 144 volume steps, 48 bounce samples and 32 occlusion samples. Ordinary flight uses 72, 24 and 16 respectively. Shadow taps use receiver-plane bias. Nearby visible emissive windows and guide lights contribute to the contact samples. Off-screen emitters are missing from this estimate. The bay adds four overhead luminaires, a moving soft shadow and screen-space lamp reflections on the deck. This approximates GI. Hidden reflectors and higher bounces are missing. The atmosphere is integrated up to the first surface hit.
+The six world-aligned lobes use Lattice's `DiffuseIrradiance` ordering and squared directional weights. Each frame `nebula_irradiance.fsh` samples 96 directions, marching 16 steps for each ray in the lobe's hemisphere. The camera and the probe share the density field and distant dust. `nebula_hull_lighting.glsl` combines GGX and Schlick reflection, 16-tap filtered shadows, one diffuse bounce from the reflective shadow map and near-field depth occlusion. Cinematic mode uses up to 144 volume steps, 48 bounce samples and 32 occlusion samples. Ordinary flight uses 72, 24 and 16 respectively. Shadow taps use receiver-plane bias. Nearby visible emissive windows and guide lights contribute to the contact samples. Off-screen emitters are missing from this estimate. The bay adds four overhead luminaires, a moving soft shadow and screen-space lamp reflections on the deck. This approximates GI. Hidden reflectors and higher bounces are missing. The atmosphere is integrated up to the first surface hit.
 
 ## Dynamic Data and Parameters
 

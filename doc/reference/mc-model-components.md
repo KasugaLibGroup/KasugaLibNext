@@ -1,20 +1,22 @@
 # Minecraft 模型附加组件 v1
 
-Blockbench 编辑与预览插件由独立仓库 [KasugaLib-BlockBenchPlugin](https://github.com/KasugaLibGroup/KasugaLib-BlockBenchPlugin) 维护；本文描述的数据格式和游戏端加载行为仍由 KasugaLibNext 维护。
+下面的 v1 字段由独立 Blockbench 插件定义，不是 Minecraft 的命名空间。Lattice 资源 ID 使用 `lattice:`，模型扩展字段名保持不变。
 
-在既有模型 JSON 中增加 `kasuga_lib` 对象。该对象不取代原模型结构：原生几何、纹理、层级、显示变换、动画等仍由原 codec 原样输出。删除 `kasuga_lib` 后，得到同一份基础模型；普通读取器不需要理解附加组件即可读取静态几何。具体工具若使用拒绝未知字段的严格校验器，需要单独验证接受情况。
+Blockbench 编辑与预览插件由独立仓库 [Lattice-BlockBenchPlugin](https://github.com/KasugaLibGroup/Lattice-BlockBenchPlugin) 维护；本文描述的数据格式和游戏端加载行为仍由 Lattice 维护。
+
+在既有模型 JSON 中增加 `lattice` 对象。该对象不取代原模型结构：原生几何、纹理、层级、显示变换、动画等仍由原 codec 原样输出。删除 `lattice` 后，得到同一份基础模型；普通读取器不需要理解附加组件即可读取静态几何。具体工具若使用拒绝未知字段的严格校验器，需要单独验证接受情况。
 
 | 模型 | 字段位置 | 骨骼来源 |
 |---|---|---|
-| `.bbmodel` | 根 `kasuga_lib` | 原生大纲组 |
-| Java 方块/物品 JSON | 根 `kasuga_lib` | 扩展 `bones`，原 `elements` 不变 |
-| Bedrock geometry JSON | 每个 `minecraft:geometry[i].kasuga_lib` | 原生 bones + 扩展中的空控制骨骼 |
+| `.bbmodel` | 根 `lattice` | 原生大纲组 |
+| Java 方块/物品 JSON | 根 `lattice` | 扩展 `bones`，原 `elements` 不变 |
+| Bedrock geometry JSON | 每个 `minecraft:geometry[i].lattice` | 原生 bones + 扩展中的空控制骨骼 |
 
 ```json
 {
   "elements": [],
   "textures": {},
-  "kasuga_lib": {
+  "lattice": {
     "version": 1,
     "bones": [],
     "bindings": [],
@@ -35,7 +37,7 @@ Java 的 `bindings` 以最终导出的 `elements` **零基索引**对应骨骼 I
 
 ## IK
 
-IK 作为根级 `kasuga_lib.ik` 保存：`asset` 是与骨骼无关的 IK 定义，`role_bindings` 把角色映射到本次模型的骨骼 ID。在插件的 IK 侧栏新建 IK 资产；插件导出该结构，游戏加载时严格解析并挂到同一骨架。
+IK 作为根级 `lattice.ik` 保存：`asset` 是与骨骼无关的 IK 定义，`role_bindings` 把角色映射到本次模型的骨骼 ID。在插件的 IK 侧栏新建 IK 资产；插件导出该结构，游戏加载时严格解析并挂到同一骨架。
 
 ```json
 "ik": {
@@ -54,7 +56,7 @@ IK 作为根级 `kasuga_lib.ik` 保存：`asset` 是与骨骼无关的 IK 定义
       "effector_role": "tip",
       "target_id": "goal_target",
       "solver": {
-        "algorithm": "kasuga:dls",
+        "algorithm": "lattice:dls",
         "iterations": 32, "damping": 0.05,
         "max_translation_step": 4, "characteristic_length": 8,
         "variable_scales": [1], "seed_strategy": "current",
@@ -72,11 +74,11 @@ IK 作为根级 `kasuga_lib.ik` 保存：`asset` 是与骨骼无关的 IK 定义
 }
 ```
 
-`links` 从根到末梢排列，是末端骨骼的连续祖先，不包含末端本身；目标必须在驱动链外，可以是没有几何的控制骨骼。`asset` 的格式版本、单位、角色、链、目标和求解设置由游戏端严格校验；长度与误差使用像素，角度使用度，加载时转换一次到方块与弧度。求值顺序沿用动画 → IK → 物理 → 附着点。编辑器使用 CCD，游戏使用其求解后端，因此接近奇异姿态时不保证姿态逐项一致。旧的每骨骼 `components.ik` 与顶层 `diamonds` 仍由加载器兼容读取，新内容应直接使用 `kasuga_lib.ik`。
+`links` 从根到末梢排列，是末端骨骼的连续祖先，不包含末端本身；目标必须在驱动链外，可以是没有几何的控制骨骼。`asset` 的格式版本、单位、角色、链、目标和求解设置由游戏端严格校验；长度与误差使用像素，角度使用度，加载时转换一次到方块与弧度。求值顺序沿用动画 → IK → 物理 → 附着点。编辑器使用 CCD，游戏使用其求解后端，因此接近奇异姿态时不保证姿态逐项一致。旧的每骨骼 `components.ik` 与顶层 `diamonds` 仍由加载器兼容读取，新内容应直接使用 `lattice.ik`。
 
 ## 菱形闭环与主动输入
 
-`kasuga_lib.ik` 的 `asset.diamonds` 将两条 IK 链的末端闭合到同一个销轴：
+`lattice.ik` 的 `asset.diamonds` 将两条 IK 链的末端闭合到同一个销轴：
 
 ```json
 "diamonds": [
@@ -114,7 +116,7 @@ QJ 私有演示使用 `qj.running` 数值关键帧：轮转周期 2 秒，调速
 
 ## 光源
 
-Blockbench 的“Kasuga：放置光源”创建原生 Locator。光源保存在可选 `lights` 数组中，字段位置与 `emitters` 相同；光源 `id` 与骨骼和粒子源共用同一唯一性命名空间（不可为空，且不能与已有骨骼、粒子源或光源 `id` 重复）：
+Blockbench 的“Lattice：放置光源”创建原生 Locator。光源保存在可选 `lights` 数组中，字段位置与 `emitters` 相同；光源 `id` 与骨骼和粒子源共用同一唯一性命名空间（不可为空，且不能与已有骨骼、粒子源或光源 `id` 重复）：
 
 ```json
 "lights": [{

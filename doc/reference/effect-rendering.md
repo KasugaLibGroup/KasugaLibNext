@@ -1,8 +1,8 @@
-# Kasuga 自定义渲染规范
+# Lattice 自定义渲染规范
 
 接口、配置和调用参考。原理说明见 [effect-rendering.md](../explanation/effect-rendering.md)。
 
-`RenderPipelineRegistrar` 是 Kasuga 渲染资源的公共注册器。它注册 shader、world pipeline、托管效果和后处理资源。
+`RenderPipelineRegistrar` 是 Lattice 渲染资源的公共注册器。它注册 shader、world pipeline、托管效果和后处理资源。
 
 > **语言说明**
 >
@@ -69,19 +69,19 @@ try (RenderPipelineScope scope = RenderPipelineScope.create(
 
 - `RenderPipelineDescriptor` 是不可变值，包含 ID、执行阶段、优先级和一个 `RenderDrawState`。缺少执行阶段时构建失败。
 
-- 执行阶段可以是 Kasuga 的语义 `RenderPhase`，也可以是 NeoForge 的原生 `RenderLevelStageEvent.Stage`。原生执行阶段不会创建语义阶段。
+- 执行阶段可以是 Lattice 的语义 `RenderPhase`，也可以是 NeoForge 的原生 `RenderLevelStageEvent.Stage`。原生执行阶段不会创建语义阶段。
 
-- `RenderPhase.POST_PROCESS` 映射到原生 `AFTER_LEVEL` 阶段。在这个原生阶段里，Kasuga 使用固定顺序：`POST_PROCESS`、原生 `AFTER_LEVEL` 执行阶段，以及语义 `AFTER_LEVEL`。
+- `RenderPhase.POST_PROCESS` 映射到原生 `AFTER_LEVEL` 阶段。在这个原生阶段里，Lattice 使用固定顺序：`POST_PROCESS`、原生 `AFTER_LEVEL` 执行阶段，以及语义 `AFTER_LEVEL`。
 
-- 在同一个执行位置上，优先级数值较小的管线先运行。优先级数值相同时，Kasuga 按 ID 字符串排序。
+- 在同一个执行位置上，优先级数值较小的管线先运行。优先级数值相同时，Lattice 按 ID 字符串排序。
 
 - 注册表为每个原生阶段缓存一份不可变执行快照。注册、替换或关闭条目会使对应的快照失效。
 
-- world pipeline 回调运行在客户端渲染线程上。只有存在客户端世界时，Kasuga 才调用该回调。
+- world pipeline 回调运行在客户端渲染线程上。只有存在客户端世界时，Lattice 才调用该回调。
 
-- Kasuga 为每个回调压入独立的姿态栈，并在回调返回或抛异常后弹出该姿态栈。
+- Lattice 为每个回调压入独立的姿态栈，并在回调返回或抛异常后弹出该姿态栈。
 
-- 若某个回调抛出运行时异常，Kasuga 记录该异常，同一阶段的其他管线继续运行。
+- 若某个回调抛出运行时异常，Lattice 记录该异常，同一阶段的其他管线继续运行。
 
 - 若某个回调开始了缓冲批次，必须在返回前结束该批次。
 
@@ -118,9 +118,9 @@ PipelineRegistration registration = pipelines.world(
 
 - 混合、深度、剔除、分层、目标和写掩码的选择使用稳定枚举。调用方也可以提供原生的 `RenderStateShard`。
 
-- 每条管线注册创建一个 `CompiledRenderPipeline`。代码首次访问 `RenderType` 时，Kasuga 构建并缓存默认的 `RenderType`。
+- 每条管线注册创建一个 `CompiledRenderPipeline`。代码首次访问 `RenderType` 时，Lattice 构建并缓存默认的 `RenderType`。
 
-- Kasuga 按「完整纹理 + 模糊 + mipmap」组合缓存纹理变体；自定义纹理状态变体按调用方提供的非空名称缓存。
+- Lattice 按「完整纹理 + 模糊 + mipmap」组合缓存纹理变体；自定义纹理状态变体按调用方提供的非空名称缓存。
 
 - `CompiledRenderPipeline` 的缓存只属于它那条注册。替换后的注册会得到新的缓存。
 
@@ -138,7 +138,7 @@ PipelineRegistration registration = pipelines.world(
 
 - 句柄还保存暴露参数的默认 `ShaderParameterBlock`。F3+T 重载不改变参数取值，这些取值不依赖当前的 `ShaderInstance`。
 
-- 只有在 Kasuga 成功安装新的编译实例之后，`generation()` 才递增。
+- 只有在 Lattice 成功安装新的编译实例之后，`generation()` 才递增。
 
 - shader 不可用时 `get()` 返回 `null`，`shader()` 返回空 optional，`require()` 抛异常。
 
@@ -150,9 +150,9 @@ PipelineRegistration registration = pipelines.world(
 
 ## Shader 准备、编译与重载
 
-- 客户端 setup 之后，`EAGER` shader 立即开始生成源码的准备。该 shader 在首次 Minecraft `RegisterShadersEvent` 期间完成编译与链接。若注册发生在资源系统启动之后，Kasuga 会把该 shader 放进每帧编译队列。
+- 客户端 setup 之后，`EAGER` shader 立即开始生成源码的准备。该 shader 在首次 Minecraft `RegisterShadersEvent` 期间完成编译与链接。若注册发生在资源系统启动之后，Lattice 会把该 shader 放进每帧编译队列。
 
-- `DEFERRED` shader 不阻塞资源重载。资源可用后，Kasuga 把该 shader 放进每帧编译队列。
+- `DEFERRED` shader 不阻塞资源重载。资源可用后，Lattice 把该 shader 放进每帧编译队列。
 
 - `MANUAL` shader 不会自动入队。只有通过它的注册、句柄或注册表显式预加载之后，该 shader 才入队。
 
@@ -160,13 +160,13 @@ PipelineRegistration registration = pipelines.world(
 
 - 准备使用独立的有界执行器，队列容量 128。该执行器不使用 JVM 公共池。默认工作线程数为可用 CPU 数的一半，最少 1、最多 4。客户端 setup 时启动这些工作线程。
 
-- `ShaderPreparationScheduler.configureWorkers(0)` 选择自动数量。正值表示用户请求，Kasuga 会把它限制到 JVM 可见的 CPU 数。启动参数 `-Dkasuga.shaderPreparationWorkers=N` 提供同一项设置，`0` 表示自动模式。客户端里用 `/kasuga_effects workers N` 修改该设置，改动立即作用于已入队和后续的任务。
+- `ShaderPreparationScheduler.configureWorkers(0)` 选择自动数量。正值表示用户请求，Lattice 会把它限制到 JVM 可见的 CPU 数。启动参数 `-Dlattice.shaderPreparationWorkers=N` 提供同一项设置，`0` 表示自动模式。客户端里用 `/lattice_effects workers N` 修改该设置，改动立即作用于已入队和后续的任务。
 
 - 准备结果进入最大 128 条的 LRU 转换缓存。相等的 `ShaderProgram` 值复用已生成的 bundle 与已编码的 Minecraft 资源。并发请求对同一个程序只转换一次；多个工作线程可以并行转换不同的程序。
 
-- 准备队列已满时，该注册进入失败状态。Kasuga 不会在调用线程上同步执行准备。
+- 准备队列已满时，该注册进入失败状态。Lattice 不会在调用线程上同步执行准备。
 
-- 一条注册关闭或被替换时，Kasuga 取消尚未开始的准备，并把该任务从执行器队列中移除。
+- 一条注册关闭或被替换时，Lattice 取消尚未开始的准备，并把该任务从执行器队列中移除。
 
 - 默认情况下，每帧编译队列在启动下一项之前检查 2 ms 预算。队列在一帧内最多启动四项。OpenGL 编译一旦开始就无法中止，因此实际帧耗时可能超过预算。
 
@@ -178,7 +178,7 @@ PipelineRegistration registration = pipelines.world(
 
 - 若 shader 已就绪，`whenReady()` 返回已完成的 future。其他异步完成发生在渲染线程。
 
-- `ShaderLoadListener` 的就绪、失败与失效回调运行在渲染线程。若监听器抛异常，Kasuga 记录该异常，异常不改变 shader 状态。
+- `ShaderLoadListener` 的就绪、失败与失效回调运行在渲染线程。若监听器抛异常，Lattice 记录该异常，异常不改变 shader 状态。
 
 - `DISABLE_PIPELINE` 把加载失败限制在当前 shader：该 shader 保持不可用，其他资源继续加载。
 

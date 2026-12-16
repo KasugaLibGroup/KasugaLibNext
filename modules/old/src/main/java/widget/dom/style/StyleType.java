@@ -1,6 +1,6 @@
-package lib.kasuga.widget.dom.style;
+package cn.kycraft.lattice.widget.dom.style;
 
-import lib.kasuga.widget.dom.tree.Element;
+import cn.kycraft.lattice.widget.dom.tree.Element;
 
 public interface StyleType<T, D extends Element<D>> {
     public default boolean isExtendable() {

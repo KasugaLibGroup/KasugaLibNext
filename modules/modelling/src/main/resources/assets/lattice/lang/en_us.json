@@ -1,0 +1,6 @@
+{
+  "lattice.oit.fallback.title": "Lattice model transparency",
+  "lattice.oit.fallback.iris": "Using sorted transparency with Iris %s. Overlapping translucent models may look different. Details are in the game log.",
+  "lattice.iris.models.unavailable.title": "Lattice world models paused",
+  "lattice.iris.models.unavailable.message": "Iris %s has an incompatible vertex format. Turn off shaders to restore Lattice world models."
+}

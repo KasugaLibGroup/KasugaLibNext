@@ -29,8 +29,8 @@ EffectHandle<WorldLight> mist = WorldLights.spawn(level,
                 .build());
 ```
 
-导入 `lib.kasuga.rendering.lighting.LightSource`、`lib.kasuga.rendering.effect.EffectHandle`，
-以及 `lib.kasuga.rendering.effect.builtin.light` 中的 `WorldLights` 和 `WorldLight`。
+导入 `cn.kycraft.lattice.rendering.lighting.LightSource`、`cn.kycraft.lattice.rendering.effect.EffectHandle`，
+以及 `cn.kycraft.lattice.rendering.effect.builtin.light` 中的 `WorldLights` 和 `WorldLight`。
 在客户端注册完成后创建光源；`WorldLights.ready()` 表示资源 shader 已可用。
 渲染和更新属于客户端，服务器不加载这些类。
 
@@ -60,7 +60,7 @@ models.close();                           // 关闭挂载、scene 和全部子�
 ```
 
 这些 API 均在客户端渲染线程调用。`WorldDisplayScene` 和 `WorldLightTarget` 位于
-`lib.kasuga.rendering.models.mc.scene.display`；`SceneModels` 位于 `lib.kasuga.scene`。
+`cn.kycraft.lattice.rendering.models.mc.scene.display`；`SceneModels` 位于 `cn.kycraft.lattice.scene`。
 `mount.follow(host)` 可复用 `SceneHost` 跟随移动物体，每个相机只采样当前 pose，不推进场景时间。
 场景关闭、节点移除或宿主消失时，由挂载的生命周期清理光源。隐藏会移除渲染实例，再次显示时重新挂载。
 
@@ -96,29 +96,41 @@ mist.remove();
 
 复用现有 shader 注册、后处理图、场景颜色/深度复制、fullscreen draw 和 `TBOBuffer`。
 收集与处理运行在 `POST_PROCESS` 的 priority 700/701，位于内置水面处理之前。
-三种光源合并为一次全屏处理，光源数据按实际可见数量上传，不固定截断数量。
+默认将三种光源合并为一次全屏处理，按可见数量上传光源。
 相机各自使用其矩阵、世界、位置和输出尺寸；绘制不会推进光源时间。
 
-shader 文件位于 `assets/kasuga_lib/shaders/core/lighting/world_lights.{json,vsh,fsh}`，
+shader 文件位于 `assets/lattice/shaders/core/lighting/world_lights.{json,vsh,fsh}`，
 通过 resources 加载，支持现有资源重载流程。程序中没有内嵌新增 GLSL。
 
-这是基于场景深度的动态光照：能影响写入该深度的原版方块和 Kasuga 模型，并从相邻深度重建法线。
+这是基于场景深度的动态光照：能影响写入该深度的原版方块和 Lattice 模型，并从相邻深度重建法线。
 表面颜色作为材质反照率的近似，不提供独立 PBR 材质通道、阴影贴图、离屏遮挡查询或间接光反弹。
 因此墙体不会向背后的接收面投射该光源的阴影；透明材质没有独立深度/法线时也无法单独受光。
 这些光源不修改原版方块光照值，不影响刷怪或游戏逻辑。开启 shader pack 时，其深度及色彩约定需要单独验证。
 
-体积光在球形介质内进行 48 步积分，包含平滑密度、消光和 Henyey–Greenstein 相函数；
+体积光默认在球形介质内进行 48 步积分，包含平滑密度、消光和 Henyey–Greenstein 相函数；
 积分范围由当前视线的场景深度截断，支持相机位于介质内部。它不是 billboard。
 多个体积的散射近似相加、光学厚度相加，没有完整求解重叠介质之间的多次散射。
-可见光源越多越耗时，面光源每像素需要 16 个采样，体积光每次相交需要 48 步。
+面光源使用 16 个采样点。可见光源达到 8 盏或存在密度大于零的体积光时，渲染器尝试按 64×64 像素分块，保留每块内的光源顺序。
+跨越相机平面的光源覆盖全部分块。覆盖过密或索引超出纹理缓冲区容量时，渲染器直接遍历可见光源。
+
+### 调整体积光质量
+
+```java
+WorldLights.setVolumeQuality(new WorldLights.VolumeQuality(24, true));
+```
+
+该设置影响所有视图。第一个参数为每条光线的积分步数（1 到 128），第二个参数开启半宽、半高的散射缓冲区。
+合成时根据深度过滤相邻样本，边缘没有可用样本时重新积分。表面照明始终保持全分辨率。
+较少步数和半分辨率可能使细节变软。传入 `new WorldLights.VolumeQuality(48, false)` 恢复默认值。
+验证时可在下面的客户端命令中加 `-PlatticeTestHalfVolume=true` 启用示例配置。
 
 ## Demo 和验证
 
 ```sh
 ./gradlew :modules:modelling:modelUnitTest :modules:modelling:renderGlTest --offline
 ./gradlew :modules:modelling:runClientHeadless \
-  -PkasugaTestWorldLights=true \
-  -PkasugaClientDirectory=run/world-lights-demo --offline
+  -PlatticeTestWorldLights=true \
+  -PlatticeClientDirectory=run/world-lights-demo --offline
 ```
 
 客户端每次会自动创建独立的 `world-light-demo-<时间戳>` 世界，在玩家出生点附近搭建测试房间，

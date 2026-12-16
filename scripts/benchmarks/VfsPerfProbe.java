@@ -1,5 +1,5 @@
-import lib.kasuga.core.vfs.*;
-import lib.kasuga.core.vfs.backend.*;
+import cn.kycraft.lattice.core.vfs.*;
+import cn.kycraft.lattice.core.vfs.backend.*;
 
 import java.io.*;
 import java.lang.management.ManagementFactory;
@@ -216,7 +216,7 @@ public class VfsPerfProbe {
         MX.setThreadAllocatedMemoryEnabled(true); MX.setThreadCpuTimeEnabled(true);
         output = new PrintWriter(new FileWriter(args[0]), true);
         output.printf("{\"environment\":true,\"java\":\"%s\",\"vm\":\"%s\",\"arch\":\"%s\",\"os\":\"%s\",\"heap_max_bytes\":%d,\"cache\":\"warm; no cache purge\",\"warmup_batches\":3,\"measurement_batches\":9}%n", System.getProperty("java.version"), System.getProperty("java.vm.name"), System.getProperty("os.arch"), System.getProperty("os.name"), Runtime.getRuntime().maxMemory());
-        Path workspace = Files.createTempDirectory("kasuga-vfs-perf-");
+        Path workspace = Files.createTempDirectory("lattice-vfs-perf-");
         System.out.println("Temporary datasets: " + workspace);
         try {
             if (args.length > 1 && args[1].equals("zipReuse")) {

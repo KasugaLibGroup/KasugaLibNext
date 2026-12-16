@@ -8,15 +8,26 @@ java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
 def lombokCoordinate = "org.projectlombok:lombok:${providers.gradleProperty('lombok_version').get()}"
 
+allprojects {
+    plugins.withType(JavaPlugin) {
+        tasks.named('processResources') {
+            from(rootProject.file('LICENSE.txt')) {
+                into 'META-INF/licenses'
+                rename { 'lattice-LICENSE.txt' }
+            }
+        }
+    }
+}
+
 // Every subproject gets a UNIQUE jar name derived from its gradle project name. moddev derives the run
 // module-layer module name from the jar file name, so two jars sharing a name (e.g. several
-// `kasuga_lib-*.jar`) collapse into one module and break classloading (NoClassDefFoundError: NeoForge).
-// `mod_id` is the shared neoforge MOD id (kasuga_lib) — it must NOT be used as the jar (archive) name.
+// `lattice-*.jar`) collapse into one module and break classloading (NoClassDefFoundError: NeoForge).
+// `mod_id` is the shared neoforge MOD id (lattice) — it must NOT be used as the jar (archive) name.
 // Per-module `base { archivesName = ... }` overrides are therefore unnecessary and removed.
 subprojects {
     plugins.withId('base') {
         base {
-            archivesName = "kasuga-${project.name}"
+            archivesName = "lattice-${project.name}"
         }
     }
     plugins.withType(JavaPlugin) {

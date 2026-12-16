@@ -1,7 +1,7 @@
-package lib.kasuga.elementOld.components.e2d;
+package cn.kycraft.lattice.elementOld.components.e2d;
 
-import lib.kasuga.elementOld.components.RenderElement2D;
-import lib.kasuga.rendering.RenderContext;
+import cn.kycraft.lattice.elementOld.components.RenderElement2D;
+import cn.kycraft.lattice.rendering.RenderContext;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 

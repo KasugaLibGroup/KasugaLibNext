@@ -1,6 +1,6 @@
 # Formula 模块
 
-`modules/formula` 是 KasugaLib 的通用表达式引擎：`compute`（算术）+ `logic`（布尔逻辑），带命名空间作用域的变量与函数注册。它是**零 Minecraft 依赖的纯 JVM 库**——不触碰游戏本体，可供 `modelling`、`core`、`scripting` 等任意模块复用。
+`modules/formula` 是 Lattice 的通用表达式引擎：`compute`（算术）+ `logic`（布尔逻辑），带命名空间作用域的变量与函数注册。它是**零 Minecraft 依赖的纯 JVM 库**——不触碰游戏本体，可供 `modelling`、`core`、`scripting` 等任意模块复用。
 
 引擎从 1.0 Forge 版外部依赖 `Mixed-Arithmetic-Logic-Interpreter` 迁移而来，是 Blockbench `data_points` 表达式层（如 `"time * 360"`、`"math.sin(time * 180) * 30"`、`query.anim_time * 45`）以及未来 FSM 条件的基础设施。
 
@@ -13,9 +13,9 @@
 ## 快速开始
 
 ```java
-import lib.kasuga.formula.Code;
-import lib.kasuga.formula.compute.data.Namespace;
-import lib.kasuga.formula.compute.infrastructure.Formula;
+import cn.kycraft.lattice.formula.Code;
+import cn.kycraft.lattice.formula.compute.data.Namespace;
+import cn.kycraft.lattice.formula.compute.infrastructure.Formula;
 
 // 新命名空间继承根命名空间的所有内置函数与常量。
 Namespace ns = new Namespace(Code.ROOT_NAMESPACE);
@@ -129,7 +129,7 @@ boolean ok = cond.getResult();    // true
 只跑一个测试类：
 
 ```powershell
-.\gradlew.bat :modules:formula:test --tests lib.kasuga.formula.FormulaComputeTest
+.\gradlew.bat :modules:formula:test --tests cn.kycraft.lattice.formula.FormulaComputeTest
 ```
 
 单元测试覆盖：运算符优先级（含 `%` 与 `* /` 同级）、`**` 幂、一元负号、函数嵌套、变量赋值/重赋值、点号命名、无空格符号运算符、单词运算符空格要求、链式比较报错。
@@ -138,12 +138,12 @@ boolean ok = cond.getResult();    // true
 
 | 区域 | 源码 |
 | --- | --- |
-| 静态门面与内置函数 | `modules/formula/src/main/java/lib/kasuga/formula/Code.java` |
-| 符号表 | `modules/formula/src/main/java/lib/kasuga/formula/compute/data/Namespace.java` |
-| 算术行解析/求值 | `modules/formula/src/main/java/lib/kasuga/formula/compute/data/Line.java` |
-| 数字/运算符/变量原子 | `modules/formula/src/main/java/lib/kasuga/formula/compute/data/{Numeric,Operational,Variable}.java` |
-| 函数族 | `modules/formula/src/main/java/lib/kasuga/formula/compute/data/functions/` |
-| 逻辑行解析/求值 | `modules/formula/src/main/java/lib/kasuga/formula/logic/data/LogicalLine.java` |
-| 逻辑原子与运算符 | `modules/formula/src/main/java/lib/kasuga/formula/logic/{data,operations}/` |
-| 异常 | `modules/formula/src/main/java/lib/kasuga/formula/compute/exceptions/` |
-| 单元测试 | `modules/formula/src/test/java/lib/kasuga/formula/` |
+| 静态门面与内置函数 | `modules/formula/src/main/java/cn/kycraft/lattice/formula/Code.java` |
+| 符号表 | `modules/formula/src/main/java/cn/kycraft/lattice/formula/compute/data/Namespace.java` |
+| 算术行解析/求值 | `modules/formula/src/main/java/cn/kycraft/lattice/formula/compute/data/Line.java` |
+| 数字/运算符/变量原子 | `modules/formula/src/main/java/cn/kycraft/lattice/formula/compute/data/{Numeric,Operational,Variable}.java` |
+| 函数族 | `modules/formula/src/main/java/cn/kycraft/lattice/formula/compute/data/functions/` |
+| 逻辑行解析/求值 | `modules/formula/src/main/java/cn/kycraft/lattice/formula/logic/data/LogicalLine.java` |
+| 逻辑原子与运算符 | `modules/formula/src/main/java/cn/kycraft/lattice/formula/logic/{data,operations}/` |
+| 异常 | `modules/formula/src/main/java/cn/kycraft/lattice/formula/compute/exceptions/` |
+| 单元测试 | `modules/formula/src/test/java/cn/kycraft/lattice/formula/` |

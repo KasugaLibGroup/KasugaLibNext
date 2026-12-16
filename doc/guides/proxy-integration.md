@@ -114,7 +114,7 @@ Controller 通过 `ControlFrame.commands()` 发出 `Play`、`Stop`、`Pause`、`
 注册阶段会生成不可变 `CompiledModelGroup`，其中只有解析完成的几何与 part 身份；Handle、
 ModelInstance 和播放状态在后续运行时阶段创建。
 `model_by_state` 选择整个 group ID，各 group 必须保持相同的有序 part ID 集合，这样切换 group
-时 `kasuga:part_root` target 地址不变，视觉层只原子替换底层模型实例。业务交互和动画策略仍由
+时 `lattice:part_root` target 地址不变，视觉层只原子替换底层模型实例。业务交互和动画策略仍由
 内容模组的专用 Block/Controller 提供。
 
 ## 3. 让方块实体实现 ProxySessionHost
@@ -245,13 +245,13 @@ Create 列车没有普通 BlockEntity proxy 的自动挂载点。它可以像
 
 优先复用现有边界测试作为模板：
 
-- [ProxyKernelTest](../../modules/render-core/src/test/java/lib/kasuga/rendering/models/uml/dynamic/proxy/ProxyKernelTest.java)：Session tick、frame、
+- [ProxyKernelTest](../../modules/render-core/src/test/java/cn/kycraft/lattice/rendering/models/uml/dynamic/proxy/ProxyKernelTest.java)：Session tick、frame、
   command、revision 和生命周期；
-- [ProxyKernelBoundaryTest](../../modules/render-core/src/test/java/lib/kasuga/rendering/models/uml/dynamic/proxy/ProxyKernelBoundaryTest.java)：失败恢复和 Port
+- [ProxyKernelBoundaryTest](../../modules/render-core/src/test/java/cn/kycraft/lattice/rendering/models/uml/dynamic/proxy/ProxyKernelBoundaryTest.java)：失败恢复和 Port
   边界；
-- [ProxyTickersKernelTest](../../modules/modelling/src/test/java/lib/kasuga/rendering/models/mc/proxies/ProxyTickersKernelTest.java)：方块实体首次 tick
+- [ProxyTickersKernelTest](../../modules/modelling/src/test/java/cn/kycraft/lattice/rendering/models/mc/proxies/ProxyTickersKernelTest.java)：方块实体首次 tick
   自动挂载；
-- [CreateBogeyProxyAdapterTest](../../modules/create/src/test/java/lib/kasuga/create/client/rendering/CreateBogeyProxyAdapterTest.java)：外部宿主生命周期。
+- [CreateBogeyProxyAdapterTest](../../modules/create/src/test/java/cn/kycraft/lattice/create/client/rendering/CreateBogeyProxyAdapterTest.java)：外部宿主生命周期。
 
 最小行为测试应断言：
 

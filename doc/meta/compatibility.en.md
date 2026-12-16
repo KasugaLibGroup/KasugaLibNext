@@ -8,8 +8,8 @@ The following baseline comes from `gradle.properties`, `build.gradle`, and `grad
 
 | Component | Declared Baseline / Range | Source |
 | --- | --- | --- |
-| KasugaLib (`mod_id`: `kasuga_lib`) | `1.0.0` (consumer range `[1.0.0,)`) | `gradle.properties` |
-| Maven group | `lib.kasuga` | `gradle.properties` |
+| Lattice (`mod_id`: `lattice`) | `1.0.0` (consumer range `[1.0.0,)`) | `gradle.properties` |
+| Maven group | `cn.kycraft.lattice` | `gradle.properties` |
 | Java toolchain | Java `21` (CI uses Temurin JDK 21) | `build.gradle`, `.github/workflows/build.yml` |
 | Gradle Wrapper | `8.14.3` | `gradle/wrapper/gradle-wrapper.properties` |
 | ModDevGradle | `2.0.107` | `build.gradle` |
@@ -28,7 +28,7 @@ The following baseline comes from `gradle.properties`, `build.gradle`, and `grad
 | --- | --- | --- |
 | `modules/render-core` | `joml:1.10.5`, `datafixerupper:8.0.16`, `gson:2.10.1`, `guava:32.1.2-jre`, `jgltf-model:2.0.4`, `jgltf-impl-v2:2.0.4`, `caliko-1.3.8.jar` | Plain Java library; `checkGraphicsApiIsolation` forbids Minecraft, NeoForge, and LWJGL imports/dependencies |
 | `modules/render-opengl` | `lwjgl:3.3.3`, `lwjgl-opengl:3.3.3`, `lwjgl-glfw:3.3.3`, `slf4j-api:2.0.9` | Does not apply ModDev; the host supplies the active OpenGL context and thread |
-| `modules/modelling` | Pinned vendored Box3D C17 (commit `336263320469e5e9febfe18697ab562488f7e97a`), `modules/iris-compat`, JMH `1.37` (benchmark source set only) | Requires CMake on `PATH` to build the native `kasuga_box3d` JNI library; dev runs load local Iris/Sodium jars when enabled |
+| `modules/modelling` | Pinned vendored Box3D C17 (commit `336263320469e5e9febfe18697ab562488f7e97a`), `modules/iris-compat`, JMH `1.37` (benchmark source set only) | Requires CMake on `PATH` to build the native `lattice_box3d` JNI library; dev runs load local Iris/Sodium jars when enabled |
 | `modules/core` | `jgrapht-core:1.5.2`, `zxing:core:3.5.3`, Micronaut `4.9.10` | `shadowJar` (`-all`) embeds `jgrapht-core`, `zxing`, `utils`, and relocated Micronaut / `inject` |
 | `modules/library` | `zxing:core:3.5.3`, Micronaut `4.9.10`, CC:Tweaked `1.116.1`, Create ecosystem deps | `shadowJar` (`-all`) aggregates submodules plus `jgltf`, `caliko`, `zxing`, `formula`, and `shader` (note `jgrapht-core` is in `modules/core`'s `shadowLibrary`, not `modules/library`'s) |
 | `modules/generator` | `javaparser-core:3.27.1`, `javaparser-symbol-solver-core:3.27.1` | Build-time code generation only |
@@ -48,9 +48,9 @@ The declared build pins and observed verification combinations come from `gradle
 | Sable / Aeronautics | `compileOnly` `sable-companion-common-1.21.1:1.6.0` | Verified on macOS ARM64 with official Sable `2.0.6`, Aeronautics `1.3.2`, Companion `1.6.0`, NeoForge `21.1.228`, Create `6.0.10-280`, Flywheel `1.0.6` | `modules/create`, [Sable Scene Hosts](../reference/sable-scene-hosts.md) |
 | Voxy | Optional client integration | NeoForge `21.1.228`, Sodium `0.6.13`, Voxy NeoForge `0.6.0`, Forgified Fabric API `0.116.7+2.2.0` (requires NeoForge >= `21.1.217`) | [Model Collision and LOD](../guides/world-model-collision-and-lod.md) |
 | LDLib2 | `external/uip/ldlib/gradle.properties` sets `ldlib2_version=2.2.44` and `neo_version=21.1.268` (`neoforge.mods.toml` template `[2.2.44,)`) | Tested via `runClientDemo` / `runClientWorldDemo` / `runClientModelDemo` against `ldlib2-neoforge-1.21.1:2.2.44:all` | `external/uip/ldlib`, [UI Model Previews](../reference/ui-model-preview.md) |
-| LDLib2 Compose | `ldlib2-compose-1.21.1:21.0.0.1:all`, Kotlin `2.1.20`, Compose `1.8.2` | Explicitly pins `neoForge.version = '21.1.268'` (`neoforge.mods.toml` requires `kasuga_lib_ldlib2 [1.0.0,)` and `ldlib2_compose [21.0.0.1,)`) | `external/uip/ldlib-compose`, [LDLib2 Compose Integration](../reference/ldlib-compose.md) |
+| LDLib2 Compose | `ldlib2-compose-1.21.1:21.0.0.1:all`, Kotlin `2.1.20`, Compose `1.8.2` | Explicitly pins `neoForge.version = '21.1.268'` (`neoforge.mods.toml` requires `lattice_ldlib2 [1.0.0,)` and `ldlib2_compose [21.0.0.1,)`) | `external/uip/ldlib-compose`, [LDLib2 Compose Integration](../reference/ldlib-compose.md) |
 | ModernUI | `modern-ui:eMf1VSQd` (`neoforge.mods.toml` requires `modernui [3.13.0.1,)`) | NeoForge `21.1.268`, client-side preview adapter only | `external/uip/modernui` |
-| Javet (`kasuga_lib_javet`) | `com.caoccao.javet:javet:5.0.1`, `httpcomponents:httpclient:4.5.13` | `JavetDownloader` fetches V8 native libraries at runtime for `windows-x86_64`, `linux-x86_64/arm64`, `macos-x86_64/arm64` (Android unsupported) | `external/slp/javet` |
+| Javet (`lattice_javet`) | `com.caoccao.javet:javet:5.0.1`, `httpcomponents:httpclient:4.5.13` | `JavetDownloader` fetches V8 native libraries at runtime for `windows-x86_64`, `linux-x86_64/arm64`, `macos-x86_64/arm64` (Android unsupported) | `external/slp/javet` |
 
 ## Platforms and Graphics Environments
 

@@ -12,16 +12,16 @@
 `IrisCompat` (in `modules/modelling`) runs `IrisCompat.onStart()` during client reload-listener registration:
 
 1. Checks `ModList.get().getModContainerById("iris")`.
-2. When Iris is present, uses `CompatCapability<IrisIntegration>` (`lib.kasuga.core.compat.CompatCapability`) to probe and instantiate `lib.kasuga.compat.iris.IrisRenderingIntegration` by class name.
+2. When Iris is present, uses `CompatCapability<IrisIntegration>` (`cn.kycraft.lattice.core.compat.CompatCapability`) to probe and instantiate `cn.kycraft.lattice.compat.iris.IrisRenderingIntegration` by class name.
 3. If the probe fails (`ReflectiveOperationException`, `InaccessibleObjectException`, `LinkageError`, or `SecurityException`), it logs a warning and leaves `adapter == null` without crashing client startup.
 
 ### `IrisRenderingIntegration`
 
-`lib.kasuga.compat.iris.IrisRenderingIntegration` implements `IrisIntegration` as the unified adapter exposed by `modules/iris-compat`:
+`cn.kycraft.lattice.compat.iris.IrisRenderingIntegration` implements `IrisIntegration` as the unified adapter exposed by `modules/iris-compat`:
 
 | Method | Responsibility and fallback behavior |
 | --- | --- |
-| `registerPbrLoader()` | Probes and registers `KasugaPBRLoader` via `CompatCapability<KasugaPBRLoader>` with `PBRTextureLoaderRegistry` for `KasugaTextureAtlas` (bridging `CombinedTextureManager`'s normal and specular atlases); disables Iris PBR with a warning on failure. |
+| `registerPbrLoader()` | Probes and registers `LatticePBRLoader` via `CompatCapability<LatticePBRLoader>` with `PBRTextureLoaderRegistry` for `LatticeTextureAtlas` (bridging `CombinedTextureManager`'s normal and specular atlases); disables Iris PBR with a warning on failure. |
 | `isUsingShaderPack()` | Queries `IrisApi.getInstance()::isShaderPackInUse`; latches `packQueryFailed` on `LinkageError` and returns `false` to fall back to native rendering. |
 | `supportsModelRendering()` | Caches `IrisModelFormats.probe()` via `CompatCapability<Boolean>`; logs once and returns `false` on failure. |
 | `compatibleFormat(format, force)` | Delegates to `IrisModelFormats.compatibleFormat(format, force)`. |
@@ -34,7 +34,7 @@
 
 ### `IrisModelFormats`
 
-`lib.kasuga.compat.iris.IrisModelFormats` probes and maps extended Iris vertex formats:
+`cn.kycraft.lattice.compat.iris.IrisModelFormats` probes and maps extended Iris vertex formats:
 
 - `probe()` uses `MethodHandles.lookup()` and `CompatCapability.requireMethod(...)` to verify `ImmediateState.skipExtension`, `IrisVertexFormats` (`TERRAIN`, `ENTITY`, `GLYPH`, `MID_TEXTURE_ELEMENT`, `TANGENT_ELEMENT`, `ENTITY_ID_ELEMENT`), `CapturedRenderingState.INSTANCE` (with `getCurrentRenderedEntity`, `getCurrentRenderedBlockEntity`, and `getCurrentRenderedItem`), and `Iris.isPackInUseQuick()`.
 - `compatibleFormat(format, force)` translates vanilla formats when a shader pack is active and extension is not skipped (or when `force == true`):
@@ -44,7 +44,7 @@
 
 ### `IrisVertexBuffer`
 
-`lib.kasuga.compat.iris.vertex.IrisVertexBuffer` implements `IVertexBuffer`, packing `FlatModelData` into the extended Iris vertex format and managing GPU uploads through a `FencedVertexBuffer` upload ring:
+`cn.kycraft.lattice.compat.iris.vertex.IrisVertexBuffer` implements `IVertexBuffer`, packing `FlatModelData` into the extended Iris vertex format and managing GPU uploads through a `FencedVertexBuffer` upload ring:
 
 - Temporarily sets `ImmediateState.skipExtension` to `true` while packing so `BufferBuilder` writes the already-extended format directly; when `vertexCount >= multiThreadedThreshold` (`BackendInstance` passes `10000`), chunks are built concurrently on the supplied `ExecutorService` before copying into `packedVertices`.
 - Populates `MID_TEXTURE_ELEMENT` (`midpointUv` averaged per `meshMode.primitiveLength`), `TANGENT_ELEMENT` (signed-byte normalized xyzw tangent, defaulting to `(1, 0, 0, 1)` when `tangOffset < 0`), and `ENTITY_ID_ELEMENT` (from `CapturedRenderingState.INSTANCE`).
@@ -52,7 +52,7 @@
 
 ### `IrisWorldFramebuffer`
 
-`lib.kasuga.compat.iris.IrisWorldFramebuffer` binds the active Iris world framebuffer for weighted-blended OIT:
+`cn.kycraft.lattice.compat.iris.IrisWorldFramebuffer` binds the active Iris world framebuffer for weighted-blended OIT:
 
 - Uses `CompatCapability<BooleanSupplier>` to link `Iris::getPipelineManager`, `PipelineManager::getPipelineNullable`, `IrisRenderingPipeline::bindDefault`, and `IrisApi.getInstance()::isRenderingShadowPass`.
 - Returns `false` during shadow passes (`isRenderingShadowPass() == true`) or when no `WorldRenderingPipeline` is active.
@@ -62,16 +62,16 @@
 
 ### `CameraIrisSession`
 
-`lib.kasuga.rendering.output.mc.iris.CameraIrisSession` implements `CameraShaderSession` to keep shader-pack state isolated per camera view (see [Multi-camera output contract](multi-camera-output.md) and [How offscreen rendering, multi-camera, and shared output work](../explanation/offline-rendering-and-multi-cam.md)):
+`cn.kycraft.lattice.rendering.output.mc.iris.CameraIrisSession` implements `CameraShaderSession` to keep shader-pack state isolated per camera view (see [Multi-camera output contract](multi-camera-output.md) and [How offscreen rendering, multi-camera, and shared output work](../explanation/offline-rendering-and-multi-cam.md)):
 
 - When `CameraRenderSettings.Shader.pack()` is `null`, creates a `PipelineManager` backed by `VanillaRenderingPipeline`; otherwise resolves `shaders/` from the directory or ZIP archive (opening a separate `FileSystem` per pack path via `FileSystems.newFileSystem`) and builds an isolated `ShaderPack` and `IrisRenderingPipeline`.
 - Each session owns its own `WorldRenderingSettings`, `CapturedRenderingState`, `SystemTimeUniforms.Timer`, `SystemTimeUniforms.FrameCounter`, and `CameraIrisShadowState` (saving and restoring `ShadowRenderer` and `ImmediateState` statics across `enter()` / `close()`).
 - On the render thread, `enter()` returns a `Scope` that installs thread-local state and resets `ProgramUniforms.clearActiveUniforms()`; `Scope.beginFrame()` advances the session's `FrameCounter` and `Timer`; `finish()` calls `finalizeGameRendering()`; `close()` enters the owning session to execute `pipelines.destroyPipeline()` and closes any opened archive `FileSystem`.
 - `CameraIrisSession.useMaterials(WorldRenderingSettings)` scopes the material map on Sodium asynchronous chunk-meshing workers without mutating global singletons.
 
-### `kasuga_lib_iris.mixins.json` and `IrisCameraMixinPlugin`
+### `lattice_iris.mixins.json` and `IrisCameraMixinPlugin`
 
-`modules/iris-compat/src/main/resources/kasuga_lib_iris.mixins.json` sets `"required": false`, `"package": "lib.kasuga.compat.iris.mixin"`, `"plugin": "lib.kasuga.compat.iris.IrisCameraMixinPlugin"`, and leaves `"mixins"` empty so mixins are selected dynamically after bytecode inspection:
+`modules/iris-compat/src/main/resources/lattice_iris.mixins.json` sets `"required": false`, `"package": "cn.kycraft.lattice.compat.iris.mixin"`, `"plugin": "cn.kycraft.lattice.compat.iris.IrisCameraMixinPlugin"`, and leaves `"mixins"` empty so mixins are selected dynamically after bytecode inspection:
 
 - Runs only on `MixinEnvironment.Side.CLIENT`; `IrisCameraMixinPlugin.supportsCamera()` reads bytecode headers (`ClassReader.SKIP_CODE | SKIP_DEBUG | SKIP_FRAMES`) to verify exact class, field, and method descriptors across Iris (`Iris`, `CapturedRenderingState`, `SystemTimeUniforms`, `SystemTimeUniforms$FrameCounter`, `ShadowRenderer`, `ImmediateState`, `WorldRenderingSettings`, `PipelineManager`, `WorldRenderingPipeline`, `IrisRenderingPipeline`, `VanillaRenderingPipeline`, `ShaderPack`, `StandardMacros`, `ProgramUniforms`) and Sodium (`ChunkJobTyped.execute(ChunkBuildContext)`).
 - Only when `supportsCamera()` succeeds does `getMixins()` enable the six core mixins (`WorldViewIrisMixin`, `WorldViewIrisStateAccessor`, `WorldViewIrisTimeAccessor`, `WorldViewIrisCounterAccessor`, `WorldViewIrisMaterialsMixin`, `WorldViewIrisChunkJobMixin`).
@@ -82,7 +82,7 @@
 
 | Component | Source |
 | --- | --- |
-| Compatibility facade & OIT bridge | `modules/modelling/src/main/java/lib/kasuga/rendering/models/mc/compat/iris/{IrisCompat,IrisIntegration,IrisOitCompat}.java` |
-| Generic capability prober | `modules/core/src/main/java/lib/kasuga/core/compat/CompatCapability.java` |
-| Iris implementation & vertex buffer | `modules/iris-compat/src/main/java/lib/kasuga/compat/iris/{IrisRenderingIntegration,IrisModelFormats,IrisWorldFramebuffer,KasugaPBRLoader,CameraIrisNativeBuffers}.java`, `vertex/IrisVertexBuffer.java` |
-| Camera shader session & mixins | `modules/iris-compat/src/main/java/lib/kasuga/rendering/output/mc/iris/{CameraIrisSession,CameraIrisShadowState}.java`, `modules/iris-compat/src/main/java/lib/kasuga/compat/iris/IrisCameraMixinPlugin.java`, `modules/iris-compat/src/main/resources/kasuga_lib_iris.mixins.json` |
+| Compatibility facade & OIT bridge | `modules/modelling/src/main/java/cn/kycraft/lattice/rendering/models/mc/compat/iris/{IrisCompat,IrisIntegration,IrisOitCompat}.java` |
+| Generic capability prober | `modules/core/src/main/java/cn/kycraft/lattice/core/compat/CompatCapability.java` |
+| Iris implementation & vertex buffer | `modules/iris-compat/src/main/java/cn/kycraft/lattice/compat/iris/{IrisRenderingIntegration,IrisModelFormats,IrisWorldFramebuffer,LatticePBRLoader,CameraIrisNativeBuffers}.java`, `vertex/IrisVertexBuffer.java` |
+| Camera shader session & mixins | `modules/iris-compat/src/main/java/cn/kycraft/lattice/rendering/output/mc/iris/{CameraIrisSession,CameraIrisShadowState}.java`, `modules/iris-compat/src/main/java/cn/kycraft/lattice/compat/iris/IrisCameraMixinPlugin.java`, `modules/iris-compat/src/main/resources/lattice_iris.mixins.json` |

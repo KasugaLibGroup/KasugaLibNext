@@ -1,7 +1,7 @@
-package lib.kasuga.widget.dom.stylesheet;
+package cn.kycraft.lattice.widget.dom.stylesheet;
 
-import lib.kasuga.widget.dom.style.StyleMap;
-import lib.kasuga.widget.dom.tree.Element;
+import cn.kycraft.lattice.widget.dom.style.StyleMap;
+import cn.kycraft.lattice.widget.dom.tree.Element;
 
 import java.util.ArrayList;
 import java.util.HashMap;

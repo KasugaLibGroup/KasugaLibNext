@@ -51,18 +51,18 @@ with the vanilla block renderer, terrain collision reuses the ragdoll's incremen
 with the local player through a kinematic AABB proxy. For the full API and the client/server boundary see
 [physics.md](physics.md). Command entry points:
 
-- `/kasuga_physics block [1-32]`: spawns a physics block in front of the view.
-- `/kasuga_physics status` / `clear`: show or clear every physics block.
+- `/lattice_physics block [1-32]`: spawns a physics block in front of the view.
+- `/lattice_physics status` / `clear`: show or clear every physics block.
 
 The cap is `MAX_PROPS = 256`; blocks that fall out of the bottom of the world are reclaimed automatically, and a
 dimension change clears everything.
 
 ## Debug commands
 
-- `/kasuga_ragdoll deploy`: deploys a ragdoll with the built-in demo model on the ground in front of the player.
-- `/kasuga_ragdoll deploy <model resource location>`: reads the model manifest and deploys any published glTF that
+- `/lattice_ragdoll deploy`: deploys a ragdoll with the built-in demo model on the ground in front of the player.
+- `/lattice_ragdoll deploy <model resource location>`: reads the model manifest and deploys any published glTF that
   declares a ragdoll.
-- `/kasuga_ragdoll list`, `remove all`: list and undeploy deployments.
+- `/lattice_ragdoll list`, `remove all`: list and undeploy deployments.
 
 Lifecycle: a dimension change or leaving the world cleans up every deployment and releases mouse dragging;
 block-collision-environment invalidation notices are forwarded to nearby environments in real time by core's
@@ -72,9 +72,9 @@ block-collision-environment invalidation notices are forwarded to nearby environ
 
 - Box3D is pinned to the official `main` commit `336263320469e5e9febfe18697ab562488f7e97a`, with the source in
   `modules/modelling/src/main/native/box3d`; for the license see `modules/modelling/THIRD_PARTY_NOTICES.md`.
-- CMake statically links Box3D into the `kasuga_box3d` JNI library; Gradle puts the current platform's artifacts in
+- CMake statically links Box3D into the `lattice_box3d` JNI library; Gradle puts the current platform's artifacts in
   `native/<os>-<arch>/`, and the runtime extracts and loads them from the jar. CI builds and tests on Linux x86-64,
-  Windows x86-64, and macOS ARM64 separately, then merges them into the `kasuga-modelling-universal` universal jar.
+  Windows x86-64, and macOS ARM64 separately, then merges them into the `lattice-modelling-universal` universal jar.
 - Box3D owns integration, broad phase, narrow phase, contact, CCD, sleeping, and joint solving; Java contains no fallback
   solver.
 - PMX spheres, boxes, and capsules map directly to Box3D shapes. PMX six-axis joints map to spherical joints; the
@@ -87,9 +87,9 @@ block-collision-environment invalidation notices are forwarded to nearby environ
 
 On the Minecraft side, `MinecraftRagdollConfig.load(resourceManager, location)` reads a configuration from the resource
 pack, after which you call `config.attach(instance, levelSupplier)`. The built-in example is at
-`assets/kasuga_lib/ragdolls/test_mmd.json`, and a resource pack can override it or provide a new resource location. The
+`assets/lattice/ragdolls/test_mmd.json`, and a resource pack can override it or provide a new resource location. The
 built-in rendering demo now uses `TDA Bunny Miku 2.0.pmx` from `test3.mmd.zip`, whose body rigid body mapping is at
-`assets/kasuga_lib/ragdolls/tda_bunny_miku.json`. Rigid body indices are not reusable across different PMX files.
+`assets/lattice/ragdolls/tda_bunny_miku.json`. Rigid body indices are not reusable across different PMX files.
 
 Model size is controlled by the `.mmd.json` next to the archive. For example `test2.mmd.zip` corresponds to
 `test2.mmd.json`:
@@ -193,10 +193,10 @@ empty and you can retry after resource loading completes:
 
 ```java
 var request = new MinecraftRagdollDeployments.Request(
-        ResourceLocation.fromNamespaceAndPath("kasuga_lib", "models/pmx/test3.mmd.zip"),
+        ResourceLocation.fromNamespaceAndPath("lattice", "models/pmx/test3.mmd.zip"),
         "TDA Bunny Miku 2.0.pmx",
         ResourceLocation.fromNamespaceAndPath("example", "ragdoll/1"),
-        ResourceLocation.fromNamespaceAndPath("kasuga_lib", "ragdolls/tda_bunny_miku.json"),
+        ResourceLocation.fromNamespaceAndPath("lattice", "ragdolls/tda_bunny_miku.json"),
         new Transform().translate(x, y, z),
         true
 );

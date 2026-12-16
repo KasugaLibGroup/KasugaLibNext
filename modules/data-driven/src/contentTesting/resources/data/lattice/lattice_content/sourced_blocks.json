@@ -1,0 +1,6 @@
+{
+  "blocks": [
+    { "id": "lattice:sourced_block_a", "type": "simple_block", "registry_group": "lattice:data_driven_group" },
+    { "id": "lattice:sourced_block_b", "type": "simple_block", "registry_group": "lattice:data_driven_group" }
+  ]
+}

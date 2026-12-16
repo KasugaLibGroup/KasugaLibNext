@@ -80,16 +80,16 @@ treat temporary resource unavailability as host destruction.
 
 ## Development demo and verification
 
-Running `/kasuga_create_mount` in a development client enters the isolated demo dimension, assembles
+Running `/lattice_create_mount` in a development client enters the isolated demo dimension, assembles
 a native Create windmill, and attaches a blue scene panel, a green standalone panel, and a scaled-down
-structure copy. Both panels count clicks. `/kasuga_create_mount stop` closes the demo and returns to
+structure copy. Both panels count clicks. `/lattice_create_mount stop` closes the demo and returns to
 the previous location.
 
 ```sh
 ./gradlew :modules:create:runClientHeadless \
-  -PkasugaClientDirectory=/absolute/path/to/isolated/game \
-  -PkasugaQuickPlayWorld=your-test-world \
-  -PkasugaTestCreateMounts=true --offline --console=plain
+  -PlatticeClientDirectory=/absolute/path/to/isolated/game \
+  -PlatticeQuickPlayWorld=your-test-world \
+  -PlatticeTestCreateMounts=true --offline --console=plain
 ```
 
 Automated acceptance checks final framebuffer RGBA during rotation and translation, clicks on both

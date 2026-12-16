@@ -45,7 +45,7 @@ Before the first tick, you can attach additional controllers via `target.control
 A target exposes the existing proxy commands, lifecycle, and revision APIs via `proxySession()`.
 
 The local import UI is `BlueprintImportScreen(WorldMount, returnAction)`.
-Open it in the dev client with `/kasuga_model_preview import` or via `"Import blueprint / 导入蓝图"` in the preview selector.
+Open it in the dev client with `/lattice_model_preview import` or via `"Import blueprint / 导入蓝图"` in the preview selector.
 After entering any local path, choose either the 3D viewer or world + panel; the input file is read-only, and on failure the reason is shown while keeping the previous world display intact.
 The default world placement distance is within `UIBackend`'s 5-block reach, and panels can also be operated via world-UI pointer mode.
 In the Create factory inspection entry, `"Animation + counts / 分层统计"` opens the same shared control panel.
@@ -59,9 +59,9 @@ Verification entry points:
 ```sh
 ./gradlew :modules:modelling:test --tests '*WorldDisplayTest' --tests '*LayeredModelSourceTest'
 ./gradlew :modules:modelling:runClientHeadless \
-  -PkasugaClientDirectory=run/disposable-display-test \
-  -PkasugaQuickPlayWorld=display-test -PkasugaTestWorldDisplay=true \
-  -PkasugaWorldDisplayOutput=build/world-display-client
+  -PlatticeClientDirectory=run/disposable-display-test \
+  -PlatticeQuickPlayWorld=display-test -PlatticeTestWorldDisplay=true \
+  -PlatticeWorldDisplayOutput=build/world-display-client
 ```
 
 The real-client smoke test runs in an isolated test save and verifies file import, per-layer statistics, real panel buttons, unchanged RGBA while paused, pixel parity between the completed stack and the assembled blueprint, nested world-panel input, and close cleanup, writing screenshots and `report.json`.

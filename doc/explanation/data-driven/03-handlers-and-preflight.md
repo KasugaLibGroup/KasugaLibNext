@@ -26,7 +26,7 @@ public interface TypeHandler<T> {
 }
 ```
 
-源码：[TypeHandler.java](../../../modules/data-driven/src/main/java/lib/kasuga/registration/data_driven/TypeHandler.java)。
+源码：[TypeHandler.java](../../../modules/data-driven/src/main/java/cn/kycraft/lattice/registration/data_driven/TypeHandler.java)。
 
 ## Handler 注册
 

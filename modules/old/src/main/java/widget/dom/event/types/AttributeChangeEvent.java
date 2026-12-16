@@ -1,7 +1,7 @@
-package lib.kasuga.widget.dom.event.types;
+package cn.kycraft.lattice.widget.dom.event.types;
 
-import lib.kasuga.widget.dom.event.Event;
-import lib.kasuga.widget.dom.event.EventType;
+import cn.kycraft.lattice.widget.dom.event.Event;
+import cn.kycraft.lattice.widget.dom.event.EventType;
 import lombok.Getter;
 import net.minecraft.resources.ResourceLocation;
 

@@ -2,7 +2,7 @@
 
 > **Trap: the old layout does not match the current implementation.** The layout described by earlier upstream docs is
 > `data/<modid>/kasugalib/*.json` (flat files, a `sources` field), which is deprecated. The current contract is the index
-> directory `data/<modid>/kasuga_lib/data_driven/` plus content directories (such as `data/<modid>/kasuga_lib_content/`
+> directory `data/<modid>/lattice/data_driven/` plus content directories (such as `data/<modid>/lattice_content/`
 > or any path declared relative to `data/<modid>/`).
 >
 > The current tree ships two registration entry points: the v2 host-managed **multi-source build pipeline**
@@ -18,7 +18,7 @@ Reference pages (this directory):
 | [block-state-properties.en.md](block-state-properties.en.md) | Reference | Block-state declarations, vanilla properties, and custom factories |
 | [api-registration.en.md](api-registration.en.md) | Reference | v2 host providers and build pipeline (`DataDrivenRegistrationProviders`, `ContentSourceFactory`, `SnapshotContentSource`, `DataDrivenBuildPipeline`, `BuildOptions`, `BuildResult`, `DataDrivenBuildHooks`), plus legacy `JsonTreeBuilder`, index API, dispatch, and conflict resolution |
 | [api-extension.en.md](api-extension.en.md) | Reference | `TypeHandler`, `HandlerCapability` (including `OVERLAY`), `DefinitionKey`, `RegistryClaim`, `ValidationContext`, `BuildContext`, `FactoryRegistry`, and property parsers |
-| [api-diagnostics.en.md](api-diagnostics.en.md) | Reference | `Diagnostics`, `/kasuga_data`, `BuildDiagnostic`, `/kasuga_proxy list`, and error classification |
+| [api-diagnostics.en.md](api-diagnostics.en.md) | Reference | `Diagnostics`, `/lattice_data`, `BuildDiagnostic`, `/lattice_proxy list`, and error classification |
 | [api-reload.en.md](api-reload.en.md) | Reference | `ReloadOrchestrator`, `ReloadHandler`, `ManagedReloadAllowlist`, the assertable pure-function surface, and call examples |
 
 > **Section-number cross-reference**: the four `api-*.md` pages in this directory were once the same page, `api.md`; after
@@ -29,7 +29,7 @@ Reference pages (this directory):
 > | --- | --- |
 > | [api-registration.md](api-registration.en.md) | §1 module and package structure, §2 JsonTreeBuilder, §3 index API, §4 content dispatch and apply, §5 conflict resolution, §16 host takeover and providers, §17 content sources and snapshots (`ContentSourceFactory` / `SnapshotContentSource`), §18 multi-source build pipeline (`DataDrivenBuildPipeline` / `BuildOptions` / `BuildResult` / `DataDrivenBuildHooks`) |
 > | [api-extension.md](api-extension.en.md) | §8 TypeHandler system (including `HandlerCapability` / `DefinitionKey` / `RegistryClaim`), §9 BuildContext / RegBuildContext / ValidationContext, §10 FactoryRegistry and built-in factories, §11 property parsers and strict validation |
-> | [api-diagnostics.md](api-diagnostics.en.md) | §6 Diagnostics facade, §7 `/kasuga_data errors` command, §12 error classification, §19 structured `BuildDiagnostic` and `/kasuga_proxy list` |
+> | [api-diagnostics.md](api-diagnostics.en.md) | §6 Diagnostics facade, §7 `/lattice_data errors` command, §12 error classification, §19 structured `BuildDiagnostic` and `/lattice_proxy list` |
 > | [api-reload.md](api-reload.en.md) | §13 reload API (including `ManagedReloadAllowlist` and startup preflight), §14 pure-function surface assertable from tests, §15 call examples |
 
 Getting started and tutorials (the `guides/` section):

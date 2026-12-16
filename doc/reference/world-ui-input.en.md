@@ -1,6 +1,6 @@
 # World UI and Free-Cursor Input
 
-Package: `lib.kasuga.rendering.models.mc.backend.ui`. Call these APIs on the Minecraft client thread.
+Package: `cn.kycraft.lattice.rendering.models.mc.backend.ui`. Call these APIs on the Minecraft client thread.
 For coordinate transforms and input ownership, see the [design](../explanation/world-ui-input.md).
 For Create attachments, see [Scenes and UI on moving structures](moving-scene-hosts.md).
 
@@ -119,20 +119,20 @@ Non-finite cursor coordinates make `ray` return `false`. Capture the rendered pr
 ## Development Acceptance
 
 ```sh
-./gradlew :modules:modelling:modelUnitTest --tests 'lib.kasuga.rendering.models.mc.backend.ui.*' --offline
+./gradlew :modules:modelling:modelUnitTest --tests 'cn.kycraft.lattice.rendering.models.mc.backend.ui.*' --offline
 ./gradlew :modules:modelling:compileContentTestingJava --offline
 ./gradlew :modules:modelling:runClient
 ```
 
-In a test world, run `/ksglib debug world_ui`. A panel is fixed in front of the camera at its opening pose,
+In a test world, run `/lattice debug world_ui`. A panel is fixed in front of the camera at its opening pose,
 and the free cursor opens immediately. Click both sides, type in the text field, scroll, drag outside the panel,
 and release. Check the counters and local drag deltas. Press Escape, turn the camera, and check crosshair interaction.
-Run the command again to rebuild the panel and reopen the cursor. `/ksglib debug world_ui stop` removes it.
+Run the command again to rebuild the panel and reopen the cursor. `/lattice debug world_ui stop` removes it.
 
 After leaving the free cursor, crosshair-click the text field and type WASD/Chinese. Text should change
 without moving the player, while the mouse still rotates the view. Hold W, press Escape, then release
 and press W again: editing exits first, and the fresh press restores movement. Buttons must not capture
-the keyboard. Run `/ksglib debug world_ui min_z` and `/ksglib debug world_ui max_z` to check complete
+the keyboard. Run `/lattice debug world_ui min_z` and `/lattice debug world_ui max_z` to check complete
 glyphs/shadows and unchanged panel distance; both presets use the same world transform as the default.
 
 Check that text, shadows, button borders, and edit-box borders have no stripes or missing fragments.
@@ -145,8 +145,8 @@ With an existing isolated test world, run the real keyboard Mixin/character and 
 
 ```sh
 ./gradlew :modules:modelling:runClientHeadless --offline \
-  -PkasugaClientDirectory=run/world-ui-smoke -PkasugaQuickPlayWorld=TestWorld \
-  -PkasugaTestWorldUiInput=true
+  -PlatticeClientDirectory=run/world-ui-smoke -PlatticeQuickPlayWorld=TestWorld \
+  -PlatticeTestWorldUiInput=true
 ```
 
 Place `TestWorld` under that run directory's `saves/`. The test uses a hidden window and exits on

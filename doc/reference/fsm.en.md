@@ -10,7 +10,7 @@
 
 The animation state machine (FSM, finite state machine) is a Mecanim-style layered state machine: multiple layers (state layers) run in parallel, and every tick composites the pose of each layer into the model. Both the FSM and the animation clips it plays (an animation clip is a segment of bone / morph / material-frame tracks sampled along a timeline) are defined in JSON.
 
-The reload phase (the resource re-read triggered by `/reload`) has exactly **one orchestrator**: `ReloadOrchestrator` (data-driven module, package `lib.kasuga.registration.data_driven.reload`). It reads the **pack stack** (not the jar), so data packs can override these files. Types are not hard-coded into it: the `typeName()` of each registered `ReloadHandler` is a valid top-level key; the modelling side registers two handlers, corresponding to two top-level keys:
+The reload phase (the resource re-read triggered by `/reload`) has exactly **one orchestrator**: `ReloadOrchestrator` (data-driven module, package `cn.kycraft.lattice.registration.data_driven.reload`). It reads the **pack stack** (not the jar), so data packs can override these files. Types are not hard-coded into it: the `typeName()` of each registered `ReloadHandler` is a valid top-level key; the modelling side registers two handlers, corresponding to two top-level keys:
 
 | Top-level key | handler (modelling) | Decoder it delegates to | Content |
 |--------|-------------------|--------------|------|
@@ -445,12 +445,12 @@ Across the two entry points, the last same-id candidate in the load sequence win
 
 | Layer | Location | Attribution target |
 |----|------|----------|
-| Per handler (bucket clearing) | `runClear` `:250-261` | The library mod (`KasugaLib.MODID`) |
+| Per handler (bucket clearing) | `runClear` `:250-261` | The library mod (`Lattice.MODID`) |
 | Per file (read / decode) | `readAndDispatch` `:405-415` | The namespace the file lives in |
 | Per namespace (discovery mechanism) | `collectNamespace` `:266-288` | That namespace |
 | Per entry (registration) | `register` `:507-526` | The namespace the entry lives in |
 | Per handler (wrap-up re-check) | `runAfterReload` `:530-538` | The library mod (when no finer attribution exists) |
-| Fallback (no attribution available) | `reload()` `:186-193` | The library mod (`KasugaLib.MODID`) |
+| Fallback (no attribution available) | `reload()` `:186-193` | The library mod (`Lattice.MODID`) |
 
 Tests `ReloadOrchestratorExceptionBoundaryTest`: `uppercaseIndexPathIsRejectedAndTheCycleContinues`, `throwingFileIsIsolatedAndTheNextFileStillLoads`, `wholeCycleFailureIsCaughtAndRecordedAgainstTheLibraryMod`. When the whole cycle fails, the buckets stay empty: the empty state is the truthful outcome and the errors stay in the bucket (class Javadoc `:106-114`).
 
@@ -468,7 +468,7 @@ Tests `ReloadOrchestratorExceptionBoundaryTest`: `uppercaseIndexPathIsRejectedAn
 
 ### 8.6 Diagnostics Go Through the Domain/Source-Key Dimension (`Domain.RELOAD_DATA`)
 
-`ReloadOrchestrator.reportError` (`:566-573`) and both handlers' `reportError` / `reportWarning` all call `Diagnostics.report(Diagnostics.Domain.RELOAD_DATA, namespace, ...)`, where `namespace` is the namespace of the file that failed. Reload-phase diagnostics go through the **domain/source-key dimension** (`Domain.RELOAD_DATA`, key = namespace), separate from the registration-phase mod dimension; `runCycle` clears that dimension at the start of each cycle and does not accumulate (`Diagnostics.clear(Domain.RELOAD_DATA)`, `:208`). Read them with `/kasuga_data errors [mod]` (which lists both dimensions); details in sections 6 and 13 of [`data-driven/README.md`](data-driven/README.md).
+`ReloadOrchestrator.reportError` (`:566-573`) and both handlers' `reportError` / `reportWarning` all call `Diagnostics.report(Diagnostics.Domain.RELOAD_DATA, namespace, ...)`, where `namespace` is the namespace of the file that failed. Reload-phase diagnostics go through the **domain/source-key dimension** (`Domain.RELOAD_DATA`, key = namespace), separate from the registration-phase mod dimension; `runCycle` clears that dimension at the start of each cycle and does not accumulate (`Diagnostics.clear(Domain.RELOAD_DATA)`, `:208`). Read them with `/lattice_data errors [mod]` (which lists both dimensions); details in sections 6 and 13 of [`data-driven/README.md`](data-driven/README.md).
 
 > The reload phase also gives a reverse hint for an **unknown top-level key**: if those fields are in fact registration content (such as `blocks` / `items` / `registry_groups`), list the file under `on_register` instead (`dispatch`, `:439-446`). The registration-type examples in the hint are derived at runtime from `TypeHandlerRegistry`.
 

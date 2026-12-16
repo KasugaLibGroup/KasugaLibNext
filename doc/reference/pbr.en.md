@@ -1,12 +1,12 @@
-# KasugaLib PMX → PBR Conversion
+# Lattice PMX → PBR Conversion
 
 Interfaces, configuration, and call reference. For the mechanics see [pbr.md](../explanation/pbr.md).
 
-This page covers KasugaLib's current PMX stylized PBR conversion pipeline, the implementation changes in this round, observability and troubleshooting, and how to customize it with the player configuration and the Java API.
+This page covers Lattice's current PMX stylized PBR conversion pipeline, the implementation changes in this round, observability and troubleshooting, and how to customize it with the player configuration and the Java API.
 
 ## 1. How It Works
 
-PMX source materials mainly provide a base texture, a diffuse color, a specular color, and a specular strength; they do not directly contain complete PBR textures. KasugaLib performs one pre-bake during the client resource load phase:
+PMX source materials mainly provide a base texture, a diffuse color, a specular color, and a specular strength; they do not directly contain complete PBR textures. Lattice performs one pre-bake during the client resource load phase:
 
 1. Read the numeric properties of the PMX material and generate automatic conversion parameters.
 2. Apply the Java registration rules and the player JSON rules in order.
@@ -59,7 +59,7 @@ The atlas identity is decided jointly by "source texture + final PBR parameters"
 
 - Prefer generating both the normal and specular outputs in a single pass on the render thread through an offscreen framebuffer and MRT.
 - When the GPU shader is unavailable, this session switches automatically to the deterministic CPU reference baker.
-- The GLSL of the GPU baker lives in `assets/kasuga_lib/shaders/pbr/stylized_bake.vsh` and `stylized_bake.fsh`.
+- The GLSL of the GPU baker lives in `assets/lattice/shaders/pbr/stylized_bake.vsh` and `stylized_bake.fsh`.
 - The GPU baker explicitly saves, clears, and restores `GL_PIXEL_PACK_BUFFER`, `GL_PIXEL_UNPACK_BUFFER`, and the pack/unpack row-length/skip state.
 
 ### Load performance
@@ -70,13 +70,19 @@ The atlas identity is decided jointly by "source texture + final PBR parameters"
 - The content hash of the same source image and profile is reused within a single load.
 - `BufferedImage` is converted to `NativeImage` directly, instead of being encoded to an in-memory PNG and decoded again.
 - The CPU fallback runs at most two bakes at a time, so it does not occupy all resource load threads.
-- In-world resource reload uses generation-based publishing: new models are built in the background first, and the cross-pipeline model generation is atomically swapped on the game thread only after the atlas and sprite mappings are ready; Kasuga model drawing is paused during reload, and old backend instances are cleaned up. Texture atlases and loader auxiliary indexes are outside the model-generation transaction and are not rolled back if publication fails.
+- In-world resource reload uses generation-based publishing: new models are built in the background first, and the cross-pipeline model generation is atomically swapped on the game thread only after the atlas and sprite mappings are ready; Lattice model drawing is paused during reload, and old backend instances are cleaned up. Texture atlases and loader auxiliary indexes are outside the model-generation transaction and are not rolled back if publication fails.
+
+### Background writes and local fixtures
+
+Two workers encode the normal and specular maps and publish the two PNGs together. Missing or incorrectly sized maps trigger a rebake. The write queue reserves up to 256 MiB by uncompressed pair size, allowing an oversized pair to run alone. This budget covers queued writes only. Resource workers wait for capacity off the render thread. Shutdown drains submitted writes. The batch log's `elapsed` measures map preparation and can end before the last write finishes.
+
+`contentTesting` skips four local `.mmd.zip` files under `models/pmx/` by default, named `test`, `test2`, `test3` and `ling_singer`. Use `-PlatticeIncludePmxFixtures=true` to include them. Selecting `mmd`, `pmx`, `ling` or `ling_singer` with `-PlatticeTestModel` or enabling `-PlatticeTestSkeletonRelaxation=true` also includes them automatically. This selection applies only to development resources.
 
 ## 3. Observability
 
 ### Startup indicator
 
-Minecraft's resource loading screen additionally shows KasugaLib's current stage and progress, including:
+Minecraft's resource loading screen additionally shows Lattice's current stage and progress, including:
 
 - scanning model resources;
 - the current model resource;
@@ -112,9 +118,9 @@ A first load usually shows a GPU count; a warm-cache load usually shows `GPU 0, 
 ### Client commands
 
 ```text
-/kasuga_pbr status
-/kasuga_pbr reload_config
-/kasuga_pbr rebake
+/lattice_pbr status
+/lattice_pbr reload_config
+/lattice_pbr rebake
 ```
 
 `status` prints:
@@ -129,25 +135,25 @@ A first load usually shows a GPU count; a warm-cache load usually shows `GPU 0, 
 - `GPU-time`, `CPU-time`: cumulative time of the corresponding baker;
 - `write`: cumulative time of writing to the disk cache.
 
-`reload_config` reloads the player configuration and triggers a resource reload. `rebake` deletes the whole Kasuga PBR disk cache, clears the session statistics, and triggers a full resource reload.
+`reload_config` reloads the player configuration and triggers a resource reload. `rebake` deletes the whole Lattice PBR disk cache, clears the session statistics, and triggers a full resource reload.
 
-When either command runs inside a world, Kasuga models are temporarily hidden during the resource reload. New models are not published before the atlas is ready, so the render thread never observes a missing sprite; after the reload finishes, backend instances are recreated with the new configuration. On every platform, macOS included, cache misses uniformly prefer the GPU baker; only when the GPU shader or a GL call fails does it fall back to the CPU.
+When either command runs inside a world, Lattice models are temporarily hidden during the resource reload. New models are not published before the atlas is ready, so the render thread never observes a missing sprite; after the reload finishes, backend instances are recreated with the new configuration. On every platform, macOS included, cache misses uniformly prefer the GPU baker; only when the GPU shader or a GL call fails does it fall back to the CPU.
 
 ### Troubleshooting
 
-1. No change after editing parameters: run `/kasuga_pbr reload_config`. Parameters take part in the cache key, so clearing the cache by hand is usually unnecessary.
-2. Suspected corrupt old cache: run `/kasuga_pbr rebake`.
+1. No change after editing parameters: run `/lattice_pbr reload_config`. Parameters take part in the cache key, so clearing the cache by hand is usually unnecessary.
+2. Suspected corrupt old cache: run `/lattice_pbr rebake`.
 3. `GPU=0`: if `disk-cache` is high, this is a normal cache hit; if a GPU unavailable log appears, check for OpenGL/shader errors, as the system will use the CPU fallback.
 4. `failures > 0`: search the log for `Failed to bake stylized PBR texture`; the log entry contains the cache key and the exception.
 5. Atlas too large: compare `variants` with `source textures`. A large difference usually means many materials use different configurations.
-6. Startup still slow: use the indicator to tell whether it is stuck on PMX, cache reading, or atlas, and compare the staged timings in the batch log and `/kasuga_pbr status`.
+6. Startup still slow: use the indicator to tell whether it is stuck on PMX, cache reading, or atlas, and compare the staged timings in the batch log and `/lattice_pbr status`.
 
 ## 4. Player JSON Customization
 
 The configuration file is located at:
 
 ```text
-<game directory>/config/kasuga-pbr.json
+<game directory>/config/lattice-pbr.json
 ```
 
 The file is generated automatically when it does not exist. Base structure:
@@ -222,21 +228,21 @@ The example below applies stylization to the material indices of one specific mo
   },
   "rules": [
     {
-      "model": "kasuga_lib:models/pmx/test2.mmd.zip/unfading_flowers_miku_black.pmx",
+      "model": "lattice:models/pmx/test2.mmd.zip/unfading_flowers_miku_black.pmx",
       "material_index": 12,
       "smoothness": 0.72,
       "f0_code": 230,
       "normal_strength": 0.035
     },
     {
-      "model": "kasuga_lib:models/pmx/test2.mmd.zip/unfading_flowers_miku_black.pmx",
+      "model": "lattice:models/pmx/test2.mmd.zip/unfading_flowers_miku_black.pmx",
       "material_index": 18,
       "smoothness": 0.38,
       "subsurface": 0.45,
       "normal_strength": 0.025
     },
     {
-      "model": "kasuga_lib:models/pmx/*",
+      "model": "lattice:models/pmx/*",
       "min_shininess": 96,
       "smoothness": 0.85
     }
@@ -247,7 +253,7 @@ The example below applies stylization to the material indices of one specific mo
 After saving, run:
 
 ```text
-/kasuga_pbr reload_config
+/lattice_pbr reload_config
 ```
 
 ## 5. Java API Customization
@@ -255,7 +261,7 @@ After saving, run:
 The public API lives in:
 
 ```text
-lib.kasuga.rendering.models.mc.api.pbr
+cn.kycraft.lattice.rendering.models.mc.api.pbr
 ```
 
 Main types:
@@ -269,8 +275,8 @@ Main types:
 ### Registering rules
 
 ```java
-import lib.kasuga.rendering.models.mc.api.pbr.PbrConversionRegistry;
-import lib.kasuga.rendering.models.mc.api.pbr.PbrMetalPreset;
+import cn.kycraft.lattice.rendering.models.mc.api.pbr.PbrConversionRegistry;
+import cn.kycraft.lattice.rendering.models.mc.api.pbr.PbrMetalPreset;
 import net.minecraft.resources.ResourceLocation;
 
 PbrConversionRegistry.Registration registration = PbrConversionRegistry.register(
@@ -311,7 +317,7 @@ You can also register again with the same ID; the old rule is removed first.
 - The player JSON configuration is registered at priority `1000`.
 - To provide a base value before the player configuration, use a priority smaller than 1000.
 - To force an override of the player configuration, use a priority greater than 1000; this reduces the player's ability to customize and should be used with care.
-- When a rule returns `null` or throws a runtime exception, KasugaLib logs a warning and keeps the result of the previous rule, then continues.
+- When a rule returns `null` or throws a runtime exception, Lattice logs a warning and keeps the result of the previous rule, then continues.
 
 ### `PbrMaterialContext` fields
 
@@ -334,4 +340,4 @@ Prefer rules that use the stable combination of model ID, material index, and PM
 - The PBR atlas is matched to the Iris shader path; without Iris or a shader pack the base-color model is still usable, but whether the PBR channels produce a visual effect depends on the actual rendering path.
 - Using many different configurations on the same base texture increases the atlas area and VRAM usage. Reuse identical parameter combinations as much as possible.
 - When changing the channel semantics or the algorithm of a baker, `PbrBakeProfile.VERSION` must be bumped so that old disk caches are invalidated.
-- `rebake` deletes the whole Kasuga PBR cache, which makes the next load expensive; use it only for troubleshooting or an algorithm upgrade.
+- `rebake` deletes the whole Lattice PBR cache, which makes the next load expensive; use it only for troubleshooting or an algorithm upgrade.

@@ -17,7 +17,7 @@ Multiplexer is a **stateless variant selector**: a set of `Variant` nodes plus g
 
 Use Multiplexer for a simple "powered / unpowered model swap"; use FSM when you need state duration, actions, and multi-layer blending.
 
-## Core API (`lib.kasuga.rendering.models.uml.dynamic.multiplexer`)
+## Core API (`cn.kycraft.lattice.rendering.models.uml.dynamic.multiplexer`)
 
 ```java
 // 1. Definition (shared, one per type)

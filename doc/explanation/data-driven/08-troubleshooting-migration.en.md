@@ -42,7 +42,7 @@ If partial definitions from a source already parsed before enumeration or readin
 Check in order:
 
 1. `SourceDescriptor.namespaces` includes the namespace in `data/<ns>`;
-2. `SnapshotContentSource.declaredIndexes` includes the actual manifest paths, or a standard source places manifests directly under `data/<ns>/kasuga_lib/data_driven/`;
+2. `SnapshotContentSource.declaredIndexes` includes the actual manifest paths, or a standard source places manifests directly under `data/<ns>/lattice/data_driven/`;
 3. Manifests declare `on_register` rather than the removed `sources` field;
 4. Content paths are relative to `data/<ns>/`;
 5. Content files actually exist inside the same source/root snapshot;
@@ -306,7 +306,7 @@ If registration and resource projection independently re-scan the install direct
 
 ### Existing World Missing Blocks or Items After Restart
 
-Once the registered set changes, IDs saved inside existing worlds may no longer exist. KasugaLib provides prepared claims and build results, while world compatibility policy belongs to the host. Compare the historical pack set and claims before loading a world and refuse startup when entries are missing or replaced.
+Once the registered set changes, IDs saved inside existing worlds may no longer exist. Lattice provides prepared claims and build results, while world compatibility policy belongs to the host. Compare the historical pack set and claims before loading a world and refuse startup when entries are missing or replaced.
 
 ## Diagnostic Outlets
 
@@ -314,13 +314,13 @@ Once the registered set changes, IDs saved inside existing worlds may no longer 
 
 - `DataDrivenBuildPipeline`: structured `BuildDiagnostic`s residing strictly on `PreparedContent` and `BuildResult`;
 - Legacy entry point: `JsonTreeBuilder.getLoadingErrors(modId)` / `Diagnostics.errors(modId)`;
-- In-game command: `/kasuga_data errors [mod]`.
+- In-game command: `/lattice_data errors [mod]`.
 
 ### Reload
 
 - Logs carrying handler, file, and namespace context;
 - `Diagnostics.Domain.RELOAD_DATA`;
-- `/kasuga_data errors [namespace]` displays both registration errors and reload entries for that namespace.
+- `/lattice_data errors [namespace]` displays both registration errors and reload entries for that namespace.
 
 Build diagnostics from the new pipeline are not forwarded automatically into `Diagnostics`. Providers should emit them to host reports, logs, or custom outlets.
 
@@ -349,7 +349,7 @@ Suggested triage order by code:
 Migrate from the legacy flat layout to:
 
 ```text
-data/<ns>/kasuga_lib/data_driven/
+data/<ns>/lattice/data_driven/
 ```
 
 Rename `sources` to `on_register` and move reload content to `on_reload`, keeping all paths relative to `data/<ns>/`.
@@ -358,13 +358,13 @@ Typical migration:
 
 ```text
 Old: data/example/kasugalib/blocks.json
-New: data/example/kasuga_lib/data_driven/main.json
-     data/example/kasuga_content/blocks.json
+New: data/example/lattice/data_driven/main.json
+     data/example/lattice_content/blocks.json
 ```
 
 ```json
 {
-  "on_register": ["kasuga_content/blocks.json"],
+  "on_register": ["lattice_content/blocks.json"],
   "on_reload": ["animation_clips/wheels.json"]
 }
 ```

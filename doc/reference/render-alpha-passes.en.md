@@ -27,18 +27,18 @@ The non-Iris path of BLEND is a weighted-blended OIT (WBOIT) over two geometry s
 `1 - alpha` into an `R16F` revealage. Both passes use the scene depth copied from the main framebuffer, testing depth
 but not writing it; finally the fullscreen resolve computes
 `color = accumulation.rgb / accumulation.a` and `alpha = 1 - revealage`, then composites back to the main target with
-straight-alpha source-over. Therefore KasugaLib's BLEND geometry on this path does
+straight-alpha source-over. Therefore Lattice's BLEND geometry on this path does
 not depend on the far-to-near submit order.
 
 With an Iris shader pack enabled, the same accumulation/revealage/resolve targets are used, but Iris's
 `entities_translucent` shader is kept to produce the straight-alpha color after material, PBR, lighting, and fog. Since
-Kasuga's depth weight cannot be injected into its fragment shader without modifying the shader pack, the Iris path
+Lattice's depth weight cannot be injected into its fragment shader without modifying the shader pack, the Iris path
 uses a constant-weight WBOIT with weight 1: RGB accumulates with `SRC_ALPHA, ONE`, A accumulates with `ONE, ONE`,
 and revealage stays `ZERO, ONE_MINUS_SRC_ALPHA`. The translucent entity shader of Iris 1.8.12
 carries its own 0.1 alpha test, lower than the 0.5 cutoff usually used by MASK.
 
 Iris binds a shader pack gbuffer and can override the blend state on every `ShaderInstance.apply()`,
-so Kasuga rebinds the OIT attachment after apply and before draw, and explicitly restores the blend equation,
+so Lattice rebinds the OIT attachment after apply and before draw, and explicitly restores the blend equation,
 blend factors, and color/depth mask. The scene depth is copied from Iris's after-translucent default framebuffer,
 and the resolve writes back to the same framebuffer; only the dedicated OIT composite shader is allowed to bypass the Iris
 unknown-shader guard, and the compatibility policy for other mod shaders is not relaxed.
@@ -46,8 +46,8 @@ unknown-shader guard, and the compatibility policy for other mod shaders is not 
 ### `IrisOitCompat` and `CompatCapability` Fallback Path
 
 `OitRenderer` calls `IrisWorldFramebuffer` in the isolated [modules/iris-compat](iris-compat.md) module through
-`IrisOitCompat` (`lib.kasuga.rendering.models.mc.compat.iris.IrisOitCompat`) and `IrisCompat`. `IrisWorldFramebuffer`
-wraps its reflective probe in `CompatCapability<BooleanSupplier>` (`lib.kasuga.core.compat.CompatCapability`) to
+`IrisOitCompat` (`cn.kycraft.lattice.rendering.models.mc.compat.iris.IrisOitCompat`) and `IrisCompat`. `IrisWorldFramebuffer`
+wraps its reflective probe in `CompatCapability<BooleanSupplier>` (`cn.kycraft.lattice.core.compat.CompatCapability`) to
 verify the exact method descriptors of `Iris::getPipelineManager`, `PipelineManager::getPipelineNullable`,
 `IrisRenderingPipeline::bindDefault`, and `IrisApi.getInstance()::isRenderingShadowPass`.
 
@@ -64,11 +64,11 @@ far-to-near sorted translucency path (and never misreports sorted fallback as WB
 
 On fallback, `IrisOitCompat.reportFallback(reason, cause)` emits one deduplicated warning log carrying the installed
 `iris` and `sodium` versions and displays a client `SystemToast`
-(`kasuga_lib.oit.fallback.title` / `kasuga_lib.oit.fallback.iris`).
+(`lattice.oit.fallback.title` / `lattice.oit.fallback.iris`).
 
 WBOIT is an approximation, not an exact source-over for an arbitrary number of layers, and it does not bring vanilla water or the
 transparent fragments of a shader pack into the same OIT equation; the current stage is still `AFTER_TRANSLUCENT_BLOCKS`, so its
-scope is "the KasugaLib BLEND layer composited onto an already finished scene". Iris OIT resolves the main color only; a shader pack that relies on custom extra gbuffer channels to express transparent
+scope is "the Lattice BLEND layer composited onto an already finished scene". Iris OIT resolves the main color only; a shader pack that relies on custom extra gbuffer channels to express transparent
 materials may still need pack-specific integration.
 
 A material's `alphaCutoff` for MASK and the near-zero `1/255` working cutoff of BLEND are two independent concepts: the former
@@ -76,7 +76,7 @@ decides whether depth is written, and the latter only removes OIT work items tha
 
 ## Visual acceptance scene (contentTesting)
 
-In the development client, `/ksglib debug oit` enables `OITVisualTestScene`, fixed relative to the
+In the development client, `/lattice debug oit` enables `OITVisualTestScene`, fixed relative to the
 camera. The scene splits the screen into six regions A-F:
 
 | Region | What it verifies |
@@ -96,14 +96,14 @@ mistaken for WBOIT.
 Available commands:
 
 ```text
-/ksglib debug oit
-/ksglib debug oit mode oit|sorted
-/ksglib debug oit order auto|normal|reverse|rotate|shuffle
-/ksglib debug oit buffer final|accum_rgb|accum_weight|revealage|depth
+/lattice debug oit
+/lattice debug oit mode oit|sorted
+/lattice debug oit order auto|normal|reverse|rotate|shuffle
+/lattice debug oit buffer final|accum_rgb|accum_weight|revealage|depth
 ```
 
-`/ksglib debug oit capture` saves `oit_normal.png`, `oit_reverse.png`, `sorted_normal.png`, and `sorted_reverse.png`
-in that order to the development client's `screenshots/kasuga_oit_visual/`, and computes
+`/lattice debug oit capture` saves `oit_normal.png`, `oit_reverse.png`, `sorted_normal.png`, and `sorted_reverse.png`
+in that order to the development client's `screenshots/lattice_oit_visual/`, and computes
 
 ```text
 E_oit = mean(abs(oit_normal - oit_reverse))

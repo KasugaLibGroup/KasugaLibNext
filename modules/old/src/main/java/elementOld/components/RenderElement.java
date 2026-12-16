@@ -1,7 +1,7 @@
-package lib.kasuga.elementOld.components;
+package cn.kycraft.lattice.elementOld.components;
 
-import lib.kasuga.elementOld.attribute.AttributeManager;
-import lib.kasuga.rendering.RenderContext;
+import cn.kycraft.lattice.elementOld.attribute.AttributeManager;
+import cn.kycraft.lattice.rendering.RenderContext;
 
 import java.util.*;
 

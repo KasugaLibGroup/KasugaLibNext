@@ -1,0 +1,7 @@
+{
+	"parent": "block/block",
+	"loader": "neoforge:obj",
+	"flip_v": true,
+	"model": "lattice:models/block/bogey/cw2/bogey_cw2_temple.obj"
+
+}

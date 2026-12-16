@@ -1,6 +1,6 @@
 # Model assembly and outfit cache API
 
-Package: `lib.kasuga.rendering.models.uml.loaders.assembly`. This interface accepts a generic Model from any source and
+Package: `cn.kycraft.lattice.rendering.models.uml.loaders.assembly`. This interface accepts a generic Model from any source and
 composes geometry, materials, skeleton, morph, named animations and dynamics into a single Model. For the principles and ownership see
 [model subsystems](../explanation/model-subsystems.md); for pose control see [ModelPosing](model-posing.md).
 For Minecraft's resource definitions, automatic invalidation and the instance swap entry point see [outfit resources and switching](minecraft-model-assembly.md).
@@ -11,9 +11,9 @@ it does not pack the vertices of several faces into one Mesh, nor does it promis
 ## Minimal call
 
 ```java
-import lib.kasuga.rendering.models.uml.loaders.assembly.*;
-import lib.kasuga.rendering.models.uml.dynamic.ModelInstance;
-import lib.kasuga.rendering.models.uml.structure.material.MaterialSetInstance;
+import cn.kycraft.lattice.rendering.models.uml.loaders.assembly.*;
+import cn.kycraft.lattice.rendering.models.uml.dynamic.ModelInstance;
+import cn.kycraft.lattice.rendering.models.uml.structure.material.MaterialSetInstance;
 
 // The cache is owned by the clothing/model management service; do not create a new one every frame.
 ModelAssemblyCache cache = new ModelAssemblyCache(32, 1_000_000);
@@ -207,8 +207,8 @@ the remapper is used only in the assembly/extension copy phase, and playback use
 ## Local real-asset probe and cache benchmark
 
 ```sh
-./gradlew :modules:modelling:modelAssemblyProbe -PkasugaAssemblyFixtures=/absolute/path/to/extracted-fixtures
-./gradlew :modules:modelling:renderGlTest -PkasugaAssemblyFixtures=/absolute/path/to/extracted-fixtures
+./gradlew :modules:modelling:modelAssemblyProbe -PlatticeAssemblyFixtures=/absolute/path/to/extracted-fixtures
+./gradlew :modules:modelling:renderGlTest -PlatticeAssemblyFixtures=/absolute/path/to/extracted-fixtures
 ```
 
 This optional probe covers the current nine-pack test assets: the extracted directories are `pack_1` to `pack_9`, `pack_6/7` are base bodies and
@@ -219,8 +219,8 @@ this cannot be read as 100 different garments having been fitted to the base bod
 When RibbonDress short sleeves/long sleeves are present it also measures their assembly with a separate bind skeleton alongside the base body; when `pack_8/**/13.pmx` is present, hair is included.
 For actually swapping textures and clothes, and rendering hair and an MC weapon see [real-asset example](../guides/wardrobe-example.md).
 
-The default report is `build/reports/modelAssemblyProbe/report.json`; `kasugaAssemblyReport` can specify the output, and
-`kasugaAssemblyOrder=cached-first` or the default `uncached-first` controls the measurement order, making it easy to repeat in an alternating order on a fresh JVM.
+The default report is `build/reports/modelAssemblyProbe/report.json`; `latticeAssemblyReport` can specify the output, and
+`latticeAssemblyOrder=cached-first` or the default `uncached-first` controls the measurement order, making it easy to repeat in an alternating order on a fresh JVM.
 It records the first assembly, a rebuild after warm-up, a cache lookup for an existing request, building a request plus a cache lookup, and allocations on the current thread.
 Timings exclude file loading and texture decoding; the p50/p95 of batch means differ from a per-call latency distribution. Allocations do not include GPU/native memory.
 These numbers only verify CPU assembly and caching, and do not represent game FPS or a per-frame skinning/draw speedup.

@@ -75,7 +75,7 @@ public interface ContentSource extends AutoCloseable {
 By default, `indexes()` matches only files under declared namespaces at:
 
 ```text
-data/<namespace>/kasuga_lib/data_driven/<name>.json
+data/<namespace>/lattice/data_driven/<name>.json
 ```
 
 Only direct children of `data_driven/` are matched, without recursion. The namespace segment in `data/<namespace>` must appear in `SourceDescriptor.namespaces`.
@@ -96,7 +96,7 @@ pack owner/source
 └─ shared     (host-defined shared root, still with its own unique rank and index set)
 ```
 
-`main`, `parcel-*`, and `shared` are host conventions. KasugaLib requires only that:
+`main`, `parcel-*`, and `shared` are host conventions. Lattice requires only that:
 
 - Each `(sourceId, rootId)` is unique within a single `prepare` call;
 - Each root's `rank` is non-negative and unique across all roots in that `prepare` call;

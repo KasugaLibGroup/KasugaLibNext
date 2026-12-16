@@ -4,11 +4,11 @@
 
 ## 安装与生命周期
 
-在已安装的资源包、数据包或模组资源下使用 `scripts/package.toml`，并设置包名 `name`。客户端和服务端通过网络消息协作时，两端的脚本包使用相同的 `name`。只用服务端表单时，客户端安装 KasugaLib 即可显示表单。客户端的 `Game` 由本地安装的包获得。
+在已安装的资源包、数据包或模组资源下使用 `scripts/package.toml`，并设置包名 `name`。客户端和服务端通过网络消息协作时，两端的脚本包使用相同的 `name`。只用服务端表单时，客户端安装 Lattice 即可显示表单。客户端的 `Game` 由本地安装的包获得。
 
 ```toml
 name = "@example/workshop"
-engine = "kasuga_lib_javet:javet"
+engine = "lattice_javet:javet"
 
 [entry]
 server = ["server"]
@@ -25,7 +25,7 @@ client = ["client"]
 
 ## JSDoc 与编辑器补全
 
-把类型文件放在脚本包的 `types/game.d.ts`。聚合 JAR 也在 `assets/kasuga_lib/scripting/game.d.ts` 提供同一份类型。JavaScript 编辑器可以通过下面的引用识别全局 `Game` 和 `GameRegistry`，并补全注册选项、行为快照、操作结果和表单答案。[game.d.ts](../../modules/scripting/src/main/resources/assets/kasuga_lib/scripting/game.d.ts)
+把类型文件放在脚本包的 `types/game.d.ts`。聚合 JAR 也在 `assets/lattice/scripting/game.d.ts` 提供同一份类型。JavaScript 编辑器可以通过下面的引用识别全局 `Game` 和 `GameRegistry`，并补全注册选项、行为快照、操作结果和表单答案。[game.d.ts](../../modules/scripting/src/main/resources/assets/lattice/scripting/game.d.ts)
 
 ```js
 // @ts-check
@@ -50,11 +50,11 @@ Game.events().on("player.join", event => {
 
 ## 注册自定义内容
 
-把内容包解压到实例的 `config/kasuga_lib/script-content/<包目录>/`。包根目录包含 `scripts/package.toml` 和入口文件。安装同一份内容包到专用服务器和每个客户端，单人模式在本地安装一次。包的 `name` 也是它的注册命名空间，例如 `workshop`。
+把内容包解压到实例的 `config/lattice/script-content/<包目录>/`。包根目录包含 `scripts/package.toml` 和入口文件。安装同一份内容包到专用服务器和每个客户端，单人模式在本地安装一次。包的 `name` 也是它的注册命名空间，例如 `workshop`。
 
 ```toml
 name = "workshop"
-engine = "kasuga_lib_javet:javet"
+engine = "lattice_javet:javet"
 
 [entry]
 register = ["register"]
@@ -168,7 +168,7 @@ GameRegistry.creativeTab("workshop", {
 
 ### 方块、实体与物品模型
 
-在注册声明中传入 `model.id`，客户端会从已启用的资源包加载 KasugaLib 模型。`member` 可选，用于选择多模型资源中的成员。`model.scale` 设置方块和实体的世界缩放，范围为 0.01–32，默认 1。模型实例随方块所在区块和实体的追踪范围挂载或释放。实体模型解析或挂载失败时显示 `displayItem`。物品共用 KasugaLib 的物品模型渲染器，支持背包、手持和掉落显示，`model.guiScale` 只影响 GUI。
+在注册声明中传入 `model.id`，客户端会从已启用的资源包加载 Lattice 模型。`member` 可选，用于选择多模型资源中的成员。`model.scale` 设置方块和实体的世界缩放，范围为 0.01–32，默认 1。模型实例随方块所在区块和实体的追踪范围挂载或释放。实体模型解析或挂载失败时显示 `displayItem`。物品共用 Lattice 的物品模型渲染器，支持背包、手持和掉落显示，`model.guiScale` 只影响 GUI。
 
 ```js
 GameRegistry.entity("helper", {
@@ -182,7 +182,7 @@ GameRegistry.item("compass_tool", {
 
 物品声明会提供可覆盖的低优先级物品模型 JSON。覆盖此 JSON 时使用 `minecraft:builtin/entity` 父模型以进入共享渲染器。
 
-方块和实体都可用 `model.stateMachine` 绑定资源包中的 FSM。服务端通过 `block.animation(done)` 或 `entity.animation(done)` 读取当前机器 ID、版本和各层的活动状态。`setAnimationParameter(id, value, done)` 通过声明的参数 codec 解码 JSON，并交给原生 FSM 处理。参数 ID 使用定义展开后的完整地址，例如 `workshop:helper/start`。FSM 在服务端推进，通过 KasugaLib 的原生同步驱动客户端姿态。[状态机资源与脚本](scripting.md)
+方块和实体都可用 `model.stateMachine` 绑定资源包中的 FSM。服务端通过 `block.animation(done)` 或 `entity.animation(done)` 读取当前机器 ID、版本和各层的活动状态。`setAnimationParameter(id, value, done)` 通过声明的参数 codec 解码 JSON，并交给原生 FSM 处理。参数 ID 使用定义展开后的完整地址，例如 `workshop:helper/start`。FSM 在服务端推进，通过 Lattice 的原生同步驱动客户端姿态。[状态机资源与脚本](scripting.md)
 
 `GameRegistry.animationParameter(id, options)` 在启动期声明可跨 FSM 复用的原生参数。类型包括 `bool`、带可选范围的 `int` 和 `float`、带长度限制的 `string`、带候选值的 `choice`，以及三元素 `vec3`。每个参数必须提供合法的 `default`。`sync` 启用原生同步，`ephemeral` 让值在 FSM 每次求值后重置，`externalWritable: false` 将写入限定为机器内部。FSM 资源用 `state_vars` 中的 `reference` 引用共享参数，多个实例各自保存参数值。通过 `block.animationParameter(id, done)` 或 `entity.animationParameter(id, done)` 可以读回当前 JSON 值。
 
@@ -200,7 +200,7 @@ GameRegistry.animationParameter("stance", { type: "choice", values: ["idle", "al
 
 `GameRegistry.projectile(id, options)` 注册原生可投掷实体。`lifetime` 和 `gravity` 控制飞行，`damage` 设置命中实体时的原版投掷伤害。`discardOnHit` 默认为 `true`。`entities.launch(dimension, id, { x, y, z, vx, vy, vz, owner }, done)` 在已加载区块发射投射物。速度用每 tick 的位移表示。指定施放者时，原版伤害归属使用该维度中已加载的实体。`entity.projectile_impact` 可拦截原版命中流程，`projectile_hit` 则在脚本投射物处理命中后通知。
 
-`GameRegistry.entityRenderer(id, options)` 声明可被多类实体复用的客户端渲染器。使用 `renderer` 引用同包已声明的 ID。选项包括物品模型 `displayItem`、缩放 `displayScale`、KasugaLib 模型 `model`、原版阴影 `shadowRadius` 和朝向模式 `facing`。`yaw` 随水平朝向，`heading` 同时使用俯仰角，`camera` 面向当前渲染视角，`fixed` 使用固定朝向。
+`GameRegistry.entityRenderer(id, options)` 声明可被多类实体复用的客户端渲染器。使用 `renderer` 引用同包已声明的 ID。选项包括物品模型 `displayItem`、缩放 `displayScale`、Lattice 模型 `model`、原版阴影 `shadowRadius` 和朝向模式 `facing`。`yaw` 随水平朝向，`heading` 同时使用俯仰角，`camera` 面向当前渲染视角，`fixed` 使用固定朝向。
 
 ```js
 const markerRenderer = GameRegistry.entityRenderer("marker_renderer", {
@@ -479,7 +479,7 @@ Game.items().behavior("wand", "finish", ({ slot }) => {
 
 ### 文档物品
 
-`GameRegistry.documentComponent(id, options)` 声明文本组件，`x` 和 `y` 是文档上的像素坐标（0–127），`color` 为 RGB 整数。`GameRegistry.item(id, { document: true })` 启用 DocumentItem 手持渲染，库存中默认显示纸张图标，可以用包中的物品模型覆盖。`document`、`model`、`food` 和 `use` 的组合受注册选项约束，文档物品使用 `document: true` 单独声明渲染和使用行为。通过槽位的组件 API 读写 `kasuga_lib:document_components`，值为组件 ID 到文本的对象。单段文本最多 256 字符，随物品堆保存和同步。
+`GameRegistry.documentComponent(id, options)` 声明文本组件，`x` 和 `y` 是文档上的像素坐标（0–127），`color` 为 RGB 整数。`GameRegistry.item(id, { document: true })` 启用 DocumentItem 手持渲染，库存中默认显示纸张图标，可以用包中的物品模型覆盖。`document`、`model`、`food` 和 `use` 的组合受注册选项约束，文档物品使用 `document: true` 单独声明渲染和使用行为。通过槽位的组件 API 读写 `lattice:document_components`，值为组件 ID 到文本的对象。单段文本最多 256 字符，随物品堆保存和同步。
 
 ```js
 // register.js
@@ -488,7 +488,7 @@ GameRegistry.item("permit", { document: true, maxStackSize: 1 })
 
 // server.js
 Game.items().behavior("permit", "use", ({ slot }) => {
-  if (slot) slot.setComponent("kasuga_lib:document_components", { "workshop:title": "通行证" }, () => {})
+  if (slot) slot.setComponent("lattice:document_components", { "workshop:title": "通行证" }, () => {})
 })
 ```
 
@@ -519,7 +519,7 @@ Game.blocks().behavior("locker", "inventory_open", ({ inventory, snapshot }) => 
 | 后端 | 使用方式 |
 | --- | --- |
 | 原版 | 设 `backend: "vanilla"`，在双端安装注册此菜单的内容包。支持原版鼠标操作和库存快捷转移。 |
-| LDLib2 | 省略 `backend` 或设 `backend: "ldlib"`，双端安装 KasugaLib 的 LDLib2 适配器。 |
+| LDLib2 | 省略 `backend` 或设 `backend: "ldlib"`，双端安装 Lattice 的 LDLib2 适配器。 |
 | Compose | 在 LDLib2 组件树中加入 `{ type: "compose", children }`，双端再安装 Compose 适配器。库存槽放在 Compose 子树外。 |
 
 `menus.available()` 检查服务端 LDLib2 适配器。可传 `"vanilla"`、`"ldlib"` 或 `"compose"` 查询指定后端。打开菜单时还会检查玩家客户端的适配能力。
@@ -780,7 +780,7 @@ function showPreferences(player) {
 
 ## 世界数据
 
-Game.data() 持久化到当前世界的 data/kasuga_script.dat，容器由原版 SavedData 管理。键空间按脚本包名隔离，所有维度共用。包重载保留数据，改变包名会使用新的键空间。value 支持字符串、有限数值、布尔值、null、数组和普通对象。`Game.data().player(uuid)` 返回按 UUID 复用的脚本数据句柄，使用世界中的 `data/kasuga_script_player_<uuid>.dat`，玩家离线时也能调用。
+Game.data() 持久化到当前世界的 data/lattice_script.dat，容器由原版 SavedData 管理。键空间按脚本包名隔离，所有维度共用。包重载保留数据，改变包名会使用新的键空间。value 支持字符串、有限数值、布尔值、null、数组和普通对象。`Game.data().player(uuid)` 返回按 UUID 复用的脚本数据句柄，使用世界中的 `data/lattice_script_player_<uuid>.dat`，玩家离线时也能调用。
 
 | API | 行为 |
 | --- | --- |
@@ -830,7 +830,7 @@ profile.migrate(2, [
 
 | API | 行为 |
 | --- | --- |
-| `commands.register(name, permission, handler)` | 注册 /kasuga_script name [arguments]。permission 是 0 至 4。可用参数名按玩家权限出现在补全列表。 |
+| `commands.register(name, permission, handler)` | 注册 /lattice_script name [arguments]。permission 是 0 至 4。可用参数名按玩家权限出现在补全列表。 |
 | `commands.unregister(name)` | 移除本包定义的命令。 |
 | `commands.reply(invocation, message, success, done)` | 向本次调用的命令来源反馈，可用于玩家、控制台和命令方块。invocation 可回复一次，有效期 600 服务端 tick。 |
 | `commands.execute(command, done)` | 用服务端命令来源执行游戏内命令，可带前导斜杠。 |
@@ -1133,7 +1133,7 @@ Game.ui().panel("workshop_status", definition, (panel, error) => {
 
 `workspace.watch(path, listener)` 按路径前缀订阅，空字符串表示工作区根。每次提交发送一个变化批次。回调在本包脚本线程运行，`unwatch(token)` 释放订阅，也可在回调内调用。托管脚本用 `Resources.workspace(id)` 访问宿主授权的工作区。需要随世界存档的数据可用 `Game.data()`。
 
-`Game.resources().mountWorkspace(done)` 把该工作区挂到 KasugaLib 统一 VFS，返回本会话的挂载路径。通过 `workspace.transaction()` 提交的文件与变更订阅即时对宿主 VFS 消费者可见，消费端以只读方式打开文件。重复挂载返回同一路径，`unmountWorkspace(done)` 解除挂载，包退出时自动解除。工作区在同一会话内重新挂载时保留原有文件。
+`Game.resources().mountWorkspace(done)` 把该工作区挂到 Lattice 统一 VFS，返回本会话的挂载路径。通过 `workspace.transaction()` 提交的文件与变更订阅即时对宿主 VFS 消费者可见，消费端以只读方式打开文件。重复挂载返回同一路径，`unmountWorkspace(done)` 解除挂载，包退出时自动解除。工作区在同一会话内重新挂载时保留原有文件。
 
 ```js
 const workspace = Game.resources().workspace()
@@ -1155,7 +1155,7 @@ GameRegistry.resourcePack("compiled_rewards", "data", [
 ])
 ```
 
-`Game.host().info()` 返回 Minecraft 版本、运行端、包名、脚本引擎及版本信息。`modVersion(id)` 查询已安装模组。`config()` 优先读取 `config/kasuga_lib/scripts/<包名>.json`，再读取包目录中的 `config.json`，JSON 大小上限为 64 KiB。不存在时返回 null。
+`Game.host().info()` 返回 Minecraft 版本、运行端、包名、脚本引擎及版本信息。`modVersion(id)` 查询已安装模组。`config()` 优先读取 `config/lattice/scripts/<包名>.json`，再读取包目录中的 `config.json`，JSON 大小上限为 64 KiB。不存在时返回 null。
 
 `Game.tasks().after(ticks, callback)` 在宿主 tick 后执行一次。`every(ticks, listener)` 创建间隔任务，`cancel(id)` 取消并释放回调。间隔限制为 1–72000 tick，包重载会释放所有任务。
 
