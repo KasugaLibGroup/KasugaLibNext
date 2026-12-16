@@ -1,0 +1,40 @@
+{
+  "variants": {
+    "pose=0,ik=true": {
+      "model": "lattice:block/fsm_test_block"
+    },
+    "pose=0,ik=false": {
+      "model": "lattice:block/fsm_test_block"
+    },
+    "pose=1,ik=true": {
+      "model": "lattice:block/fsm_test_block"
+    },
+    "pose=1,ik=false": {
+      "model": "lattice:block/fsm_test_block"
+    },
+    "pose=2,ik=true": {
+      "model": "lattice:block/fsm_test_block"
+    },
+    "pose=2,ik=false": {
+      "model": "lattice:block/fsm_test_block"
+    },
+    "pose=3,ik=true": {
+      "model": "lattice:block/fsm_test_block"
+    },
+    "pose=3,ik=false": {
+      "model": "lattice:block/fsm_test_block"
+    },
+    "pose=4,ik=true": {
+      "model": "lattice:block/fsm_test_block"
+    },
+    "pose=4,ik=false": {
+      "model": "lattice:block/fsm_test_block"
+    },
+    "pose=5,ik=true": {
+      "model": "lattice:block/fsm_test_block"
+    },
+    "pose=5,ik=false": {
+      "model": "lattice:block/fsm_test_block"
+    }
+  }
+}

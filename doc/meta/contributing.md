@@ -55,7 +55,7 @@
 
 ## 文档贡献与站点构建
 
-文档站点由独立部署仓库 `KasugaLibGroup/KasugaLib-Documentation` 托管，所有正文源码均位于主仓库 `Lattice` 的 `doc/` 下：
+文档站点由独立部署仓库 `KasugaLibGroup/Lattice-Documentation` 托管，所有正文源码均位于主仓库 `Lattice` 的 `doc/` 下：
 
 - **双语文件布局**：中文页为 `page.md`，英文页为同目录下的 `page.en.md`。
 - **链接写法**：跨页链接**禁止带 `.en` 后缀**（例如写 `[已知限制](limitations.md)` 而非 `limitations.en.md`）；i18n 插件会自动按当前语言路由。同时注意避免从 `doc/` 内使用 `../../` 链出仓库根目录，因为在站点部署仓库中 `docs_dir` 只拉取 `doc/`。

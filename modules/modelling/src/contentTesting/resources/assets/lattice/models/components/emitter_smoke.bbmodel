@@ -4,8 +4,8 @@
     "model_format": "bedrock",
     "box_uv": true
   },
-  "name": "kasuga_components_demo",
-  "model_identifier": "kasuga_components_demo",
+  "name": "lattice_components_demo",
+  "model_identifier": "lattice_components_demo",
   "resolution": {
     "width": 16,
     "height": 16
@@ -279,7 +279,7 @@
       "visibility": true,
       "locked": false,
       "scope": 0,
-      "kasuga_emitter": {
+      "lattice_emitter": {
         "rate": 60,
         "max_particles": 128,
         "space": "world",
@@ -325,7 +325,7 @@
       ],
       "bedrock_binding": "",
       "color": 0,
-      "kasuga_components": {
+      "lattice_components": {
         "physics": {
           "shape": "box",
           "mode": "kinematic",
@@ -342,7 +342,7 @@
           "mass": 0
         }
       },
-      "kasuga_bone": {},
+      "lattice_bone": {},
       "children": [],
       "reset": false,
       "shade": true,
@@ -375,8 +375,8 @@
       ],
       "bedrock_binding": "",
       "color": 0,
-      "kasuga_components": {},
-      "kasuga_bone": {},
+      "lattice_components": {},
+      "lattice_bone": {},
       "children": [],
       "reset": false,
       "shade": true,
@@ -409,23 +409,8 @@
       ],
       "bedrock_binding": "",
       "color": 0,
-      "kasuga_components": {
-        "ik": {
-          "target": "e220d746-72c8-30e9-58c7-2409c887372f",
-          "links": [
-            {
-              "bone": "777b6b98-a28c-1df2-a485-8f3bd5e960e6"
-            },
-            {
-              "bone": "57182b89-2599-afa6-544a-09555909fd60"
-            }
-          ],
-          "iterations": 64,
-          "tolerance": 0.01,
-          "max_step": 45
-        }
-      },
-      "kasuga_bone": {},
+      "lattice_components": {},
+      "lattice_bone": {},
       "children": [],
       "reset": false,
       "shade": true,
@@ -458,8 +443,8 @@
       ],
       "bedrock_binding": "",
       "color": 0,
-      "kasuga_components": {},
-      "kasuga_bone": {},
+      "lattice_components": {},
+      "lattice_bone": {},
       "children": [],
       "reset": false,
       "shade": true,
@@ -492,7 +477,7 @@
       ],
       "bedrock_binding": "",
       "color": 0,
-      "kasuga_components": {
+      "lattice_components": {
         "physics": {
           "shape": "capsule",
           "mode": "rotation",
@@ -516,7 +501,7 @@
           "parent_body": "777b6b98-a28c-1df2-a485-8f3bd5e960e6"
         }
       },
-      "kasuga_bone": {},
+      "lattice_bone": {},
       "children": [],
       "reset": false,
       "shade": true,
@@ -596,7 +581,7 @@
       "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAQ0lEQVR4AeyQMQ0AIAwEL8hgRgLmUMSEDxKQwMSAjeKgS5cOveTWT+7TWFc0W5+imTASA+Dgg30emrVkNB0kYCQS4AMAAP//hyyRmgAAAAZJREFUAwAabEohjvRZAAAAAABJRU5ErkJggg=="
     }
   ],
-  "kasuga_lib": {
+  "lattice": {
     "version": 1,
     "bones": [
       {
@@ -645,22 +630,7 @@
           0,
           0
         ],
-        "components": {
-          "ik": {
-            "target": "e220d746-72c8-30e9-58c7-2409c887372f",
-            "links": [
-              {
-                "bone": "777b6b98-a28c-1df2-a485-8f3bd5e960e6"
-              },
-              {
-                "bone": "57182b89-2599-afa6-544a-09555909fd60"
-              }
-            ],
-            "iterations": 64,
-            "tolerance": 0.01,
-            "max_step": 45
-          }
-        }
+        "components": {}
       },
       {
         "id": "e220d746-72c8-30e9-58c7-2409c887372f",

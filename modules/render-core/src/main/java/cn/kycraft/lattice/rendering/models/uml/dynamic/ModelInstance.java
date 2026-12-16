@@ -569,6 +569,11 @@ public class ModelInstance implements AutoCloseable {
         } catch (RuntimeException detachFailure) {
             failure = mergeCloseFailure(failure, detachFailure);
         }
+        try {
+            skeletonInstance.close();
+        } catch (RuntimeException closeFailure) {
+            failure = mergeCloseFailure(failure, closeFailure);
+        }
         if (failure != null) {
             throw failure;
         }

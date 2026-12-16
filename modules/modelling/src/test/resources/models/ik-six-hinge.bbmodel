@@ -1,0 +1,1608 @@
+{
+  "meta": {
+    "format_version": "5.0",
+    "model_format": "bedrock",
+    "box_uv": true
+  },
+  "name": "lattice_ik_six_hinge",
+  "model_identifier": "lattice_ik_six_hinge",
+  "resolution": {
+    "width": 16,
+    "height": 16
+  },
+  "textures": [
+    {
+      "name": "rig.png",
+      "path": "",
+      "folder": "",
+      "namespace": "",
+      "id": "0",
+      "group": "",
+      "scope": 0,
+      "width": 16,
+      "height": 16,
+      "uv_width": 16,
+      "uv_height": 16,
+      "particle": false,
+      "use_as_default": false,
+      "layers_enabled": false,
+      "sync_to_project": "",
+      "file_format": "png",
+      "render_mode": "default",
+      "render_sides": "auto",
+      "wrap_mode": "limited",
+      "pbr_channel": "color",
+      "fps": 7,
+      "force_translucent": false,
+      "frame_time": 1,
+      "frame_order_type": "loop",
+      "frame_order": "",
+      "frame_interpolate": false,
+      "visible": true,
+      "internal": true,
+      "saved": false,
+      "uuid": "5bf8362a-fce6-7a70-764f-607bf42b63d2",
+      "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAQ0lEQVR4AeyQMQ0AIAwEL8hgRgLmUMSEDxKQwMSAjeKgS5cOveTWT+7TWFc0W5+imTASA+Dgg30emrVkNB0kYCQS4AMAAP//hyyRmgAAAAZJREFUAwAabEohjvRZAAAAAABJRU5ErkJggg=="
+    }
+  ],
+  "elements": [
+    {
+      "name": "segment_1",
+      "box_uv": true,
+      "render_order": "default",
+      "locked": false,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        -1,
+        0,
+        -1
+      ],
+      "to": [
+        1,
+        8,
+        1
+      ],
+      "autouv": 0,
+      "color": 0,
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            2,
+            2,
+            4,
+            10
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            0,
+            2,
+            2,
+            10
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            6,
+            2,
+            8,
+            10
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            4,
+            2,
+            6,
+            10
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            4,
+            2,
+            2,
+            0
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            6,
+            0,
+            4,
+            2
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "20000000-0000-4000-8000-000000000001"
+    },
+    {
+      "name": "segment_2",
+      "box_uv": true,
+      "render_order": "default",
+      "locked": false,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        -1,
+        8,
+        -1
+      ],
+      "to": [
+        1,
+        16,
+        1
+      ],
+      "autouv": 0,
+      "color": 0,
+      "origin": [
+        0,
+        8,
+        0
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            2,
+            2,
+            4,
+            10
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            0,
+            2,
+            2,
+            10
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            6,
+            2,
+            8,
+            10
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            4,
+            2,
+            6,
+            10
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            4,
+            2,
+            2,
+            0
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            6,
+            0,
+            4,
+            2
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "20000000-0000-4000-8000-000000000002"
+    },
+    {
+      "name": "segment_3",
+      "box_uv": true,
+      "render_order": "default",
+      "locked": false,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        -1,
+        16,
+        -1
+      ],
+      "to": [
+        1,
+        24,
+        1
+      ],
+      "autouv": 0,
+      "color": 0,
+      "origin": [
+        0,
+        16,
+        0
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            2,
+            2,
+            4,
+            10
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            0,
+            2,
+            2,
+            10
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            6,
+            2,
+            8,
+            10
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            4,
+            2,
+            6,
+            10
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            4,
+            2,
+            2,
+            0
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            6,
+            0,
+            4,
+            2
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "20000000-0000-4000-8000-000000000003"
+    },
+    {
+      "name": "segment_4",
+      "box_uv": true,
+      "render_order": "default",
+      "locked": false,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        -1,
+        24,
+        -1
+      ],
+      "to": [
+        1,
+        32,
+        1
+      ],
+      "autouv": 0,
+      "color": 0,
+      "origin": [
+        0,
+        24,
+        0
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            2,
+            2,
+            4,
+            10
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            0,
+            2,
+            2,
+            10
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            6,
+            2,
+            8,
+            10
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            4,
+            2,
+            6,
+            10
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            4,
+            2,
+            2,
+            0
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            6,
+            0,
+            4,
+            2
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "20000000-0000-4000-8000-000000000004"
+    },
+    {
+      "name": "segment_5",
+      "box_uv": true,
+      "render_order": "default",
+      "locked": false,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        -1,
+        32,
+        -1
+      ],
+      "to": [
+        1,
+        40,
+        1
+      ],
+      "autouv": 0,
+      "color": 0,
+      "origin": [
+        0,
+        32,
+        0
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            2,
+            2,
+            4,
+            10
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            0,
+            2,
+            2,
+            10
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            6,
+            2,
+            8,
+            10
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            4,
+            2,
+            6,
+            10
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            4,
+            2,
+            2,
+            0
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            6,
+            0,
+            4,
+            2
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "20000000-0000-4000-8000-000000000005"
+    },
+    {
+      "name": "segment_6",
+      "box_uv": true,
+      "render_order": "default",
+      "locked": false,
+      "export": true,
+      "scope": 0,
+      "allow_mirror_modeling": true,
+      "from": [
+        -1,
+        40,
+        -1
+      ],
+      "to": [
+        1,
+        48,
+        1
+      ],
+      "autouv": 0,
+      "color": 0,
+      "origin": [
+        0,
+        40,
+        0
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            2,
+            2,
+            4,
+            10
+          ],
+          "texture": 0
+        },
+        "east": {
+          "uv": [
+            0,
+            2,
+            2,
+            10
+          ],
+          "texture": 0
+        },
+        "south": {
+          "uv": [
+            6,
+            2,
+            8,
+            10
+          ],
+          "texture": 0
+        },
+        "west": {
+          "uv": [
+            4,
+            2,
+            6,
+            10
+          ],
+          "texture": 0
+        },
+        "up": {
+          "uv": [
+            4,
+            2,
+            2,
+            0
+          ],
+          "texture": 0
+        },
+        "down": {
+          "uv": [
+            6,
+            0,
+            4,
+            2
+          ],
+          "texture": 0
+        }
+      },
+      "type": "cube",
+      "uuid": "20000000-0000-4000-8000-000000000006"
+    }
+  ],
+  "groups": [
+    {
+      "name": "j1",
+      "uuid": "10000000-0000-4000-8000-000000000001",
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "export": true,
+      "lattice_bone": {
+        "ik_role": "j1"
+      },
+      "lattice_components": {},
+      "children": []
+    },
+    {
+      "name": "j2",
+      "uuid": "10000000-0000-4000-8000-000000000002",
+      "origin": [
+        0,
+        8,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "export": true,
+      "lattice_bone": {
+        "ik_role": "j2"
+      },
+      "lattice_components": {},
+      "children": []
+    },
+    {
+      "name": "j3",
+      "uuid": "10000000-0000-4000-8000-000000000003",
+      "origin": [
+        0,
+        16,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "export": true,
+      "lattice_bone": {
+        "ik_role": "j3"
+      },
+      "lattice_components": {},
+      "children": []
+    },
+    {
+      "name": "j4",
+      "uuid": "10000000-0000-4000-8000-000000000004",
+      "origin": [
+        0,
+        24,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "export": true,
+      "lattice_bone": {
+        "ik_role": "j4"
+      },
+      "lattice_components": {},
+      "children": []
+    },
+    {
+      "name": "j5",
+      "uuid": "10000000-0000-4000-8000-000000000005",
+      "origin": [
+        0,
+        32,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "export": true,
+      "lattice_bone": {
+        "ik_role": "j5"
+      },
+      "lattice_components": {},
+      "children": []
+    },
+    {
+      "name": "j6",
+      "uuid": "10000000-0000-4000-8000-000000000006",
+      "origin": [
+        0,
+        40,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "export": true,
+      "lattice_bone": {
+        "ik_role": "j6"
+      },
+      "lattice_components": {},
+      "children": []
+    },
+    {
+      "name": "tip",
+      "uuid": "10000000-0000-4000-8000-000000000007",
+      "origin": [
+        0,
+        48,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "export": true,
+      "lattice_bone": {
+        "ik_role": "tip"
+      },
+      "lattice_components": {},
+      "children": []
+    },
+    {
+      "name": "goal",
+      "uuid": "10000000-0000-4000-8000-000000000008",
+      "origin": [
+        4,
+        32,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "export": true,
+      "lattice_bone": {
+        "ik_role": "goal"
+      },
+      "lattice_components": {},
+      "children": []
+    },
+    {
+      "name": "mount",
+      "uuid": "10000000-0000-4000-8000-000000000009",
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        35,
+        0
+      ],
+      "export": true,
+      "lattice_bone": {},
+      "lattice_components": {},
+      "children": []
+    }
+  ],
+  "outliner": [
+    {
+      "uuid": "10000000-0000-4000-8000-000000000009",
+      "isOpen": true,
+      "children": [
+        {
+          "uuid": "10000000-0000-4000-8000-000000000001",
+          "isOpen": true,
+          "children": [
+            "20000000-0000-4000-8000-000000000001",
+            {
+              "uuid": "10000000-0000-4000-8000-000000000002",
+              "isOpen": true,
+              "children": [
+                "20000000-0000-4000-8000-000000000002",
+                {
+                  "uuid": "10000000-0000-4000-8000-000000000003",
+                  "isOpen": true,
+                  "children": [
+                    "20000000-0000-4000-8000-000000000003",
+                    {
+                      "uuid": "10000000-0000-4000-8000-000000000004",
+                      "isOpen": true,
+                      "children": [
+                        "20000000-0000-4000-8000-000000000004",
+                        {
+                          "uuid": "10000000-0000-4000-8000-000000000005",
+                          "isOpen": true,
+                          "children": [
+                            "20000000-0000-4000-8000-000000000005",
+                            {
+                              "uuid": "10000000-0000-4000-8000-000000000006",
+                              "isOpen": true,
+                              "children": [
+                                "20000000-0000-4000-8000-000000000006",
+                                {
+                                  "uuid": "10000000-0000-4000-8000-000000000007",
+                                  "isOpen": true,
+                                  "children": []
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "uuid": "10000000-0000-4000-8000-000000000008",
+      "isOpen": true,
+      "children": []
+    }
+  ],
+  "lattice": {
+    "ik": {
+      "asset": {
+        "format_version": 1,
+        "units": {
+          "length": "pixel",
+          "angle": "degree"
+        },
+        "roles": [
+          "j1",
+          "j2",
+          "j3",
+          "j4",
+          "j5",
+          "j6",
+          "tip",
+          "goal"
+        ],
+        "chains": [
+          {
+            "id": "arm",
+            "root": "j1",
+            "effector_role": "tip",
+            "target_id": "arm_goal",
+            "links": [
+              {
+                "role": "j1",
+                "type": "HINGE",
+                "reference": "BIND",
+                "frame_orientation": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "axis": [
+                  0,
+                  1,
+                  0
+                ],
+                "reference_direction": [
+                  1,
+                  0,
+                  0
+                ],
+                "min": -180,
+                "max": 180
+              },
+              {
+                "role": "j2",
+                "type": "HINGE",
+                "reference": "BIND",
+                "frame_orientation": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "axis": [
+                  0,
+                  0,
+                  1
+                ],
+                "reference_direction": [
+                  1,
+                  0,
+                  0
+                ],
+                "min": -180,
+                "max": 180
+              },
+              {
+                "role": "j3",
+                "type": "HINGE",
+                "reference": "BIND",
+                "frame_orientation": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "axis": [
+                  0,
+                  0,
+                  1
+                ],
+                "reference_direction": [
+                  1,
+                  0,
+                  0
+                ],
+                "min": -180,
+                "max": 180
+              },
+              {
+                "role": "j4",
+                "type": "HINGE",
+                "reference": "BIND",
+                "frame_orientation": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "axis": [
+                  1,
+                  0,
+                  0
+                ],
+                "reference_direction": [
+                  0,
+                  1,
+                  0
+                ],
+                "min": -180,
+                "max": 180
+              },
+              {
+                "role": "j5",
+                "type": "HINGE",
+                "reference": "BIND",
+                "frame_orientation": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "axis": [
+                  0,
+                  0,
+                  1
+                ],
+                "reference_direction": [
+                  1,
+                  0,
+                  0
+                ],
+                "min": -180,
+                "max": 180
+              },
+              {
+                "role": "j6",
+                "type": "HINGE",
+                "reference": "BIND",
+                "frame_orientation": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "axis": [
+                  1,
+                  0,
+                  0
+                ],
+                "reference_direction": [
+                  0,
+                  1,
+                  0
+                ],
+                "min": -180,
+                "max": 180
+              }
+            ],
+            "effector_offset": {
+              "position": [
+                1,
+                2,
+                3
+              ],
+              "orientation": [
+                0.12767944069578063,
+                0.14487812541736914,
+                0.2685358227515692,
+                0.943714364147489
+              ]
+            },
+            "failure_policy": "KEEP_LAST_VALID",
+            "pose_policy": "COMPOSE",
+            "solver": {
+              "algorithm": "lattice:dls",
+              "position_tolerance": 0.16,
+              "orientation_tolerance": 0.57,
+              "max_rotation_step": 10,
+              "total_step_budget": 2048,
+              "iterations": 64,
+              "damping": 0.1,
+              "max_translation_step": 1,
+              "characteristic_length": 16,
+              "variable_scales": [
+                1,
+                1,
+                1,
+                1,
+                1,
+                1
+              ],
+              "seed_strategy": "current"
+            }
+          }
+        ],
+        "targets": [
+          {
+            "id": "arm_goal",
+            "mode": "POSE",
+            "source_kind": "BONE",
+            "source_role": "goal",
+            "source_offset": {
+              "position": [
+                0,
+                0,
+                0
+              ],
+              "orientation": [
+                0,
+                0,
+                0,
+                1
+              ]
+            },
+            "mask": {
+              "px": true,
+              "py": true,
+              "pz": true,
+              "rx": true,
+              "ry": true,
+              "rz": true
+            },
+            "weights": {
+              "position": 1,
+              "orientation": 1
+            }
+          }
+        ],
+        "diamonds": []
+      },
+      "role_bindings": {
+        "j1": "10000000-0000-4000-8000-000000000001",
+        "j2": "10000000-0000-4000-8000-000000000002",
+        "j3": "10000000-0000-4000-8000-000000000003",
+        "j4": "10000000-0000-4000-8000-000000000004",
+        "j5": "10000000-0000-4000-8000-000000000005",
+        "j6": "10000000-0000-4000-8000-000000000006",
+        "tip": "10000000-0000-4000-8000-000000000007",
+        "goal": "10000000-0000-4000-8000-000000000008"
+      }
+    },
+    "version": 1,
+    "bones": [
+      {
+        "ik_role": "j1",
+        "id": "10000000-0000-4000-8000-000000000001",
+        "name": "j1",
+        "parent": "10000000-0000-4000-8000-000000000009",
+        "pivot": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "components": {}
+      },
+      {
+        "ik_role": "j2",
+        "id": "10000000-0000-4000-8000-000000000002",
+        "name": "j2",
+        "parent": "10000000-0000-4000-8000-000000000001",
+        "pivot": [
+          0,
+          8,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "components": {}
+      },
+      {
+        "ik_role": "j3",
+        "id": "10000000-0000-4000-8000-000000000003",
+        "name": "j3",
+        "parent": "10000000-0000-4000-8000-000000000002",
+        "pivot": [
+          0,
+          16,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "components": {}
+      },
+      {
+        "ik_role": "j4",
+        "id": "10000000-0000-4000-8000-000000000004",
+        "name": "j4",
+        "parent": "10000000-0000-4000-8000-000000000003",
+        "pivot": [
+          0,
+          24,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "components": {}
+      },
+      {
+        "ik_role": "j5",
+        "id": "10000000-0000-4000-8000-000000000005",
+        "name": "j5",
+        "parent": "10000000-0000-4000-8000-000000000004",
+        "pivot": [
+          0,
+          32,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "components": {}
+      },
+      {
+        "ik_role": "j6",
+        "id": "10000000-0000-4000-8000-000000000006",
+        "name": "j6",
+        "parent": "10000000-0000-4000-8000-000000000005",
+        "pivot": [
+          0,
+          40,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "components": {}
+      },
+      {
+        "ik_role": "tip",
+        "id": "10000000-0000-4000-8000-000000000007",
+        "name": "tip",
+        "parent": "10000000-0000-4000-8000-000000000006",
+        "pivot": [
+          0,
+          48,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "components": {}
+      },
+      {
+        "ik_role": "goal",
+        "id": "10000000-0000-4000-8000-000000000008",
+        "name": "goal",
+        "parent": null,
+        "pivot": [
+          4,
+          32,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "components": {}
+      },
+      {
+        "id": "10000000-0000-4000-8000-000000000009",
+        "name": "mount",
+        "parent": null,
+        "pivot": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          35,
+          0
+        ],
+        "components": {}
+      }
+    ],
+    "emitters": [],
+    "lights": [],
+    "bindings": []
+  },
+  "unhandled_root_fields": {
+    "lattice": {
+      "ik": {
+        "asset": {
+          "format_version": 1,
+          "units": {
+            "length": "pixel",
+            "angle": "degree"
+          },
+          "roles": [
+            "j1",
+            "j2",
+            "j3",
+            "j4",
+            "j5",
+            "j6",
+            "tip",
+            "goal"
+          ],
+          "chains": [
+            {
+              "id": "arm",
+              "root": "j1",
+              "effector_role": "tip",
+              "target_id": "arm_goal",
+              "links": [
+                {
+                  "role": "j1",
+                  "type": "HINGE",
+                  "reference": "BIND",
+                  "frame_orientation": [
+                    0,
+                    0,
+                    0,
+                    1
+                  ],
+                  "axis": [
+                    0,
+                    1,
+                    0
+                  ],
+                  "reference_direction": [
+                    1,
+                    0,
+                    0
+                  ],
+                  "min": -180,
+                  "max": 180
+                },
+                {
+                  "role": "j2",
+                  "type": "HINGE",
+                  "reference": "BIND",
+                  "frame_orientation": [
+                    0,
+                    0,
+                    0,
+                    1
+                  ],
+                  "axis": [
+                    0,
+                    0,
+                    1
+                  ],
+                  "reference_direction": [
+                    1,
+                    0,
+                    0
+                  ],
+                  "min": -180,
+                  "max": 180
+                },
+                {
+                  "role": "j3",
+                  "type": "HINGE",
+                  "reference": "BIND",
+                  "frame_orientation": [
+                    0,
+                    0,
+                    0,
+                    1
+                  ],
+                  "axis": [
+                    0,
+                    0,
+                    1
+                  ],
+                  "reference_direction": [
+                    1,
+                    0,
+                    0
+                  ],
+                  "min": -180,
+                  "max": 180
+                },
+                {
+                  "role": "j4",
+                  "type": "HINGE",
+                  "reference": "BIND",
+                  "frame_orientation": [
+                    0,
+                    0,
+                    0,
+                    1
+                  ],
+                  "axis": [
+                    1,
+                    0,
+                    0
+                  ],
+                  "reference_direction": [
+                    0,
+                    1,
+                    0
+                  ],
+                  "min": -180,
+                  "max": 180
+                },
+                {
+                  "role": "j5",
+                  "type": "HINGE",
+                  "reference": "BIND",
+                  "frame_orientation": [
+                    0,
+                    0,
+                    0,
+                    1
+                  ],
+                  "axis": [
+                    0,
+                    0,
+                    1
+                  ],
+                  "reference_direction": [
+                    1,
+                    0,
+                    0
+                  ],
+                  "min": -180,
+                  "max": 180
+                },
+                {
+                  "role": "j6",
+                  "type": "HINGE",
+                  "reference": "BIND",
+                  "frame_orientation": [
+                    0,
+                    0,
+                    0,
+                    1
+                  ],
+                  "axis": [
+                    1,
+                    0,
+                    0
+                  ],
+                  "reference_direction": [
+                    0,
+                    1,
+                    0
+                  ],
+                  "min": -180,
+                  "max": 180
+                }
+              ],
+              "effector_offset": {
+                "position": [
+                  1,
+                  2,
+                  3
+                ],
+                "orientation": [
+                  0.12767944069578063,
+                  0.14487812541736914,
+                  0.2685358227515692,
+                  0.943714364147489
+                ]
+              },
+              "failure_policy": "KEEP_LAST_VALID",
+              "pose_policy": "COMPOSE",
+              "solver": {
+                "algorithm": "lattice:dls",
+                "position_tolerance": 0.16,
+                "orientation_tolerance": 0.57,
+                "max_rotation_step": 10,
+                "total_step_budget": 2048,
+                "iterations": 64,
+                "damping": 0.1,
+                "max_translation_step": 1,
+                "characteristic_length": 16,
+                "variable_scales": [
+                  1,
+                  1,
+                  1,
+                  1,
+                  1,
+                  1
+                ],
+                "seed_strategy": "current"
+              }
+            }
+          ],
+          "targets": [
+            {
+              "id": "arm_goal",
+              "mode": "POSE",
+              "source_kind": "BONE",
+              "source_role": "goal",
+              "source_offset": {
+                "position": [
+                  0,
+                  0,
+                  0
+                ],
+                "orientation": [
+                  0,
+                  0,
+                  0,
+                  1
+                ]
+              },
+              "mask": {
+                "px": true,
+                "py": true,
+                "pz": true,
+                "rx": true,
+                "ry": true,
+                "rz": true
+              },
+              "weights": {
+                "position": 1,
+                "orientation": 1
+              }
+            }
+          ],
+          "diamonds": []
+        },
+        "role_bindings": {
+          "j1": "10000000-0000-4000-8000-000000000001",
+          "j2": "10000000-0000-4000-8000-000000000002",
+          "j3": "10000000-0000-4000-8000-000000000003",
+          "j4": "10000000-0000-4000-8000-000000000004",
+          "j5": "10000000-0000-4000-8000-000000000005",
+          "j6": "10000000-0000-4000-8000-000000000006",
+          "tip": "10000000-0000-4000-8000-000000000007",
+          "goal": "10000000-0000-4000-8000-000000000008"
+        }
+      },
+      "version": 1,
+      "bones": [
+        {
+          "ik_role": "j1",
+          "id": "10000000-0000-4000-8000-000000000001",
+          "name": "j1",
+          "parent": "10000000-0000-4000-8000-000000000009",
+          "pivot": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "components": {}
+        },
+        {
+          "ik_role": "j2",
+          "id": "10000000-0000-4000-8000-000000000002",
+          "name": "j2",
+          "parent": "10000000-0000-4000-8000-000000000001",
+          "pivot": [
+            0,
+            8,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "components": {}
+        },
+        {
+          "ik_role": "j3",
+          "id": "10000000-0000-4000-8000-000000000003",
+          "name": "j3",
+          "parent": "10000000-0000-4000-8000-000000000002",
+          "pivot": [
+            0,
+            16,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "components": {}
+        },
+        {
+          "ik_role": "j4",
+          "id": "10000000-0000-4000-8000-000000000004",
+          "name": "j4",
+          "parent": "10000000-0000-4000-8000-000000000003",
+          "pivot": [
+            0,
+            24,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "components": {}
+        },
+        {
+          "ik_role": "j5",
+          "id": "10000000-0000-4000-8000-000000000005",
+          "name": "j5",
+          "parent": "10000000-0000-4000-8000-000000000004",
+          "pivot": [
+            0,
+            32,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "components": {}
+        },
+        {
+          "ik_role": "j6",
+          "id": "10000000-0000-4000-8000-000000000006",
+          "name": "j6",
+          "parent": "10000000-0000-4000-8000-000000000005",
+          "pivot": [
+            0,
+            40,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "components": {}
+        },
+        {
+          "ik_role": "tip",
+          "id": "10000000-0000-4000-8000-000000000007",
+          "name": "tip",
+          "parent": "10000000-0000-4000-8000-000000000006",
+          "pivot": [
+            0,
+            48,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "components": {}
+        },
+        {
+          "ik_role": "goal",
+          "id": "10000000-0000-4000-8000-000000000008",
+          "name": "goal",
+          "parent": null,
+          "pivot": [
+            4,
+            32,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "components": {}
+        },
+        {
+          "id": "10000000-0000-4000-8000-000000000009",
+          "name": "mount",
+          "parent": null,
+          "pivot": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            35,
+            0
+          ],
+          "components": {}
+        }
+      ],
+      "emitters": [],
+      "lights": [],
+      "bindings": []
+    }
+  }
+}

@@ -15,7 +15,7 @@ import cn.kycraft.lattice.rendering.models.uml.structure.Model;
 import cn.kycraft.lattice.rendering.models.uml.structure.basic.Mesh;
 import cn.kycraft.lattice.rendering.models.uml.structure.basic.Vertex;
 import cn.kycraft.lattice.rendering.models.uml.structure.skeleton.*;
-import cn.kycraft.lattice.rendering.models.uml.structure.skeleton.SkeletonDynamics.*;
+import cn.kycraft.lattice.rendering.models.uml.dynamic.ik.compat.*;
 import cn.kycraft.lattice.rendering.models.uml.typo.miku_miku_dance.vmd.VmdMotion;
 import cn.kycraft.lattice.rendering.models.uml.typo.miku_miku_dance.vmd.VmdSampler;
 import cn.kycraft.lattice.rendering.models.uml.typo.miku_miku_dance.vpd.VpdPose;
@@ -97,9 +97,9 @@ class ModelPosingTest {
         Bone target = new Bone("target", new Transform().translate(1, 0, 0), null);
         root.setChildren(new Bone[]{tip, target}); tip.setParent(root); target.setParent(root);
         Skeleton skeleton = new Skeleton(new Bone[]{root, tip, target}, root, new Anchor[0], null, new Transform());
-        new SkeletonDynamicsBuilder(skeleton)
-                .ik(new IkChain("arm", target, tip, List.of(new IkLink(root))))
-                .ik(new IkChain("manual", target, tip, List.of(new IkLink(root)))).attach();
+        IkLegacyRigBuilder.mount(skeleton, new IkLegacyDefinition(List.of(
+                new IkLegacyChain("arm", target, tip, List.of(new IkLegacyLink(root))),
+                new IkLegacyChain("manual", target, tip, List.of(new IkLegacyLink(root))))));
         Model model = new Model(new Vertex[0], new Mesh[0], skeleton.getBones(), skeleton,
                 ModelInstanceFixture.minimal().getModel().getMaterialSet(), MeshMode.TRIANGLES, null, null);
         ModelInstance instance = new ModelInstance(model, null, null, null, null, null);

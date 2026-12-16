@@ -162,9 +162,9 @@ modules/modelling/src/contentTesting/resources/assets/lattice/models/block/test/
 
 ### Live Local Model Sync (`LiveModelSync`)
 
-- `LiveModelSync` (`cn.kycraft.lattice.rendering.models.mc.component.LiveModelSync`) provides an opt-in local development bridge: it opens `resourcepacks/kasuga_live` as a `DirectoryVfs`, mounts it via `ResourceSystem.mountClientScoped(...)`, ensures `pack.mcmeta` (`pack_format: 34`) and the `file/kasuga_live` pack selection, and polls `.kasuga-sync.json` (`version: 1`, `generation`, up to 8 KiB) every `100 ms` on `ClientTickEvent.Post` while no loading overlay is active.
+- `LiveModelSync` (`cn.kycraft.lattice.rendering.models.mc.component.LiveModelSync`) provides an opt-in local development bridge: it opens `resourcepacks/lattice_live` as a `DirectoryVfs`, mounts it via `ResourceSystem.mountClientScoped(...)`, ensures `pack.mcmeta` (`pack_format: 34`) and the `file/lattice_live` pack selection, and polls `.lattice-sync.json` (`version: 1`, `generation`, up to 8 KiB) every `100 ms` on `ClientTickEvent.Post` while no loading overlay is active.
 - `LiveModelSyncState` applies a `350 ms` debounce and single-flight gate before calling `Minecraft#reloadResourcePacks()`, logging `KASUGA_LIVE_MODEL_RELOAD_COMPLETE` on completion.
-- Client commands: `/kasuga_models live start`, `/kasuga_models live stop`, `/kasuga_models live status`.
+- Client commands: `/lattice_models live start`, `/lattice_models live stop`, `/lattice_models live status`.
 
 ## Development And Debugging
 

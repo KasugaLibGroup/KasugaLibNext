@@ -6,3 +6,6 @@ src/generated/**/*.json text eol=lf
 
 # Preserve the exact upstream bytes used by the Box3D source manifest on every OS.
 /modules/modelling/src/main/native/box3d/** -text
+
+# Golden IK bit-exact output is compared byte-wise after line-ending normalization.
+*.bits text eol=lf

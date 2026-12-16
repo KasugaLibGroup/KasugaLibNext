@@ -109,7 +109,7 @@ public final class ModelEmitterClientSmoke {
                                     .getAsJsonObject("particle").addProperty("size", 4);
                             Files.writeString(modelFile, json.toString());
                         }
-                        Files.writeString(directory.resolve(".kasuga-sync.json"),
+                        Files.writeString(directory.resolve(".lattice-sync.json"),
                                 "{\"version\":1,\"generation\":\"client-smoke-" + System.nanoTime() + "\"}");
                         cn.kycraft.lattice.rendering.models.mc.component.LiveModelSync.start();
                         reload = new CompletableFuture<>();

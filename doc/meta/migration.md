@@ -9,7 +9,8 @@
 - NeoForge 依赖 ID 改为 `lattice`，库资源使用 `lattice:`，Java 包改为 `cn.kycraft.lattice`。下游模组保留自己的命名空间。
 - Gradle 插件 ID 改为 `builder.lattice.*`。复合构建将 `cn.kycraft.lattice:lattice` 替换为 `:modules:library`；整合包文件名为 `lattice-library-<version>-all.jar`。本地仓库目录无需改名。
 - 库资源和数据迁到 `assets/lattice/` 与 `data/lattice/`，下游索引迁到 `data/<namespace>/lattice/data_driven/`。同步更新启动参数和 TestKit 的 `lattice.*` 属性。
-- 保留 Blockbench [Model Components v1](../reference/mc-model-components.md) 的 JSON 字段 `kasuga_lib`。实时预览仍使用 `resourcepacks/kasuga_live/`、`.kasuga-sync.json` 和 `/kasuga_models live`，以兼容现有编辑器插件。
+- Blockbench [Model Components v1](../reference/mc-model-components.md) 的扩展字段同步切换为 `lattice`，嵌入 IK 位于 `lattice.ik`，求解器 ID 使用 `lattice:dls` 与 `lattice:caliko`，协议版本仍为 `1`；旧字段和旧求解器 ID 不再读取。插件编辑态字段使用 `lattice_bone`、`lattice_components`、`lattice_emitter`、`lattice_light`、`lattice_metadata`。
+- 实时预览与编辑器插件同时切换到 `resourcepacks/lattice_live/`、`.lattice-sync.json` 和 `/lattice_models live`，不提供旧名称兼容。重新导出模型并更新开发资源包。
 
 ## 1. 数据驱动：从 v1 (`JsonTreeBuilder`) 迁移到 v2 (`DataDrivenBuildPipeline`)
 
@@ -49,7 +50,7 @@
 ## 3. 模型、物理与坐标系统迁移
 
 - **物理与 IK 统一入口**（[PMX 与 glTF 布娃娃配置](../reference/mmd-ragdoll.md)）：
-  - 物理刚体、IK 与菱形闭环配置统一收拢到 `Skeleton.getDynamics()` 下。
+  - 物理刚体和姿态约束仍在 `Skeleton.getDynamics()` 下；IK 链与菱形闭环挂载到 `Skeleton.getIkRig()`，由每实例的 `IkRuntime` 执行。
   - Box3D C17（`lattice_box3d`）替代旧的物理/流体实验路径成为唯一求解器：旧自研流体浮力模型已移除；`simulation.solver_iterations`、`max_angular_speed`、`limit_stiffness`、`sleeping.delay_seconds` 在 JSON 中仅保留读取兼容，不再生效；建议从旧欧拉盒限位 `rotation_min_degrees` / `rotation_max_degrees` 迁移至 `max_swing_degrees` + `min_twist_degrees` / `max_twist_degrees`。
 - **大坐标浮动原点**：
   - 启用布娃娃或远距离场景显示时，不要把大世界坐标直接塞进单精度 `Transform` / `Matrix4f`；改用带 double `Vector3d worldOrigin` 的 `MinecraftRagdollDeployments.Request`、`*World(...)` 物理交互接口以及 `SceneModels.Entry.position(Vec3)`（[世界显示](../guides/world-display.md)）。

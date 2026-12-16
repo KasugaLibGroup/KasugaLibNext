@@ -28,10 +28,10 @@ import java.util.concurrent.CompletableFuture;
 @EventBusSubscriber(modid = Lattice.MODID, value = Dist.CLIENT)
 public final class LiveModelSync {
     private static final Logger LOGGER = LogUtils.getLogger();
-    // Keep the external Blockbench plugin’s pack directory, marker and live command stable.
-    static final VfsPath LIVE_MOUNT_POINT = VfsPath.of("live/kasuga_live");
+    // Shared with the Blockbench plugin; the Lattice cutover changes both ends together.
+    static final VfsPath LIVE_MOUNT_POINT = VfsPath.of("live/lattice_live");
     static final VfsPath PACK_MCMETA = VfsPath.of("pack.mcmeta");
-    static final VfsPath SYNC_MARKER = VfsPath.of(".kasuga-sync.json");
+    static final VfsPath SYNC_MARKER = VfsPath.of(".lattice-sync.json");
 
     private static LiveModelSyncState state;
     private static Path directory;
@@ -45,7 +45,7 @@ public final class LiveModelSync {
     private LiveModelSync() {}
 
     public static Path directory() {
-        return Minecraft.getInstance().gameDirectory.toPath().resolve("resourcepacks/kasuga_live");
+        return Minecraft.getInstance().gameDirectory.toPath().resolve("resourcepacks/lattice_live");
     }
 
     static DirectoryVfs openLiveVfs(Path root) throws IOException {
@@ -88,9 +88,9 @@ public final class LiveModelSync {
         liveVfs = openLiveVfs(directory);
         var repository = mc.getResourcePackRepository();
         repository.reload();
-        if (!repository.getSelectedIds().contains("file/kasuga_live") && !repository.addPack("file/kasuga_live")) {
+        if (!repository.getSelectedIds().contains("file/lattice_live") && !repository.addPack("file/lattice_live")) {
             closeVfs();
-            throw new IOException("Cannot enable resourcepacks/kasuga_live; check pack.mcmeta");
+            throw new IOException("Cannot enable resourcepacks/lattice_live; check pack.mcmeta");
         }
         if (Lattice.isRunning()) {
             liveMount = Lattice.getBean(ResourceSystem.class)
@@ -129,7 +129,7 @@ public final class LiveModelSync {
 
     @SubscribeEvent
     public static void registerCommands(RegisterClientCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("kasuga_models")
+        event.getDispatcher().register(Commands.literal("lattice_models")
                 .then(Commands.literal("live")
                         .then(Commands.literal("start").executes(context -> {
                             try { start(); return 1; }
@@ -159,9 +159,9 @@ public final class LiveModelSync {
         if (now < nextPoll || mc.getOverlay() != null) return;
         nextPoll = now + 100;
         try {
-            if (!mc.getResourcePackRepository().getSelectedIds().contains("file/kasuga_live")) {
+            if (!mc.getResourcePackRepository().getSelectedIds().contains("file/lattice_live")) {
                 stop();
-                message("预览资源包已关闭，自动同步停止；可用 /kasuga_models live start 重新开启");
+                message("预览资源包已关闭，自动同步停止；可用 /lattice_models live start 重新开启");
                 return;
             }
             DirectoryVfs vfs = liveVfs;

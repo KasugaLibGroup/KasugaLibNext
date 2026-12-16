@@ -40,14 +40,14 @@ class ModelComponentLoaderTest {
         JsonObject json=JsonParser.parseString("""
             {"elements":[{"from":[0,0,0],"to":[4,8,4],"faces":{"north":{"uv":[0,0,4,8],"texture":"#root"}}}]}
             """).getAsJsonObject();
-        json.add("kasuga_lib",JsonParser.parseString(EXT));
+        json.add("lattice",JsonParser.parseString(EXT));
         var snapshot=json.deepCopy();var loader=new JEModelLoader("test");loader.registerProcessor("texture_layer",textureStub());
         var id=ResourceLocation.parse("test:model");Model model=loader.load(id,json).get(id);
         assertEquals(snapshot,json);assertEquals(8,model.getVertices().length);
         var tip=model.getSkeleton().getBoneMap().get("tip");
         for(var vertex:model.getVertices()) {assertEquals(1,vertex.getBinding().getWeights().length);assertSame(tip,vertex.getBinding().getWeights()[0].getFirst());assertEquals(1,vertex.getBinding().getWeights()[0].getSecond(),1e-7);}
-        assertEquals(1,model.getSkeleton().getDynamics().ikChains().size());
-        JsonObject plain=snapshot.deepCopy();plain.remove("kasuga_lib");var old=new JEModelLoader("plain");old.registerProcessor("texture_layer",textureStub());
+        assertEquals(1,model.getSkeleton().getIkRig().chains().size());
+        JsonObject plain=snapshot.deepCopy();plain.remove("lattice");var old=new JEModelLoader("plain");old.registerProcessor("texture_layer",textureStub());
         assertEquals(1,old.load(id,plain).get(id).getSkeleton().getBones().length);
     }
 
@@ -56,7 +56,7 @@ class ModelComponentLoaderTest {
             {"elements":[
               {"from":[0,0,0],"to":[4,8,4],"faces":{"north":{"texture":"#root","uv":[0,0,4,8]}}},
               {"from":[8,0,0],"to":[12,8,4],"faces":{"north":{"texture":"#root","uv":[0,0,4,8]}}}
-            ],"kasuga_lib":{"version":1,"bones":[
+            ],"lattice":{"version":1,"bones":[
               {"id":"base","name":"base","visible":false},
               {"id":"tip","name":"tip","parent":"base","visible":true},
               {"id":"other","name":"other"}
@@ -111,7 +111,7 @@ class ModelComponentLoaderTest {
              {"name":"base","pivot":[-2,0,0]},
              {"name":"tip","parent":"base","visible":false,"pivot":[-2,8,0],"locators":{"emitter":[-3,12,5]},"cubes":[{"origin":[-4,8,0],"size":[4,8,4],"uv":[0,0]}]}]}
             """).getAsJsonObject();
-        geometry.add("kasuga_lib",JsonParser.parseString(EXT));
+        geometry.add("lattice",JsonParser.parseString(EXT));
         JsonObject root=new JsonObject();root.addProperty("format_version","1.12.0");root.add("textures",new JsonObject());JsonArray geometries=new JsonArray();geometries.add(geometry);root.add("minecraft:geometry",geometries);
         var snapshot=root.deepCopy();var loader=new BEModelLoader("bedrock","test");loader.registerProcessor("texture_layer",new Layer<JsonObject>() {
             @Override public void process(JsonObject ignored,Context context){context.setData("textures",new HashMap<>(Map.of("root",cn.kycraft.lattice.structure.Pair.of(null,null))));}
@@ -121,7 +121,7 @@ class ModelComponentLoaderTest {
         assertEquals(0.625,model.getSkeleton().getBindingAbsolute(model.getSkeleton().getBoneMap().get("target")).getPosition().x,1e-6);
         var body=model.getSkeleton().getDynamics().physics().bodies().getFirst();assertEquals(5.0/16,body.position().x,1e-6);
         assertEquals(3.0/16,model.getSkeleton().getAnchor("emitter").getTransform().getPosition().x,1e-6);
-        assertFalse(model.getSkeleton().getDynamics().ikChains().isEmpty());
+        assertFalse(model.getSkeleton().getIkRig().chains().isEmpty());
         assertTrue(model.getMeshes().length > 0);
         assertEquals(0, model.getRenderMeshes().length);
         for(var vertex:model.getVertices())assertEquals(1,vertex.getBinding().getWeights()[0].getSecond(),1e-7);

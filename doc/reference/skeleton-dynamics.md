@@ -388,26 +388,28 @@ satisfied 只表达对应的位置残差在 tolerance 内，不是完整角度/�
 ### 每 tick 目标：IkTargetModule
 
 ```java
-new IkTargetModule(String name, Vector3f worldTarget);
-new IkTargetModule(String name, Vector3f worldTarget, float weight);
+new IkTargetModule(String chainId, Vector3f worldTarget);
+new IkTargetModule(String chainId, Vector3f worldTarget, float weight);
 ```
 
 二参数构造的 weight 为 1，初始 enabled 为 true。
-访问器：`controllerBone()`（链名）、`target()`（复制向量）、`weight()`、`enabled()`。
+访问器：`chainId()`（挂载 rig 的有效链 ID）、`target()`（复制向量）、`weight()`、`enabled()`。
+`controllerBone()` 保留为 `chainId()` 的历史别名；其返回值也是链 ID，不是骨骼名。
+PMX 派生链以 controller 骨名作为链 ID，两者在该来源下相同；新建资产的链 ID 可以与骨骼名不同。
 控制方法：`void setTarget(Vector3f)`、`void setTarget(Vector3f,float)`、`void setEnabled(boolean)`。
 设置 target 保留 enabled 状态，一参数 setter 保留当前 weight。
 
 ```java
-var target = new cn.kycraft.lattice.rendering.models.uml.dynamic.tick_loop.handler.IkTargetModule(
+var target = new IkTargetModule(
         "left-arm", new Vector3f(1, 2, 0));
 instance.getTickLoop().addPreIk("hand-target-input", target);
 target.setTarget(new Vector3f(1.2f, 2, 0), 0.6f);
 target.setEnabled(false);
 ```
 
-构造器只校验名称非空白和目标数值，不验证链是否存在；运行时向实例发布时才按链名解析。
-`addPreIk` 把模块放在 IK 前、默认 apply 后，瞬态目标在同周期内供 IK 与物理共同消费。
-需要写 pending transforms 并让默认 apply 消费时，使用 tick pipeline 的 `addBefore(SLOT_APPLY, ...)`。
+构造器只校验链 ID 非空白和目标数值，不验证链是否存在；运行时按有效链 ID 解析，未知 ID 不发布目标。
+`addPreIk` 把模块放在 `lattice:apply` 之前、IK 之前，瞬态目标在同周期内供 IK 与物理共同消费。
+模块写入的 pending transforms 也由本周期的默认 apply 消费；显式控制槽位时可使用 `addBefore(SLOT_APPLY, ...)`。
 
 ## 格式 Reader 的实际默认行为
 

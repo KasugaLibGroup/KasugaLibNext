@@ -1,0 +1,16 @@
+{
+  "blocks": [
+    {
+      "id": "lattice:ik_arm_demo",
+      "type": "ik_arm_block",
+      "block_entity": {
+        "type": "ik_arm_be",
+        "params": {
+          "model": "lattice:models/components/ik_arm.bbmodel",
+          "chain": "arm",
+          "state_machine": "lattice:ik_arm_demo"
+        }
+      }
+    }
+  ]
+}

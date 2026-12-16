@@ -9,7 +9,8 @@ This is a hard cutover. Rebuild consumers and remove old development JARs. No mo
 - Use `lattice` as the NeoForge dependency ID, `lattice:` for library resources, and `cn.kycraft.lattice` for Java imports. Keep your own mod's namespace.
 - Update Gradle plugin IDs to `builder.lattice.*`. In a composite, substitute `cn.kycraft.lattice:lattice` with `:modules:library`; the bundled file is `lattice-library-<version>-all.jar`. The checkout folder need not be renamed.
 - Move library assets and data to `assets/lattice/` and `data/lattice/`. Move a consumer's index to `data/<namespace>/lattice/data_driven/`. Update launch properties and TestKit selectors to `lattice.*`.
-- Keep the Blockbench [Model Components v1](../reference/mc-model-components.en.md) JSON key `kasuga_lib`. Live preview still uses `resourcepacks/kasuga_live/`, `.kasuga-sync.json` and `/kasuga_models live` for compatibility with the editor plugin.
+- The Blockbench [Model Components v1](../reference/mc-model-components.en.md) extension switches to `lattice`, with embedded IK at `lattice.ik` and solver IDs `lattice:dls` and `lattice:caliko`; protocol version remains `1`. Old extension keys and solver IDs are no longer read. Editor fields use `lattice_bone`, `lattice_components`, `lattice_emitter`, `lattice_light` and `lattice_metadata`.
+- Live preview switches together with the editor plugin to `resourcepacks/lattice_live/`, `.lattice-sync.json` and `/lattice_models live`, without old-name compatibility. Re-export models and update development resource packs.
 
 ## 1. Data-Driven: Migrating from v1 (`JsonTreeBuilder`) to v2 (`DataDrivenBuildPipeline`)
 
@@ -49,7 +50,7 @@ Recent cleanups on `master` introduced the following structural and classloading
 ## 3. Model, Physics, and Coordinate Migrations
 
 - **Unified dynamics & Box3D physics** ([PMX and glTF Ragdoll Configuration](../reference/mmd-ragdoll.md)):
-  - Physics, IK, and diamond closures live under `Skeleton.getDynamics()`.
+  - Physics bodies and pose constraints remain under `Skeleton.getDynamics()`; IK chains and diamond closures mount on `Skeleton.getIkRig()` and execute through the per-instance `IkRuntime`.
   - Vendored Box3D C17 (`lattice_box3d`) replaced the legacy fluid-force experiments: legacy `simulation.solver_iterations`, `max_angular_speed`, `limit_stiffness`, and `sleeping.delay_seconds` remain readable in JSON for compatibility only without altering Box3D solving; prefer swing/twist limits (`max_swing_degrees`, `min_twist_degrees`, `max_twist_degrees`) over legacy `rotation_min_degrees` / `rotation_max_degrees`.
 - **Floating origin for large coordinates**:
   - Avoid storing far-away world translations inside float `Transform` / `Matrix4f` values. Use `MinecraftRagdollDeployments.Request` with double `Vector3d worldOrigin`, `*World(...)` ragdoll interaction APIs, and `SceneModels.Entry.position(Vec3)` ([Blueprint and Nestable World Display](../guides/world-display.md)).

@@ -59,9 +59,10 @@ class FanDataDrivenReloadTest {
         assertTrue(manifest.declaredOnReload(), "the fan clip file must be on_reload");
         assertEquals(List.of(
                         "lattice_content/example_fan_data_driven.json",
-                        "lattice_content/fsm_blocks.json"),
+                        "lattice_content/fsm_blocks.json",
+                        "lattice_content/ik_arm_demo.json"),
                 manifest.onRegisterPaths(),
-                "the on_register domain must carry both the fan block content and the FSM block content");
+                "the on_register domain must carry the fan block, FSM block and IK arm demo content");
         assertEquals(List.of("animation_clips/fan_fsm_data_driven.json"), manifest.onReloadPaths());
         assertEquals(List.of(), JsonTreeBuilder.getLoadingErrors(NS), "the manifest must be schema-clean");
     }

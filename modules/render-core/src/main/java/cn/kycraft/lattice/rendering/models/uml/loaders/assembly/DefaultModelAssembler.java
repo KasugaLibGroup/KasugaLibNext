@@ -4,6 +4,14 @@ import cn.kycraft.lattice.formula.compute.data.Namespace;
 import cn.kycraft.lattice.rendering.models.uml.dynamic.animation.AnimationLibrary;
 import cn.kycraft.lattice.rendering.models.uml.dynamic.animation.AnimationSampler;
 import cn.kycraft.lattice.rendering.models.uml.dynamic.fsm.Pose;
+import cn.kycraft.lattice.rendering.models.uml.dynamic.ik.ChainDefinition;
+import cn.kycraft.lattice.rendering.models.uml.dynamic.ik.JointDefinition;
+import cn.kycraft.lattice.rendering.models.uml.dynamic.ik.TargetDefinition;
+import cn.kycraft.lattice.rendering.models.uml.dynamic.ik.DiamondDefinition;
+import cn.kycraft.lattice.rendering.models.uml.dynamic.ik.IkAssetDefinition;
+import cn.kycraft.lattice.rendering.models.uml.dynamic.ik.SolverSettings;
+import cn.kycraft.lattice.rendering.models.uml.dynamic.ik.SourceKind;
+import cn.kycraft.lattice.rendering.models.uml.dynamic.ik.binding.IkRigBinder;
 import cn.kycraft.lattice.rendering.models.uml.dynamic.morph.Morph;
 import cn.kycraft.lattice.rendering.models.uml.dynamic.morph.holder.*;
 import cn.kycraft.lattice.rendering.models.uml.dynamic.morph.types.MorphType;
@@ -90,6 +98,7 @@ final class DefaultModelAssembler implements ModelAssembler {
             }
             Skeleton skeleton = new Skeleton(bones.toArray(Bone[]::new), root, anchors.toArray(Anchor[]::new), null, new Transform());
             copyDynamics(skeleton);
+            copyIkRig(skeleton);
             Model model = new Model(vertices.toArray(Vertex[]::new), meshes.toArray(Mesh[]::new), skeleton.getBones(), skeleton,
                     new MaterialSet(textures, materials), mode == null ? request.parts().getFirst().source().model().getMeshMode() : mode,
                     null, null);
@@ -135,6 +144,181 @@ final class DefaultModelAssembler implements ModelAssembler {
             part.bones.put(source, result); part.boneNames.put(source.getName(), name);
             visiting.remove(source);
             return result;
+        }
+
+        /** Alias shared output Bones and identical cross-part IK definitions before binding. */
+        void copyIkRig(Skeleton skeleton) {
+            List<String> roles = new ArrayList<>();
+            List<ChainDefinition> chains = new ArrayList<>();
+            List<TargetDefinition> targets = new ArrayList<>();
+            List<DiamondDefinition> diamonds = new ArrayList<>();
+            Map<String, Bone> bindings = new LinkedHashMap<>();
+            Map<Bone, String> boneRoles = new IdentityHashMap<>();
+            Map<String, TargetDefinition> targetDefinitions = new HashMap<>();
+            Map<Set<String>, DiamondDefinition> diamondPairs = new HashMap<>();
+            Set<String> roleNames = new HashSet<>(), chainNames = new HashSet<>();
+            Set<String> targetNames = new HashSet<>(), diamondNames = new HashSet<>();
+            for (PartRemap part : parts) {
+                var rig = part.source().getSkeleton().getIkRig();
+                if (!part.definition.includeDynamics() || rig == null) continue;
+                String prefix = part.body ? "" : part.id() + "/";
+                Map<String, String> chainIds = new HashMap<>();
+                Map<String, String> roleIds = new HashMap<>(), targetIds = new HashMap<>();
+                for (String role : rig.definition().roles()) {
+                    String mapped = prefix + role;
+                    requireUniqueIkName(roleNames, "role", mapped);
+                    Bone bone = part.bone(rig.roleBindings().get(role));
+                    String previous = boneRoles.get(bone);
+                    if (!part.body && previous != null) {
+                        roleIds.put(role, previous);
+                        continue;
+                    }
+                    roleIds.put(role, mapped);
+                    roles.add(mapped);
+                    bindings.put(mapped, bone);
+                    boneRoles.put(bone, mapped);
+                }
+                // Only earlier parts are candidates: preserve distinct definitions within a source rig.
+                int previousTargets = targets.size(), previousChains = chains.size();
+                for (TargetDefinition target : rig.definition().targets()) {
+                    String id = prefix + target.id();
+                    requireUniqueIkName(targetNames, "target", id);
+                    TargetDefinition mapped = new TargetDefinition(id, target.mode(), target.sourceKind(),
+                            target.sourceRole() == null ? null : roleIds.get(target.sourceRole()), target.sourceOffset(),
+                            target.constantPose(), target.fallbackPose(), target.mask(), target.weights());
+                    TargetDefinition reused = null;
+                    for (int i = 0; i < previousTargets; i++) {
+                        if (targetContent(targets.get(i)).equals(targetContent(mapped))
+                                && (mapped.sourceKind() != SourceKind.EXTERNAL
+                                || hasReusableTargetChain(rig.definition(), target.id(), targets.get(i).id(),
+                                        roleIds, chains, previousChains, targetDefinitions))) {
+                            reused = targets.get(i);
+                            break;
+                        }
+                    }
+                    targetIds.put(target.id(), reused == null ? id : reused.id());
+                    if (reused == null) {
+                        targets.add(mapped);
+                        targetDefinitions.put(id, mapped);
+                    }
+                }
+                Map<String, String> effectiveIds = new HashMap<>();
+                rig.chains().forEach(chain -> effectiveIds.put(chain.definition().id(), prefix + chain.id()));
+                for (ChainDefinition chain : rig.definition().chains()) {
+                    String id = effectiveIds.get(chain.id());
+                    requireUniqueIkName(chainNames, "chain", id);
+                    ChainDefinition mapped = remapChain(id, chain, roleIds, targetIds.get(chain.targetId()));
+                    ChainDefinition reused = null;
+                    for (int i = 0; i < previousChains; i++) {
+                        if (sameChain(chains.get(i), mapped, targetDefinitions)) {
+                            reused = chains.get(i);
+                            break;
+                        }
+                    }
+                    chainIds.put(chain.id(), reused == null ? id : reused.id());
+                    if (reused == null) chains.add(mapped);
+                }
+                rig.chains().forEach(chain -> part.ikNames.put(chain.id(), chainIds.get(chain.definition().id())));
+                for (DiamondDefinition diamond : rig.definition().diamonds()) {
+                    String id = prefix + diamond.id();
+                    requireUniqueIkName(diamondNames, "diamond", id);
+                    DiamondDefinition mapped = new DiamondDefinition(id, chainIds.get(diamond.firstChainId()),
+                            chainIds.get(diamond.secondChainId()), diamond.iterations(), diamond.tolerance());
+                    Set<String> pair = Set.of(mapped.firstChainId(), mapped.secondChainId());
+                    DiamondDefinition previous = diamondPairs.putIfAbsent(pair, mapped);
+                    if (previous == null) diamonds.add(mapped);
+                    else if (previous.iterations() != mapped.iterations()
+                            || Float.compare(previous.tolerance(), mapped.tolerance()) != 0) {
+                        throw new IllegalArgumentException("conflicting diamond constraints on " + pair
+                                + ": " + previous + " vs " + mapped);
+                    }
+                }
+            }
+            if (chains.isEmpty()) return;
+            var bound = IkRigBinder.bind(new IkAssetDefinition(1, roles, chains, targets, diamonds), skeleton, bindings);
+            if (!bound.isSuccess()) throw new IllegalArgumentException("invalid assembled IK rig: " + bound.diagnostics());
+            skeleton.setIkRig(bound.rig().orElseThrow());
+        }
+
+        static void requireUniqueIkName(Set<String> names, String kind, String id) {
+            if (!names.add(id)) throw new IllegalArgumentException("duplicate assembled IK " + kind + ": " + id);
+        }
+
+        /** Target identity is its full content after role remapping, not its source-local ID. */
+        static TargetDefinition targetContent(TargetDefinition target) {
+            return new TargetDefinition("target", target.mode(), target.sourceKind(), target.sourceRole(),
+                    target.sourceOffset(), target.constantPose(), target.fallbackPose(), target.mask(), target.weights());
+        }
+
+        /** External targets carry independent inputs unless their associated chain can also be reused. */
+        static boolean hasReusableTargetChain(IkAssetDefinition source, String sourceTarget, String targetId,
+                Map<String, String> roles, List<ChainDefinition> chains, int previousChains,
+                Map<String, TargetDefinition> targets) {
+            for (ChainDefinition chain : source.chains()) {
+                if (!chain.targetId().equals(sourceTarget)) continue;
+                ChainDefinition mapped = remapChain(chain.id(), chain, roles, targetId);
+                for (int i = 0; i < previousChains; i++) {
+                    if (sameChain(chains.get(i), mapped, targets)) return true;
+                }
+            }
+            return false;
+        }
+
+        static ChainDefinition remapChain(String id, ChainDefinition chain, Map<String, String> roles, String targetId) {
+            return new ChainDefinition(id, roles.get(chain.root()),
+                    chain.links().stream().map(joint -> remapJoint(roles, joint)).toList(),
+                    roles.get(chain.effectorRole()), chain.effectorOffset(),
+                    chain.terminalJoint() == null ? null : remapJoint(roles, chain.terminalJoint()),
+                    targetId, chain.solver(), chain.failurePolicy(), chain.posePolicy());
+        }
+
+        static boolean sameChain(ChainDefinition first, ChainDefinition second, Map<String, TargetDefinition> targets) {
+            if (!first.root().equals(second.root()) || first.links().size() != second.links().size()
+                    || !first.effectorRole().equals(second.effectorRole())
+                    || !first.effectorOffset().equals(second.effectorOffset())
+                    || !sameJoint(first.terminalJoint(), second.terminalJoint())
+                    || !targetContent(targets.get(first.targetId())).equals(targetContent(targets.get(second.targetId())))
+                    || !sameSolver(first.solver(), second.solver())
+                    || first.failurePolicy() != second.failurePolicy() || first.posePolicy() != second.posePolicy()) return false;
+            for (int i = 0; i < first.links().size(); i++) {
+                if (!sameJoint(first.links().get(i), second.links().get(i))) return false;
+            }
+            return true;
+        }
+
+        // These records contain arrays, so their generated equals methods do not compare full content.
+        static boolean sameJoint(JointDefinition first, JointDefinition second) {
+            if (first == null || second == null) return first == second;
+            return first.role().equals(second.role()) && first.type() == second.type()
+                    && first.reference() == second.reference() && first.frameOrientation().equals(second.frameOrientation())
+                    && Objects.equals(first.axis(), second.axis())
+                    && Objects.equals(first.referenceDirection(), second.referenceDirection())
+                    && Float.compare(first.min(), second.min()) == 0 && Float.compare(first.max(), second.max()) == 0
+                    && Arrays.equals(first.legacyEulerMin(), second.legacyEulerMin())
+                    && Arrays.equals(first.legacyEulerMax(), second.legacyEulerMax())
+                    && Float.compare(first.coneAngle(), second.coneAngle()) == 0
+                    && Objects.equals(first.twistMin(), second.twistMin())
+                    && Objects.equals(first.twistMax(), second.twistMax()) && Objects.equals(first.dof(), second.dof());
+        }
+
+        static boolean sameSolver(SolverSettings first, SolverSettings second) {
+            return first.algorithm().equals(second.algorithm())
+                    && Float.compare(first.positionTolerance(), second.positionTolerance()) == 0
+                    && Float.compare(first.orientationTolerance(), second.orientationTolerance()) == 0
+                    && Float.compare(first.maxRotationStep(), second.maxRotationStep()) == 0
+                    && first.totalStepBudget() == second.totalStepBudget() && first.outerPasses() == second.outerPasses()
+                    && first.fabrikIterations() == second.fabrikIterations() && first.iterations() == second.iterations()
+                    && Float.compare(first.damping(), second.damping()) == 0
+                    && Float.compare(first.maxTranslationStep(), second.maxTranslationStep()) == 0
+                    && Float.compare(first.characteristicLength(), second.characteristicLength()) == 0
+                    && Arrays.equals(first.variableScales(), second.variableScales())
+                    && first.seedStrategy().equals(second.seedStrategy());
+        }
+
+        static JointDefinition remapJoint(Map<String, String> roles, JointDefinition joint) {
+            return new JointDefinition(roles.get(joint.role()), joint.type(), joint.reference(), joint.frameOrientation(),
+                    joint.axis(), joint.referenceDirection(), joint.min(), joint.max(), joint.legacyEulerMin(),
+                    joint.legacyEulerMax(), joint.coneAngle(), joint.twistMin(), joint.twistMax(), joint.dof());
         }
 
         void copyMaterials(PartRemap part) {
@@ -206,9 +390,6 @@ final class DefaultModelAssembler implements ModelAssembler {
         void copyDynamics(Skeleton skeleton) {
             SkeletonDynamicsBuilder builder = new SkeletonDynamicsBuilder(skeleton);
             Map<Bone, BonePoseConstraint> constraints = new IdentityHashMap<>();
-            Map<String, IkChain> chains = new LinkedHashMap<>();
-            Set<String> diamondNames = new HashSet<>();
-            Map<Set<String>, DiamondConstraint> diamondsByChains = new HashMap<>();
             List<RigidBody> bodies = new ArrayList<>(); List<Joint> joints = new ArrayList<>();
             Map<RigidBody, Integer> bodyIndices = new HashMap<>(); Set<Joint> jointSet = new HashSet<>();
             Set<Bone> followers = new HashSet<>();
@@ -226,37 +407,6 @@ final class DefaultModelAssembler implements ModelAssembler {
                     if (previous != null && !previous.equals(mapped)) {
                         throw new IllegalArgumentException("conflicting pose constraints on " + mapped.bone().getName());
                     }
-                }
-                for (IkChain original : dynamics.ikChains()) {
-                    var links = original.links().stream().map(link -> new IkLink(part.bone(link.bone()), link.limit(), link.joint())).toList();
-                    String name = part.body ? original.name() : part.id() + "/" + original.name();
-                    IkChain mapped = new IkChain(name, part.bone(original.controller()), part.bone(original.effector()), links,
-                            original.iterations(), original.tolerance(), original.maxRotationStep(), original.replaceAuthoredRotation(), original.targetMode());
-                    IkChain reusable = chains.get(original.name());
-                    if (!part.body && reusable != null && new IkChain(reusable.name(), mapped.controller(), mapped.effector(), mapped.links(),
-                            mapped.iterations(), mapped.tolerance(), mapped.maxRotationStep(), mapped.replaceAuthoredRotation(), mapped.targetMode()).equals(reusable)) {
-                        part.ikNames.put(original.name(), reusable.name());
-                    } else {
-                        if (chains.putIfAbsent(name, mapped) != null) throw new IllegalArgumentException("duplicate IK chain: " + name);
-                        part.ikNames.put(original.name(), name);
-                    }
-                }
-                for (DiamondConstraint diamond : dynamics.diamonds()) {
-                    String name = part.body ? diamond.name() : part.id() + "/" + diamond.name();
-                    DiamondConstraint mapped = new DiamondConstraint(name, part.ikName(diamond.firstChain()), part.ikName(diamond.secondChain()),
-                            diamond.iterations(), diamond.tolerance());
-                    Set<String> pair = Set.of(mapped.firstChain(), mapped.secondChain());
-                    DiamondConstraint previous = diamondsByChains.get(pair);
-                    if (previous != null) {
-                        if (!new DiamondConstraint(previous.name(), mapped.firstChain(), mapped.secondChain(),
-                                mapped.iterations(), mapped.tolerance()).equals(previous)) {
-                            throw new IllegalArgumentException("conflicting diamond constraints in " + part.id());
-                        }
-                        continue;
-                    }
-                    if (!diamondNames.add(name)) throw new IllegalArgumentException("duplicate diamond: " + name);
-                    diamondsByChains.put(pair, mapped);
-                    builder.diamond(mapped);
                 }
                 Physics physics = dynamics.physics();
                 Vector3f scale = physics.unitScale();
@@ -290,7 +440,7 @@ final class DefaultModelAssembler implements ModelAssembler {
                     radiusScale = physics.profileRadiusScale(); profileRequired |= physics.profileRequired(); affine |= physics.affineWriteback();
                 }
             }
-            constraints.values().forEach(builder::pose); chains.values().forEach(builder::ik);
+            constraints.values().forEach(builder::pose);
             builder.physics(new Physics(bodies, joints, new Vector3f(1), profileRequired, affine,
                     radiusScale == null ? 1 : radiusScale, followers)).attach();
         }

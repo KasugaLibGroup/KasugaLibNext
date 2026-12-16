@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Kasuga model components",
-  "description": "Incremental extension stored in a kasuga_lib JSON property.",
+  "title": "Lattice model components",
+  "description": "Incremental extension stored in a lattice JSON property.",
   "type": "object",
   "required": ["version", "bones", "bindings", "emitters"],
   "properties": {
@@ -35,6 +35,23 @@
       "items": {
         "$ref": "#/$defs/diamond"
       }
+    },
+    "ik": {
+      "type": "object",
+      "required": ["asset", "role_bindings"],
+      "properties": {
+        "asset": {
+          "type": "object"
+        },
+        "role_bindings": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "additionalProperties": true
     }
   },
   "additionalProperties": true,
@@ -164,63 +181,8 @@
     "components": {
       "type": "object",
       "properties": {
-        "ik": {
-          "$ref": "#/$defs/ik"
-        },
         "physics": {
           "$ref": "#/$defs/physics"
-        }
-      },
-      "additionalProperties": true
-    },
-    "ik": {
-      "type": "object",
-      "required": ["target", "links"],
-      "properties": {
-        "target": {
-          "type": "string",
-          "minLength": 1
-        },
-        "links": {
-          "type": "array",
-          "minItems": 1,
-          "items": {
-            "$ref": "#/$defs/ik_link"
-          }
-        },
-        "iterations": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 256,
-          "default": 32
-        },
-        "tolerance": {
-          "type": "number",
-          "exclusiveMinimum": 0,
-          "default": 0.01
-        },
-        "max_step": {
-          "type": "number",
-          "minimum": 0,
-          "maximum": 180,
-          "default": 45
-        }
-      },
-      "additionalProperties": true
-    },
-    "ik_link": {
-      "type": "object",
-      "required": ["bone"],
-      "properties": {
-        "bone": {
-          "type": "string",
-          "minLength": 1
-        },
-        "min": {
-          "$ref": "#/$defs/vec3"
-        },
-        "max": {
-          "$ref": "#/$defs/vec3"
         }
       },
       "additionalProperties": true
