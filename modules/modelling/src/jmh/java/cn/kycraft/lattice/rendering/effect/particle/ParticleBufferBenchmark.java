@@ -32,6 +32,7 @@ public class ParticleBufferBenchmark {
     private Transform[] transforms;
     private ParticleInstanceBuffer source;
     private ParticleInstanceBuffer output;
+    private ParticleInstanceBuffer ordered;
     private int frame;
 
     @Setup
@@ -48,6 +49,8 @@ public class ParticleBufferBenchmark {
         }
         pack();
         sorter.sortBackToFront(source, 0, 0, 0);
+        ordered = new ParticleInstanceBuffer(count);
+        ordered.copyFrom(source, sorter);
     }
 
     @Benchmark
@@ -61,6 +64,12 @@ public class ParticleBufferBenchmark {
     public ByteBuffer copy() {
         output.copyFrom(source);
         return output.uploadBytes();
+    }
+
+    @Benchmark
+    public int sort() {
+        sorter.sortBackToFront(source, (++frame & 63) * .125f, 0, 0);
+        return sorter.indexAt(count / 2);
     }
 
     @Benchmark
@@ -80,8 +89,11 @@ public class ParticleBufferBenchmark {
     public ByteBuffer prepareSorted() {
         source.beginWrite();
         group.writeVisible(source, PositionRule.ALL);
-        sorter.sortBackToFront(source, (++frame & 63) * .125f, 0, 0);
-        output.copyFrom(source, sorter);
-        return output.uploadBytes();
+        return sorter.sortedInstances(source, output, (++frame & 63) * .125f, 0, 0).uploadBytes();
+    }
+
+    @Benchmark
+    public ByteBuffer sortedInput() {
+        return sorter.sortedInstances(ordered, output, 0, 0, 0).uploadBytes();
     }
 }

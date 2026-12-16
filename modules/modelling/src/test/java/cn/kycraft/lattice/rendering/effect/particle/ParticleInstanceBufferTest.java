@@ -7,6 +7,8 @@ import org.joml.Vector4f;
 import org.junit.jupiter.api.Test;
 
 import java.nio.ByteBuffer;
+import java.util.Arrays;
+import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -107,6 +109,60 @@ class ParticleInstanceBufferTest {
         assertEquals(3, buffer.id(sorter.indexAt(1)));
         assertEquals(2, buffer.id(sorter.indexAt(2)));
         assertEquals(capacity, sorter.capacity());
+    }
+
+    @Test
+    void alreadySortedAndTiedParticlesBypassTheScratchBufferUntilTheViewChanges() {
+        ParticleDepthSorter sorter = new ParticleDepthSorter();
+        ParticleInstanceBuffer source = new ParticleInstanceBuffer(3);
+        ParticleInstanceBuffer scratch = new ParticleInstanceBuffer(1);
+        assertSame(source, sorter.sortedInstances(source, scratch, 0, 0, 0));
+        putAt(source, 1, 8);
+        assertSame(source, sorter.sortedInstances(source, scratch, 0, 0, 0));
+        putAt(source, 2, 8);
+        putAt(source, 3, 2);
+        assertSame(source, sorter.sortedInstances(source, scratch, 0, 0, 0));
+        assertTrue(scratch.isEmpty());
+        assertEquals(1, scratch.capacity());
+        assertSame(scratch, sorter.sortedInstances(source, scratch, 10, 0, 0));
+        assertEquals(3, scratch.id(0));
+        assertEquals(1, scratch.id(1));
+        assertEquals(2, scratch.id(2));
+        assertSame(source, sorter.sortedInstances(source, scratch, 0, 0, 0));
+        for (int i = 0; i < 3; i++) {
+            assertEquals(i, sorter.indexAt(i));
+            assertEquals(i + 1, source.id(i));
+        }
+    }
+
+    @Test
+    void depthKeysMatchStableFloatOrderingAcrossTiesGrowthAndReuse() {
+        ParticleDepthSorter sorter = new ParticleDepthSorter();
+        ParticleInstanceBuffer source = new ParticleInstanceBuffer(1);
+        Random random = new Random(912);
+        for (int count : new int[]{0, 1, 13, 14, 257, 4096, 31, 1, 0}) {
+            source.beginWrite();
+            Integer[] expected = new Integer[count];
+            float[] distances = new float[count];
+            for (int i = 0; i < count; i++) {
+                float x = switch (i % 11) {
+                    case 0 -> Float.NaN;
+                    case 1 -> Float.POSITIVE_INFINITY;
+                    case 2 -> Float.NEGATIVE_INFINITY;
+                    case 3 -> Float.MAX_VALUE;
+                    case 4 -> -0f;
+                    default -> random.nextInt(-16, 17);
+                };
+                putAt(source, i, x);
+                distances[i] = x * x;
+                expected[i] = i;
+            }
+            Arrays.sort(expected, (a, b) -> Float.compare(distances[b], distances[a]));
+            sorter.sortBackToFront(source, 0, 0, 0);
+            assertEquals(count, sorter.size());
+            for (int i = 0; i < count; i++) assertEquals(expected[i].intValue(), sorter.indexAt(i));
+            assertThrows(IndexOutOfBoundsException.class, () -> sorter.indexAt(count));
+        }
     }
 
     @Test

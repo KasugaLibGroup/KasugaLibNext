@@ -99,7 +99,7 @@ public final class ParticleInstanceBuffer {
             );
         }
         ensureCapacity(source.count);
-        for (int sortedIndex = 0; sortedIndex < source.count; sortedIndex++) {
+        for (int sortedIndex = source.count - 1; sortedIndex >= 0; sortedIndex--) {
             int sourceOffset = order.indexAt(sortedIndex) * STRIDE;
             storage.put(sortedIndex * STRIDE, source.storage, sourceOffset, STRIDE);
         }
