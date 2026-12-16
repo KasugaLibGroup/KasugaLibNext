@@ -42,9 +42,10 @@ public final class ParticleDepthSorter {
             float z = position.z - cameraZ;
             float distanceSquared = x * x + y * y + z * z;
             // Squared distances are non-negative. Canonicalize NaNs as in Float.compare,
-            // invert the high word for far-to-near order and break ties by input index.
+            // invert the high word for far-to-near order and break ties by input offset.
+            // Offsets fit in a non-negative int because each record is inside one ByteBuffer.
             int bits = Float.floatToIntBits(distanceSquared);
-            long key = ((long) ~bits << 32) | index;
+            long key = ((long) ~bits << 32) | (index * ParticleInstanceBuffer.STRIDE_BYTES);
             ordered &= previous <= key;
             previous = key;
             order[index] = key;
@@ -67,6 +68,10 @@ public final class ParticleDepthSorter {
     }
 
     public int indexAt(int sortedIndex) {
+        return byteOffsetAt(sortedIndex) / ParticleInstanceBuffer.STRIDE_BYTES;
+    }
+
+    int byteOffsetAt(int sortedIndex) {
         if (sortedIndex < 0 || sortedIndex >= size) {
             throw new IndexOutOfBoundsException("index=" + sortedIndex + ", size=" + size);
         }

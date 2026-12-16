@@ -160,7 +160,11 @@ class ParticleInstanceBufferTest {
             Arrays.sort(expected, (a, b) -> Float.compare(distances[b], distances[a]));
             sorter.sortBackToFront(source, 0, 0, 0);
             assertEquals(count, sorter.size());
-            for (int i = 0; i < count; i++) assertEquals(expected[i].intValue(), sorter.indexAt(i));
+            for (int i = 0; i < count; i++) {
+                assertEquals(expected[i].intValue(), sorter.indexAt(i));
+                assertEquals(expected[i] * ParticleInstanceBuffer.STRIDE_BYTES, sorter.byteOffsetAt(i));
+            }
+            assertThrows(IndexOutOfBoundsException.class, () -> sorter.byteOffsetAt(-1));
             assertThrows(IndexOutOfBoundsException.class, () -> sorter.indexAt(count));
         }
     }
