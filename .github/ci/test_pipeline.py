@@ -1,8 +1,11 @@
 """Release regressions: preserve metadata, resume uploads, reject conflicting content."""
+from datetime import timedelta
 import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
 from pathlib import Path
+import struct
 import tempfile
 from threading import Thread
 import unittest
@@ -12,6 +15,76 @@ from types import SimpleNamespace
 from zipfile import ZipFile
 
 import pipeline
+
+
+RENDERING_ENTRIES = (
+    'cn/kycraft/lattice/rendering/effect/builtin/light/WorldLightRenderer.class',
+    'cn/kycraft/lattice/rendering/lighting/LightTiles.class',
+    'cn/kycraft/lattice/rendering/models/uml/backend/gpu/buf/tbo/TBOBuffer.class',
+    'assets/lattice/shaders/core/lighting/world_lights.fsh',
+)
+
+
+def synthetic_native(platform):
+    symbol = (pipeline.JNI_SYMBOL_PREFIX + 'createWorld').encode('ascii')
+    if platform == 'linux-x86_64':
+        header = bytearray(64)
+        header[0:4] = b'\x7fELF'
+        header[4] = 2
+        header[5] = 1
+        struct.pack_into('<H', header, 18, 62)
+        return bytes(header) + symbol
+    if platform == 'macos-aarch64':
+        header = bytearray(32)
+        struct.pack_into('<I', header, 0, 0xfeedfacf)
+        struct.pack_into('<I', header, 4, 0x0100000c)
+        return bytes(header) + symbol
+    header = bytearray(0x46)
+    header[0:2] = b'MZ'
+    struct.pack_into('<I', header, 0x3c, 0x40)
+    header[0x40:0x44] = b'PE\0\0'
+    struct.pack_into('<H', header, 0x44, 0x8664)
+    return bytes(header) + symbol
+
+
+def write_bundle_jar(path, natives=None, bindings=None):
+    natives = natives if natives is not None else {p: synthetic_native(p) for p in pipeline.PLATFORMS}
+    bindings = bindings if bindings is not None else {
+        name: b'class:' + name.encode() for name in pipeline.EVIDENCE_BINDING_CLASSES}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with ZipFile(path, 'w') as archive:
+        for platform, data in natives.items():
+            archive.writestr(f'native/{platform}/{pipeline.PLATFORMS[platform]}', data)
+        for name, data in bindings.items():
+            archive.writestr(name, data)
+    return path
+
+
+def create_probe_tree(root):
+    probe = root / '.github/ci/fixtures/native'
+    (probe / 'src/main/java/probe').mkdir(parents=True)
+    (probe / 'build.gradle').write_text("plugins { id 'application' }\n")
+    (probe / 'settings.gradle').write_text("rootProject.name = 'probe'\n")
+    (probe / 'src/main/java/probe/NativeProbe.java').write_text('class NativeProbe {}\n')
+    return probe
+
+
+def create_native_source_tree(root):
+    base = root / 'modules/modelling/src/main/native'
+    (base / 'box3d/src').mkdir(parents=True)
+    (base / 'box3d/include/box3d').mkdir(parents=True)
+    (base / 'lattice_box3d_jni.c').write_text('/* jni */\n')
+    (base / 'CMakeLists.txt').write_text('project(jni)\n')
+    (base / 'box3d/CMakeLists.txt').write_text('project(box3d)\n')
+    (base / 'box3d/src/CMakeLists.txt').write_text('add_library(box3d STATIC core.c)\n')
+    (base / 'box3d/src/core.c').write_text('int core(void) { return 0; }\n')
+    (base / 'box3d/src/core.h').write_text('#define CORE 1\n')
+    (base / 'box3d/src/wide.inl').write_text('static inline int wide(void) { return 1; }\n')
+    (base / 'box3d/include/box3d/box3d.h').write_text('#include <stdint.h>\n')
+    (base / 'README.md').write_text('readme\n')
+    (base / 'BOX3D_SOURCES.json').write_text('{}\n')
+    (base / 'box3d/LICENSE').write_text('MIT\n')
+    return base
 
 
 def metadata(version):
@@ -40,15 +113,31 @@ class PublicationTest(unittest.TestCase):
                                  '[[mods]]\nmodId="lattice"\nversion="1.0.0-beta.3"\n')
                 for name in ['lattice.mixins.json', 'lattice_create.mixins.json', 'lattice_iris.mixins.json']:
                     archive.writestr(name, '{}')
+                for name in RENDERING_ENTRIES:
+                    archive.writestr(name, b'fixture')
             Path(str(jar) + '.sha1').write_text('stale-checksum')
             native_artifacts = root / 'native-artifacts'
             for platform, filename in pipeline.PLATFORMS.items():
                 native = native_artifacts / f'native-{platform}'
                 file = native / 'native' / platform / filename
                 file.parent.mkdir(parents=True)
-                file.write_bytes(platform.encode())
-                pipeline.write_json(native / 'native-manifest.json', dict(plan, platform=platform,
-                                                                         sha256=pipeline.digest(file)))
+                file.write_bytes(synthetic_native(platform))
+                native_hash = pipeline.native_input_hash(platform)
+                reused = platform == 'windows-x86_64'
+                manifest_extra = {
+                    'schema': pipeline.NATIVE_MANIFEST_SCHEMA, 'native_input_hash': native_hash,
+                    'fingerprint': native_hash, 'reused': reused,
+                }
+                if reused:
+                    manifest_extra.update(
+                        source_run_url=f'https://github.com/{pipeline.source_repository()}/actions/runs/99',
+                        source_commit='b' * 40, source_repository=pipeline.source_repository(),
+                        source_event='schedule', source_trusted=True,
+                        verified_at=pipeline.utc_timestamp(),
+                    )
+                pipeline.write_json(native / 'native-manifest.json',
+                                    dict(plan, platform=platform, sha256=pipeline.digest(file),
+                                         **manifest_extra))
             args = SimpleNamespace(plan='unused', destination=root / 'bundle',
                                    repository=repository, natives=[native_artifacts])
             with patch.object(pipeline, 'read_plan', return_value=plan):
@@ -59,6 +148,11 @@ class PublicationTest(unittest.TestCase):
                                  Path(str(final) + '.sha1').read_text())
                 self.assertEqual(final.read_bytes(),
                                  (args.destination / 'downloads/lattice-1.0.0-beta.3-all.jar').read_bytes())
+                bundle_manifest = json.loads((args.destination / 'manifest.json').read_text())
+                self.assertTrue(bundle_manifest['natives']['windows-x86_64']['reused'])
+                self.assertFalse(bundle_manifest['natives']['linux-x86_64']['reused'])
+                self.assertEqual(f'https://github.com/{pipeline.source_repository()}/actions/runs/99',
+                                 bundle_manifest['natives']['windows-x86_64']['source_run_url'])
                 final.write_bytes(b'corrupted-after-verification')
                 with self.assertRaises(ValueError):
                     pipeline.verify_bundle(args.destination)
@@ -247,6 +341,404 @@ class PublicationTest(unittest.TestCase):
                 'consumer', 'native:linux-x86_64', 'native:macos-aarch64',
                 'native:windows-x86_64',
             }, set(result['checks']))
+
+    def test_native_input_hash_stability_sensitivity_and_exclusions(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            base = create_native_source_tree(root)
+            probe_dir = create_probe_tree(root)
+            linux = pipeline.native_input_hash('linux-x86_64', root)
+            self.assertEqual(linux, pipeline.native_input_hash('linux-x86_64', root))
+            self.assertNotEqual(linux, pipeline.native_input_hash('macos-aarch64', root))
+            self.assertNotEqual(linux, pipeline.native_input_hash('windows-x86_64', root))
+            for relative in ['lattice_box3d_jni.c', 'CMakeLists.txt', 'box3d/CMakeLists.txt',
+                             'box3d/src/CMakeLists.txt', 'box3d/src/core.c', 'box3d/src/core.h',
+                             'box3d/src/wide.inl', 'box3d/include/box3d/box3d.h']:
+                path = base / relative
+                original = path.read_bytes()
+                path.write_bytes(original + b'changed')
+                self.assertNotEqual(linux, pipeline.native_input_hash('linux-x86_64', root), relative)
+                path.write_bytes(original)
+            for relative in ['README.md', 'BOX3D_SOURCES.json', 'box3d/LICENSE']:
+                path = base / relative
+                path.write_text('changed')
+                self.assertEqual(linux, pipeline.native_input_hash('linux-x86_64', root), relative)
+            probe_hash = pipeline.probe_fingerprint(root)
+            self.assertEqual(probe_hash, pipeline.probe_fingerprint(root))
+            (probe_dir / 'build').mkdir()
+            (probe_dir / 'build/ignored.txt').write_text('ignored')
+            self.assertEqual(probe_hash, pipeline.probe_fingerprint(root))
+            (probe_dir / 'build.gradle').write_text("plugins { id 'java' }\n")
+            self.assertNotEqual(probe_hash, pipeline.probe_fingerprint(root))
+            self.assertTrue(pipeline.native_cache_key('linux-x86_64').startswith(
+                'lattice-native-linux-x86_64-v1-'))
+            self.assertEqual(64, len(pipeline.native_cache_key('linux-x86_64').rsplit('-', 1)[1]))
+
+    def test_evidence_fingerprint_stability_and_sensitivity(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            probe = create_probe_tree(root)
+            jar = write_bundle_jar(root / 'library.jar')
+            base = pipeline.evidence_fingerprint('linux-x86_64', jar, root)
+            self.assertEqual(base, pipeline.evidence_fingerprint('linux-x86_64', jar, root))
+            self.assertNotEqual(base, pipeline.evidence_fingerprint('macos-aarch64', jar, root))
+            self.assertNotEqual(base, pipeline.evidence_fingerprint('windows-x86_64', jar, root))
+            natives = {p: synthetic_native(p) for p in pipeline.PLATFORMS}
+            natives['linux-x86_64'] = synthetic_native('linux-x86_64') + b'extra'
+            write_bundle_jar(jar, natives=natives)
+            changed_native = pipeline.evidence_fingerprint('linux-x86_64', jar, root)
+            self.assertNotEqual(base, changed_native)
+            write_bundle_jar(jar)
+            bindings = {name: b'class:' + name.encode() for name in pipeline.EVIDENCE_BINDING_CLASSES}
+            bindings[pipeline.EVIDENCE_BINDING_CLASSES[0]] += b'changed'
+            write_bundle_jar(jar, bindings=bindings)
+            self.assertNotEqual(base, pipeline.evidence_fingerprint('linux-x86_64', jar, root))
+            write_bundle_jar(jar)
+            (probe / 'src/main/java/probe/NativeProbe.java').write_text('class Other {}\n')
+            self.assertNotEqual(base, pipeline.evidence_fingerprint('linux-x86_64', jar, root))
+            with patch.object(pipeline, 'VERIFICATION_VERSION', pipeline.VERIFICATION_VERSION + 1):
+                self.assertNotEqual(base, pipeline.evidence_fingerprint('linux-x86_64', jar, root))
+            self.assertTrue(pipeline.evidence_cache_key('macos-aarch64', base).startswith(
+                'lattice-evidence-macos-aarch64-v1-'))
+
+    def test_native_restore_validates_manifest_and_reuses_provenance(self):
+        platform = 'linux-x86_64'
+        fingerprint = pipeline.native_input_hash(platform)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            cache = root / 'cache' / platform
+            data = synthetic_native(platform)
+            file = cache / 'native' / platform / pipeline.PLATFORMS[platform]
+            file.parent.mkdir(parents=True)
+            file.write_bytes(data)
+            manifest = {
+                'schema': pipeline.NATIVE_MANIFEST_SCHEMA, 'platform': platform,
+                'source_sha': 'a' * 40, 'version': '1.0.0-nightly-aaaaaaaaaaaa',
+                'sha256': pipeline.bytes_digest(data), 'native_input_hash': fingerprint,
+                'fingerprint': fingerprint, 'reused': False, 'source_commit': 'a' * 40,
+                'source_run_url': f'https://github.com/{pipeline.source_repository()}/actions/runs/7',
+                'source_repository': pipeline.source_repository(),
+                'source_event': 'workflow_dispatch', 'source_trusted': True,
+                'verified_at': pipeline.utc_timestamp(),
+            }
+            manifest_path = cache / 'native-manifest.json'
+            pipeline.write_json(manifest_path, manifest)
+            restored = pipeline.restore_native_platform(platform, cache, root / 'out')
+            self.assertTrue(restored['reused'])
+            self.assertEqual(fingerprint, restored['native_input_hash'])
+            self.assertEqual(fingerprint, restored['fingerprint'])
+            self.assertEqual(manifest['source_run_url'], restored['source_run_url'])
+            self.assertEqual(manifest['source_commit'], restored['source_commit'])
+            self.assertEqual(manifest['verified_at'], restored['verified_at'])
+            target = root / 'out' / platform / 'native' / platform / pipeline.PLATFORMS[platform]
+            self.assertEqual(data, target.read_bytes())
+            for mutate in [
+                lambda m: m.update(native_input_hash='0' * 64),
+                lambda m: m.update(source_trusted=False),
+                lambda m: m.update(source_event='pull_request'),
+                lambda m: m.pop('source_run_url'),
+                lambda m: m.update(source_run_url='https://example.com/run'),
+            ]:
+                candidate = json.loads(json.dumps(manifest))
+                mutate(candidate)
+                pipeline.write_json(manifest_path, candidate)
+                with self.assertRaises(ValueError):
+                    pipeline.restore_native_platform(platform, cache, root / 'out2')
+            pipeline.write_json(manifest_path, manifest)
+            file.write_bytes(data + b'tamper')
+            with self.assertRaises(ValueError):
+                pipeline.restore_native_platform(platform, cache, root / 'out3')
+
+    def test_native_restore_outputs_missed_platforms_json(self):
+        platform = 'linux-x86_64'
+        fingerprint = pipeline.native_input_hash(platform)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            cache = root / 'cache' / platform
+            data = synthetic_native(platform)
+            file = cache / 'native' / platform / pipeline.PLATFORMS[platform]
+            file.parent.mkdir(parents=True)
+            file.write_bytes(data)
+            pipeline.write_json(cache / 'native-manifest.json', {
+                'schema': pipeline.NATIVE_MANIFEST_SCHEMA, 'platform': platform,
+                'sha256': pipeline.bytes_digest(data), 'native_input_hash': fingerprint,
+                'fingerprint': fingerprint, 'reused': False, 'source_commit': 'a' * 40,
+                'source_run_url': f'https://github.com/{pipeline.source_repository()}/actions/runs/7',
+                'source_repository': pipeline.source_repository(),
+                'source_event': 'schedule', 'source_trusted': True,
+                'verified_at': pipeline.utc_timestamp(), 'source_sha': 'a' * 40,
+                'version': '1.0.0-nightly-aaaaaaaaaaaa',
+            })
+            output_file = root / 'github-output.txt'
+            args = SimpleNamespace(destination=str(root / 'restored'), cache_root=str(root / 'cache'),
+                                   hits='linux-x86_64=true,windows-x86_64=false,macos-aarch64=false',
+                                   trusted='true')
+            with patch.dict(os.environ, {'GITHUB_OUTPUT': str(output_file),
+                                         'GITHUB_EVENT_NAME': 'workflow_dispatch'}):
+                pipeline.native_restore(args)
+            values = dict(line.split('=', 1) for line in output_file.read_text().splitlines())
+            self.assertEqual('true', values['hit_linux_x86_64'])
+            self.assertEqual('false', values['hit_windows_x86_64'])
+            self.assertEqual(['windows-x86_64', 'macos-aarch64'], json.loads(values['missed_platforms']))
+            self.assertEqual(['windows-x86_64', 'macos-aarch64'],
+                             json.loads((root / 'restored/missed-platforms.json').read_text()))
+            # Untrusted runs ignore cache hits entirely.
+            output_file.unlink()
+            args.trusted = 'false'
+            with patch.dict(os.environ, {'GITHUB_OUTPUT': str(output_file),
+                                         'GITHUB_EVENT_NAME': 'workflow_dispatch'}):
+                pipeline.native_restore(args)
+            values = dict(line.split('=', 1) for line in output_file.read_text().splitlines())
+            self.assertEqual(['linux-x86_64', 'windows-x86_64', 'macos-aarch64'],
+                             json.loads(values['missed_platforms']))
+
+    def test_native_keys_json_schema(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            output_file = root / 'github-output.txt'
+            destination = root / 'native-keys.json'
+            args = SimpleNamespace(destination=str(destination))
+            with patch.dict(os.environ, {'GITHUB_OUTPUT': str(output_file)}):
+                pipeline.native_keys(args)
+            result = json.loads(destination.read_text())
+            self.assertEqual(pipeline.NATIVE_MANIFEST_SCHEMA, result['schema'])
+            self.assertEqual(set(pipeline.PLATFORMS), set(result['natives']))
+            for platform, entry in result['natives'].items():
+                self.assertEqual(64, len(entry['native_input_hash']))
+                self.assertEqual(f'lattice-native-{platform}-v1-{entry["native_input_hash"]}', entry['key'])
+            values = dict(line.split('=', 1) for line in output_file.read_text().splitlines())
+            self.assertEqual(result['natives']['linux-x86_64']['key'], values['key_linux_x86_64'])
+
+    def test_evidence_restore_emits_reused_evidence_and_misses(self):
+        bundle = None
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            bundle = root / 'bundle'
+            bundle.mkdir()
+            (bundle / 'manifest.json').write_text('{}')
+            jar = write_bundle_jar(bundle / 'library.jar')
+            plan = {'source_sha': 'a' * 40, 'version': '1.0.0-nightly-aaaaaaaaaaaa'}
+            manifest = {'library': 'library.jar'}
+            platform = 'linux-x86_64'
+            fingerprint = pipeline.evidence_fingerprint(platform, jar)
+            cached = {
+                'check': f'native:{platform}', 'success': True,
+                'schema': pipeline.VERIFICATION_SCHEMA,
+                'verification_version': pipeline.VERIFICATION_VERSION,
+                'fingerprint': fingerprint,
+                'library_sha256': pipeline.jar_native_sha256(jar, platform),
+                'bundle_sha256': 'c' * 64,
+                'source_run_url': f'https://github.com/{pipeline.source_repository()}/actions/runs/42',
+                'source_commit': 'b' * 40,
+                'source_repository': pipeline.source_repository(),
+                'source_event': 'schedule', 'source_trusted': True,
+                'verified_at': pipeline.utc_timestamp(),
+            }
+            cache = root / 'cache'
+            pipeline.write_json(cache / platform / 'evidence.json', cached)
+            output_file = root / 'github-output.txt'
+            args = SimpleNamespace(bundle=str(bundle), cache_root=str(cache),
+                                   hits='linux-x86_64=true,windows-x86_64=true,macos-aarch64=false',
+                                   trusted='true', destination=str(root / 'reused'))
+            with patch.object(pipeline, 'verify_bundle', return_value=(plan, manifest)), \
+                    patch.dict(os.environ, {'GITHUB_OUTPUT': str(output_file),
+                                            'GITHUB_EVENT_NAME': 'workflow_dispatch'}):
+                pipeline.evidence_restore(args)
+            values = dict(line.split('=', 1) for line in output_file.read_text().splitlines())
+            self.assertEqual('true', values['hit_linux_x86_64'])
+            self.assertEqual('false', values['hit_windows_x86_64'])
+            self.assertEqual(['windows-x86_64', 'macos-aarch64'], json.loads(values['missed_platforms']))
+            reused = json.loads((root / 'reused' / platform /
+                                 f'jni-evidence-{platform}.json').read_text())
+            self.assertEqual('reused', reused['mode'])
+            self.assertTrue(reused['success'])
+            self.assertEqual(fingerprint, reused['fingerprint'])
+            self.assertEqual(cached['library_sha256'], reused['library_sha256'])
+            self.assertEqual(cached['source_run_url'], reused['source_run_url'])
+            self.assertEqual(cached['source_commit'], reused['source_commit'])
+            self.assertEqual(cached['verified_at'], reused['verified_at'])
+            # Expired cached evidence is treated as a miss.
+            expired = dict(cached)
+            expired['verified_at'] = pipeline.utc_timestamp(
+                pipeline.utc_now() - timedelta(days=31))
+            pipeline.write_json(cache / platform / 'evidence.json', expired)
+            output_file.unlink()
+            args.destination = str(root / 'reused-expired')
+            with patch.object(pipeline, 'verify_bundle', return_value=(plan, manifest)), \
+                    patch.dict(os.environ, {'GITHUB_OUTPUT': str(output_file),
+                                            'GITHUB_EVENT_NAME': 'workflow_dispatch'}):
+                pipeline.evidence_restore(args)
+            values = dict(line.split('=', 1) for line in output_file.read_text().splitlines())
+            self.assertEqual(['linux-x86_64', 'windows-x86_64', 'macos-aarch64'],
+                             json.loads(values['missed_platforms']))
+
+    def _gate_bundle(self, root):
+        bundle = root / 'bundle'
+        bundle.mkdir()
+        (bundle / 'manifest.json').write_text('{}')
+        natives = {p: synthetic_native(p) for p in pipeline.PLATFORMS}
+        jar = write_bundle_jar(bundle / 'library.jar', natives=natives)
+        plan = {'source_sha': 'a' * 40, 'version': '1.0.0-nightly-aaaaaaaaaaaa'}
+        manifest = {'library': 'library.jar'}
+        return bundle, jar, plan, manifest, natives
+
+    def _reused_evidence(self, platform, jar, natives, **overrides):
+        record = {
+            'check': f'native:{platform}', 'mode': 'reused', 'success': True,
+            'schema': pipeline.VERIFICATION_SCHEMA,
+            'verification_version': pipeline.VERIFICATION_VERSION,
+            'fingerprint': pipeline.evidence_fingerprint(platform, jar),
+            'library_sha256': pipeline.bytes_digest(natives[platform]),
+            'source_run_url': f'https://github.com/{pipeline.source_repository()}/actions/runs/321',
+            'source_commit': 'b' * 40, 'source_repository': pipeline.source_repository(),
+            'source_event': 'schedule', 'source_trusted': True,
+            'verified_at': pipeline.utc_timestamp(),
+        }
+        record.update(overrides)
+        return record
+
+    def _write_gate_evidence(self, root, bundle, jar, plan, natives, mode):
+        evidence = root / 'evidence'
+        evidence.mkdir(exist_ok=True)
+        for file in evidence.glob('*.json'):
+            file.unlink()
+        bundle_digest = pipeline.digest(bundle / 'manifest.json')
+        common = {
+            'success': True, 'source_sha': plan['source_sha'],
+            'version': plan['version'], 'bundle_sha256': bundle_digest,
+        }
+        pipeline.write_json(evidence / 'consumer.json', dict(common, check='consumer'))
+        if mode == 'fresh':
+            for platform in pipeline.PLATFORMS:
+                pipeline.write_json(evidence / f'native-{platform}.json',
+                                    dict(common, check=f'native:{platform}',
+                                         fingerprint=pipeline.evidence_fingerprint(platform, jar),
+                                         library_sha256=pipeline.bytes_digest(natives[platform]),
+                                         source_run_url='https://github.com/example/run/1'))
+        else:
+            for platform in pipeline.PLATFORMS:
+                pipeline.write_json(evidence / f'native-{platform}.json',
+                                    self._reused_evidence(platform, jar, natives))
+        return evidence, common
+
+    def test_gate_accepts_fresh_and_reused_with_receipt(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            bundle, jar, plan, manifest, natives = self._gate_bundle(root)
+            fresh_evidence, _ = self._write_gate_evidence(root, bundle, jar, plan, natives, 'fresh')
+            fresh_args = SimpleNamespace(bundle=bundle, evidence=fresh_evidence,
+                                         destination=root / 'fresh.json',
+                                         client_combinations='none,create,iris,create-iris')
+            with patch.object(pipeline, 'verify_bundle', return_value=(plan, manifest)):
+                pipeline.gate(fresh_args)
+            fresh = json.loads(fresh_args.destination.read_text())
+            self.assertTrue(fresh['success'])
+            self.assertEqual({p: 'fresh' for p in pipeline.PLATFORMS},
+                             {p: v['mode'] for p, v in fresh['native'].items()})
+            for value in fresh['native'].values():
+                self.assertEqual(64, len(value['fingerprint']))
+
+            reused_evidence, _ = self._write_gate_evidence(root, bundle, jar, plan, natives, 'reused')
+            reused_args = SimpleNamespace(bundle=bundle, evidence=reused_evidence,
+                                          destination=root / 'reused.json',
+                                          client_combinations='none,create,iris,create-iris')
+            with patch.object(pipeline, 'verify_bundle', return_value=(plan, manifest)):
+                pipeline.gate(reused_args)
+            reused = json.loads(reused_args.destination.read_text())
+            self.assertTrue(reused['success'])
+            self.assertEqual({p: 'reused' for p in pipeline.PLATFORMS},
+                             {p: v['mode'] for p, v in reused['native'].items()})
+            for value in reused['native'].values():
+                self.assertEqual(64, len(value['fingerprint']))
+                self.assertIn('/actions/runs/321', value['source_run_url'])
+                self.assertGreaterEqual(value['age_seconds'], 0)
+
+    def test_gate_rejects_invalid_reused_evidence(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            bundle, jar, plan, manifest, natives = self._gate_bundle(root)
+            for platform in pipeline.PLATFORMS:
+                record = self._reused_evidence(platform, jar, natives)
+                cases = {
+                    'fingerprint': dict(fingerprint='0' * 64),
+                    'library': dict(library_sha256='0' * 64),
+                    'missing': {key: value for key, value in record.items() if key != 'source_run_url'},
+                    'untrusted': dict(source_trusted=False),
+                    'untrusted_event': dict(source_event='pull_request'),
+                    'wrong_repo': dict(source_repository='attacker/fork'),
+                    'expired': dict(verified_at=pipeline.utc_timestamp(
+                        pipeline.utc_now() - timedelta(days=31))),
+                    'schema': dict(schema=pipeline.VERIFICATION_SCHEMA + 1),
+                    'version': dict(verification_version=pipeline.VERIFICATION_VERSION + 1),
+                    'success': dict(success=False),
+                }
+                for name, override in cases.items():
+                    evidence = root / f'evidence-{platform}-{name}'
+                    evidence.mkdir()
+                    common = {
+                        'success': True, 'source_sha': plan['source_sha'],
+                        'version': plan['version'],
+                        'bundle_sha256': pipeline.digest(bundle / 'manifest.json'),
+                    }
+                    for other in pipeline.PLATFORMS:
+                        if other != platform:
+                            candidate = self._reused_evidence(other, jar, natives)
+                        elif name == 'missing':
+                            candidate = {key: value for key, value in record.items()
+                                         if key != 'source_run_url'}
+                        else:
+                            candidate = dict(record, **override)
+                        pipeline.write_json(evidence / f'native-{other}.json', candidate)
+                    pipeline.write_json(evidence / 'consumer.json', dict(common, check='consumer'))
+                    args = SimpleNamespace(bundle=bundle, evidence=evidence,
+                                           destination=root / f'rejected-{platform}-{name}.json',
+                                           client_combinations='none,create,iris,create-iris')
+                    with patch.object(pipeline, 'verify_bundle', return_value=(plan, manifest)):
+                        with self.assertRaises(ValueError, msg=f'{platform}:{name}'):
+                            pipeline.gate(args)
+                    self.assertFalse(args.destination.exists())
+
+    def test_evidence_keys_json_schema(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            jar = write_bundle_jar(root / 'library.jar')
+            output_file = root / 'github-output.txt'
+            destination = root / 'evidence-keys.json'
+            args = SimpleNamespace(bundle=str(root), destination=str(destination))
+            with patch.object(pipeline, 'verify_bundle',
+                              return_value=({'source_sha': 'a' * 40, 'version': '1.0.0-nightly-aaaaaaaaaaaa'},
+                                            {'library': 'library.jar'})), \
+                    patch.dict(os.environ, {'GITHUB_OUTPUT': str(output_file)}):
+                pipeline.evidence_keys(args)
+            result = json.loads(destination.read_text())
+            self.assertEqual(pipeline.VERIFICATION_SCHEMA, result['schema'])
+            self.assertEqual(pipeline.VERIFICATION_VERSION, result['verification_version'])
+            self.assertEqual(set(pipeline.PLATFORMS), set(result['evidence']))
+            for platform, entry in result['evidence'].items():
+                self.assertEqual(pipeline.evidence_fingerprint(platform, jar), entry['fingerprint'])
+                self.assertEqual(f'lattice-evidence-{platform}-v1-{entry["fingerprint"]}', entry['key'])
+            values = dict(line.split('=', 1) for line in output_file.read_text().splitlines())
+            self.assertEqual(result['evidence']['macos-aarch64']['key'], values['key_macos_aarch64'])
+
+    def test_static_native_binary_validation(self):
+        for platform in pipeline.PLATFORMS:
+            pipeline.validate_native_binary(platform, synthetic_native(platform))
+            with self.assertRaises(ValueError):
+                pipeline.validate_native_binary(platform, b'')
+            with self.assertRaises(ValueError):
+                pipeline.validate_native_binary(platform, b'not-a-library-with-symbol')
+        with self.assertRaises(ValueError):
+            pipeline.validate_native_binary('linux-x86_64', synthetic_native('macos-aarch64'))
+        with self.assertRaises(ValueError):
+            pipeline.validate_native_binary('macos-aarch64', synthetic_native('linux-x86_64'))
+        with self.assertRaises(ValueError):
+            pipeline.validate_native_binary('windows-x86_64', synthetic_native('linux-x86_64'))
+        # Architecture mismatch is rejected even when the outer container matches.
+        linux = bytearray(synthetic_native('linux-x86_64'))
+        struct.pack_into('<H', linux, 18, 183)
+        with self.assertRaises(ValueError):
+            pipeline.validate_native_binary('linux-x86_64', bytes(linux))
+
 
 
 if __name__ == '__main__':
