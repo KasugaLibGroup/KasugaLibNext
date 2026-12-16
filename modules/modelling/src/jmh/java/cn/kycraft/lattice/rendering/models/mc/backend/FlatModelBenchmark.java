@@ -101,10 +101,17 @@ public class FlatModelBenchmark {
         }
     }
 
-    // Change the packed light every call. Instancing defers vertex edits to the next direct draw.
+    // A packed consumer needs UVs. Instancing and uniform-only draws can leave them pending.
     @Benchmark public int packedLight() { return lighting(true, false); }
     @Benchmark public int lightAndAlpha() { return lighting(true, true); }
     @Benchmark public int deferredLight() { return lighting(false, false); }
+
+    @Benchmark public int uniformLight() {
+        gpu.setLight((++step & 1) != 0 ? 0x00f000f0 : 0x00400020);
+        gpu.updateForDraw(true);
+        gpu.getDirtyVertices().clear();
+        return gpu.getLightmap();
+    }
 
     private int lighting(boolean writePacked, boolean changeAlpha) {
         boolean oddFrame = (++step & 1) != 0;
@@ -112,6 +119,7 @@ public class FlatModelBenchmark {
         if (changeAlpha) gpu.setReadAlpha(!oddFrame);
         gpu.updateModel(false, writePacked);
         gpu.getDirtyVertices().clear();
+        if (!writePacked) return gpu.getLightmap();
         int last = (gpu.getVertexCount() - 1) * gpu.getVertexSize();
         return gpu.getBuffer().getInt(last + gpu.getLightmapOffset());
     }

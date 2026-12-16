@@ -97,6 +97,10 @@ public final class StandaloneRenderHarness {
                 report.put("scene", switch (scene) {
                     case "sky" -> bench ? SkyCloudRegression.benchmark(options) : SkyCloudRegression.preview(options, window);
                     case "cloud" -> bench ? CloudVolumeRegression.benchmark(options) : CloudVolumeRegression.preview(options, window);
+                    case "model-lighting" -> {
+                        if (!bench) throw new IllegalArgumentException("Model lighting requires renderBench");
+                        yield ModelLightingBenchmark.benchmark(options);
+                    }
                     case "lights" -> {
                         if (!bench) throw new IllegalArgumentException("World lights require renderBench");
                         yield WorldLightRegression.benchmark(options);
