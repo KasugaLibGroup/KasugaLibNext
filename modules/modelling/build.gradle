@@ -43,17 +43,6 @@ configurations {
     implementation.extendsFrom shadowLibrary
 }
 
-// Dev-run only: one mod jar containing both Sodium artifacts (see localRuntime below).
-def sodiumDevJar = tasks.register('sodiumDevJar', Jar) {
-    archiveFileName = 'sodium-neoforge-mc1.21.1-0.8.14-beta.2-dev.jar'
-    destinationDirectory = layout.buildDirectory.dir('devmods')
-    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
-    from zipTree('libs/sodium-neoforge-mc1.21.1-0.8.14-beta.2-mod.jar')
-    from(zipTree('libs/sodium-neoforge-mc1.21.1-0.8.14-beta.2.jar')) {
-        exclude 'META-INF/MANIFEST.MF', 'META-INF/neoforge.mods.toml', 'META-INF/jarjar/**'
-    }
-}
-
 test {
     useJUnitPlatform()
 }
@@ -422,10 +411,9 @@ neoForge {
 
 // Sodium 0.8 is an early FML service. On the userdev classpath only the
 // wrapper loads and its nested implementation (VertexSerializer) is skipped.
-// Stage the same merged dev jar as localRuntime for the lifetime of the client,
-// so the early service and mod implementation remain in one complete artifact.
+// Stage the unmodified distribution only for the lifetime of the client.
 if (rendererMods) {
-    File sodium = sodiumDevJar.get().archiveFile.get().asFile
+    File sodium = file('libs/sodium-neoforge-mc1.21.1-0.8.14-beta.2.jar')
     ['client', 'clientHeadless', 'clientProfile'].each { String runName ->
         String stageToken = java.util.UUID.randomUUID().toString()
         def gameDir = neoForge.runs.named(runName).get().gameDirectory
@@ -446,7 +434,6 @@ if (rendererMods) {
             }
         }
         tasks.named("run${runName.capitalize()}").configure {
-            dependsOn sodiumDevJar
             doFirst {
                 if (mods.listFiles()?.any { it.name.startsWith('sodium-') && it.name.endsWith('.jar') }) return
                 File staged = stagedFile()
@@ -564,18 +551,7 @@ dependencies {
     // Only the opted-in Iris smoke fixtures inspect Iris internals directly.
     contentTestingCompileOnly(project(':modules:iris-compat'))
     contentTestingCompileOnly("libs:iris:neoforge-mc1.21.1-1.8.14-beta.1")
-    // Optional renderer integrations belong to development runs only. Keeping
-    // them on localRuntime preserves the client test setup without publishing
-    // the non-resolvable flatDir coordinates to downstream consumers.
-    if (rendererMods) {
-        localRuntime("libs:iris:neoforge-mc1.21.1-1.8.14-beta.1")
-        // Sodium ships as two complementary artifacts that declare the same mod id: the mod
-        // body (mixins + API) and a LIBRARY companion (Workarounds/checks/platform). FML
-        // de-duplicates mod files by mod id, and dev runs do not unpack the outer jar's
-        // META-INF/jarjar, so neither file works alone and listing both drops the companion.
-        // Merge them into one dev-only mod jar for localRuntime.
-        localRuntime files(sodiumDevJar)
-    }
+    if (rendererMods) localRuntime("libs:iris:neoforge-mc1.21.1-1.8.14-beta.1")
 }
 
 // Bundle the adapter without adding it to modelling's main compile classpath.
