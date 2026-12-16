@@ -152,6 +152,7 @@ modules/modelling/src/contentTesting/resources/assets/lattice/models/block/test/
 
 - 在非 Iris 路径的 `OPAQUE` 与 `MASK` 阶段，`MCBackend.renderObjectsInternal` 会启用 `GlobalModelBatcher`；`TRANSLUCENT` 阶段不进入全局合批，以保持 WBOIT 或由远及近排序语义。
 - `GlobalModelBatcher` 按 `BatchKey`（包含 pass、`VertexFormat.Mode`、自发光强度、环境光增强、`DepthBias` 与 `ModelLighting`）分组，将每个实例的变换矩阵、法线矩阵、亮度、骨骼偏移、GPU 蒙皮标志、打包光照与 overlay 写入 `ksg_InstanceData` TBO（每对象 `9` 个 texel / `36` 个 float，纹理单元 `10`），并将骨骼变换写入 `ksg_BoneTransforms` TBO（每骨骼 `36` 个 float，纹理单元 `11`），通过 `TextureUploadRing` 上传并由 `LatticeGlobalBatchShaderInstance`（`lattice:lattice_global_batch`）绘制。
+- **骨骼增量上传**：每个绘制分块保留完整的骨骼快照。布局稳定时，只有姿势版本变化的实例需要重新复制骨骼，同一实例在批内重复出现时会更新每个位置。各上传槽独立补齐上次使用后变化的范围。布局变化或上传失败后会整批重建；所有槽都忙或使用 macOS 的 TBO orphan 策略时，仍向新存储写入完整快照。
 - **自动实例化**：当 `LatticeGlobalBatchShaderInstance` 具备 `ksg_Instanced` uniform，且连续若干采用 GPU 蒙皮（`!usesCpuSkinning()`）的实例属于同一 `Model` 且通过 `FlatModelData.shareBatchGeometry(...)` 校验（忽略可从实例 TBO 读取的 `UV1`/`UV2` 光照与 overlay 字段）确认顶点载荷一致时，若满足 `shouldInstance`（连续至少 2 个实例，且整批只有一个连续段或 `(count - 1) * meshBytes >= 16 KiB`），`GlobalModelBatcher` 改用共享 VBO 与 `GL31.glDrawElementsInstanced`（shader 中 `ksg_Instanced = 1` 读取 `gl_InstanceID`），不再合并重复顶点并改写 `UV1.x`。每个 chunk 上限受 `MAX_OBJECTS_PER_BATCH`（`Short.MAX_VALUE`）与硬件 `GL_MAX_TEXTURE_BUFFER_SIZE` 约束。
 
 ### 模型组装与 Dummy 分组（`McModelAssemblies` / `McDummyModels`）
