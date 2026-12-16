@@ -14,6 +14,9 @@ on:
       publish:
         type: boolean
         default: false
+      trusted:
+        type: boolean
+        default: false
     secrets:
       reposilite-name:
         required: false
@@ -29,6 +32,7 @@ jobs:
       source-sha: ${{ inputs.source-sha }}
       channel: ${{ inputs.channel }}
       serial: ${{ inputs.serial }}
+      trusted: ${{ inputs.trusted }}
   build:
     needs: prepare
     uses: ./.github/workflows/reuse-build-jvm.yml
@@ -37,19 +41,23 @@ jobs:
       plan-artifact-id: ${{ needs.prepare.outputs.artifact-id }}
   native:
     needs: prepare
+    if: ${{ needs.prepare.outputs.native-platforms != '[]' }}
     name: Build native Box3D matrix (${{ matrix.platform }})
     strategy:
       fail-fast: false
       max-parallel: 3
       matrix:
-        platform: [linux-x86_64, windows-x86_64, macos-aarch64]
+        platform: ${{ fromJSON(needs.prepare.outputs.native-platforms != '[]' && needs.prepare.outputs.native-platforms || '["none"]') }}
     uses: ./.github/workflows/reuse-native-build.yml
     with:
       source-sha: ${{ inputs.source-sha }}
       plan-artifact-id: ${{ needs.prepare.outputs.artifact-id }}
       platform: ${{ matrix.platform }}
+      channel: ${{ inputs.channel }}
+      trusted: ${{ inputs.trusted }}
   assemble:
     needs: [prepare, build, native]
+    if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.build.result == 'success' && needs.native.result != 'failure' && needs.native.result != 'cancelled' }}
     uses: ./.github/workflows/reuse-assemble.yml
     with:
       source-sha: ${{ inputs.source-sha }}
@@ -63,19 +71,30 @@ jobs:
       source-sha: ${{ inputs.source-sha }}
       plan-artifact-id: ${{ needs.prepare.outputs.artifact-id }}
       bundle-artifact-id: ${{ needs.assemble.outputs.artifact-id }}
-  jni:
+  jni-cache:
     needs: [assemble]
+    uses: ./.github/workflows/reuse-jni-cache.yml
+    with:
+      source-sha: ${{ inputs.source-sha }}
+      channel: ${{ inputs.channel }}
+      trusted: ${{ inputs.trusted }}
+      bundle-artifact-id: ${{ needs.assemble.outputs.artifact-id }}
+  jni:
+    needs: [assemble, jni-cache]
+    if: ${{ needs.jni-cache.outputs.missed-platforms != '[]' }}
     name: Verify final JAR JNI matrix (${{ matrix.platform }})
     strategy:
       fail-fast: false
       max-parallel: 3
       matrix:
-        platform: [linux-x86_64, windows-x86_64, macos-aarch64]
+        platform: ${{ fromJSON(needs.jni-cache.outputs.missed-platforms != '[]' && needs.jni-cache.outputs.missed-platforms || '["none"]') }}
     uses: ./.github/workflows/reuse-native-check.yml
     with:
       source-sha: ${{ inputs.source-sha }}
       bundle-artifact-id: ${{ needs.assemble.outputs.artifact-id }}
       platform: ${{ matrix.platform }}
+      channel: ${{ inputs.channel }}
+      trusted: ${{ inputs.trusted }}
   client:
     needs: [prepare, assemble]
     name: Client compatibility matrix (${{ matrix.compat }})
@@ -91,7 +110,8 @@ jobs:
       bundle-artifact-id: ${{ needs.assemble.outputs.artifact-id }}
       compat: ${{ matrix.compat }}
   verification:
-    needs: [assemble, consumer, jni, client]
+    needs: [assemble, consumer, jni-cache, jni, client]
+    if: ${{ !cancelled() && needs.assemble.result == 'success' && needs.consumer.result == 'success' && needs.jni-cache.result == 'success' && needs.client.result == 'success' && needs.jni.result != 'failure' && needs.jni.result != 'cancelled' }}
     uses: ./.github/workflows/reuse-verification-gate.yml
     with:
       source-sha: ${{ inputs.source-sha }}
@@ -100,7 +120,7 @@ jobs:
       jni-evidence-artifact-pattern: jni-evidence-${{ github.run_id }}-${{ github.run_attempt }}-*
       client-combinations: none,create,iris,create-iris
   publish:
-    if: inputs.publish
+    if: ${{ inputs.publish && needs.prepare.result == 'success' && needs.assemble.result == 'success' && needs.verification.result == 'success' }}
     needs: [prepare, assemble, verification]
     uses: ./.github/workflows/reuse-publish-maven.yml
     with:

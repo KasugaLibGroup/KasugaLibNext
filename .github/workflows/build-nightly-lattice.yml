@@ -33,6 +33,7 @@ jobs:
       source-sha: ${{ github.sha }}
       channel: nightly
       publish: true
+      trusted: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
     secrets:
       reposilite-name: ${{ secrets.KUAYUE_MAVEN_USERNAME }}
       reposilite-token: ${{ secrets.KUAYUE_MAVEN_PASSWORD }}

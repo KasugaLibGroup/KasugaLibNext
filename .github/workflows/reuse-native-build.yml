@@ -11,6 +11,12 @@ on:
       platform:
         type: string
         required: true
+      channel:
+        type: string
+        default: nightly
+      trusted:
+        type: boolean
+        default: false
 permissions:
   contents: read
   actions: read
@@ -34,7 +40,28 @@ jobs:
       - shell: bash
         env:
           PLATFORM: ${{ inputs.platform }}
+          TRUSTED: ${{ inputs.trusted && github.event_name != 'pull_request' && inputs.channel == 'nightly' || inputs.trusted && github.event_name != 'pull_request' && inputs.channel == 'internal' }}
         run: python .github/ci/pipeline.py native --platform "$PLATFORM" --destination build/ci-native
+      - id: cache-key
+        name: Compute native cache key
+        shell: bash
+        env:
+          PLATFORM: ${{ inputs.platform }}
+        run: python .github/ci/pipeline.py native-key --platform "$PLATFORM"
+      - name: Stage native library for cache
+        shell: bash
+        env:
+          PLATFORM: ${{ inputs.platform }}
+        run: |
+          mkdir -p "build/ci-native-cache/$PLATFORM"
+          cp -R build/ci-native/. "build/ci-native-cache/$PLATFORM/"
+      - name: Save native library cache
+        if: ${{ inputs.trusted && github.event_name != 'pull_request' && inputs.channel == 'nightly' || inputs.trusted && github.event_name != 'pull_request' && inputs.channel == 'internal' }}
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: build/ci-native-cache/${{ inputs.platform }}
+          key: ${{ steps.cache-key.outputs.key }}
       - name: Upload node result
         uses: actions/upload-artifact@v4
         with:
