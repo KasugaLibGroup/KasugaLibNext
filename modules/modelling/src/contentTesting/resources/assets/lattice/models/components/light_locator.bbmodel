@@ -38,8 +38,8 @@
       "visibility": true,
       "locked": false,
       "scope": 0,
-      "kasuga_emitter": {},
-      "kasuga_light": {
+      "lattice_emitter": {},
+      "lattice_light": {
         "type": "point",
         "enabled": true,
         "color": "#22aaff",
@@ -93,8 +93,8 @@
       ],
       "bedrock_binding": "",
       "color": 0,
-      "kasuga_components": {},
-      "kasuga_bone": {
+      "lattice_components": {},
+      "lattice_bone": {
         "id": "75be44b7-13f3-b07d-68da-e6004f370fb9",
         "name": "lamp_mount",
         "parent": null,
@@ -129,7 +129,7 @@
     }
   ],
   "textures": [],
-  "kasuga_lib": {
+  "lattice": {
     "version": 1,
     "bones": [
       {

@@ -20,6 +20,7 @@
         "models/fmt/traincraft/*.beo",
         "models/fmt/traincraft/*.fmf",
         "models/components/emitter_smoke.bbmodel",
-        "models/components/light_locator.bbmodel"
+        "models/components/light_locator.bbmodel",
+        "models/components/ik_arm.bbmodel"
     ]
 }

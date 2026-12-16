@@ -55,7 +55,7 @@ Submodules configure `maven-publish` (`mavenJava`) targeting per-module local di
 
 ## Documentation Contributions and Site Builds
 
-Documentation prose lives exclusively under `doc/` in `Lattice`, while `KasugaLibGroup/KasugaLib-Documentation` serves as the deploy-only MkDocs repository:
+Documentation prose lives exclusively under `doc/` in `Lattice`, while `KasugaLibGroup/Lattice-Documentation` serves as the deploy-only MkDocs repository:
 
 - **Bilingual layout**: Pair `page.md` (Chinese) with `page.en.md` (English) in the same directory.
 - **Cross-page links**: Always **omit the `.en` suffix** (`limitations.md`, not `limitations.en.md`) so `mkdocs-static-i18n` resolves each locale cleanly. Avoid relative `../../` links escaping `doc/`, because `mkdocs.yml` sets `docs_dir: .docs-src/doc`.

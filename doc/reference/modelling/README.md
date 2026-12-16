@@ -161,9 +161,9 @@ modules/modelling/src/contentTesting/resources/assets/lattice/models/block/test/
 
 ### 本地实时模型同步（`LiveModelSync`）
 
-- `LiveModelSync`（`cn.kycraft.lattice.rendering.models.mc.component.LiveModelSync`）提供可选的本地开发预览桥接：将客户端游戏目录下的 `resourcepacks/kasuga_live` 通过 `DirectoryVfs` 与 `ResourceSystem.mountClientScoped(...)` 挂载为 `file/kasuga_live` 资源包（自动生成 `pack.mcmeta`，`pack_format: 34`），并在客户端未显示加载遮罩时每 `100 ms` 轮询 `.kasuga-sync.json`（`version: 1`、`generation`，最大 8 KiB）。
+- `LiveModelSync`（`cn.kycraft.lattice.rendering.models.mc.component.LiveModelSync`）提供可选的本地开发预览桥接：将客户端游戏目录下的 `resourcepacks/lattice_live` 通过 `DirectoryVfs` 与 `ResourceSystem.mountClientScoped(...)` 挂载为 `file/lattice_live` 资源包（自动生成 `pack.mcmeta`，`pack_format: 34`），并在客户端未显示加载遮罩时每 `100 ms` 轮询 `.lattice-sync.json`（`version: 1`、`generation`，最大 8 KiB）。
 - `LiveModelSyncState` 提供 `350 ms` 去抖与单飞（single-flight）控制，检测到有效变更后触发 `Minecraft#reloadResourcePacks()` 并在完成后记录 `KASUGA_LIVE_MODEL_RELOAD_COMPLETE`。
-- 客户端命令：`/kasuga_models live start`、`/kasuga_models live stop`、`/kasuga_models live status`。
+- 客户端命令：`/lattice_models live start`、`/lattice_models live stop`、`/lattice_models live status`。
 
 ## 开发与调试
 

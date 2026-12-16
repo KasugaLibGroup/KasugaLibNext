@@ -2,21 +2,21 @@
 
 The v1 key below belongs to the standalone Blockbench plugin, not the Minecraft namespace. Use `lattice:` for Lattice resource IDs; keep the model extension key unchanged.
 
-The Blockbench editing and preview plugin is maintained in the standalone repository [KasugaLib-BlockBenchPlugin](https://github.com/KasugaLibGroup/KasugaLib-BlockBenchPlugin); the data format and game-side loading behavior described here remain maintained in Lattice.
+The Blockbench editing and preview plugin is maintained in the standalone repository [Lattice-BlockBenchPlugin](https://github.com/KasugaLibGroup/Lattice-BlockBenchPlugin); the data format and game-side loading behavior described here remain maintained in Lattice.
 
-Adds a `kasuga_lib` object to existing model JSON files. This object does not replace the base model structure: native geometry, textures, hierarchy, display transforms, animations, and related data are still emitted verbatim by the original codecs. Removing `kasuga_lib` leaves the exact same base model; ordinary readers do not need to understand these components to load static geometry. Specific tools using strict validators that reject unknown fields need to be verified separately for acceptance.
+Adds a `lattice` object to existing model JSON files. This object does not replace the base model structure: native geometry, textures, hierarchy, display transforms, animations, and related data are still emitted verbatim by the original codecs. Removing `lattice` leaves the exact same base model; ordinary readers do not need to understand these components to load static geometry. Specific tools using strict validators that reject unknown fields need to be verified separately for acceptance.
 
 | Model | Field location | Bone source |
 |---|---|---|
-| `.bbmodel` | Root `kasuga_lib` | Native outliner groups |
-| Java block/item JSON | Root `kasuga_lib` | Extension `bones`; base `elements` unchanged |
-| Bedrock geometry JSON | Each `minecraft:geometry[i].kasuga_lib` | Native bones + empty control bones from the extension |
+| `.bbmodel` | Root `lattice` | Native outliner groups |
+| Java block/item JSON | Root `lattice` | Extension `bones`; base `elements` unchanged |
+| Bedrock geometry JSON | Each `minecraft:geometry[i].lattice` | Native bones + empty control bones from the extension |
 
 ```json
 {
   "elements": [],
   "textures": {},
-  "kasuga_lib": {
+  "lattice": {
     "version": 1,
     "bones": [],
     "bindings": [],
@@ -37,35 +37,57 @@ Java `bindings` map **zero-based indices** of the finally exported `elements` to
 
 ## Inverse Kinematics (IK)
 
-IK is placed under `components.ik` on the effector bone:
+IK is stored in a root-level `lattice.ik`: `asset` holds the skeleton-independent IK definition and `role_bindings` maps roles to bone IDs in this model. Create an IK asset in the plugin's IK sidebar; the plugin exports this structure and the game strictly parses and mounts it on the same skeleton.
 
 ```json
-{
-  "target": "target-id",
-  "links": [
-    {"bone": "upper-id"},
-    {"bone": "lower-id", "min": [-90, -45, -30], "max": [90, 45, 30]}
-  ],
-  "iterations": 32,
-  "tolerance": 0.01,
-  "max_step": 45
+"ik": {
+  "asset": {
+    "format_version": 1,
+    "units": {"length": "pixel", "angle": "degree"},
+    "roles": ["base", "tip", "goal"],
+    "chains": [{
+      "id": "arm",
+      "root": "base",
+      "links": [{
+        "role": "base", "type": "HINGE",
+        "axis": [0, 0, 1], "reference_direction": [1, 0, 0],
+        "min": -90, "max": 90
+      }],
+      "effector_role": "tip",
+      "target_id": "goal_target",
+      "solver": {
+        "algorithm": "lattice:dls",
+        "iterations": 32, "damping": 0.05,
+        "max_translation_step": 4, "characteristic_length": 8,
+        "variable_scales": [1], "seed_strategy": "current",
+        "position_tolerance": 0.01, "orientation_tolerance": 0.01,
+        "max_rotation_step": 45, "total_step_budget": 1056
+      }
+    }],
+    "targets": [{
+      "id": "goal_target", "mode": "POSITION",
+      "source_kind": "BONE", "source_role": "goal"
+    }],
+    "diamonds": []
+  },
+  "role_bindings": {"base": "base", "tip": "top", "goal": "target"}
 }
 ```
 
-`links` are ordered from base to tip and must be contiguous ancestors of the effector bone, excluding the effector itself. The target must lie outside the driven chain and may be a group without geometry. Tolerance is in pixels; `min` and `max` are XYZ rotation delta limits in degrees relative to the animated pose. Evaluation follows the game's order: animation → IK → physics → attachments. The editor uses CCD while the game uses its existing solver, so exact pose-for-pose parity is not guaranteed near singular poses.
+`links` are ordered from base to tip and must be contiguous ancestors of the effector bone, excluding the effector itself; the target must lie outside the driven chain and may be a control bone without geometry. The game strictly validates `asset` format version, units, roles, chains, targets, and solver settings; lengths and tolerances are in pixels and angles in degrees, converted once to blocks and radians on load. Evaluation follows animation → IK → physics → attachments. The editor uses CCD and the game uses its solver backend, so exact pose-for-pose parity is not guaranteed near singular poses. Legacy per-bone `components.ik` and top-level `diamonds` remain readable for compatibility; new content should use `lattice.ik`.
 
 ## Diamond Closure and Active Inputs
 
-Optional top-level `diamonds` close the endpoints of two IK branches onto a shared pin:
+`asset.diamonds` in `lattice.ik` closes the endpoints of two IK chains onto a shared pin:
 
 ```json
 "diamonds": [
-  {"id": "valve-gear", "first": "branch-a-tip-id", "second": "branch-b-tip-id",
+  {"id": "valve-gear", "first_chain_id": "branch-a", "second_chain_id": "branch-b",
    "iterations": 64, "tolerance": 0.01}
 ]
 ```
 
-`first` and `second` are **effector bone IDs** that define `components.ik`. Each branch may belong to at most one closure, and the two branches must be distinct. `iterations` is `1–256`, and `tolerance` is `0.000001–16` pixels. In the plugin's IK sidebar, expand "Advanced Settings" ("高级设置") and click "Diamond Closure Constraints…" ("菱形闭环约束…") to select branches and modify or remove closures, with Undo/Redo support. The midpoint of the two branch targets serves as the initial closure point, then the two fixed-length branches are solved alternately.
+`first_chain_id` and `second_chain_id` reference chain IDs in the same asset. Each chain may belong to at most one closure, and the two chains must be distinct. `iterations` is `1–256`, and `tolerance` is `0.000001–16` pixels. In the plugin's IK sidebar, expand "Advanced Settings" ("高级设置") and click "Diamond Closure Constraints…" ("菱形闭环约束…") to select branches and modify or remove closures, with Undo/Redo support. The midpoint of the two branch targets serves as the initial closure point, then the two fixed-length branches are solved alternately.
 
 Crank rotation angles, slider strokes, and combination-lever cutoff positions may first be written actively by animations or a logic-side `PoseDriver`. IK then adjusts the permitted rotational degrees of freedom while preserving those active translations; do not simultaneously write rotation tracks to passive connecting rods. Setting both `min` and `max` of a pivot link to `[0,0,0]` locks its animated pose so only subsequent links rotate. Combination-lever position can come from an acceleration controller as an independent input instead of being back-solved from the closure.
 
@@ -94,7 +116,7 @@ At most one `components.physics` per bone:
 
 ## Lights
 
-Blockbench's "Kasuga: Place Light" ("Kasuga：放置光源") action creates a native Locator. Lights are stored in an optional `lights` array at the same level as `emitters`:
+Blockbench's "Lattice: Place Light" ("Lattice：放置光源") action creates a native Locator. Lights are stored in an optional `lights` array at the same level as `emitters`:
 
 ```json
 "lights": [{

@@ -20,8 +20,7 @@ import cn.kycraft.lattice.rendering.models.uml.structure.material.MaterialSet;
 import cn.kycraft.lattice.rendering.models.uml.structure.skeleton.Anchor;
 import cn.kycraft.lattice.rendering.models.uml.structure.skeleton.Bone;
 import cn.kycraft.lattice.rendering.models.uml.structure.skeleton.Skeleton;
-import cn.kycraft.lattice.rendering.models.uml.structure.skeleton.SkeletonDynamics.IkChain;
-import cn.kycraft.lattice.rendering.models.uml.structure.skeleton.SkeletonDynamics.IkLink;
+import cn.kycraft.lattice.rendering.models.uml.dynamic.ik.compat.*;
 import cn.kycraft.lattice.rendering.models.uml.typo.miku_miku_dance.data.MmdModelData;
 import cn.kycraft.lattice.rendering.models.uml.typo.miku_miku_dance.data.PmxTail;
 import cn.kycraft.lattice.rendering.models.uml.typo.miku_miku_dance.data.PmxTail.PmxJoint;
@@ -1430,7 +1429,9 @@ class SkeletonRagdollTest {
                 new cn.kycraft.lattice.rendering.models.uml.structure.basic.Mesh[0], bones, skeleton,
                 new MaterialSet(List.of(), List.of()), MeshMode.TRIANGLES,
                 new MmdModelData(header(), tail, new Vector3f(1f)), null);
-        new SkeletonDynamicsBuilder(skeleton).ik(new IkChain("aim", target, tip, List.of(new IkLink(root)))).attach();
+        new SkeletonDynamicsBuilder(skeleton).attach();
+        IkLegacyRigBuilder.mount(skeleton, new IkLegacyDefinition(List.of(
+                new IkLegacyChain("aim", target, tip, List.of(new IkLegacyLink(root))))));
         return new ModelInstance(model, null, null, null, null, null);
     }
 

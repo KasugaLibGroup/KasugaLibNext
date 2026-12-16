@@ -32,7 +32,7 @@ class LiveModelSyncStateTest {
 
     @Test
     void liveVfsCreatesMetadataAndPollsMarkerWithSizeAndSchemaValidation(@TempDir Path tempDir) throws IOException {
-        Path root = tempDir.resolve("kasuga_live");
+        Path root = tempDir.resolve("lattice_live");
         try (var vfs = LiveModelSync.openLiveVfs(root)) {
             assertTrue(vfs.isRegularFile(LiveModelSync.PACK_MCMETA));
             assertTrue(Files.isRegularFile(root.resolve("pack.mcmeta")));
