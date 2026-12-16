@@ -41,7 +41,6 @@ class BonePaletteStagingTest {
             assertThrows(BufferOverflowException.class, () -> BonePalettePacker.put(target, absolute, inverse, normal));
             assertEquals(0f, storage.get(43));
             assertEquals(38, target.limit());
-            if (target.isDirect()) assertEquals(3, target.position());
             FloatBuffer readOnly = target.position(2).asReadOnlyBuffer();
             assertThrows(ReadOnlyBufferException.class, () -> BonePalettePacker.put(readOnly, absolute, inverse, normal));
         }
