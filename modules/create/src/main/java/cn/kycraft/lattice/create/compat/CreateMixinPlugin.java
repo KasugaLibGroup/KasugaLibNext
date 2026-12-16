@@ -12,11 +12,26 @@ import java.io.InputStream;
 import java.util.List;
 import java.util.Set;
 
-/** Select the actual Create curve API before loading its classes; never relax injection checks. */
+/** Select the actual Create curve API before loading its classes; keep injection checks strict. */
 public final class CreateMixinPlugin implements IMixinConfigPlugin {
     private enum CurveApi { ABSENT, LEGACY, MODERN }
 
+    private final ResourceSource resources;
     private CurveApi curveApi;
+
+    public CreateMixinPlugin() {
+        this(name -> MixinService.getService().getResourceAsStream(name));
+    }
+
+    CreateMixinPlugin(ResourceSource resources) {
+        this.resources = resources;
+    }
+
+    @FunctionalInterface
+    interface ResourceSource {
+        InputStream open(String name) throws IOException;
+    }
+
     @Override public void onLoad(String mixinPackage) {}
     @Override public String getRefMapperConfig() { return null; }
     @Override public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
@@ -31,9 +46,11 @@ public final class CreateMixinPlugin implements IMixinConfigPlugin {
 
     private CurveApi curveApi() {
         if (curveApi != null) return curveApi;
-        try (InputStream input = MixinService.getService().getResourceAsStream("com/simibubi/create/content/trains/track/BezierConnection.class")) {
+        // Mixin preparation runs before ModList is initialized. Probe bytecode
+        // resources instead of loading Create classes or consulting runtime DI.
+        try (InputStream input = resources.open("com/simibubi/create/content/trains/track/BezierConnection.class")) {
             if (input == null) {
-                try (InputStream create = MixinService.getService().getResourceAsStream("com/simibubi/create/Create.class")) {
+                try (InputStream create = resources.open("com/simibubi/create/Create.class")) {
                     if (create != null) throw new IllegalStateException("Create BezierConnection is missing");
                 }
                 curveApi = CurveApi.ABSENT;
