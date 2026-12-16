@@ -14,6 +14,10 @@ on:
       - '.gitignore'
       - 'LICENSE.txt'
 
+permissions:
+  contents: read
+  actions: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   # A manual rerun can target an older commit in the same pull request.
@@ -23,6 +27,13 @@ env:
   GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx3g -XX:+UseParallelGC"
 
 jobs:
+  distribution:
+    uses: ./.github/workflows/reuse-distribution.yml
+    with:
+      source-sha: ${{ github.sha }}
+      channel: nightly
+      publish: false
+
   build:
     strategy:
       fail-fast: false
