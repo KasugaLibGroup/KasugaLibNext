@@ -124,12 +124,8 @@ public final class ParticleState {
 
     ParticleUpdate toUpdate(ParticleSnapshot snapshot) {
         if (removed) return ParticleUpdate.remove(snapshot);
-        return ParticleUpdate.keep(snapshot)
-                .withTransform(transform)
-                .withVelocity(velocity)
-                .withColor(color)
-                .withAttributes(attributes)
-                .withVisible(visible);
+        Objects.requireNonNull(snapshot, "snapshot");
+        return ParticleUpdate.fromState(transform, velocity, color, attributes, visible);
     }
 
     private ParticleState copy(
