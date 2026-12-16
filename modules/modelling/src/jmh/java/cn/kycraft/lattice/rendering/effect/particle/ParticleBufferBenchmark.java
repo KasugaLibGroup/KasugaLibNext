@@ -24,6 +24,12 @@ import java.util.concurrent.TimeUnit;
 public class ParticleBufferBenchmark {
     @Param({"256", "4096"})
     public int count;
+    // Override with -p layout=RANDOM,ORDERED,NEAR_ORDERED,REVERSED to check the sort crossover.
+    @Param({"RANDOM"})
+    public Layout layout;
+
+    public enum Layout { RANDOM, ORDERED, NEAR_ORDERED, REVERSED }
+
     private final ParticleDepthSorter sorter = new ParticleDepthSorter();
     private final ParticleGroup group = new ParticleGroup();
     private final Vector3f velocity = new Vector3f(.125f, -2f, .5f);
@@ -44,13 +50,36 @@ public class ParticleBufferBenchmark {
         for (int i = 0; i < count; i++) {
             transforms[i] = new Transform().translate(random.nextFloat(-16, 16), random.nextFloat(-4, 4),
                     random.nextFloat(-16, 16)).rotate(i % 90, 12, 4, true);
-            group.add(ParticleInstance.builder(transforms[i]).velocity(velocity).color(color)
-                    .attributes(attributes).build());
         }
         pack();
         sorter.sortBackToFront(source, 0, 0, 0);
         ordered = new ParticleInstanceBuffer(count);
         ordered.copyFrom(source, sorter);
+        if (layout != Layout.RANDOM) {
+            // Use the same cloud at a fixed camera, swapping one adjacent pair per 64 for near-order.
+            Transform[] original = transforms.clone();
+            for (int i = 0; i < count; i++) {
+                int rank = layout == Layout.REVERSED ? count - 1 - i : i;
+                transforms[i] = original[sorter.indexAt(rank)];
+            }
+            if (layout == Layout.NEAR_ORDERED) {
+                for (int i = 0; i + 1 < count; i += 64) {
+                    Transform temp = transforms[i];
+                    transforms[i] = transforms[i + 1];
+                    transforms[i + 1] = temp;
+                }
+            }
+            pack();
+            sorter.sortBackToFront(source, 0, 0, 0);
+        }
+        for (Transform transform : transforms) {
+            group.add(ParticleInstance.builder(transform).velocity(velocity).color(color)
+                    .attributes(attributes).build());
+        }
+    }
+
+    private float cameraX() {
+        return layout == Layout.RANDOM ? (++frame & 63) * .125f : 0;
     }
 
     @Benchmark
@@ -68,7 +97,7 @@ public class ParticleBufferBenchmark {
 
     @Benchmark
     public int sort() {
-        sorter.sortBackToFront(source, (++frame & 63) * .125f, 0, 0);
+        sorter.sortBackToFront(source, cameraX(), 0, 0);
         return sorter.indexAt(count / 2);
     }
 
@@ -76,6 +105,11 @@ public class ParticleBufferBenchmark {
     public ByteBuffer reorder() {
         output.copyFrom(source, sorter);
         return output.uploadBytes();
+    }
+
+    @Benchmark
+    public ByteBuffer sortAndReorder() {
+        return sorter.sortedInstances(source, output, cameraX(), 0, 0).uploadBytes();
     }
 
     @Benchmark
@@ -89,7 +123,7 @@ public class ParticleBufferBenchmark {
     public ByteBuffer prepareSorted() {
         source.beginWrite();
         group.writeVisible(source, PositionRule.ALL);
-        return sorter.sortedInstances(source, output, (++frame & 63) * .125f, 0, 0).uploadBytes();
+        return sorter.sortedInstances(source, output, cameraX(), 0, 0).uploadBytes();
     }
 
     @Benchmark

@@ -139,18 +139,23 @@ class ParticleInstanceBufferTest {
     void depthKeysMatchStableFloatOrderingAcrossTiesGrowthAndReuse() {
         ParticleDepthSorter sorter = new ParticleDepthSorter();
         ParticleInstanceBuffer source = new ParticleInstanceBuffer(1);
+        ParticleInstanceBuffer scratch = new ParticleInstanceBuffer(1);
         Random random = new Random(912);
-        for (int count : new int[]{0, 1, 13, 14, 257, 4096, 31, 1, 0}) {
+        for (int count : new int[]{0, 1, 13, 14, 257, 511, 512, 513, 4096, 769, 31, 1, 0}) {
             source.beginWrite();
             Integer[] expected = new Integer[count];
             float[] distances = new float[count];
             for (int i = 0; i < count; i++) {
-                float x = switch (i % 11) {
+                float x = switch (i % 16) {
                     case 0 -> Float.NaN;
                     case 1 -> Float.POSITIVE_INFINITY;
                     case 2 -> Float.NEGATIVE_INFINITY;
                     case 3 -> Float.MAX_VALUE;
                     case 4 -> -0f;
+                    case 5 -> Float.intBitsToFloat(0xffc00042);
+                    case 6 -> 1f;
+                    case 7 -> Math.nextUp(1f);
+                    case 8, 9, 10 -> random.nextFloat(-16, 17);
                     default -> random.nextInt(-16, 17);
                 };
                 putAt(source, i, x);
@@ -158,15 +163,38 @@ class ParticleInstanceBufferTest {
                 expected[i] = i;
             }
             Arrays.sort(expected, (a, b) -> Float.compare(distances[b], distances[a]));
-            sorter.sortBackToFront(source, 0, 0, 0);
+            ParticleInstanceBuffer sorted = sorter.sortedInstances(source, scratch, 0, 0, 0);
             assertEquals(count, sorter.size());
             for (int i = 0; i < count; i++) {
+                assertEquals(expected[i].longValue(), sorted.id(i));
                 assertEquals(expected[i].intValue(), sorter.indexAt(i));
                 assertEquals(expected[i] * ParticleInstanceBuffer.STRIDE_BYTES, sorter.byteOffsetAt(i));
             }
             assertThrows(IndexOutOfBoundsException.class, () -> sorter.byteOffsetAt(-1));
             assertThrows(IndexOutOfBoundsException.class, () -> sorter.indexAt(count));
         }
+    }
+
+    @Test
+    void largeGroupsSwitchBetweenZeroCopyNearOrderAndReversedViews() {
+        int count = 4096;
+        ParticleDepthSorter sorter = new ParticleDepthSorter();
+        ParticleInstanceBuffer source = new ParticleInstanceBuffer(count);
+        ParticleInstanceBuffer scratch = new ParticleInstanceBuffer(1);
+        for (int i = 0; i < count; i++) putAt(source, i, count - i);
+
+        assertSame(source, sorter.sortedInstances(source, scratch, 0, 0, 0));
+        assertTrue(scratch.isEmpty());
+        assertSame(scratch, sorter.sortedInstances(source, scratch, count + 1, 0, 0));
+        for (int i = 0; i < count; i++) assertEquals(count - 1 - i, scratch.id(i));
+
+        // A single out-of-order pair still requires a copy, not a zero-copy approximation.
+        source.setMatrix(0, new Matrix4f().translation(count - 1.5f, 0, 0));
+        assertSame(scratch, sorter.sortedInstances(source, scratch, 0, 0, 0));
+        assertEquals(1, scratch.id(0));
+        assertEquals(0, scratch.id(1));
+        for (int i = 2; i < count; i++) assertEquals(i, scratch.id(i));
+        assertSame(scratch, sorter.sortedInstances(scratch, source, 0, 0, 0));
     }
 
     @Test
