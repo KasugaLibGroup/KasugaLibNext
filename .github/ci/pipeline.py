@@ -11,6 +11,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import threading
 import time
 import tomllib
 from urllib.error import HTTPError, URLError
@@ -139,8 +140,75 @@ def output(name, value):
             stream.write(f'{name}={value}\n')
 
 
+GRADLE_ATTEMPTS = 3
+GRADLE_RETRY_DELAY_SECONDS = 5
+TRANSIENT_DOWNLOAD_MARKERS = (
+    'status code 429',
+    'too many requests',
+    'status code 502',
+    'status code 503',
+    'status code 504',
+    'connection reset',
+    'connection timed out',
+    'connect timed out',
+    'read timed out',
+    'tls handshake timeout',
+    'timed out waiting for',
+    'temporary failure in name resolution',
+)
+TRANSIENT_DOWNLOAD_PREFIXES = ('could not get', 'could not download', 'could not resolve')
+NETWORK_MARKERS = ('timeout', 'timed out', 'connection reset', 'connection refused',
+                   'connection timed out', 'network is unreachable', 'tls', '429',
+                   'too many requests', 'status code 50')
+
+
+def is_transient_download_error(output):
+    text = output.lower()
+    if any(marker in text for marker in TRANSIENT_DOWNLOAD_MARKERS):
+        return True
+    if any(prefix in text for prefix in TRANSIENT_DOWNLOAD_PREFIXES):
+        return any(marker in text for marker in NETWORK_MARKERS)
+    return False
+
+
+def _execute(command, cwd=ROOT, timeout=None):
+    process = subprocess.Popen([str(a) for a in command], cwd=cwd, stdout=subprocess.PIPE,
+                               stderr=subprocess.STDOUT, text=True, bufsize=1,
+                               encoding='utf-8', errors='replace')
+    lines = []
+
+    def pump():
+        for line in process.stdout:
+            lines.append(line)
+            sys.stdout.write(line)
+            sys.stdout.flush()
+
+    reader = threading.Thread(target=pump, daemon=True)
+    reader.start()
+    try:
+        code = process.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait()
+        reader.join()
+        raise
+    reader.join()
+    return code, ''.join(lines)
+
+
 def run(args, cwd=ROOT, timeout=None):
-    subprocess.run([str(a) for a in args], cwd=cwd, check=True, timeout=timeout)
+    command = [str(a) for a in args]
+    for attempt in range(1, GRADLE_ATTEMPTS + 1):
+        code, output = _execute(command, cwd, timeout)
+        if code == 0:
+            return
+        failure = subprocess.CalledProcessError(code, command)
+        if attempt >= GRADLE_ATTEMPTS or not is_transient_download_error(output):
+            raise failure
+        delay = GRADLE_RETRY_DELAY_SECONDS * attempt
+        print(f'Transient dependency download failure (attempt {attempt}/{GRADLE_ATTEMPTS}); '
+              f'retrying in {delay}s', flush=True)
+        time.sleep(delay)
 
 
 def gradle(args, cwd=ROOT, timeout=None, workers=2):

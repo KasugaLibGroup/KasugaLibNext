@@ -40,6 +40,10 @@ The client probe is a separate fixture and is excluded from the library. After r
 
 The JVM build uses one Gradle worker and a 2 GiB test heap, exits test processes on OOM and limits each test task to 15 minutes. Create JUnit runtime isolates Loconautics because its persistence listener requires an overworld, which NeoForge ephemeral test servers do not provide. Development runs retain the addon, and all test cases remain enabled.
 
+## Maven Mirror and Transient Download Retries
+
+CI jobs use `setup-lattice` to write a Gradle init script into `$GRADLE_USER_HOME/init.d/` that inserts `https://maven-central.storage-download.googleapis.com/maven2/` ahead of the repository's declared `mavenCentral()` while keeping the original `mavenCentral()` as a fallback. The configuration lives only in the CI runner's Gradle user home, never in the project's `build.gradle` or `settings.gradle`, so local developer behavior is unchanged; it also applies to composite builds, plugin resolution and Gradle invocations under `.github/ci/fixtures/*`. The common process entry point in `.github/ci/pipeline.py` streams output to the console while capturing it, and retries at most 3 times with increasing backoff only for clearly transient dependency download errors such as 429/`Too Many Requests`, connection resets or timeouts, reusing already downloaded caches; ordinary compilation or test failures are never retried, and exhausted retries fail with the original exit code.
+
 ## Organization Secrets
 
 The nightly entry explicitly maps `KUAYUE_MAVEN_USERNAME` and `KUAYUE_MAVEN_PASSWORD` to the Reposilite token name and secret for HTTP Basic. The reusable call chain forwards these as reposilite-name/token only to publication. Build and test nodes receive no Maven write credentials.

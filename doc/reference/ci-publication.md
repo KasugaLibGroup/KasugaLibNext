@@ -40,6 +40,10 @@ flowchart LR
 
 JVM 构建使用单个 Gradle worker 与 2 GiB 测试堆，测试进程 OOM 时直接退出，并将每个测试任务限制为 15 分钟。Create 的 JUnit 运行时排除 Loconautics：其持久化监听器需要一个真实世界，而 NeoForge 临时测试服务器不提供。开发运行保留该附属模组，所有测试用例保持启用。
 
+## Maven 镜像与瞬时下载重试
+
+CI 作业通过 `setup-lattice` 在 `$GRADLE_USER_HOME/init.d/` 写入 Gradle init 脚本，在仓库声明的 `mavenCentral()` 之前插入 `https://maven-central.storage-download.googleapis.com/maven2/` 作为主镜像，同时保留原始 `mavenCentral()` 作为回退；该配置只存在于 CI runner 的 Gradle 用户目录，不写入项目 `build.gradle` 或 `settings.gradle`，不改变本地开发者行为，并同样作用于 composite build、插件解析与 `.github/ci/fixtures/*` 的 Gradle 调用。`.github/ci/pipeline.py` 的公共进程入口对流式输出做实时打印并捕获内容，仅在识别到 429/`Too Many Requests`、连接重置、超时等明确的瞬时依赖下载错误时最多尝试 3 次（带递增退避，复用已下载缓存）；普通编译或测试失败不重试，重试耗尽后以原始退出码失败。
+
 ## 组织密钥
 
 nightly 入口显式将 `KUAYUE_MAVEN_USERNAME` 与 `KUAYUE_MAVEN_PASSWORD` 映射为 Reposilite 的令牌名与令牌值作为 HTTP Basic。可复用调用链只向发布作业转发 `reposilite-name` / `reposilite-token`。构建与测试节点不接收 Maven 写凭据。

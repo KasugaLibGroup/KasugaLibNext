@@ -13,3 +13,62 @@ runs:
     - uses: gradle/actions/setup-gradle@v4
       with:
         cache-read-only: ${{ github.event_name == 'pull_request' }}
+    # CI-only Maven Central mirror. Written to the Gradle user home init.d so
+    # every Gradle invocation (modules, composite builds and fixtures) uses it
+    # without changing repository declarations in the project.
+    - name: Configure Maven Central mirror
+      shell: bash
+      run: |
+        GRADLE_DIR="${GRADLE_USER_HOME:-$HOME/.gradle}"
+        mkdir -p "$GRADLE_DIR/init.d"
+        cat > "$GRADLE_DIR/init.d/lattice-ci-mirror.gradle" <<'EOF'
+        def mirrorUrl = 'https://maven-central.storage-download.googleapis.com/maven2/'
+        def mirrorName = 'latticeCiMavenCentralMirror'
+
+        def isCentral = { repo ->
+            if (!(repo instanceof org.gradle.api.artifacts.repositories.MavenArtifactRepository)) {
+                return false
+            }
+            def url = repo.url.toString()
+            return url.startsWith('https://repo.maven.apache.org/maven2') ||
+                    url.startsWith('https://repo1.maven.org/maven2')
+        }
+
+        def prependMirror = { repos ->
+            if (repos.findByName(mirrorName) != null) {
+                return
+            }
+            if (!repos.any { isCentral(it) }) {
+                return
+            }
+            def mirror = repos.maven {
+                name = mirrorName
+                url = mirrorUrl
+            }
+            repos.remove(mirror)
+            repos.add(0, mirror)
+        }
+
+        gradle.settingsEvaluated { settings ->
+            prependMirror(settings.pluginManagement.repositories)
+            try {
+                prependMirror(settings.dependencyResolutionManagement.repositories)
+            } catch (Exception ignored) {
+            }
+        }
+
+        gradle.allprojects { project ->
+            prependMirror(project.buildscript.repositories)
+            try {
+                project.afterEvaluate {
+                    prependMirror(project.repositories)
+                }
+            } catch (Exception ignored) {
+            }
+        }
+
+        gradle.projectsEvaluated { gradle.rootProject.allprojects { project ->
+            prependMirror(project.buildscript.repositories)
+            prependMirror(project.repositories)
+        } }
+        EOF

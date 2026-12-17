@@ -775,6 +775,35 @@ class PublicationTest(unittest.TestCase):
         self.assertTrue(pipeline.native_cache_key('windows-x86_64').startswith('lattice-native-windows-x86_64-v2-'))
         self.assertTrue(pipeline.evidence_cache_key('windows-x86_64', 'a' * 64).startswith('lattice-evidence-windows-x86_64-v2-'))
 
+    def test_run_retries_transient_download_failure_then_succeeds(self):
+        outputs = [
+            (1, "Could not GET 'https://repo.maven.apache.org/x.jar'. Received status code 429 from server: Too Many Requests\n"),
+            (0, 'BUILD SUCCESSFUL\n'),
+        ]
+        with patch.object(pipeline, '_execute', side_effect=outputs) as execute, \
+                patch.object(pipeline, 'time') as clock:
+            pipeline.run(['gradlew', 'build'])
+        self.assertEqual(2, execute.call_count)
+        self.assertEqual(1, clock.sleep.call_count)
+
+    def test_run_does_not_retry_ordinary_failure(self):
+        with patch.object(pipeline, '_execute', return_value=(1, 'Compilation failed: error: cannot find symbol\n')) as execute, \
+                patch.object(pipeline, 'time') as clock:
+            with self.assertRaises(Exception):
+                pipeline.gradle(['build'])
+        self.assertEqual(1, execute.call_count)
+        self.assertEqual(0, clock.sleep.call_count)
+
+    def test_run_raises_when_transient_retries_are_exhausted(self):
+        failure = (1, "Connection reset while downloading Maven artifact\n")
+        with patch.object(pipeline, '_execute', return_value=failure) as execute, \
+                patch.object(pipeline, 'time') as clock:
+            with self.assertRaises(Exception):
+                pipeline.gradle(['build'])
+        self.assertEqual(pipeline.GRADLE_ATTEMPTS, execute.call_count)
+        self.assertEqual(pipeline.GRADLE_ATTEMPTS - 1, clock.sleep.call_count)
+
+
     def test_setup_display_retries_apt_without_swallowing_failure(self):
         root = Path(__file__).resolve().parents[2]
         action = (root / '.github/actions/setup-display/action.yml').read_text()
