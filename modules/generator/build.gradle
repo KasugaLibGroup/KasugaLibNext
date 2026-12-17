@@ -16,6 +16,10 @@ dependencies {
     implementation 'com.github.javaparser:javaparser-core:3.27.1'
     implementation 'com.github.javaparser:javaparser-symbol-solver-core:3.27.1'
     implementation project(":modules:utils")
+
+    testImplementation platform('org.junit:junit-bom:5.10.2')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
 test {

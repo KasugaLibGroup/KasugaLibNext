@@ -210,6 +210,89 @@ class PublicationTest(unittest.TestCase):
                     patch.object(pipeline.time, 'sleep'):
                 self.assertEqual('uploaded', remote.put('other.jar', b'body'))
 
+    def test_republish_same_version_reuses_fixed_files_and_metadata(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            version = '1.0.0-nightly-aaaaaaaaaaaa'
+            base = 'maven/cn/kycraft/lattice/lattice/1.0.0-nightly-aaaaaaaaaaaa'
+            jar = f'{base}/lattice-{version}.jar'
+            pom = f'{base}/lattice-{version}.pom'
+            metadata_path = 'maven/cn/kycraft/lattice/lattice/maven-metadata.xml'
+            contents = {jar: b'fixed-jar', pom: b'fixed-pom', metadata_path: metadata(version)}
+            files = {}
+            stored = {}
+            puts = []
+
+            class Handler(BaseHTTPRequestHandler):
+                def log_message(self, *args):
+                    pass
+
+                def do_GET(self):
+                    key = self.path.lstrip('/')
+                    if key not in files:
+                        self.send_response(404)
+                        self.end_headers()
+                        return
+                    self.send_response(200)
+                    self.end_headers()
+                    self.wfile.write(files[key])
+
+                def do_PUT(self):
+                    key = self.path.lstrip('/')
+                    puts.append(key)
+                    files[key] = self.rfile.read(int(self.headers['Content-Length']))
+                    self.send_response(200)
+                    self.end_headers()
+
+            for path, data in contents.items():
+                target = root / path
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(data)
+            manifest = {'library': jar, 'files': {
+                path: {'sha256': pipeline.bytes_digest(data)} for path, data in contents.items()}}
+            pipeline.write_json(root / 'manifest.json', manifest)
+            pipeline.write_json(root / 'verification.json', {
+                'success': True, 'bundle_sha256': pipeline.digest(root / 'manifest.json')})
+            plan = {'version': version, 'repository': 'nightly', 'source_sha': 'a' * 40}
+            server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+            worker = Thread(target=server.serve_forever, daemon=True)
+            worker.start()
+            try:
+                remote = pipeline.Reposilite('nightly', 'name', 'token')
+                remote.base = f'http://127.0.0.1:{server.server_port}/'
+                args = SimpleNamespace(bundle=root, verification=root / 'verification.json',
+                                       repository='nightly', destination=root / 'receipt.json')
+                with patch.object(pipeline, 'verify_bundle', return_value=(plan, manifest)), \
+                        patch.object(pipeline, 'Reposilite', return_value=remote), \
+                        patch.dict(os.environ, {'REPOSILITE_NAME': 'name', 'REPOSILITE_TOKEN': 'token'}):
+                    pipeline.publish(args)
+                    receipt = json.loads(args.destination.read_text())
+                    self.assertEqual('complete', receipt['status'])
+                    self.assertEqual('uploaded', receipt['files'][jar])
+                    self.assertEqual('uploaded', receipt['files'][pom])
+                    self.assertEqual({path.removeprefix('maven/') for path in contents}, set(files))
+                    first_puts = list(puts)
+                    stored[metadata_path] = files[metadata_path.removeprefix('maven/')]
+                    # A second nightly build regenerates metadata with a new timestamp.
+                    rebuilt = metadata(version).replace(b'20261130000000', b'20261201010101')
+                    (root / metadata_path).write_bytes(rebuilt)
+                    manifest['files'][metadata_path] = {'sha256': pipeline.bytes_digest(rebuilt)}
+                    pipeline.write_json(root / 'manifest.json', manifest)
+                    pipeline.write_json(root / 'verification.json', {
+                        'success': True, 'bundle_sha256': pipeline.digest(root / 'manifest.json')})
+                    pipeline.publish(args)
+                    receipt = json.loads(args.destination.read_text())
+                    self.assertEqual('complete', receipt['status'])
+                    self.assertEqual('reused', receipt['files'][jar])
+                    self.assertEqual('reused', receipt['files'][pom])
+                    self.assertEqual(first_puts, puts)
+                    self.assertEqual(stored[metadata_path], files[metadata_path.removeprefix('maven/')])
+                    self.assertEqual(metadata(version), files[metadata_path.removeprefix('maven/')])
+            finally:
+                server.shutdown()
+                server.server_close()
+                worker.join()
+
     def test_assembly_updates_checksums_and_rejects_tampering(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -291,6 +374,8 @@ class PublicationTest(unittest.TestCase):
         self.assertEqual(['1.0.1-release', '1.0.0-release'],
                          [n.text for n in root.findall('versioning/versions/version')])
         self.assertEqual(merged, pipeline.merge_metadata(merged, metadata('1.0.0-release')))
+        rebuilt = metadata('1.0.1-release').replace(b'20261130000000', b'20261231000000')
+        self.assertEqual(merged, pipeline.merge_metadata(merged, rebuilt))
         self.assertGreater(pipeline.version_key('1.0.0-beta.10'), pipeline.version_key('1.0.0-beta.9'))
 
     def test_metadata_rejects_another_coordinate(self):
