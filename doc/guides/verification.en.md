@@ -24,10 +24,11 @@ That task is not the same as running a real Minecraft world or running every sta
 ## Animation logic benchmarks
 
 ```sh
-./gradlew :modules:modelling:modelBench '-PlatticeBenchmark=.*(ClipTick|StateMachine)Benchmark.*'
+./gradlew :modules:modelling:modelBench '-PlatticeBenchmark=.*(ClipTick|StateMachine|ModelPoseTarget)Benchmark.*'
 ```
 
 `ClipTickBenchmark` measures the same 64-bone loop with no pose consumer, a direct pose sink, and a pose evaluator.
+`ModelPoseTargetBenchmark` measures time percentiles and allocations for one render sample and write. It covers empty, one-bone and two-bone poses, plus a mix of clears, holds, interpolation and bone-set changes. Inputs are precomputed, so measurements exclude clip evaluation and drawing.
 `StateMachineBenchmark` runs ticks and events with 0 or 32 persistent variables.
 Compare time and allocation per operation in `modules/modelling/build/reports/jmh/results.json`.
 

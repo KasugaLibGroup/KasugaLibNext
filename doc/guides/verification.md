@@ -25,10 +25,11 @@ modelling JVM 测试、contentTesting 编译及 jar/source/javadoc 产物，以�
 ## 动画逻辑基准
 
 ```sh
-./gradlew :modules:modelling:modelBench '-PlatticeBenchmark=.*(ClipTick|StateMachine)Benchmark.*'
+./gradlew :modules:modelling:modelBench '-PlatticeBenchmark=.*(ClipTick|StateMachine|ModelPoseTarget)Benchmark.*'
 ```
 
 `ClipTickBenchmark` 使用同一段 64 骨骼循环动画，分别测量纯逻辑更新、直接输出姿态和求值器输出。
+`ModelPoseTargetBenchmark` 测量单次渲染采样和写入的耗时分布及分配量，覆盖空姿态、单骨骼、双骨骼，以及清空、保持、插值和骨骼集合切换的混合负载。输入已预先生成，计时不含动画求值或绘制。
 `StateMachineBenchmark` 比较 0 个与 32 个持久参数下的逐 tick 更新和事件处理。
 耗时和每次操作的分配量见 `modules/modelling/build/reports/jmh/results.json`。
 
