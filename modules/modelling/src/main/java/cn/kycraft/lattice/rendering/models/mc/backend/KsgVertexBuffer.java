@@ -6,7 +6,10 @@ import com.mojang.blaze3d.platform.GlStateManager;
 import cn.kycraft.lattice.mixins.client.AccessorBufferBuilder;
 import cn.kycraft.lattice.mixins.client.AccessorByteBufferBuilder;
 import cn.kycraft.lattice.mixins.client.AccessorVertexBuffer;
+import cn.kycraft.lattice.rendering.models.mc.backend.context.IrisSkinningAttributes;
 import cn.kycraft.lattice.rendering.models.mc.backend.data_type.LatticeShaderInstance;
+import cn.kycraft.lattice.rendering.models.mc.backend.transform.TransformFeedbackProgram;
+import cn.kycraft.lattice.rendering.models.uml.backend.gpu.SkinningAttributes;
 import cn.kycraft.lattice.rendering.models.uml.backend.VersionedBackendRenderable;
 import cn.kycraft.lattice.rendering.models.mc.backend.transform.CpuVertexSkinning;
 import cn.kycraft.lattice.rendering.models.uml.bridge.Bridge;
@@ -120,7 +123,7 @@ public class KsgVertexBuffer implements AutoCloseable, VersionedBackendRenderabl
     private int irisGpuSkinningSourceVaoId = 0;
     private int irisGpuSkinningOutputBufferId = 0;
     private boolean irisGpuSkinningSourceValid = false;
-    private boolean irisGpuSkinningLoggedMissingPositionAttribute = false;
+    private final IrisSkinningAttributes irisAttributes = new IrisSkinningAttributes();
 
     @Getter
     private boolean closed = false;
@@ -135,7 +138,6 @@ public class KsgVertexBuffer implements AutoCloseable, VersionedBackendRenderabl
     private static final int NEW_ENTITY_UV2_OFFSET = getFormatOffset(DefaultVertexFormat.NEW_ENTITY, VertexFormatElement.UV2);
     private static final int NEW_ENTITY_NORMAL_OFFSET = getFormatOffset(DefaultVertexFormat.NEW_ENTITY, VertexFormatElement.NORMAL);
     private static final int RANGE_UPLOAD_MAX_MERGE_GAP_VERTICES = 64;
-    private static final int IRIS_GPU_SKINNING_OUTPUT_STRIDE = 12;
     private static final int IRIS_GPU_SKINNING_TEXTURE_UNIT = GL13.GL_TEXTURE7;
 
     private static final ResourceLocation IRIS_GPU_SKINNING_VERTEX_SHADER_LOCATION =
@@ -1065,7 +1067,6 @@ public class KsgVertexBuffer implements AutoCloseable, VersionedBackendRenderabl
         }
         long drawStart = ModelProfiler.start();
         renderType.setupRenderState();
-        int overriddenPositionLocation = -1;
         try {
             ShaderInstance shader = RenderSystem.getShader();
             Objects.requireNonNull(shader);
@@ -1075,11 +1076,11 @@ public class KsgVertexBuffer implements AutoCloseable, VersionedBackendRenderabl
             shader.setDefaultUniforms(VertexFormat.Mode.QUADS, irisModelViewMatrix, projectionMatrix,
                     Minecraft.getInstance().getWindow());
             shader.apply();
-            overriddenPositionLocation = overrideIrisGpuSkinnedPositionAttribute(shader);
+            irisAttributes.bind(shader.getId(), irisGpuSkinningOutputBufferId);
             irisGpuBuffer.draw();
             shader.clear();
         } finally {
-            restoreIrisStaticAttributes(overriddenPositionLocation);
+            irisAttributes.restore(((AccessorVertexBuffer) irisGpuBuffer).getVertexBufferId(), irisGpuBuffer.getFormat());
             VertexBuffer.unbind();
             BufferUploader.reset();
             renderType.clearRenderState();
@@ -1150,7 +1151,7 @@ public class KsgVertexBuffer implements AutoCloseable, VersionedBackendRenderabl
         if (irisGpuSkinningOutputBufferId == 0) {
             irisGpuSkinningOutputBufferId = GL15.glGenBuffers();
             GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, irisGpuSkinningOutputBufferId);
-            GL15.glBufferData(GL15.GL_ARRAY_BUFFER, (long) numVertices * IRIS_GPU_SKINNING_OUTPUT_STRIDE, GL15.GL_DYNAMIC_DRAW);
+            GL15.glBufferData(GL15.GL_ARRAY_BUFFER, (long) numVertices * TransformFeedbackProgram.STRIDE, GL15.GL_DYNAMIC_DRAW);
             GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, 0);
         }
     }
@@ -1179,7 +1180,7 @@ public class KsgVertexBuffer implements AutoCloseable, VersionedBackendRenderabl
         setupFloatAttribute(0, 3, bufOffsets.get(VertexFormatElement.POSITION));
         setupByteNormalAttribute(5, bufOffsets.get(VertexFormatElement.NORMAL));
         setupFloatAttribute(7, 4, bufOffsets.get(RenderState.TANGENT));
-        setupIntAsFloatAttribute(8, 1, bufOffsets.get(RenderState.BONE_BINDING_TYPE));
+        SkinningAttributes.bindingType(8, vertexSize, bufOffsets.get(RenderState.BONE_BINDING_TYPE));
         setupIntAsFloatAttribute(9, 4, bufOffsets.get(RenderState.BONE_INDICES));
         setupFloatAttribute(10, 4, bufOffsets.get(RenderState.BONE_WEIGHTS));
         setupFloatAttribute(11, 3, bufOffsets.get(RenderState.SDEF_R0));
@@ -1200,46 +1201,6 @@ public class KsgVertexBuffer implements AutoCloseable, VersionedBackendRenderabl
     private void setupIntAsFloatAttribute(int index, int size, int offset) {
         GL20.glEnableVertexAttribArray(index);
         GL20.glVertexAttribPointer(index, size, GL11.GL_INT, false, vertexSize, (long) offset);
-    }
-
-    private int overrideIrisGpuSkinnedPositionAttribute(ShaderInstance shader) {
-        int positionLocation = getFirstAttributeLocation(shader,
-                "iris_Position",
-                "Position",
-                "vaPosition",
-                "a_Position");
-        if (positionLocation < 0) {
-            positionLocation = 0;
-            if (!irisGpuSkinningLoggedMissingPositionAttribute) {
-                irisGpuSkinningLoggedMissingPositionAttribute = true;
-                long attributeStart = ModelProfiler.start();
-                ModelProfiler.record("skinning.gpu.iris.positionAttribute", attributeStart,
-                        "missing=true, fallback=0");
-            }
-        }
-        GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, irisGpuSkinningOutputBufferId);
-        GL20.glEnableVertexAttribArray(positionLocation);
-        GL20.glVertexAttribPointer(positionLocation, 3, GL11.GL_FLOAT, false, IRIS_GPU_SKINNING_OUTPUT_STRIDE, 0L);
-        return positionLocation;
-    }
-
-    private int getFirstAttributeLocation(ShaderInstance shader, String... names) {
-        int programId = shader.getId();
-        for (String name : names) {
-            int location = GL20.glGetAttribLocation(programId, name);
-            if (location >= 0) {
-                return location;
-            }
-        }
-        return -1;
-    }
-
-    private void restoreIrisStaticAttributes(int overriddenPositionLocation) {
-        GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, ((AccessorVertexBuffer) irisGpuBuffer).getVertexBufferId());
-        DefaultVertexFormat.NEW_ENTITY.setupBufferState();
-        if (overriddenPositionLocation > 0) {
-            GL20.glDisableVertexAttribArray(overriddenPositionLocation);
-        }
     }
 
     private String loadSkinningShaderSource() {
@@ -1266,42 +1227,7 @@ public class KsgVertexBuffer implements AutoCloseable, VersionedBackendRenderabl
         if (shaderSource.isBlank()) {
             throw new IllegalStateException("Failed to load Iris GPU skinning shader source from " + IRIS_GPU_SKINNING_VERTEX_SHADER_LOCATION);
         }
-        int vertexShader = compileShader(GL20.GL_VERTEX_SHADER, shaderSource);
-        int program = GL20.glCreateProgram();
-        GL20.glAttachShader(program, vertexShader);
-        GL20.glBindAttribLocation(program, 0, "Position");
-        GL20.glBindAttribLocation(program, 5, "Normal");
-        GL20.glBindAttribLocation(program, 7, "Tangent");
-        GL20.glBindAttribLocation(program, 8, "BoneBindingType");
-        GL20.glBindAttribLocation(program, 9, "BoneIndices");
-        GL20.glBindAttribLocation(program, 10, "BoneWeights");
-        GL20.glBindAttribLocation(program, 11, "sdefR0");
-        GL20.glBindAttribLocation(program, 12, "sdefR1");
-        GL20.glBindAttribLocation(program, 13, "sdefC");
-        GL30.glTransformFeedbackVaryings(program, new CharSequence[]{"tf_Position"}, GL30.GL_INTERLEAVED_ATTRIBS);
-        GL20.glLinkProgram(program);
-        int linked = GL20.glGetProgrami(program, GL20.GL_LINK_STATUS);
-        GL20.glDetachShader(program, vertexShader);
-        GL20.glDeleteShader(vertexShader);
-        if (linked == GL11.GL_FALSE) {
-            String log = GL20.glGetProgramInfoLog(program);
-            GL20.glDeleteProgram(program);
-            throw new IllegalStateException("Failed to link Iris GPU skinning program: " + log);
-        }
-        return program;
-    }
-
-    private static int compileShader(int type, String source) {
-        int shader = GL20.glCreateShader(type);
-        GL20.glShaderSource(shader, source);
-        GL20.glCompileShader(shader);
-        int compiled = GL20.glGetShaderi(shader, GL20.GL_COMPILE_STATUS);
-        if (compiled == GL11.GL_FALSE) {
-            String log = GL20.glGetShaderInfoLog(shader);
-            GL20.glDeleteShader(shader);
-            throw new IllegalStateException("Failed to compile Iris GPU skinning shader: " + log);
-        }
-        return shader;
+        return TransformFeedbackProgram.linkSkinning(shaderSource);
     }
 
     private void uploadIrisGpuBuffer(BufferBuilder builder, int vertexSize, float brightness, int packedLight, int packedOverlay, boolean readAlpha) {

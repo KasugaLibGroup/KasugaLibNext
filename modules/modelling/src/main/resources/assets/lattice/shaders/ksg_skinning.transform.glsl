@@ -21,6 +21,8 @@ uniform samplerBuffer ksg_BoneTransforms;
 #endif
 
 out vec3 tf_Position;
+out vec3 tf_Normal;
+out vec4 tf_Tangent;
 
 mat4 ksg_readBoneTransform(int boneIndex, int offset) {
     int base = (boneIndex + KSG_BONE_INDEX_OFFSET) * 9 + offset;
@@ -250,5 +252,7 @@ void main() {
     vec4 skinnedTangent = Tangent;
     ksg_applyGpuSkinning(skinnedPosition, skinnedNormal, skinnedTangent);
     tf_Position = skinnedPosition;
+    tf_Normal = skinnedNormal;
+    tf_Tangent = skinnedTangent;
     gl_Position = vec4(0.0);
 }

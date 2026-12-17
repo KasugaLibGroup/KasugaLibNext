@@ -3,14 +3,11 @@ package cn.kycraft.lattice.rendering.models.mc.backend.context;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferUploader;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexBuffer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import cn.kycraft.lattice.mixins.client.AccessorVertexBuffer;
 import cn.kycraft.lattice.rendering.models.mc.backend.transform.BoneTransformTBO;
 import cn.kycraft.lattice.rendering.models.mc.backend.transform.TransformFeedbackProgram;
-import cn.kycraft.lattice.rendering.models.mc.compat.iris.IrisCompat;
-import cn.kycraft.lattice.rendering.models.uml.util.ModelProfiler;
 import lombok.Getter;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.RenderType;
@@ -20,7 +17,6 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.*;
 
-import java.nio.ByteBuffer;
 import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -42,8 +38,7 @@ public class IrisGpuSkinningContext implements GLContext {
     @Getter
     private final TransformFeedbackProgram program;
 
-    @Getter
-    private int overriddenPositionLocation;
+    private final IrisSkinningAttributes attributes = new IrisSkinningAttributes();
 
     @Getter
     private final VertexFormat format;
@@ -55,7 +50,6 @@ public class IrisGpuSkinningContext implements GLContext {
                                   TransformFeedbackProgram program) {
         this.boneTransformTBO = boneTransformTBO;
         this.bufferSupplier = bufferSupplier;
-        this.overriddenPositionLocation = 0;
         this.beforeShaderApply = beforeShaderApply;
         this.program = program;
         this.format = format;
@@ -79,7 +73,7 @@ public class IrisGpuSkinningContext implements GLContext {
         ShaderInstance currentShader = RenderSystem.getShader();
         setupShaderState(currentShader, mode, beforeShaderApply, modelViewMatrix, projectionMatrix,
                 Minecraft.getInstance().getWindow());
-        overriddenPositionLocation = overrideIrisGpuSkinnedPositionAttribute(currentShader);
+        attributes.bind(currentShader.getId(), program.getOutputBufferId());
         return () -> currentShader;
     }
 
@@ -136,8 +130,10 @@ public class IrisGpuSkinningContext implements GLContext {
     @Override
     public void exit(ShaderInstance shader, RenderType renderType) {
         try {
-            Objects.requireNonNull(currentBuffer, "VertexBuffer not bind.");
-            restoreIrisStaticAttributes(this.overriddenPositionLocation);
+            if (currentBuffer != null) {
+                attributes.restore(((AccessorVertexBuffer) currentBuffer).getVertexBufferId(), format);
+                currentBuffer = null;
+            }
             VertexBuffer.unbind();
             BufferUploader.reset();
             renderType.clearRenderState();
@@ -146,38 +142,8 @@ public class IrisGpuSkinningContext implements GLContext {
         }
     }
 
-    protected int overrideIrisGpuSkinnedPositionAttribute(ShaderInstance shader) {
-        int positionLocation = getFirstAttributeLocation(shader,
-                "iris_Position",
-                "Position",
-                "vaPosition",
-                "a_Position");
-        if (positionLocation < 0) {
-            positionLocation = 0;
-        }
-        GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, program.getOutputBufferId());
-        GL20.glEnableVertexAttribArray(positionLocation);
-        GL20.glVertexAttribPointer(positionLocation, 3, GL11.GL_FLOAT, false, TransformFeedbackProgram.STRIDE, 0L);
-        return positionLocation;
-    }
-
-    protected int getFirstAttributeLocation(ShaderInstance shader, String... names) {
-        int programId = shader.getId();
-        for (String name : names) {
-            int location = GL20.glGetAttribLocation(programId, name);
-            if (location >= 0) {
-                return location;
-            }
-        }
-        return -1;
-    }
-
-    protected void restoreIrisStaticAttributes(int overriddenPositionLocation) {
-        GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, ((AccessorVertexBuffer)currentBuffer).getVertexBufferId());
-        format.setupBufferState();
-        if (overriddenPositionLocation > 0) {
-            GL20.glDisableVertexAttribArray(overriddenPositionLocation);
-        }
+    public int getOverriddenPositionLocation() {
+        return attributes.position();
     }
 
     @Override
