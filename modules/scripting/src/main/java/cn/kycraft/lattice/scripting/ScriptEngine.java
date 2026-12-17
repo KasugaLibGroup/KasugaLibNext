@@ -11,6 +11,14 @@ import cn.kycraft.lattice.scripting.value.ScriptValue;
 import java.io.InputStream;
 import java.util.Map;
 
+/**
+ * Engine abstraction used by script packages and the game scripting layer.
+ *
+ * <p>An engine instance is confined to one {@link cn.kycraft.lattice.scripting.discovery.ScriptThread}
+ * and is closed with that thread. Hosts load packages through module handles, execute entry
+ * scripts and dispatch ticks; backend-specific features are exposed through
+ * {@link EngineFeature} without leaking engine types into package discovery.</p>
+ */
 public interface ScriptEngine {
     default void usePackageRegistry(cn.kycraft.lattice.scripting.module.PackageRegistry packages) {
         throw new UnsupportedOperationException("Engine does not support isolated package scopes");
@@ -18,17 +26,23 @@ public interface ScriptEngine {
     default cn.kycraft.lattice.scripting.resource.ScriptSafetyCapabilities safetyCapabilities() {
         return cn.kycraft.lattice.scripting.resource.ScriptSafetyCapabilities.UNVERIFIED;
     }
+    /** Initializes the engine for a console surface. */
     void init(ScriptConsole console) throws ScriptException;
 
+    /** Installs backend feature implementations such as module resolution or host bindings. */
     void setFeatures(Map<EngineFeatureType<?>, EngineFeature> features);
 
+    /** Returns a feature implementation, or {@code null} when unsupported. */
     @Nullable
     <F extends EngineFeature> F getFeature(EngineFeatureType<F> type);
 
+    /** Converts a Java value into the engine's value wrapper. */
     ScriptValue createValue(Object object) throws ScriptException;
 
+    /** Returns the engine type descriptor. */
     ScriptEngineType<?> getType();
 
+    /** Loads a resolved script module and returns a handle that can be retained by hosts. */
     ScriptModuleHandle loadModule(ResolvedScript script) throws ScriptException;
 
     @Nullable
@@ -39,6 +53,7 @@ public interface ScriptEngine {
         return getLoadedModule(script.filePath());
     }
 
+    /** Executes an entry script by name. */
     void executeEntry(String entryName, InputStream source) throws ScriptException;
 
     /**
@@ -51,8 +66,10 @@ public interface ScriptEngine {
         executeEntry(entryName, source);
     }
 
+    /** Advances timers and queued engine work by one script-thread tick. */
     void tick();
 
+    /** Disposes native resources. Called only on the owning script thread. */
     void close();
 
     default void registerGlobal(String name, Object api) {}

@@ -14,7 +14,12 @@ import java.math.BigDecimal;
 
 /** Shared field naming for resource/configuration DTOs. Format-specific conversions stay with the format. */
 public final class GsonBindings {
+    /** Convention-driven Gson instance using snake_case field names. */
     public static final Gson GSON = builder().create();
+    /**
+     * Strict Gson instance that rejects string/boolean/integer type coercion and fractional
+     * values where an exact integer is required.
+     */
     public static final Gson STRICT = builder()
             .registerTypeAdapter(String.class, new StringAdapter())
             .registerTypeAdapter(boolean.class, new BooleanAdapter())
@@ -25,6 +30,7 @@ public final class GsonBindings {
 
     private GsonBindings() {}
 
+    /** Starts a builder with Lattice's snake_case naming policy and {@link JsonFieldPolicy}. */
     public static GsonBuilder builder() {
         return new GsonBuilder().setFieldNamingPolicy(FieldNamingPolicy.LOWER_CASE_WITH_UNDERSCORES)
                 .registerTypeAdapterFactory(new JsonFieldPolicy());

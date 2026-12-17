@@ -1,7 +1,7 @@
 # How the UML render framework and resource ownership work
 
 For the public interfaces, generics, lifecycle contracts, and buffer integration see the
-[API reference](../reference/uml-render-framework.md).
+[Javadoc](https://lib.kycraft.cn/en/docs/reference/README).
 
 ## Layer responsibilities
 

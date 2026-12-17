@@ -1,7 +1,7 @@
 # 离屏输出与多机位渲染
 
 本页维护接口、启动和操作参考；隔离、数据流与同步原理见 [原理文档](../explanation/offline-rendering-and-multi-cam.md)。
-Player、Free、Fixed 分类与创建入口见 [相机 API](../reference/cameras.md)。下文独立世界机位的配置适用于 Free/Fixed；
+Player、Free、Fixed 分类与创建入口见 [相机 API](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.rendering.output.mc.MinecraftCameras)。下文独立世界机位的配置适用于 Free/Fixed；
 Player 共享原生最终主画面和玩家当前配置。
 下文性能和客户端验收段落保留当时的历史记录，不表示此次文档迁移重新进行了对应测试。
 
@@ -63,25 +63,27 @@ DEBUG 预览为世界画面，不含第一人称手部或 HUD。打开菜单/背
 结束后恢复原设置；普通 API 调用方可自行设置 `mc.options.pauseOnLostFocus`。
 
 ```java
+import cn.kycraft.lattice.rendering.output.WorldCameraView;
 import cn.kycraft.lattice.rendering.output.gl.FramePreviewWindow;
+import cn.kycraft.lattice.rendering.output.mc.MinecraftFrameOutputs;
 import cn.kycraft.lattice.rendering.output.mc.MinecraftFrameWindows;
+import cn.kycraft.lattice.rendering.output.mc.MinecraftFrameWindows.WindowCamera;
+import cn.kycraft.lattice.rendering.output.mc.MinecraftFrameWindows.WindowOutput;
 
-// 同时拥有相机和窗口：关闭任一该机位的原生窗口会释放这个 camera。
-var windowCamera = MinecraftFrameWindows.createCamera("monitor:wide", () ->
-        new WorldCameraView(100, 80, 100, 0, 20, 0, 70, 640, 360), settings,
+WindowCamera camera = MinecraftFrameWindows.createCamera(
+        "monitor:wide", () -> new WorldCameraView(100, 80, 100, 0, 20, 0, 70, 640, 360), settings,
         new FramePreviewWindow.Options("Wide camera", 640, 360));
-windowCamera.pause();
-windowCamera.resume();
-windowCamera.resize(1280, 720);
-windowCamera.close();
+camera.pause();
+camera.resume();
+camera.resize(1280, 720);
+camera.close();
 
-// 只拥有窗口和订阅：关闭这个窗口不会关闭现有相机。
-var mirror = MinecraftFrameWindows.open("capture:wide",
+WindowOutput mirror = MinecraftFrameWindows.open("capture:wide",
         new FramePreviewWindow.Options("Existing camera", 640, 360));
-var mainMonitor = MinecraftFrameWindows.open(MinecraftFrameOutputs.MAIN_VIEW,
+WindowOutput main = MinecraftFrameWindows.open(MinecraftFrameOutputs.MAIN_VIEW,
         new FramePreviewWindow.Options("Final MC + GUI", 640, 360));
 mirror.close();
-mainMonitor.close();
+main.close();
 ```
 
 所有操作在 MC 渲染线程调用。相机尺寸随窗口 framebuffer/DPI 改变；最小化时
@@ -339,4 +341,4 @@ classpath，VM 内未重新构建整个 Gradle 项目。此项证明无显示服
 
 
 
-> 本文是离屏与多机位主题的实操篇。输出与相机的契约见 [多机位输出契约](../reference/multi-camera-output.md)，原理见 [离屏输出与多机位原理](../explanation/offline-rendering-and-multi-cam.md)。
+> 本文是离屏与多机位主题的实操篇。输出与相机的契约见 [多机位输出契约](https://lib.kycraft.cn/docs/reference/README)，原理见 [离屏输出与多机位原理](../explanation/offline-rendering-and-multi-cam.md)。

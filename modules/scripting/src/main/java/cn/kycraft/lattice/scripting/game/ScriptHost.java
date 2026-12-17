@@ -26,6 +26,7 @@ import java.nio.file.StandardCopyOption;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+/** Exposes host metadata, configuration, and package-scoped host services to scripts. */
 public final class ScriptHost implements ReusableScriptHandle {
     private static final int CONFIG_BYTES = 65_536;
     private static final Object CONFIG_WRITE_LOCK = new Object();

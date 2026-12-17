@@ -1,6 +1,6 @@
 # 原生物理与姿态管线原理
 
-通用刚体、场景、控制器、tick loop 和 Minecraft 接入见 [API reference](../reference/physics.md)。
+通用刚体、场景、控制器、tick loop 和 Minecraft 接入见 [Javadoc](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.rendering.models.uml.dynamic.physics.core.RigidBodyWorld)。
 
 ## 数据流与求值所有权
 

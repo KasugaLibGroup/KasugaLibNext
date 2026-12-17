@@ -1,6 +1,6 @@
 # How final frame output works
 
-For registration, consumers, lifecycle, and readback see the [API reference](../reference/frame-output.md).
+For registration, consumers, lifecycle, and readback see the [Javadoc](https://lib.kycraft.cn/en/docs/reference/README?type=cn.kycraft.lattice.rendering.output.mc.MinecraftFrameOutputs).
 
 ## Capture point
 

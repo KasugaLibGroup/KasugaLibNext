@@ -12,6 +12,12 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import org.slf4j.Logger;
 
+/**
+ * Client-only Micronaut context bean.
+ *
+ * <p>It is loaded only in the physical client through {@link BeanOnlyIn.Client} and registers
+ * client-side entries from {@link LatticeApplication#REGISTRY}.</p>
+ */
 @Context
 @BeanOnlyIn.Client
 public class LatticeClientApplication {
@@ -23,6 +29,8 @@ public class LatticeClientApplication {
 
     @Inject() @Named("modEventBus")
     IEventBus modEventBus;
+
+    /** Registers client-side extensions and screens on the mod event bus. */
     @PostConstruct
     public void init() {
         // Initialize the application

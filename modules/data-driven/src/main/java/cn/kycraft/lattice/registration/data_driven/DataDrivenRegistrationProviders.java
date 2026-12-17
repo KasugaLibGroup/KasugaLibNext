@@ -7,10 +7,22 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Process-wide installation point for host registration providers.
+ *
+ * <p>Install each host's provider before its registration callback runs. A host can have only one
+ * active provider at a time; closing the returned attachment removes that exact installation.</p>
  */
 public final class DataDrivenRegistrationProviders {
     private static final Map<String, Attachment> PROVIDERS = new ConcurrentHashMap<>();
 
+    /**
+     * Installs a provider for one host mod.
+     *
+     * @param hostModId id of the host mod
+     * @param provider provider that builds the host's registration root
+     * @return an attachment that removes this installation when closed
+     * @throws IllegalArgumentException if {@code hostModId} is null or blank
+     * @throws IllegalStateException if the host already has an active provider
+     */
     public static Attachment install(String hostModId, DataDrivenRegistrationProvider provider) {
         String id = requireHostId(hostModId);
         Objects.requireNonNull(provider, "provider");
@@ -22,6 +34,13 @@ public final class DataDrivenRegistrationProviders {
         return attachment;
     }
 
+    /**
+     * Looks up the provider currently installed for a host mod.
+     *
+     * @param hostModId id of the host mod
+     * @return the provider, or an empty optional when the host has no installation
+     * @throws IllegalArgumentException if {@code hostModId} is null or blank
+     */
     public static Optional<DataDrivenRegistrationProvider> find(String hostModId) {
         String id = requireHostId(hostModId);
         Attachment attachment = PROVIDERS.get(id);
@@ -38,6 +57,10 @@ public final class DataDrivenRegistrationProviders {
     private DataDrivenRegistrationProviders() {
     }
 
+    /**
+     * Handle for one provider installation. Closing it is idempotent and cannot remove a later
+     * installation for the same host.
+     */
     public static final class Attachment implements AutoCloseable {
         private final String hostModId;
         private final DataDrivenRegistrationProvider provider;

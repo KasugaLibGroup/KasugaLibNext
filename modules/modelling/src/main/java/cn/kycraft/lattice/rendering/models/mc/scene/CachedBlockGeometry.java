@@ -14,6 +14,10 @@ import java.util.List;
 /** Source-local static native geometry. Texture animation and all view/entity transforms remain live. */
 public final class CachedBlockGeometry implements AutoCloseable {
     public interface Sink extends MultiBufferSource {
+        /** Depth captures can use the original unsorted vertices for every layer. */
+        default boolean needsTranslucentSort() { return true; }
+        /** Optional second consumer for retaining a world draw for a later pass. */
+        default Sink capture() { return null; }
         void drawCached(Layer layer, MinecraftModelSource.Context context);
     }
     private final List<Layer> layers;
@@ -33,9 +37,11 @@ public final class CachedBlockGeometry implements AutoCloseable {
         finally { collectors.values().forEach(collector -> collector.storage.close()); }
     }
     public void render(MinecraftModelSource.Context context) {
-        var sink = (Sink) context.buffers();
-        for (var layer : layers) {
-            if (layer.translucent != null) layer.replayTranslucent(context);
+        Sink sink = (Sink) context.buffers();
+        Sink capture = sink.capture();
+        for (Layer layer : layers) {
+            if (capture != null) capture.drawCached(layer, context);
+            if (layer.translucent != null && sink.needsTranslucentSort()) layer.replayTranslucent(context);
             else sink.drawCached(layer, context);
         }
     }
@@ -55,7 +61,7 @@ public final class CachedBlockGeometry implements AutoCloseable {
         private final MeshData.SortState sorting;
         private Matrix4f sortedView;
         private java.nio.ByteBuffer translucent;
-        private int vertexCount;
+        private MeshData.DrawState drawState;
         private boolean closed;
         private Layer(RenderType type, MeshData mesh) {
             this.type = type;
@@ -63,7 +69,7 @@ public final class CachedBlockGeometry implements AutoCloseable {
             boolean transferred = false;
             try {
                 if (type.sortOnUpload() && type.format().equals(DefaultVertexFormat.BLOCK)) {
-                    vertexCount = mesh.drawState().vertexCount();
+                    drawState = mesh.drawState();
                     var bytes = new byte[mesh.vertexBuffer().remaining()]; mesh.vertexBuffer().get(bytes);
                     translucent = java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.nativeOrder());
                     sorting = null; transferred=true; mesh.close(); return;
@@ -84,7 +90,7 @@ public final class CachedBlockGeometry implements AutoCloseable {
             int position = format.getOffset(VertexFormatElement.POSITION), color = format.getOffset(VertexFormatElement.COLOR);
             int uv = format.getOffset(VertexFormatElement.UV0), light = format.getOffset(VertexFormatElement.UV2);
             int normal = format.getOffset(VertexFormatElement.NORMAL);
-            for (int i=0;i<vertexCount;i++) {
+            for (int i=0;i<drawState.vertexCount();i++) {
                 int base=i*stride;
                 target.addVertex(pose,translucent.getFloat(base+position),translucent.getFloat(base+position+4),translucent.getFloat(base+position+8))
                         .setColor(translucent.get(base+color)&255,translucent.get(base+color+1)&255,translucent.get(base+color+2)&255,translucent.get(base+color+3)&255)
@@ -93,8 +99,28 @@ public final class CachedBlockGeometry implements AutoCloseable {
                         .setNormal(pose,translucent.get(base+normal)/127f,translucent.get(base+normal+1)/127f,translucent.get(base+normal+2)/127f);
             }
         }
+        // Only depth captures need an unsorted VBO for the normally CPU-sorted glass layer.
+        private void uploadUnsorted() {
+            try (ByteBufferBuilder storage = new ByteBufferBuilder(translucent.remaining())) {
+                long address = storage.reserve(translucent.remaining());
+                org.lwjgl.system.MemoryUtil.memByteBuffer(address, translucent.remaining()).put(translucent.duplicate());
+                VertexBuffer buffer = new VertexBuffer(VertexBuffer.Usage.STATIC);
+                try {
+                    buffer.bind();
+                    buffer.upload(new MeshData(java.util.Objects.requireNonNull(storage.build()), drawState));
+                    gpu = buffer;
+                } finally {
+                    VertexBuffer.unbind();
+                    if (gpu == null) buffer.close();
+                }
+            }
+        }
+        /** A scene can retire a layer between its normal draw and a shadow replay. */
+        public boolean isClosed() { return closed; }
+
         public void draw(Matrix4f modelView, Matrix4f projection) {
             if (closed) throw new IllegalStateException("Cached native geometry is closed");
+            if (gpu == null) uploadUnsorted();
             gpu.bind();
             try {
                 if (sorting != null && (sortedView == null || !sortedView.equals(modelView))) {

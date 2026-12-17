@@ -13,13 +13,17 @@ public final class ModelPosing implements RebindablePoseDriver {
     private ModelInstance instance;
     private final AnimationPlayer<AnimationLibrary.Clip<?>> player;
 
+    /** Creates a posing controller bound to {@code instance}. */
     public ModelPosing(ModelInstance instance) {
         this.instance = Objects.requireNonNull(instance, "instance");
         player = new AnimationPlayer<>(instance);
     }
 
+    /** Returns whether the model contains a clip with the given name. */
     public boolean hasClip(String name) { return instance.getModel().getAnimations().contains(name); }
+    /** Returns the owning model instance. */
     public ModelInstance model() { return instance; }
+    /** Returns the currently playing clip name, or {@code null}. */
     public String currentClip() {
         var clip = player.currentData();
         return clip == null ? null : clip.name();
@@ -34,6 +38,7 @@ public final class ModelPosing implements RebindablePoseDriver {
         return true;
     }
 
+    /** Plays a named clip driven by an external shared {@link AnimationTimeline}. */
     public boolean follow(String name, AnimationTimeline timeline) {
         var clip = instance.getModel().getAnimations().get(name);
         if (clip == null) return false;
@@ -42,6 +47,7 @@ public final class ModelPosing implements RebindablePoseDriver {
         return true;
     }
 
+    /** Applies a static pose immediately. */
     public void pose(Pose pose) {
         player.play(AnimationLibrary.SAMPLER, AnimationLibrary.pose(pose), false);
         installDriver();
@@ -49,12 +55,19 @@ public final class ModelPosing implements RebindablePoseDriver {
 
     /** Neutralize this driver's bone/morph/IK channels on the next render sample. */
     public void stop() { pose(Pose.empty()); }
+    /** Pauses playback without changing the current sample. */
     public void pause() { player.pause(); }
+    /** Resumes playback. */
     public void resume() { player.resume(); }
+    /** Moves playback to {@code seconds}. */
     public void seek(float seconds) { player.seek(seconds); }
+    /** Sets the playback speed multiplier. */
     public void setSpeed(float speed) { player.setSpeed(speed); }
+    /** Returns whether playback is advancing. */
     public boolean isPlaying() { return player.isPlaying(); }
+    /** Returns the current clip time in seconds. */
     public float currentTime() { return player.currentTime(); }
+    /** Returns the timeline used for playback. */
     public AnimationTimeline timeline() { return player.timeline(); }
     @Override public void tick(float dt) { player.tick(dt); }
     @Override public void sample(float partialTick) { player.sample(partialTick); }

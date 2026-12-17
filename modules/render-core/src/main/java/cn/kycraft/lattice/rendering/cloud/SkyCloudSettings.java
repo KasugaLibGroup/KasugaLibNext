@@ -3,11 +3,29 @@ package cn.kycraft.lattice.rendering.cloud;
 import java.util.Objects;
 import java.util.List;
 
-/** World units and absolute layer altitudes. The nine-argument constructor derives three layers;
- * maxHeight also controls embedded cumulonimbus growth. */
+/**
+ * World units and absolute layer altitudes for a sky cloud field.
+ *
+ * <p>The nine-argument constructor derives three layers; {@code maxHeight} also controls
+ * embedded cumulonimbus growth. Settings are immutable; use the {@code with*} methods to
+ * derive variants.</p>
+ *
+ * @param seed deterministic weather seed
+ * @param cellSize cloud cell size in blocks
+ * @param baseHeight base layer altitude in blocks
+ * @param maxHeight vertical growth budget in blocks
+ * @param coverage global cloud coverage in [0, 1]
+ * @param distance render distance in blocks
+ * @param windX wind velocity along X
+ * @param windZ wind velocity along Z
+ * @param quality quality preset
+ * @param layers one to four explicit cloud layers
+ * @param rendering optical and sampling settings
+ */
 public record SkyCloudSettings(int seed, float cellSize, float baseHeight, float maxHeight,
                                float coverage, float distance, float windX, float windZ, Quality quality,
                                List<SkyCloudLayer> layers, SkyCloudRendering rendering) {
+    /** Default balanced cloud field. */
     public static final SkyCloudSettings DEFAULT = new SkyCloudSettings(124, 2400, 900, 3000,
             .60f, 30000, 8, 3, Quality.BALANCED);
     public static final SkyCloudSettings SCATTERED = DEFAULT.withCoverage(.38f);
@@ -57,6 +75,7 @@ public record SkyCloudSettings(int seed, float cellSize, float baseHeight, float
     public SkyCloudSettings withWind(float x, float z) {
         return new SkyCloudSettings(seed, cellSize, baseHeight, maxHeight, coverage, distance, x, z, quality, layers, rendering);
     }
+    /** Sampling presets trading resolution and step cost for visual fidelity. */
     public enum Quality {
         FAST(3, 112, 2), BALANCED(2, 160, 4), HIGH(1, 256, 6);
         public final int resolutionDivisor, sampleBudget, lightSteps;

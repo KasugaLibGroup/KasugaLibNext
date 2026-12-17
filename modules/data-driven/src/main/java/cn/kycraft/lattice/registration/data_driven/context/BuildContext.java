@@ -10,6 +10,15 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
 
+/**
+ * Mutable build-time context shared by {@link cn.kycraft.lattice.registration.data_driven.TypeHandler}s
+ * during one registration or reload pass.
+ *
+ * <p>The context exposes the host mod id, the root registration group, strict-mode state and
+ * immutable precompiled artifacts. While a handler applies a definition,
+ * {@link #getCurrentDefinition()}, source provenance and JSON pointer are available for
+ * diagnostics; {@link #withCurrentDefinition} scopes and restores that state safely.</p>
+ */
 public class BuildContext {
 
     private final String modId;
@@ -45,20 +54,32 @@ public class BuildContext {
      */
     public String getModId() { return modId; }
 
+    /** Returns the mod id hosting this build, which may differ from a content source owner. */
     public String getHostModId() { return modId; }
 
+    /** Returns the root group receiving registrations created by handlers. */
     public JsonRegistryGroup getRootGroup() { return rootGroup; }
 
+    /** Returns whether strict preflight and validation are enabled. */
     public boolean isStrict() { return strict; }
 
+    /** Returns the immutable artifacts compiled for this pass. */
     public PreparedArtifacts artifacts() {
         return artifacts;
     }
 
+    /**
+     * Returns one compiled artifact by type.
+     *
+     * @param type the artifact class
+     * @param <T> the artifact type
+     * @throws IllegalArgumentException if the artifact is absent
+     */
     public <T> T artifact(Class<T> type) {
         return artifacts.get(type);
     }
 
+    /** Returns the definition currently being applied, if any. */
     public Optional<LocatedDefinition<?>> getCurrentDefinition() {
         return Optional.ofNullable(currentDefinition);
     }

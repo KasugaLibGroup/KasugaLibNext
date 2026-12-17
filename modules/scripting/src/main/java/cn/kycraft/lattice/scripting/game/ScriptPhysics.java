@@ -10,6 +10,7 @@ import cn.kycraft.lattice.scripting.value.ScriptValue;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.Level;
 
+/** Provides script access to physics worlds, rigid bodies, and constraints. */
 public final class ScriptPhysics implements ReusableScriptHandle {
     private final ScriptGame game;
 

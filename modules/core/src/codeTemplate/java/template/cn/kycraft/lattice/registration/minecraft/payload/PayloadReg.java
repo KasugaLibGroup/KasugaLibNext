@@ -21,6 +21,17 @@ import org.slf4j.Logger;
 
 import java.util.function.Supplier;
 
+/**
+ * Declarative registration for a {@link CustomPacketPayload}.
+ *
+ * <p>The payload is registered during {@link RegistrationStage#PAYLOAD_REGISTRATION}, honoring
+ * the configured {@link PayloadStage} and protocol version. Client handlers are stored behind
+ * a supplier and are not evaluated on a dedicated server, so client-only classes never load
+ * server-side. The resolved id must inherit a non-{@code minecraft} namespace from its parent
+ * registry; forgetting {@code setParent} fails fast instead of occupying the vanilla namespace.</p>
+ *
+ * @param <T> the payload type
+ */
 @CodeTemplate(generator = "Reg")
 @RegGenerator(
         modifiers = {
@@ -44,10 +55,12 @@ public class PayloadReg<T extends CustomPacketPayload> extends Reg<PayloadReg<T>
     private Supplier<IPayloadHandler<T>> serverHandlerSupplier;
     private Supplier<IPayloadHandler<T>> clientHandlerSupplier;
 
+    /** Creates a payload registration from a concrete codec. */
     public PayloadReg(String name, StreamCodec<FriendlyByteBuf, T> codec) {
         this(name, ()->codec);
     }
 
+    /** Creates a payload registration from a lazily resolved codec. */
     public PayloadReg(String name, Supplier<StreamCodec<FriendlyByteBuf, T>> codec) {
         this.name = name;
         this.codec = codec;
@@ -114,17 +127,36 @@ public class PayloadReg<T extends CustomPacketPayload> extends Reg<PayloadReg<T>
         }
     }
 
+    /**
+     * Installs the server-side handler supplier.
+     *
+     * @param handler lazy handler factory
+     * @return this registration for chaining
+     */
     public PayloadReg<T> server(Supplier<IPayloadHandler<T>> handler) {
         this.serverHandlerSupplier = handler;
         return this;
     }
 
+    /**
+     * Installs the client-side handler supplier.
+     *
+     * <p>On a dedicated server the supplier is replaced by a no-op without being evaluated.</p>
+     *
+     * @param handler lazy handler factory
+     * @return this registration for chaining
+     */
     public PayloadReg<T> client(Supplier<IPayloadHandler<T>> handler) {
         this.clientHandlerSupplier = handler;
         return this;
     }
 
     @Override
+    /**
+     * Returns the registered payload type.
+     *
+     * @throws IllegalStateException if registration has not run yet
+     */
     public CustomPacketPayload.Type<T> getEntry() {
         return entry;
     }

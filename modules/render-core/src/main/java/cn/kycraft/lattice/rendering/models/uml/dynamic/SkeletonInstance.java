@@ -44,13 +44,35 @@ import org.joml.Vector3f;
 import java.util.*;
 import java.util.function.Consumer;
 
+/**
+ * Mutable pose state for one {@link ModelInstance}.
+ *
+ * <p>Holds local, evaluated and absolute bone transforms, IK targets, per-bone visibility and the
+ * optional physics adapter. Bone evaluation propagates parent-first transforms and supports
+ * floating-origin world coordinates so short bones stay precise far from the world origin.</p>
+ */
 @Getter
 public class SkeletonInstance implements AutoCloseable {
 
     /** Motion policy of this skeleton; joint constraints remain active in both physical states. */
-    public enum MotionState { ANIMATED, RELAXED, DRIVEN }
+    public enum MotionState {
+        /** Pose follows animation/IK inputs. */
+        ANIMATED,
+        /** Pose relaxes through dynamic physics. */
+        RELAXED,
+        /** Pose tracks an explicit bounded drive target. */
+        DRIVEN
+    }
 
-    /** Bounded pose tracking. A zero weight leaves a constrained, freely relaxing skeleton. */
+    /**
+     * Bounded pose tracking. A zero weight leaves a constrained, freely relaxing skeleton.
+     *
+     * @param frequencyHz drive frequency in hertz
+     * @param dampingRatio damping ratio
+     * @param maximumForce maximum linear force
+     * @param maximumTorque maximum angular torque
+     * @param weight blend weight in [0, 1]; zero leaves the skeleton freely relaxing
+     */
     public record PoseDrive(float frequencyHz, float dampingRatio, float maximumForce,
                             float maximumTorque, float weight) {
         public PoseDrive {
@@ -203,22 +225,43 @@ public class SkeletonInstance implements AutoCloseable {
     @Nullable
     public SkeletonRagdoll getRelaxation() { return relaxation; }
 
+    /** Returns the current motion policy. */
     public MotionState getMotionState() {
         if (relaxation == null || !relaxation.enabled()) return MotionState.ANIMATED;
         return poseDrive != null && poseDrive.weight() > 0f ? MotionState.DRIVEN : MotionState.RELAXED;
     }
 
-    /** Releases animation tracking while preserving native joint, contact and bone constraints. */
+    /**
+     * Releases animation tracking and starts standalone physics relaxation with the default profile.
+     * Native joint, contact, and bone constraints remain active.
+     *
+     * @return the active ragdoll, or {@code null} when the physics backend is unavailable
+     */
     @Nullable
     public SkeletonRagdoll relax() {
         return activateRelaxation(relaxation == null ? null : relaxation.physicsScene(), null, false);
     }
 
+    /**
+     * Starts standalone physics relaxation with an explicit profile.
+     *
+     * @param profile physics profile to apply
+     * @return the active ragdoll, or {@code null} when the physics backend is unavailable
+     */
     @Nullable
     public SkeletonRagdoll relax(@Nullable SkeletonRagdoll.Profile profile) {
         return activateRelaxation(relaxation == null ? null : relaxation.physicsScene(), profile, true);
     }
 
+    /**
+     * Joins a shared physics scene and returns the ragdoll adapter owned by this skeleton.
+     *
+     * @param scene open shared physics scene
+     * @param profile physics profile to apply
+     * @return the active ragdoll, or {@code null} when the physics backend is unavailable
+     * @throws NullPointerException if {@code scene} is null
+     * @throws IllegalStateException if {@code scene} is closed
+     */
     @Nullable
     public SkeletonRagdoll relax(ModelPhysicsScene scene, @Nullable SkeletonRagdoll.Profile profile) {
         Objects.requireNonNull(scene, "scene");
@@ -246,7 +289,13 @@ public class SkeletonInstance implements AutoCloseable {
         return relaxation;
     }
 
-    /** Applies bounded animation tracking to the existing relaxation, retaining its profile and scene. */
+    /**
+     * Drives the relaxed skeleton toward its animated pose using bounded forces. The current
+     * ragdoll profile and physics scene are retained.
+     *
+     * @param drive bounded pose-drive settings
+     * @return the active ragdoll, or {@code null} when the physics backend is unavailable
+     */
     @Nullable
     public SkeletonRagdoll drivePose(PoseDrive drive) {
         Objects.requireNonNull(drive, "drive");
@@ -257,6 +306,7 @@ public class SkeletonInstance implements AutoCloseable {
         return relaxation;
     }
 
+    /** Returns to animated mode, stopping physics writeback. */
     public void resumeAnimation() {
         modelInstance.invalidatePreparedFrame();
         poseDrive = null;
@@ -477,14 +527,15 @@ public class SkeletonInstance implements AutoCloseable {
         return true;
     }
 
+    /** Replaces the skeleton root transform. */
     public void transformRoot(@NonNull Transform transform) {
         this.transform = transform;
         requestFullUpdate();
     }
 
     /**
-     * Moves the current float root translation into a double world anchor and
-     * immediately rebuilds the hierarchy around the local origin.
+     * Enables floating-origin precision at the current world position by moving the float root
+     * translation into a double-precision anchor and rebuilding the hierarchy around the origin.
      */
     public void enableFloatingOrigin() {
         if (floatingOriginEnabled) return;
@@ -497,8 +548,12 @@ public class SkeletonInstance implements AutoCloseable {
     }
 
     /**
-     * Enables local-coordinate evaluation with an exact external world
-     * anchor. The current root transform is treated as origin-relative.
+     * Enables floating-origin precision around an exact external world anchor. The current root
+     * transform is treated as origin-relative.
+     *
+     * @param origin finite world-space anchor for local-coordinate evaluation
+     * @throws IllegalArgumentException if any origin component is not finite
+     * @throws IllegalStateException if floating origin is already enabled with another anchor
      */
     public void enableFloatingOrigin(@NonNull Vector3dc origin) {
         if (floatingOriginEnabled) {
@@ -639,7 +694,14 @@ public class SkeletonInstance implements AutoCloseable {
                 && (ikRuntime == null || ikTransforms.values().stream().allMatch(Transform::isIdentity));
     }
 
-    /** Sets the instance's visibility for a named bone. A pose can temporarily override it. */
+    /**
+     * Sets or clears the explicit visibility override for a named bone. The current pose may still
+     * temporarily override this setting.
+     *
+     * @param name bone name
+     * @param visible whether the bone should be visible when the pose does not override visibility
+     * @return true when the bone exists, or false when no bone has that name
+     */
     public boolean setBoneVisible(String name, boolean visible) {
         Bone bone = skeleton.getBoneMap().get(name);
         if (bone == null) return false;
@@ -895,6 +957,7 @@ public class SkeletonInstance implements AutoCloseable {
         if (closed) throw new IllegalStateException("skeleton instance is closed");
     }
 
+    /** Releases IK, physics and evaluation resources owned by this instance. */
     @Override public void close() {
         if (closed) return;
         closed = true;

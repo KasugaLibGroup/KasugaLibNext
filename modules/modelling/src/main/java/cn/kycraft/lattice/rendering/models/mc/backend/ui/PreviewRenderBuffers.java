@@ -10,6 +10,7 @@ import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL14;
 import org.lwjgl.opengl.GL30;
 import cn.kycraft.lattice.rendering.models.mc.scene.CachedBlockGeometry;
+import cn.kycraft.lattice.rendering.models.mc.backend.ModelShadowBatch;
 import cn.kycraft.lattice.rendering.models.mc.scene.MinecraftModelSource;
 import org.joml.Matrix4f;
 
@@ -25,6 +26,10 @@ public final class PreviewRenderBuffers implements CachedBlockGeometry.Sink, Aut
     private final Map<RenderType, RenderType> variants = new IdentityHashMap<>();
     private int target, width, height;
     private boolean closed;
+    private ModelShadowBatch shadows;
+
+    public void captureShadows(ModelShadowBatch batch) { shadows = batch; }
+    @Override public ModelShadowBatch capture() { return shadows; }
     private final LinkedHashMap<RenderType, java.util.List<CachedDraw>> cached = new LinkedHashMap<>();
     private record CachedDraw(CachedBlockGeometry.Layer layer, Matrix4f modelView, Matrix4f projection) {}
 

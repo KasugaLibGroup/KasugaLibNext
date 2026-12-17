@@ -11,7 +11,7 @@ import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
 
 /** Restores the state that native world rendering and final blits overwrite. */
-final class WorldRenderScope implements AutoCloseable {
+public final class WorldRenderScope implements AutoCloseable {
     private final FramebufferScope framebuffer = new FramebufferScope(MinecraftFrameOutputs.restorer());
     private final Matrix4f projection = new Matrix4f(RenderSystem.getProjectionMatrix());
     private final VertexSorting sorting = RenderSystem.getVertexSorting();
@@ -34,7 +34,7 @@ final class WorldRenderScope implements AutoCloseable {
     private final FogShape fogShape = RenderSystem.getShaderFogShape();
     private final float clearRed, clearGreen, clearBlue, clearAlpha;
 
-    WorldRenderScope() {
+    public WorldRenderScope() {
         var shaderColor = RenderSystem.getShaderColor();
         shaderRed = shaderColor[0]; shaderGreen = shaderColor[1]; shaderBlue = shaderColor[2]; shaderAlpha = shaderColor[3];
         var fogColor = RenderSystem.getShaderFogColor();

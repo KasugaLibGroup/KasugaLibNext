@@ -95,6 +95,6 @@ flowchart TD
 
 框架负责把注册期 JSON 变成 `Reg`，并在最终注册事件中让 `Reg` 进入 Minecraft 注册表。它不生成模型、语言文件、纹理或 loot table；这些资源仍需以常规 mod/resource/data pack 布局提供。平台可以用同一个 `ResourceSnapshot` 投影注册与 MC 资源层，但宿主负责建立根、分配唯一 rank、配置消费者路由和发布时序。
 
-`StateProperty`、FSM 状态机语义、动画 clip codec 和具体工厂参数由各扩展类型定义。本目录说明接线与生命周期，字段级细节继续参考 [方块状态属性](../../reference/data-driven/block-state-properties.md)、[FSM 参考](../../reference/fsm.md) 和具体工厂源码。
+`StateProperty`、FSM 状态机语义、动画 clip codec 和具体工厂参数由各扩展类型定义。本目录说明接线与生命周期，字段级细节继续参考 [方块状态属性](../../guides/data-driven/block-state-properties.md)、[FSM 参考](../../guides/data-driven/fsm.md) 和具体工厂源码。
 
 严格模式只证明它能检查到的内容。自定义 factory 是否同时创建方块物品、自定义 handler 是否遗漏 claim、宿主已有注册是否完整加入 reserved snapshot，都需要扩展作者和宿主主动维护。内建 block/item 的 DefinitionKey 与 claims 使用同一条 mode-aware 最终 ID 规则，显式 `minecraft:` 在 STRICT 中保持原 namespace；详见[排查与迁移](08-troubleshooting-migration.md)。框架不负责具体 pack discovery、世界存档兼容和跨启动的 pack history；这些策略由宿主实现。`ApprovedResourcePacks`/`MappedPackResources` 已提供从固定 source/root 投影 MC pack 层的基础设施，但注册 provider 不得在 strict 预检和依赖闭包完成前发布这些层。

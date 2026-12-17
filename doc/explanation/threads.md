@@ -104,8 +104,8 @@ JavaScript（Javet `V8Runtime`）等 `ScriptEngine` 实例非线程安全，由 
 
 ## 相关页面
 
-- [生命周期与初始化顺序](../reference/lifecycle.md)
-- [侧边模型](../reference/sidedness.md)
+- [生命周期与初始化顺序](lifecycle.md)
+- [侧边模型](sidedness.md)
 - [UML 渲染框架与资源所有权原理](uml-render-framework.md)
 - [原生物理与姿态管线原理](physics.md)
-- [统一资源平台与 Script Ticket](../reference/resource-platform.md)
+- [统一资源平台与 Script Ticket](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.core.resource.ResourceSystem)

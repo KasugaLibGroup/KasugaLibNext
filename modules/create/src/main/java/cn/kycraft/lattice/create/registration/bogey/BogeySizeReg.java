@@ -10,20 +10,30 @@ import net.minecraft.resources.ResourceLocation;
 
 import java.util.Objects;
 
+/**
+ * Registration for a Create bogey wheel size.
+ *
+ * <p>The wheel radius is validated as finite and positive. The size is committed before styles
+ * that refer to it, and styles verified against the committed size during their validation
+ * pass.</p>
+ */
 public final class BogeySizeReg extends Reg<BogeySizeReg, BogeySizes.BogeySize> {
     private final String name;
     private float wheelRadius;
     private BogeySizes.BogeySize delegate;
 
+    /** Creates a size registration with a 1.0-block wheel radius. */
     public BogeySizeReg(String name) {
         this(name, 1.0f);
     }
 
+    /** Creates a size registration with an explicit wheel radius. */
     public BogeySizeReg(String name, float wheelRadius) {
         this.name = Objects.requireNonNull(name, "name");
         this.wheelRadius = validateRadius(wheelRadius);
     }
 
+    /** Changes the wheel radius for subsequent validation and commit. */
     public BogeySizeReg size(float wheelRadius) {
         this.wheelRadius = validateRadius(wheelRadius);
         return this;
@@ -74,6 +84,7 @@ public final class BogeySizeReg extends Reg<BogeySizeReg, BogeySizes.BogeySize> 
         return radius;
     }
 
+    /** Returns the committed size, or fails before registration has run. */
     @Override
     public BogeySizes.BogeySize getEntry() {
         if (delegate == null) {
@@ -82,6 +93,7 @@ public final class BogeySizeReg extends Reg<BogeySizeReg, BogeySizes.BogeySize> 
         return delegate;
     }
 
+    /** Returns the authored size name. */
     public String getName() {
         return name;
     }

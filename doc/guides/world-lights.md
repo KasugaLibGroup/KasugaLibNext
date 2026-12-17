@@ -1,38 +1,84 @@
 # 世界空间光源
 
-`WorldLights` 提供客户端动态点光源、矩形面光源和球形体积光。光源属于指定的
+`WorldLights` 提供客户端动态点光源、矩形面光源、聚光灯和可塑形的体积光。光源属于指定的
 `ClientLevel`，使用已有的 `EffectRenderPipeline` 完成可见性筛选、tick、移除和切换世界清理。
 默认不创建光源；没有可见光源时不会复制场景或执行光照 shader。
 
 ```java
 EffectHandle<WorldLight> lamp = WorldLights.spawn(level,
-        LightSource.point(10, 65, 10)
-                .temperature(2700)
-                .intensity(30)
-                .range(14)
-                .build());
-
+        LightSource.point(10, 65, 10).temperature(2700).intensity(30).range(14).build());
 EffectHandle<WorldLight> panel = WorldLights.spawn(level,
-        LightSource.area(10, 69, 10, 4, 2)
-                .rotation(0, 90)
-                .temperature(4500)
-                .intensity(8)
-                .range(16)
-                .build());
-
+        LightSource.area(10, 69, 10, 4, 2).rotation(0, 90)
+                .temperature(4500).intensity(8).range(16).build());
 EffectHandle<WorldLight> mist = WorldLights.spawn(level,
-        LightSource.volumetric(13, 65, 10)
-                .temperature(9000)
-                .intensity(120)
-                .range(4)
-                .medium(0.12f, 0.2f)
-                .build());
+        LightSource.volumetric(13, 65, 10).temperature(9000).intensity(120)
+                .range(4).medium(0.12f, 0.2f).build());
 ```
 
 导入 `cn.kycraft.lattice.rendering.lighting.LightSource`、`cn.kycraft.lattice.rendering.effect.EffectHandle`，
 以及 `cn.kycraft.lattice.rendering.effect.builtin.light` 中的 `WorldLights` 和 `WorldLight`。
 在客户端注册完成后创建光源；`WorldLights.ready()` 表示资源 shader 已可用。
 渲染和更新属于客户端，服务器不加载这些类。
+
+## 聚光灯与自定义形状
+
+```java
+EffectHandle<WorldLight> spot = WorldLights.spawn(level,
+        LightSource.spot(10, 74, 10).rotation(0, 90).cone(10, 18)
+                .temperature(3200).intensity(750).range(20).medium(.05f, .1f).build());
+```
+
+`rotation(0, 0)` 朝局部 +Z，正 yaw 转向 +X，pitch 为 90° 时向下。`cone(inner, outer)`
+使用从中心轴量起的半角，默认 15° 和 25°。内圈全亮，过渡区平滑衰减，外圈以外不产生照明或消光。
+角度满足 `0 ≤ inner ≤ outer < 90` 且 `outer > 0`，内外角相等为硬边。`medium(0, 0)` 只留下表面光斑。
+
+用 `cn.kycraft.lattice.rendering.lighting.LightMask` 定义截面或三维密度。下例将聚光灯的投影改成十字，并另建一盏圆环形体积光。
+
+```java
+LightMask cross = LightMask.projected(128, (u, v) -> Math.min(Math.abs(u), Math.abs(v)) < .15 ? 1 : 0);
+WorldLight beam = spot.effect();
+beam.source(beam.source().toBuilder().mask(cross).build());
+
+LightMask ring = LightMask.volume(40, (x, y, z) ->
+        Math.max(0, 1 - Math.hypot(Math.hypot(x, y) - .55, z) / .12));
+EffectHandle<WorldLight> halo = WorldLights.spawn(level,
+        LightSource.volumetric(4, 68, 12).mask(ring).range(5).intensity(600).medium(.2f, 0).build());
+```
+
+- `projected` 仅用于聚光灯。外锥截面映射到单位圆盘，正方形网格每边 2–256 个采样点，使用双线性插值。
+- `volume` 仅用于 `volumetric`。局部坐标除以 `range` 后在单位球内采样，每轴 2–64 个点，使用三线性插值。
+- 函数在创建遮罩时对整个 `[-1, 1]` 方形或立方体采样，返回值须在 `[0, 1]` 内。遮罩同时作用于直接照明、散射和消光。复用同一实例可让多盏灯共享一次上传。每个遮罩占一个头部和每四个采样点一个 RGBA32F 纹素。
+- scene 与骨骼会带动灯轴和图案旋转。非均匀缩放或剪切时保留变换后的朝向、镜像和原始锥角，范围按包围球缩放。
+
+脚本场景使用 `type: "spot"`、`innerAngle` 和 `outerAngle`。Blockbench 的 `lattice.lights` 使用 `type: "spot"`、`inner_angle` 和 `outer_angle`，朝向由 Locator 和骨骼提供。函数遮罩通过 Java API 设置。
+
+用 `scripts/run-headless-client.sh -PlatticeFilm=spotlight -PlatticeRendererMods=false -PlatticeClientDirectory=run/spotlight` 录制[演示影片](film-capture.md)。
+
+![两盏追光灯、花形投影和环形体积光](images/world-lights/aperture.jpg)
+
+### 遮罩超出容量时
+
+渲染器先按收集顺序为每盏可见灯预留 5 个纹素，再按同样的顺序写入能完整装下的遮罩。放不下的遮罩只在当前视图中跳过，灯的强度、方向、锥角和散射参数仍然有效。后面的小遮罩仍可利用剩余空间。若连灯记录都放不下，则只保留前面能写完整的记录。
+
+例如，64³ 体积遮罩连同头部占 65,537 个纹素。只有一盏灯时，容量为 65,536 的设备显示原始球形体积光，容量达到 65,542 时可完整显示遮罩。聚光灯丢失遮罩时恢复原始光锥。多辆车可以复用同一个 `LightMask` 实例来共享存储。
+
+### 模型和车窗投影
+
+聚光灯默认开启阴影。Java 使用 `.shadows(false)` 关闭，脚本和模型 JSON 使用 `"shadows": false`。每个视图按收集顺序为前四盏开启阴影且强度大于零的可见聚光灯分配 512×512 的阴影图。其余聚光灯照常照明和散射。
+
+模型从两侧投影，零厚度的单面也能挡光。每个采样点使用贴图和顶点的 alpha。透明区域透光，不透明区域遮光，半透明区域按 `1 − alpha` 透光。裁剪材质使用自己的 alpha 阈值。同一条光路最多计算最近两层半透明表面的透射率乘积，另存最近的不透明表面，所以玻璃后面的实墙仍能挡光。阴影会同时影响表面直射光和雾中的散射。
+
+下图的聚光灯没有设置遮罩。图案来自一张旋转的 `.bbmodel` 单面，灯从背面照射。用 `scripts/run-headless-client.sh -PlatticeFilm=rose -PlatticeRendererMods=false -PlatticeClientDirectory=run/rose` 录制。
+
+![玫瑰窗的实心边框和两种透光率的花瓣](images/world-lights/rose.jpg)
+
+Create 适配器使用装配结构的插值姿态和缓存方块网格。车窗按方块贴图透光，与挡雨设置无关。下图对比了同一车厢、相同机位和灯光下的侧窗投影。
+
+| 开启阴影 | 关闭阴影 |
+| --- | --- |
+| ![侧窗投影](images/world-lights/train-on.jpg) | ![同机位关闭阴影](images/world-lights/train-off.jpg) |
+
+![天窗玻璃及横梁在过道上的投影](images/world-lights/train-sky.jpg)
 
 ## 参数和更新
 
@@ -77,7 +123,7 @@ models.close();                           // 关闭挂载、scene 和全部子�
 | 面光源尺寸 | 矩形宽、高，单位方块；强度代表单位面积辐射亮度，因此扩大面板会增加总能量 |
 | `rotation(yaw, pitch)` | 度数，零角度面朝 +Z，pitch +90 向下；矩形宽度轴随 yaw 旋转 |
 | `twoSided(true)` | 矩形两面发光，默认单面；不创建可见的灯具模型 |
-| `medium(density, anisotropy)` | 非负散射/消光系数；各向异性范围 -0.9–0.9。仅用于体积光 |
+| `medium(density, anisotropy)` | 聚光灯和体积光的非负散射/消光系数。各向异性范围 -0.9–0.9 |
 
 `LightSource` 为不可变值，更新时整体替换，避免 tick 和渲染读到一半修改的数据：
 
@@ -96,22 +142,22 @@ mist.remove();
 
 复用现有 shader 注册、后处理图、场景颜色/深度复制、fullscreen draw 和 `TBOBuffer`。
 收集与处理运行在 `POST_PROCESS` 的 priority 700/701，位于内置水面处理之前。
-默认将三种光源合并为一次全屏处理，按可见数量上传光源。
+默认将所有光源合并为一次全屏处理，按可见数量上传光源。
 相机各自使用其矩阵、世界、位置和输出尺寸；绘制不会推进光源时间。
 
 shader 文件位于 `assets/lattice/shaders/core/lighting/world_lights.{json,vsh,fsh}`，
 通过 resources 加载，支持现有资源重载流程。程序中没有内嵌新增 GLSL。
 
 这是基于场景深度的动态光照：能影响写入该深度的原版方块和 Lattice 模型，并从相邻深度重建法线。
-表面颜色作为材质反照率的近似，不提供独立 PBR 材质通道、阴影贴图、离屏遮挡查询或间接光反弹。
-因此墙体不会向背后的接收面投射该光源的阴影；透明材质没有独立深度/法线时也无法单独受光。
+表面颜色近似材质反照率，没有独立 PBR 材质通道或间接反弹。缺少独立深度和法线的透明表面不能单独受光。
+聚光灯的投影源包括 Lattice 模型和接入阴影管线的缓存方块网格。原版静态区块可以接收投影，暂不作为投影源。启用 Iris 光影包时跳过这套阴影图。
 这些光源不修改原版方块光照值，不影响刷怪或游戏逻辑。开启 shader pack 时，其深度及色彩约定需要单独验证。
 
 体积光默认在球形介质内进行 48 步积分，包含平滑密度、消光和 Henyey–Greenstein 相函数；
 积分范围由当前视线的场景深度截断，支持相机位于介质内部。它不是 billboard。
 多个体积的散射近似相加、光学厚度相加，没有完整求解重叠介质之间的多次散射。
 面光源使用 16 个采样点。可见光源达到 8 盏或存在密度大于零的体积光时，渲染器尝试按 64×64 像素分块，保留每块内的光源顺序。
-点光源和体积光按球体的投影轮廓计算分块范围。面光源分别投影变换后的两条半轴，再沿各裁剪坐标轴计入作用距离。
+点光源、聚光灯和体积光按球体的投影轮廓计算分块范围。聚光灯在积分前还会把视线裁到外锥的包围棱锥。面光源分别投影变换后的两条半轴，再沿各裁剪坐标轴计入作用距离。
 跨越相机平面的光源覆盖全部分块。覆盖过密或索引超出纹理缓冲区容量时，渲染器直接遍历可见光源。
 
 ### 调整体积光质量

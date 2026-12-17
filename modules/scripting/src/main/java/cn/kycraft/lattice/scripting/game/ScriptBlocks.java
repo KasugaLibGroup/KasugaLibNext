@@ -7,6 +7,7 @@ import cn.kycraft.lattice.scripting.value.ScriptFunction;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 
+/** Provides script access to block lookup, registration, and world-block operations. */
 public final class ScriptBlocks implements ReusableScriptHandle {
     private record Address(ResourceLocation dimension, BlockPos position) {}
 

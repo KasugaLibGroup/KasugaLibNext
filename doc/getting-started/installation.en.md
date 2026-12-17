@@ -73,7 +73,7 @@ Install `lattice_javet` (`external/slp/javet`) only if your modpack, datapack, o
 
 ## 4. Box3D Native Library and Cross-Platform Packaging
 
-Ragdoll and rigid-body physics ([PMX and glTF Ragdoll Configuration](../reference/mmd-ragdoll.md)) run on the vendored Box3D C17 engine via the `lattice_box3d` JNI library. `NativeBox3D` extracts `/native/<os>-<arch>/<mappedName>` from the JAR:
+Ragdoll and rigid-body physics ([PMX and glTF Ragdoll Configuration](../guides/mmd-ragdoll.md)) run on the vendored Box3D C17 engine via the `lattice_box3d` JNI library. `NativeBox3D` extracts `/native/<os>-<arch>/<mappedName>` from the JAR:
 
 - Building locally with `./gradlew :modules:library:assemble` compiles only the **build host's OS/architecture** when `cmake` is on `PATH` (for example `native/macos-aarch64/liblattice_box3d.dylib` on Apple Silicon).
 - If `cmake` is missing on `PATH`, Gradle logs a warning and omits the native binary; at runtime `NativeBox3D.availableOrWarn()` disables Box3D physics gracefully while all non-physics modelling and rendering features keep working.
@@ -89,7 +89,7 @@ Via `@Configurable`, Lattice registers NeoForge `ModConfigSpec` files under `con
 | `config/lattice-common.toml` | `enable_multi_bogey_carriage = false`<br>`enable_carriage_y_offset = false`<br>`max_bogey_offset = 1.0`<br>`max_carriage_y_offset = 0.5`<br>`derailed_on_bogey_offset_overflow = false`<br>`enable_contraption_lod = true`<br>`enable_contraption_weather_filter = true`<br>`enable_sable_weather_filter = true` | Create train, multi-bogey carriage, contraption LOD, and indoor weather-filter toggles (`CreateConfig`, registered when Create is loaded) |
 | `config/lattice-client.toml` | `ignore_block_entity_renderer = false`<br>`enable_weather_filter = true`<br>`included_entity_types = []`<br>`excluded_entity_types = []` | Client BER registration guard (`ClientRenderingRegistry`) and 3D indoor weather filter (`WeatherFilterConfig`) |
 
-For the full option catalog, see [Configuration Options](../reference/configuration.md) and [PBR](../reference/pbr.md).
+For the full option catalog, see [Configuration Options](configuration.md) and [PBR](../guides/pbr.md).
 
 ### Dedicated Servers and Headless Clients
 

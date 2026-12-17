@@ -19,6 +19,13 @@ import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
+/**
+ * Parses and validates JSON properties applied to block settings.
+ *
+ * <p>This process-wide parser is shared by the built-in registration handlers. Extensions can
+ * register legacy property modifiers and separate validators for strict preflight before content
+ * loading begins; these registrations persist across resource reloads.</p>
+ */
 public class JsonPropertyParser {
 
     public static final JsonPropertyParser INSTANCE = new JsonPropertyParser();
@@ -27,6 +34,7 @@ public class JsonPropertyParser {
     private final List<PropertyCompiler> compilers;
     private final Map<String, Predicate<JsonElement>> strictExtensions;
 
+    /** Parses recognized block properties into modifiers; unknown or invalid legacy values are skipped. */
     public List<Function<BlockBehaviour.Properties, BlockBehaviour.Properties>> parseBlockProperties(JsonObject json) {
         if (json == null) return List.of();
         List<Function<BlockBehaviour.Properties, BlockBehaviour.Properties>> result = new ArrayList<>();
@@ -41,6 +49,9 @@ public class JsonPropertyParser {
 
     /**
      * Validates block properties without invoking legacy modifiers or discarding failures as WARN.
+     *
+     * @param json object containing block property values, or {@code null}
+     * @return strict validation issues; an empty list means every property passed validation
      */
     public List<StrictPropertyIssue> validateStrict(JsonObject json) {
         if (json == null) return List.of();
@@ -295,14 +306,40 @@ public class JsonPropertyParser {
         strictExtensions = new HashMap<>();
     }
 
+    /**
+     * Appends a property compiler to legacy parsing.
+     *
+     * <p>Compilers are checked in list order and the first match wins. Built-in compilers are
+     * installed first, so extensions should use a distinct key instead of trying to replace a
+     * built-in property.</p>
+     *
+     * @param compiler compiler to append
+     */
     public void registerCompiler(PropertyCompiler compiler) {
         compilers.add(compiler);
     }
 
+    /**
+     * Appends a compiler for one resource-location property key.
+     *
+     * <p>The key is lowercased before it is parsed as a {@link ResourceLocation}. The compiler is
+     * appended after built-ins and previously registered extensions.</p>
+     *
+     * @param key property key to match
+     * @param supplier converts the matching key and JSON value into a modifier
+     */
     public void registerCompiler(String key, BiFunction<String, JsonElement, Function<BlockBehaviour.Properties, BlockBehaviour.Properties>> supplier) {
         addCompiler(compilers, key, supplier);
     }
 
+    /**
+     * Registers a validator for one property key used by strict preflight.
+     *
+     * <p>This validator does not create a legacy modifier. Keys are matched case-insensitively.</p>
+     *
+     * @param key property key to validate
+     * @param validator returns {@code true} when the JSON value is valid
+     */
     public void registerStrictCompiler(String key, Predicate<JsonElement> validator) {
         strictExtensions.put(
                 Objects.requireNonNull(key, "key").toLowerCase(Locale.ROOT),
@@ -314,14 +351,17 @@ public class JsonPropertyParser {
         compilers.clear();
     }
 
+    /** Removes the supplied compiler instance if it is registered. */
     public void removeCompiler(PropertyCompiler compiler) {
         compilers.remove(compiler);
     }
 
+    /** Returns the number of registered legacy property compilers. */
     public int compilerSize() {
         return compilers.size();
     }
 
+    /** Returns the shared parser instance used by built-in registration handlers. */
     public static JsonPropertyParser getInstance() {
         return INSTANCE;
     }

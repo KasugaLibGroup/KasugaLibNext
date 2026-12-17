@@ -120,7 +120,7 @@ The block class must:
 2. Apply JSON default values via `StatePropertyContext.applyDefaults`;
 3. Forward `StateProperty` hooks if change listeners or synchronization are needed.
 
-See [Block-State Properties](../../reference/data-driven/block-state-properties.md) for the complete API.
+See [Block-State Properties](../../guides/data-driven/block-state-properties.md) for the complete API.
 
 ## Built-in Factories
 

@@ -12,6 +12,14 @@ import net.minecraft.world.item.CreativeModeTab;
 
 import java.util.Collection;
 
+/**
+ * Declarative registration for a {@link CreativeModeTab}.
+ *
+ * <p>The generated {@code CreativeTabRegConfigurations} builder methods configure title, icon,
+ * display items and layout flags. Use
+ * {@link cn.kycraft.lattice.registration.core.CreativeTabModifiers} to make a tab the default
+ * destination for items registered under the same group.</p>
+ */
 @CodeTemplate(generator = "Reg")
 @RegGenerator(modifiers = {
         @RegGenerator.Modifier(
@@ -37,6 +45,11 @@ import java.util.Collection;
         )
 })
 public class CreativeTabReg extends MinecraftDeferRegistryReg<CreativeTabReg, CreativeModeTab, CreativeModeTab> {
+    /**
+     * Creates a creative-tab registration.
+     *
+     * @param name the registry path name
+     */
     public CreativeTabReg(String name) {
         super(name, Registries.CREATIVE_MODE_TAB);
     }

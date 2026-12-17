@@ -13,6 +13,26 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+/**
+ * Extension point for one top-level data-driven content type.
+ *
+ * <p>Handlers are registered in {@code TypeHandlerRegistry} and run in three phases:
+ * groups ({@link #PHASE_GROUPS}), blocks and items ({@link #PHASE_CONTENT}), and embedded
+ * definitions such as block entities ({@link #PHASE_EMBEDDED}). A handler parses raw JSON
+ * without side effects, optionally validates and declares registry claims, and finally applies
+ * the definition to a {@link BuildContext}.</p>
+ *
+ * <pre>{@code
+ * public final class WidgetHandler implements TypeHandler<WidgetDef> {
+ *     public String getTypeName() { return "widgets"; }
+ *     public int getPhase() { return PHASE_CONTENT; }
+ *     public WidgetDef parse(JsonObject json) { ... }
+ *     public void apply(WidgetDef definition, BuildContext context) { ... }
+ * }
+ * }</pre>
+ *
+ * @param <T> the parsed definition type
+ */
 public interface TypeHandler<T> {
 
     /** Construction-phase handler applied first: groups must exist before content attaches to them. */
@@ -27,6 +47,9 @@ public interface TypeHandler<T> {
     /** Top-level JSON field this handler consumes, e.g. {@code "blocks"} or {@code "items"}. */
     String getTypeName();
 
+    /** Parses one JSON object into an immutable or handler-private definition value. */
+    T parse(JsonObject json);
+
     /**
      * Lifecycle phase this handler is applied in. Handlers with a lower value are applied first
      * within their phase; groups must be applied before blocks/items so that blocks can attach to
@@ -34,8 +57,7 @@ public interface TypeHandler<T> {
      */
     int getPhase();
 
-    T parse(JsonObject json);
-
+    /** Registers the parsed definition into the supplied build context. */
     void apply(T definition, BuildContext context);
 
     /**
@@ -111,6 +133,17 @@ public interface TypeHandler<T> {
      */
     default String getEmbeddedKeyName() { return null; }
 
+    /**
+     * Extracts this handler's definitions from one parent definition when
+     * {@link #getParentTypeName()} is non-null.
+     *
+     * <p>Return {@code null} or an empty list when the parent contains no embedded value. Returned
+     * objects are passed to {@link #parse(JsonObject)} and then follow this handler's normal
+     * validation, identity, and apply lifecycle.</p>
+     *
+     * @param parentJson one parsed entry belonging to the declared parent type
+     * @return the embedded JSON objects, or {@code null} when none are present
+     */
     default List<JsonObject> extractEmbedded(JsonObject parentJson) { return null; }
 
     /**

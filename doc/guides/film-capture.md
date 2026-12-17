@@ -6,6 +6,7 @@
 | --- | --- | --- | --- |
 | `tidal` | 潮汐 | 24 s | 雨夜港口：动态世界光、雨体积、低机位推轨与吊臂 |
 | `dustlight` | 尘光 | 20 s | 石拱长廊的窗光、深度截断的体积雾积分与浮尘 |
+| `spotlight` | 光阑 | 10 s | 石厅中的移动聚光灯、旋转镂空投影和三维环形体积光 |
 | `gravity` | 重力反转 | 14 s | 21 个 Box3D 刚体在地板与天花板之间翻滚碰撞 |
 | `homecoming` | 归途 | 26 s | 日落高架：跟随移动车厢、立体云层、远景视差 |
 
@@ -29,6 +30,7 @@ scripts/run-headless-client.sh \
 ```
 <gameDirectory>/debug/films/tidal.mp4
 <gameDirectory>/debug/films/dustlight.mp4
+<gameDirectory>/debug/films/spotlight.mp4
 <gameDirectory>/debug/films/gravity.mp4
 <gameDirectory>/debug/films/homecoming.mp4
 ```

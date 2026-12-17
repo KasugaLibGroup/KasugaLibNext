@@ -19,12 +19,39 @@ import org.slf4j.Logger;
 import java.util.List;
 import java.util.Set;
 
+/**
+ * Base {@link TypeHandler} for content that creates a {@link Reg} node.
+ *
+ * <p>Subclasses supply the JSON id, create the registration, and may contribute inherited
+ * properties such as a registry group, creative tab or item properties. Duplicate ids,
+ * registry claims and diagnostics are handled by the shared pipeline.</p>
+ *
+ * @param <T> the parsed definition type
+ */
 public abstract class RegTypeHandler<T> implements TypeHandler<T> {
 
     private static final Logger LOGGER = LogUtils.getLogger();
 
+    /**
+     * Returns the raw registration id from a parsed definition.
+     *
+     * <p>The template splits an optional namespace from the path and uses the same value when
+     * resolving identity and diagnostics.</p>
+     *
+     * @param definition parsed content definition
+     * @return an id with or without an explicit namespace
+     */
     protected abstract String resolveRawId(T definition);
 
+    /**
+     * Creates the registration node for the id path. The template supplies the path without its
+     * namespace and attaches the namespace, parent group, and creative tab after construction.
+     * Returning {@code null} logs a missing-factory warning and skips the definition.
+     *
+     * @param definition parsed content definition
+     * @param path id path without its namespace
+     * @return a registration node, or {@code null} to skip this definition
+     */
     protected abstract Reg<?, ?> createRegistration(T definition, String path);
 
     /**
@@ -34,18 +61,27 @@ public abstract class RegTypeHandler<T> implements TypeHandler<T> {
      */
     protected String resolveType(T definition) { return getTypeName(); }
 
+    /** Applies registration modifiers specific to this definition type after common setup. */
     protected void configureTypeSpecific(T definition, Reg<?, ?> reg) {}
 
+    /** Returns the optional registry-group id to which the generated node should attach. */
     protected String resolveRegistryGroup(T definition) { return null; }
 
+    /**
+     * Reserved hook for resolving item properties. The current template does not call this hook;
+     * subclasses that need item modifiers should apply them from {@link #configureTypeSpecific}.
+     */
     protected JsonObject resolveItemProperties(T definition) { return null; }
 
+    /** Returns an explicit creative-tab id, or {@code null} to inherit it from the registry group. */
     protected ResourceLocation resolveCreativeTab(T definition) { return null; }
 
+    /** Returns the factory category used by strict preflight for this handler. */
     protected ValidationContext.FactoryType factoryType() {
         return ValidationContext.FactoryType.BLOCK;
     }
 
+    /** Returns the Minecraft registry id claimed by this handler, or {@code null} for no claim. */
     protected String claimRegistry(T definition) {
         return switch (getTypeName()) {
             case "blocks" -> "minecraft:block";
@@ -59,6 +95,7 @@ public abstract class RegTypeHandler<T> implements TypeHandler<T> {
         return parts.length > 1 ? parts[0] : "minecraft";
     }
 
+    /** Returns the path segment of a raw id, or the whole id when it has no namespace. */
     protected String resolvePath(String rawId) {
         String[] parts = rawId.split(":", 2);
         return parts.length > 1 ? parts[1] : parts[0];
@@ -151,6 +188,15 @@ public abstract class RegTypeHandler<T> implements TypeHandler<T> {
         return List.of(context.claim(registry, id));
     }
 
+    /**
+     * Creates and attaches one registration node.
+     *
+     * <p>A {@code null} factory result is logged and skipped. Runtime failures are rethrown in
+     * strict mode; legacy mode logs and skips the definition.</p>
+     *
+     * @param definition parsed definition to apply
+     * @param baseContext registration build context supplied by the data-driven loader
+     */
     @Override
     public void apply(T definition, BuildContext baseContext) {
         RegBuildContext context = (RegBuildContext) baseContext;

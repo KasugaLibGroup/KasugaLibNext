@@ -286,6 +286,11 @@ public final class ScriptSceneNode implements ReusableScriptHandle, ScriptHostRe
                     .twoSided(options.flag("twoSided", false));
             case "volumetric" -> LightSource.volumetric(x, y, z)
                     .medium(options.number("density", .08F, 0, 4), options.number("anisotropy", 0, -.9F, .9F));
+            case "spot" -> LightSource.spot(x, y, z)
+                    .rotation(options.number("yaw", 0, -360, 360), options.number("pitch", 0, -360, 360))
+                    .shadows(options.flag("shadows", true))
+                    .cone(options.number("innerAngle", 15, 0, 90), options.number("outerAngle", 25, 0, 90))
+                    .medium(options.number("density", .08F, 0, 4), options.number("anisotropy", 0, -.9F, .9F));
             default -> throw new IllegalArgumentException("Unknown world light type");
         };
         int rgb = options.integer("color", 0xffffff, 0, 0xffffff);

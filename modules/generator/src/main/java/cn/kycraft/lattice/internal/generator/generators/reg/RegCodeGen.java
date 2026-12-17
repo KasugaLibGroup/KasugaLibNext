@@ -121,6 +121,13 @@ public class RegCodeGen implements CodeGenerator {
         CompilationUnit unit = new CompilationUnit(source.getPackageDeclaration().orElseThrow().clone(), cloneList(source.getImports()), NodeList.nodeList(
                 declaration
         ), null);
+        String templateName = source.getPrimaryTypeName().orElseThrow();
+        String overview = switch (n) {
+            case "ChildrenConfigurations" -> "Generated fluent methods for creating child registrations from " + templateName + ".";
+            case "Configurations" -> "Generated fluent modifier methods for " + templateName + " registrations.";
+            default -> "Generated modifier types and factories for " + templateName + " registrations.";
+        };
+        declaration.setJavadocComment(overview + "\n\n@param <S> registration type associated with this template.");
         if(source.containsData(Node.SYMBOL_RESOLVER_KEY)) {
             unit.setData(Node.SYMBOL_RESOLVER_KEY, source.getSymbolResolver());
         }
@@ -306,6 +313,8 @@ public class RegCodeGen implements CodeGenerator {
         unit.addImport("cn.kycraft.lattice.registration.core.ModifierType");
         String typeName = "TYPE_" + CaseFormat.UPPER_CAMEL.to(CaseFormat.UPPER_UNDERSCORE, type);
         ClassOrInterfaceDeclaration decl = unit.getPrimaryType().orElseThrow().asClassOrInterfaceDeclaration();
+        String templateName = source.getPrimaryTypeName().orElseThrow();
+        decl.setJavadocComment("Generated modifier constants and factories for " + templateName + " registrations.");
         FieldDeclaration declaration = new FieldDeclaration(
                 NodeList.nodeList(Modifier.publicModifier(), Modifier.staticModifier(), Modifier.finalModifier()),
                 new VariableDeclarator(
@@ -318,6 +327,7 @@ public class RegCodeGen implements CodeGenerator {
                     )
                 )
         );
+        declaration.setJavadocComment("Shared modifier type for generated " + type + " operations.");
         decl.addMember(declaration);
 
         ClassOrInterfaceDeclaration instanceDeclaration = new ClassOrInterfaceDeclaration(
@@ -332,6 +342,9 @@ public class RegCodeGen implements CodeGenerator {
                 NodeList.nodeList(),
                 NodeList.nodeList(),
                 NodeList.nodeList()
+        );
+        instanceDeclaration.setJavadocComment(
+                "Base class for generated modifiers that transform " + target.getType().asString() + " values."
         );
 
         createModifierType(type, target, typeName, instanceDeclaration, unit);
@@ -422,6 +435,10 @@ public class RegCodeGen implements CodeGenerator {
                 new ClassOrInterfaceType(null, "ModifierType").setTypeArguments(new NodeList<>(target.getType())), // ModifierType<BlockBehaviour.Properties>
                 "getType"
         );
+        getTypeMethod.setJavadocComment(
+                "Returns the modifier type shared by all generated " + type + " operations."
+                        + "\n\n@return shared modifier type"
+        );
 
         // return TYPE_BLOCK_PROPERTIES;
         ReturnStmt getTypeReturn = new ReturnStmt(new NameExpr(typeName));
@@ -444,6 +461,12 @@ public class RegCodeGen implements CodeGenerator {
         Parameter setterParam = new Parameter(consumerType, "setter");
 
         ofMethod.setParameters(new NodeList<>(nameParam, setterParam));
+        ofMethod.setJavadocComment(
+                "Creates a " + type + " modifier backed by the supplied transformation."
+                        + "\n\n@param name operation name used by generated configuration methods."
+                        + "\n@param setter transformation applied to the configured value."
+                        + "\n@return modifier that applies the transformation."
+        );
 
 
         // 3. 匿名类中的 transform 方法
@@ -513,6 +536,8 @@ public class RegCodeGen implements CodeGenerator {
     private void createModifierInstance(String type, MethodDeclaration methodDeclaration, Function<String, CompilationUnit> function, Collection<String> newImports, Set<String> typeArguments, List<Type> overrideParameterTypes) {
         CompilationUnit configurationUnit = function.apply("Configurations");
         CompilationUnit modifierUnit = function.apply("Modifiers");
+        String operation = describeOperation(methodDeclaration);
+        boolean hasArguments = methodDeclaration.getParameters().size() > 1;
 
         newImports.forEach(modifierUnit::addImport);
         newImports.forEach(configurationUnit::addImport);
@@ -616,6 +641,10 @@ public class RegCodeGen implements CodeGenerator {
                         newMethodExpr
                 )
         );
+        String fieldDescription = hasArguments
+                ? "Factory for modifiers that call {@code " + operation + "}."
+                : "Modifier that calls {@code " + operation + "}.";
+        modifierInstanceDecl.setJavadocComment(fieldDescription);
 
         modifierDecl.addMember(modifierInstanceDecl);
 
@@ -641,8 +670,29 @@ public class RegCodeGen implements CodeGenerator {
 
         modifierConf.setTypeParameters(cloneList(methodDeclaration.getTypeParameters()));
 
+        StringBuilder configurationDoc = new StringBuilder(
+                "Adds the modifier for {@code " + operation + "} to this registration configuration."
+        );
+        for (Parameter parameter : copyParam) {
+            configurationDoc.append("\n@param ")
+                    .append(parameter.getNameAsString())
+                    .append(" value passed to ")
+                    .append(methodDeclaration.getNameAsString())
+                    .append('.');
+        }
+        configurationDoc.append("\n@return this registration configuration after the modifier is added.");
+        modifierConf.setJavadocComment(configurationDoc.toString());
 
         configurationDecl.addMember(modifierConf);
+    }
+
+    private String describeOperation(MethodDeclaration methodDeclaration) {
+        String targetType = methodDeclaration.getParameter(0).getType().asString();
+        String arguments = methodDeclaration.getParameters().stream()
+                .skip(1)
+                .map(parameter -> parameter.getType().asString())
+                .collect(Collectors.joining(", "));
+        return targetType + "#" + methodDeclaration.getNameAsString() + "(" + arguments + ")";
     }
 
     private Set<String> collectTypeArgumentNames(MethodDeclaration methodDeclaration) {

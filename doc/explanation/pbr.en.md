@@ -1,6 +1,6 @@
 # How PMX stylized PBR baking works
 
-For configuration, rule registration, context, and diagnostic commands see the [API reference](../reference/pbr.md).
+For configuration, rule registration, context, and diagnostic commands see the [API reference](../guides/pbr.md).
 
 ## 1. How it works
 

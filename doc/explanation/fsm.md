@@ -1,6 +1,6 @@
 # 分层动画状态机原理
 
-数据 schema、动作/守卫引用和绑定方式见 [API reference](../reference/fsm.md)。
+数据 schema、动作/守卫引用和绑定方式见 [API reference](../guides/data-driven/fsm.md)。
 
 业务上，状态机负责回答“角色或装置现在为什么处于这个动作”，不负责决定模型怎样上传。运行时把它包装成 `AnimationScope` 的 Controller：Scope 提供固定的逻辑步和输入快照，FSM 选择状态并合成姿态，最终的 `PoseOutput` 通过结果型 Target 交给渲染端。
 

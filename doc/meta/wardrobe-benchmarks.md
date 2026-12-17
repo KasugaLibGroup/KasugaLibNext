@@ -117,7 +117,7 @@ BSL 路径只验证能跑通，不将此解释为新的画质验收或性能测�
 
 ## 性能展示
 
-用 [modelAssemblyProbe](../reference/model-assembly.md#本地真实素材探针与缓存基准) 连续运行三次独立 JavaExec JVM，
+用 [modelAssemblyProbe](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.rendering.models.uml.loaders.assembly.ModelAssemblyBuilder) 连续运行三次独立 JavaExec JVM，
 顺序交替为 `uncached-first`、`cached-first`、`uncached-first`，报告路径每次不同。
 除了配套长裙和 1/10/100 份重复小衣物，探针还会测量本例的素体、RibbonDress 短袖/长袖与头发组装。
 完成后运行：

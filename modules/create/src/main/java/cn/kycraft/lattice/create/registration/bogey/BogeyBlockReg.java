@@ -14,7 +14,16 @@ import net.minecraft.world.level.block.state.BlockBehaviour;
 import java.util.Objects;
 import java.util.function.UnaryOperator;
 
+/**
+ * Registration for a Create bogey block bound to one {@link BogeySizeReg}.
+ *
+ * <p>The size must be registered (or registered earlier in the same ordered pass). Block
+ * properties are inherited through the wrapped {@link BlockReg}.</p>
+ *
+ * @param <T> the bogey-block type
+ */
 public final class BogeyBlockReg<T extends AbstractBogeyBlock<?>> extends Reg<BogeyBlockReg<T>, T> {
+    /** Creates the concrete bogey block from properties and its resolved size. */
     @FunctionalInterface
     public interface BogeyBlockFactory<T extends AbstractBogeyBlock<?>> {
         T create(BlockBehaviour.Properties properties, BogeySizes.BogeySize size);
@@ -24,6 +33,7 @@ public final class BogeyBlockReg<T extends AbstractBogeyBlock<?>> extends Reg<Bo
     @Getter
     private final BlockReg<T> blockReg;
 
+    /** Creates a bogey-block registration for {@code size}. */
     public BogeyBlockReg(String name, BogeySizeReg size, BogeyBlockFactory<T> factory) {
         this.size = Objects.requireNonNull(size, "size");
         Objects.requireNonNull(factory, "factory");
@@ -31,6 +41,7 @@ public final class BogeyBlockReg<T extends AbstractBogeyBlock<?>> extends Reg<Bo
         this.blockReg.setParent(this);
     }
 
+    /** Adds a modifier to the bogey block's {@link BlockBehaviour.Properties}. */
     public BogeyBlockReg<T> withBlockProperties(UnaryOperator<BlockBehaviour.Properties> modifier) {
         withProperty(BlockBehaviour.Properties.class, modifier);
         return this;
@@ -57,6 +68,7 @@ public final class BogeyBlockReg<T extends AbstractBogeyBlock<?>> extends Reg<Bo
         }
     }
 
+    /** Returns the size registration this block uses. */
     public BogeySizeReg getSizeReg() {
         return size;
     }

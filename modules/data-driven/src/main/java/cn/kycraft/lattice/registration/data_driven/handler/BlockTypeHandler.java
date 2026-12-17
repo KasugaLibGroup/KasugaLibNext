@@ -19,6 +19,12 @@ import java.util.List;
 import java.util.ArrayList;
 import java.util.function.Function;
 
+/**
+ * Built-in handler for {@code "blocks"} entries and their optional state properties.
+ *
+ * <p>Delegates factory creation to {@code FactoryRegistry} and rejects {@code state_properties}
+ * when the selected factory does not implement {@code StatefulBlockFactory}.</p>
+ */
 public class BlockTypeHandler extends RegTypeHandler<BlockDef> {
 
     @Override

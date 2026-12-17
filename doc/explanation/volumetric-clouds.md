@@ -1,6 +1,6 @@
 # 多层体积云渲染原理
 
-云场配置、实例控制、预览与验证入口见 [API reference](../reference/volumetric-clouds.md)。
+云场配置、实例控制、预览与验证入口见 [Javadoc](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.rendering.cloud.SkyCloudSettings)。
 
 ## 天气与密度层
 

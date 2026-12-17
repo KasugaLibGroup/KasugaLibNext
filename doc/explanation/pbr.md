@@ -1,6 +1,6 @@
 # PMX 风格化 PBR 烘焙原理
 
-配置、规则注册、上下文和诊断命令见 [API reference](../reference/pbr.md)。
+配置、规则注册、上下文和诊断命令见 [API reference](../guides/pbr.md)。
 
 ## 1. 工作方式
 

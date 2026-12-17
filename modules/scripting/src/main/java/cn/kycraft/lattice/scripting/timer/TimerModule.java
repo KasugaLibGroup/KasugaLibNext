@@ -15,9 +15,16 @@ import org.slf4j.Logger;
 import java.util.HashMap;
 import java.util.Map;
 
+/**
+ * Exposes tick-based timeout and interval callbacks to scripts.
+ *
+ * <p>Delays are converted to game ticks, so callbacks run on the script module's tick lifecycle
+ * and do not use a background thread.
+ */
 public class TimerModule implements ScriptModule {
     private static final Logger LOGGER = LogUtils.getLogger();
 
+    /** Factory registered as the {@code lattice:timer} script module. */
     public static final ScriptModuleFactory<TimerModule> FACTORY = new ScriptModuleFactory<>() {
         @Override
         public String name() { return "lattice:timer"; }
@@ -33,6 +40,14 @@ public class TimerModule implements ScriptModule {
     @Override
     public void init() throws ScriptException {}
 
+    /**
+     * Schedules a callback to repeat until it is cleared or this module closes.
+     *
+     * @param callback script function to invoke
+     * @param ms requested interval in milliseconds; converted to 50 ms game ticks with a one-tick minimum
+     * @return timer identifier, or {@code -1} when {@code callback} is not a function
+     * @throws ScriptException if the script value cannot be cloned or managed
+     */
     @Api
     public int setInterval(ScriptValue callback, int ms) throws ScriptException {
         ScriptFunction func = extractFunction(callback);
@@ -52,6 +67,14 @@ public class TimerModule implements ScriptModule {
         return id;
     }
 
+    /**
+     * Schedules a callback to run once after the requested delay.
+     *
+     * @param callback script function to invoke
+     * @param ms requested delay in milliseconds; converted to 50 ms game ticks with a one-tick minimum
+     * @return timer identifier, or {@code -1} when {@code callback} is not a function
+     * @throws ScriptException if the script value cannot be cloned or managed
+     */
     @Api
     public int setTimeout(ScriptValue callback, int ms) throws ScriptException {
         ScriptFunction func = extractFunction(callback);
@@ -71,6 +94,11 @@ public class TimerModule implements ScriptModule {
         return id;
     }
 
+    /**
+     * Cancels a timeout or interval and releases its retained callback.
+     *
+     * @param id timer identifier returned by {@link #setInterval} or {@link #setTimeout}; null is ignored
+     */
     @Api
     public void clearInterval(@Nullable Integer id) throws ScriptException {
         if(id == null) return;
@@ -79,17 +107,24 @@ public class TimerModule implements ScriptModule {
         if(cleanup != null) cleanup.run();
     }
 
+    /**
+     * Cancels a timeout and releases its retained callback.
+     *
+     * @param id timer identifier returned by {@link #setTimeout}; null is ignored
+     */
     @Api
     public void clearTimeout(@Nullable Integer id) throws ScriptException {
         clearInterval(id);
     }
 
+    /** Advances this module's timer scheduler by one game tick. */
     @Override
     public void tick() {
         if(closed) return;
         timer.onTick();
     }
 
+    /** Cancels all pending timers and releases their retained script callbacks. */
     @Override
     public void close() {
         closed = true;

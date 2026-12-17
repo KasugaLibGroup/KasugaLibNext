@@ -8,6 +8,13 @@ import org.spongepowered.asm.service.MixinService;
 import java.util.List;
 import java.util.Set;
 
+/**
+ * Base Mixin configuration plugin for services that need optional target-mod gating.
+ *
+ * <p>Subclasses can override {@link #shouldApplyMixin(String, String)} or
+ * {@link #getMixins()} to keep optional integrations isolated. The default applies every
+ * configured mixin and performs no pre/post bytecode transformation.</p>
+ */
 public abstract class ServiceMixinPlugin implements IMixinConfigPlugin {
 
     @Override

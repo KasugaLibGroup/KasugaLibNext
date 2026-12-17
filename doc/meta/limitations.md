@@ -21,7 +21,7 @@
   - 启用 Iris 光影包时无法在不修改第三方光影包的前提下向其 fragment shader 注入 Lattice 深度权重，因此采用权重为 1 的常权重 WBOIT，并受 Iris 自身 `entities_translucent` shader 约 `0.1` alpha test 的影响；该路径仅 resolve 主颜色目标，依赖额外自定义 gbuffer 通道表达透明材质的光影包可能需要专门集成。
   - 若浮点目标不可用或 Iris world framebuffer 不可绑定，系统回退至按距离由远到近排序的传统透明渲染。
 - **多机位与光影顺序约束**：多机位在同一个主 OpenGL context 上**顺序**渲染，不支持多线程并发绘制机位；额外机位仅输出世界渲染阶段与 Iris 最终合成，不含 HUD、GUI、第一人称手部与发光轮廓。
-- **天气滤镜与光影交互**：`WeatherFilters` 在启用 Iris 光影包时会自动从 GPU 顶视深度剔除回退到 CPU 列高度裁剪；[天空体积云](../reference/volumetric-clouds.md)与[世界空间光源](../guides/world-lights.md)目前均未在任意第三方光影包的自定义 gbuffer 通道下完成全面验证。
+- **天气滤镜与光影交互**：`WeatherFilters` 在启用 Iris 光影包时会自动从 GPU 顶视深度剔除回退到 CPU 列高度裁剪；[天空体积云](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.rendering.cloud.SkyCloudSettings)与[世界空间光源](../guides/world-lights.md)目前均未在任意第三方光影包的自定义 gbuffer 通道下完成全面验证。
 
 ## 世界空间光源、体积云与粒子流体
 
@@ -29,12 +29,12 @@
   - 运行在 `POST_PROCESS`（priority 700/701），基于场景深度重建相邻法线、以屏幕颜色近似反照率；**不支持阴影贴图、离屏遮挡查询、间接光反弹**（墙体不会向背面投射阴影），没有写入深度的透明表面无法独立受光。
   - 不修改原版方块光照（light engine），不影响刷怪或游戏逻辑。
   - 体积光在球形介质内执行 48 步积分，多体积重叠仅近似相加散射与光学厚度，不做多次散射耦合。
-- **天空体积云边界**（[天空体积云](../reference/volumetric-clouds.md)）：当前不提供长距离跨云遮光、地面云影或完整气象物理模拟；无原版云层的维度不绘制天空云场。`HIGH` 质量在云层内部每帧 GPU 成本显著高于 `BALANCED`（默认采用 `BALANCED`）。
-- **粒子流体求解器近似**（[托管效果与后处理](../reference/effects-and-postfx.md)）：`StableFluidGrid3D`（`GasSmokePreset` / `LiquidFlowPreset`）仅面向视觉效果，不含自由表面、表面张力、液滴合并、守恒 FLIP/PIC，也不对实体、活塞或原版流体方块施加双向物理推力。
+- **天空体积云边界**（[天空体积云](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.rendering.cloud.SkyCloudSettings)）：当前不提供长距离跨云遮光、地面云影或完整气象物理模拟；无原版云层的维度不绘制天空云场。`HIGH` 质量在云层内部每帧 GPU 成本显著高于 `BALANCED`（默认采用 `BALANCED`）。
+- **粒子流体求解器近似**（[托管效果与后处理](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.rendering.effect.post.PostProcessPass)）：`StableFluidGrid3D`（`GasSmokePreset` / `LiquidFlowPreset`）仅面向视觉效果，不含自由表面、表面张力、液滴合并、守恒 FLIP/PIC，也不对实体、活塞或原版流体方块施加双向物理推力。
 
 ## 物理、布娃娃、模型格式与碰撞
 
-- **Box3D 原生编译与能力限制**（[PMX 与 glTF 布娃娃配置](../reference/mmd-ragdoll.md)）：
+- **Box3D 原生编译与能力限制**（[PMX 与 glTF 布娃娃配置](../guides/mmd-ragdoll.md)）：
   - 未在 `PATH` 中检测到 `cmake` 时，Gradle 会跳过 `lattice_box3d` 编译并排除 `box3d` 标签测试。
   - Box3D 不提供流体体积 / 浮力接口；旧配置中的 `simulation.solver_iterations`、`max_angular_speed`、`limit_stiffness` 与 `sleeping.delay_seconds` 仅保留反序列化兼容，不再改变求解结果；PMX 六轴关节的三轴平移当前收紧为固定锚点。
   - PMX 2.1 逐顶点 soft-body 仅完成读取解析，尚未接入 Box3D 求解与顶点写回。
@@ -45,9 +45,9 @@
 
 ## 离屏渲染、无窗口与世界空间 UI
 
-- **无内置离线视频编码器**：`MinecraftFrameOutputs` 在真实游戏客户端渲染线程交付只读 GPU FBO / 纹理，游戏 tick 照常推进，不提供固定时间步离线导出器或内置编码器（[离屏输出与多机位渲染](../guides/offline-rendering.md)、[MC 最终画面离屏输出](../reference/frame-output.md)）。
+- **无内置离线视频编码器**：`MinecraftFrameOutputs` 在真实游戏客户端渲染线程交付只读 GPU FBO / 纹理，游戏 tick 照常推进，不提供固定时间步离线导出器或内置编码器（[离屏输出与多机位渲染](../guides/offline-rendering.md)、[MC 最终画面离屏输出](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.rendering.output.mc.MinecraftFrameOutputs)）。
 - **Linux EGL 与多窗口限制**：Linux `egl` 模式需要配合仓库补丁构建的 GLFW 3.4（Null 平台 pbuffer）及支持桌面 OpenGL 的 EGL 驱动，不能直接用原版 GLFW 替代；Linux Null/EGL 模式下**不支持多窗口**（`MinecraftFrameWindows` 会直接报错）。
-- **世界空间 UI 射线与输入限制**（[世界空间 UI 与自由光标输入](../reference/world-ui-input.md)）：
+- **世界空间 UI 射线与输入限制**（[世界空间 UI 与自由光标输入](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.rendering.models.mc.backend.ui.WorldUiInputRouter)）：
   - 面板平面相交不做方块遮挡测试，也不做纹理 alpha 测试；默认最大命中距离为 5 格。
   - 自动化冒烟测试覆盖按键与字符流，不覆盖各操作系统原生输入法（IME）候选框定位与交互手感。
 - **蓝图显示上限**（[蓝图与可嵌套世界显示](../guides/world-display.md)）：`BlueprintImporters` 限制单次输入 NBT <= 64 MiB、方块数 <= 131,072、单轴跨度 <= 4096；内置只识别原版/Create 结构、Litematic v5–v7 与 Sponge `.schem` v2–v3，不包含旧版数字 ID `.schematic`。
@@ -55,7 +55,7 @@
 ## 脚本引擎与 Java Shader DSL
 
 - **Javet 首次运行依赖原生库拉取**（`JavetDownloader.java`）：`lattice_javet` 不支持 Android；若 `<gameDir>/native-libraries/javet/` 尚未预置对应平台动态库，首次加载需要从 Maven 镜像网络下载或手动放入该目录。
-- **Java Shader DSL 类型化 IR 限制**（[Java Shader DSL 参考](../reference/shader-dsl.md)）：类型化 API 当前不支持自定义用户函数、struct uniform、struct 阶段输入/输出、非 float 的 uniform 数组、任意 swizzle、`discard`、导数与高级纹理采样；这些特性目前只能借助 `@DelicateShaderApi` raw 逃生口或独立 GLSL 资源文件实现。
+- **Java Shader DSL 类型化 IR 限制**（[Java Shader DSL 参考](../guides/shader-dsl.md)）：类型化 API 当前不支持自定义用户函数、struct uniform、struct 阶段输入/输出、非 float 的 uniform 数组、任意 swizzle、`discard`、导数与高级纹理采样；这些特性目前只能借助 `@DelicateShaderApi` raw 逃生口或独立 GLSL 资源文件实现。
 
 ## 数据驱动 v2 与整合打包边界
 

@@ -363,7 +363,7 @@ handler 内部的未知 object 键是否报错由 handler 自己决定。内建 
 
 属性名、enum 值名必须符合 `[a-z0-9_]+`；integer 的 `min` 和 `max` 必填，范围必须非负、至少包含 2 个值、最多包含 64 个值，且 `max` 不能是 `Integer.MAX_VALUE`。boolean 的默认值为 `false`。`vanilla.property` 必须是 `BlockStateProperties` 的 uppercase public static field 名，字段中的原版属性名还必须与 JSON 属性名一致。一个方块定义声明的状态组合数最多 4096。原版属性键不自动等价于同名的 boolean 属性。
 
-改变方块状态属性会改变 world 中保存的状态编码。发布后增删或重排属性可能使旧数据回退，框架不提供自动迁移。详细规则和 Java API 见 [方块状态属性参考](../../reference/data-driven/block-state-properties.md)。
+改变方块状态属性会改变 world 中保存的状态编码。发布后增删或重排属性可能使旧数据回退，框架不提供自动迁移。详细规则和 Java API 见 [方块状态属性参考](../../guides/data-driven/block-state-properties.md)。
 
 ## Reload 内容
 

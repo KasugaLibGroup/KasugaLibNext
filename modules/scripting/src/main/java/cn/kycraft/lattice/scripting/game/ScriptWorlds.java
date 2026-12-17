@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
 
+/** Provides script access to dimensions, loaded worlds, and world-level operations. */
 public final class ScriptWorlds implements ReusableScriptHandle {
     private final ScriptGame game;
     private final GameHandles<ResourceLocation, ScriptWorld> handles = new GameHandles<>();

@@ -1,6 +1,6 @@
 # 数据驱动注册原理
 
-文件结构、字段、工厂和属性扩展见 [API reference](../reference/data-driven/README.md)。
+文件结构、字段、工厂和属性扩展见 [Javadoc](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.registration.data_driven.TypeHandler)。
 
 ## 从内容描述到注册树
 

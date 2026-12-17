@@ -9,8 +9,18 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 import java.util.concurrent.CompletableFuture;
 
+/**
+ * Code-generation template for typed network RPC stubs.
+ *
+ * <p>The generator emits variants with different numbers of request and response parameters.
+ * {@code TemplateV} represents a fire-and-forget call; {@code TemplateR} returns a
+ * {@link CompletableFuture} completed on the caller thread after the response arrives. Generated
+ * stubs extend {@link RpcApi} and register their payloads through the normal Lattice
+ * registration tree.</p>
+ */
 @CodeTemplate(generator = "Rpc")
 public class Rpc {
+    /** Template for a one-way RPC with no response payload. */
     public static class TemplateV extends RpcApi.WithOutResponse<TemplateV.Request, TemplateV> {
         private final RpcFunction function;
         @FunctionalInterface
@@ -45,6 +55,7 @@ public class Rpc {
             return this.codec;
         }
 
+        /** Sends the call to {@code player} without waiting for a response. */
         public void call(Player player) {
             this.call(new Request(), player);
         }
@@ -55,6 +66,7 @@ public class Rpc {
         }
     }
 
+    /** Template for a request/response RPC whose result is encoded with {@code responseCodecs}. */
     public static class TemplateR<R> extends RpcApi.WithResponse<TemplateR<R>.Request, R, TemplateR<R>> {
         private final RpcFunction<R> function;
         private final StreamCodec<? super FriendlyByteBuf, R> responseCodecs;
@@ -98,6 +110,7 @@ public class Rpc {
             return this.responseCodecs;
         }
 
+        /** Sends the request and returns a future completed with the remote result. */
         public CompletableFuture<R> call(Player player) {
             return this.run(new Request(), player);
         }

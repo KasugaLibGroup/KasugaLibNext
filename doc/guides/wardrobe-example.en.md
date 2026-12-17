@@ -86,7 +86,7 @@ The success log is `WARDROBE_EXAMPLE_PASS`, together with `report.json.passed=tr
 RibbonDress and this base body bind their same-named bones at different positions, so the example deliberately keeps the clothing's own bind skeleton,
 enables no physics and runs no full-body animation; this is not automatic body fitting or skeleton retargeting.
 The `ayuchan` comparison uses the matching long dress and strictly compatible shared bones. See
-[assembly boundaries](../reference/model-assembly.md) and [Anchor and rigid equipment](../reference/anchors.md).
+[assembly boundaries](https://lib.kycraft.cn/en/docs/reference/README?type=cn.kycraft.lattice.rendering.models.uml.loaders.assembly.ModelAssemblyBuilder) and [Anchor and rigid equipment](https://lib.kycraft.cn/en/docs/reference/README?type=cn.kycraft.lattice.rendering.models.uml.structure.skeleton.Anchor).
 
 
 > This is the recipe page. The implementation and verification record for this pass, plus the local performance baseline, are in [wardrobe example verification record and performance baseline](../meta/wardrobe-benchmarks.md).

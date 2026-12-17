@@ -1,10 +1,7 @@
 # 扩展指南：写 Java 才能做到的事（How-to）
 
-> 面向要给数据驱动加能力的模组开发者。读者需要先有一条能跑通的路径（见 `intro.md`）和基本的 JSON 格式认知（见 `schema.md`）。
-> 本文只覆盖**必须落到 Java** 的扩展点，每一节按「目标 → 代码 → 为什么」组织：新增顶层类型、内嵌类型、注册工厂、扩展属性解析、接入诊断、新增 reload 内容类型，以及怎么写测试。
-> 边界：逐条查类与方法签名看 `api-registration.md` / `api-extension.md` / `api-diagnostics.md` / `api-reload.md`；纯 JSON 就能表达的内容组织（分组、方块、物品、索引写法、属性速查）看 `guide-content.md`；字段级 JSON 规则与 D1–D6 看 `schema.md`。本文不重复签名表，也不重复 JSON 字段规则。
->
-> 版本基准：Minecraft 1.21.1 / NeoForge 21.1.203 / mojmap + Parchment 2024.11.17 / Java 21。文中行号对应当前工作树（未提交的 data-driven 重实现）里的文件内容，基准 commit `ec864a1`，签名以 `api-registration.md` / `api-extension.md` / `api-diagnostics.md` / `api-reload.md` 为准。
+> 面向需要为数据驱动扩展 Java 能力的模组开发者。先完成[上手流程](intro.md)，并了解[JSON 格式](schema.md)。
+> 本页保留扩展点选择、注册时机和最小使用骨架。接口成员、参数、回调顺序与失败契约见各类型的 [Javadoc](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.registration.data_driven.TypeHandler)；纯 JSON 内容组织见[内容指南](guide-content.md)，字段规则见 [Schema](schema.md)。
 
 ## 0. 先判断：这件事是否需要写 Java
 
@@ -31,7 +28,7 @@ flowchart TD
 | reload 后多读一种 `"xxx": [...]` 文件 | 实现并注册 `ReloadHandler` | — | §6 |
 | 把扩展的失败暴露给运维/测试 | `Diagnostics` / `JsonTreeBuilder.addLoadingError` | — | §5 |
 
-> 本文举例用的工厂类 `DataDrivenTestFactories` 与 `FanDataDrivenFactories` 都位于各模块的 `contentTesting` 源集。这类内容**以 mod 身份在测试运行时加载，但不进发布 jar**；真实模组要把工厂放进自己的 `src/main/java`。见 §8。
+> 在内容解析前注册工厂，通常放在 `@Context` bean 中。具体工厂方法写在模组自己的源码集；类型和参数约束见 [`FactoryRegistry`](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.registration.factory.FactoryRegistry) 的 Javadoc。
 
 ## 1. 新增一种顶层类型（TypeHandler）
 
@@ -48,47 +45,18 @@ flowchart TD
 
 ### 1.3 骨架（Reg 型，从 `RegTypeHandler` 模板抽取）
 
-下面的类可以直接编译（`EffectDef` 只是占位定义）。它的写法取自 `BlockTypeHandler`（`handler/BlockTypeHandler.java:16-64`），只把取工厂的那一步换成 Generic 工厂。为节省篇幅，本节之后的代码块省略 import，涉及的符号都会注明出处：
+下面是 Reg 型 handler 的短骨架，解析和类型细节略去；完整契约见 [`RegTypeHandler`](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.registration.data_driven.handler.RegTypeHandler) 与 [`FactoryRegistry`](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.registration.factory.FactoryRegistry) 的 Javadoc：
 
 ```java
-package com.example.mymod.data;
-
-import com.google.gson.JsonObject;
-import cn.kycraft.lattice.registration.Reg;
-import cn.kycraft.lattice.registration.data_driven.handler.RegTypeHandler;
-import cn.kycraft.lattice.registration.factory.FactoryRegistry;
-
-public final class EffectTypeHandler extends RegTypeHandler<EffectTypeHandler.EffectDef> {
-
-    /** parse 的产物：一个不可变的定义对象。字段来自 JSON，不含任何副作用。 */
-    public record EffectDef(String id, String type, JsonObject params) {}
-
-    @Override
-    public String getTypeName() { return "effects"; }   // 认领的顶层字段名
-
-    @Override
-    public int getPhase() { return PHASE_CONTENT; }     // 见 1.5
-
-    @Override
-    public EffectDef parse(JsonObject json) {
-        return new EffectDef(
-                json.get("id").getAsString(),
-                json.get("type").getAsString(),
-                json.has("params") ? json.getAsJsonObject("params") : null);
-    }
-
-    @Override
-    protected String resolveRawId(EffectDef definition) { return definition.id(); }
-
-    /** 诊断里显示的是 JSON 的 type 值（如 my_effect），不是顶层字段名 effects。 */
-    @Override
-    protected String resolveType(EffectDef definition) { return definition.type(); }
-
-    @Override
-    protected Reg<?, ?> createRegistration(EffectDef definition, String path) {
-        FactoryRegistry.GenericFactory factory = FactoryRegistry.getGeneric(definition.type());
-        if (factory == null) return null;    // 返回 null 即「没有工厂」，框架会 warn 并跳过（见 §3.4）
-        return factory.create(path, definition.params());
+final class EffectTypeHandler extends RegTypeHandler<EffectDef> {
+    @Override public String getTypeName() { return "effects"; }
+    @Override public int getPhase() { return PHASE_CONTENT; }
+    @Override public EffectDef parse(JsonObject json) { return parseEffect(json); }
+    @Override protected String resolveRawId(EffectDef effect) { return effect.id(); }
+    @Override protected String resolveType(EffectDef effect) { return effect.type(); }
+    @Override protected Reg<?, ?> createRegistration(EffectDef effect, String path) {
+        FactoryRegistry.GenericFactory factory = FactoryRegistry.getGeneric(effect.type());
+        return factory == null ? null : factory.create(path, effect.params());
     }
 }
 ```
@@ -98,22 +66,10 @@ public final class EffectTypeHandler extends RegTypeHandler<EffectTypeHandler.Ef
 纯数据型可以更短。它把定义存进 `BuildContext` 的元数据槽，供别的 handler 引用（`BuildContext.putMeta:22`）：
 
 ```java
-public final class MyDefinitionHandler implements TypeHandler<MyDefinition> {
-
-    @Override public String getTypeName() { return "my_definitions"; }
-    @Override public int getPhase() { return PHASE_GROUPS; }   // 被别的内容引用，所以先应用
-
-    @Override public MyDefinition parse(JsonObject json) {
-        return new MyDefinition(json.get("id").getAsString());
-    }
-
-    @Override public void apply(MyDefinition definition, BuildContext context) {
-        context.putMeta(getTypeName(), definition.id(), definition);
-    }
-
-    /** 非 null 才参与重复 id 去重；默认返回 null 表示退出去重。 */
-    @Override public String resolveIdentity(String modId, MyDefinition definition) {
-        return definition.id();
+final class MyDefinitionHandler implements TypeHandler<MyDefinition> {
+    @Override public MyDefinition parse(JsonObject json) { return parseDefinition(json); }
+    @Override public void apply(MyDefinition value, BuildContext context) {
+        context.putMeta("my_definitions", value.id(), value);
     }
 }
 ```
@@ -199,40 +155,19 @@ public class MyModDataDriven {
 
 ### 2.2 三个方法的配合
 
-覆写 `getParentTypeName`、`getEmbeddedKeyName`、`extractEmbedded`（`TypeHandler.java:38-50`）。下面的实现取自 `BlockEntityTypeHandler`（`handler/BlockEntityTypeHandler.java:27-53`），把 `block_entity` 换成了你想用的键：
+覆写 `getParentTypeName`、`getEmbeddedKeyName`、`extractEmbedded`（`TypeHandler.java:38-50`）。下面片段展示父类型和提取步骤；其余必需方法按 [`TypeHandler`](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.registration.data_driven.TypeHandler) 的 Javadoc 实现：
 
 ```java
-public final class AttachmentTypeHandler implements TypeHandler<AttachmentTypeHandler.AttachmentDef> {
-
-    public record AttachmentDef(String type, String parentBlockId) {}
-
-    @Override public String getTypeName() { return "attachments"; }  // 仅用于注册表索引
-    @Override public int getPhase() { return PHASE_EMBEDDED; }       // 父对象之后应用
-    @Override public String getParentTypeName() { return "blocks"; } // 寄居在 blocks 条目里
-    @Override public String getEmbeddedKeyName() { return "attachment"; } // 父条目里的键名
-
-    @Override
-    public List<JsonObject> extractEmbedded(JsonObject blockJson) {
-        if (!blockJson.has("attachment")) return null;      // 没有内嵌数据
-        JsonObject attachment = blockJson.getAsJsonObject("attachment").deepCopy();
-        attachment.addProperty("_parent_block", blockJson.get("id").getAsString());
-        return List.of(attachment);
+final class AttachmentTypeHandler implements TypeHandler<AttachmentDef> {
+    @Override public String getParentTypeName() { return "blocks"; }
+    @Override public String getEmbeddedKeyName() { return "attachment"; }
+    @Override public List<JsonObject> extractEmbedded(JsonObject parent) {
+        if (!parent.has("attachment")) return null;
+        JsonObject child = parent.getAsJsonObject("attachment").deepCopy();
+        child.addProperty("_parent_block", parent.get("id").getAsString());
+        return List.of(child);
     }
-
-    @Override
-    public AttachmentDef parse(JsonObject json) {
-        return new AttachmentDef(
-                json.get("type").getAsString(),
-                json.get("_parent_block").getAsString());
-    }
-
-    @Override
-    public void apply(AttachmentDef definition, BuildContext baseContext) {
-        RegBuildContext context = (RegBuildContext) baseContext;
-        Reg<?, Block> blockReg = context.getBlockReg(definition.parentBlockId());
-        if (blockReg == null) return;                        // 父方块不存在，跳过（可加 warn）
-        // ... 用 blockReg 构造并挂上你的内嵌对象
-    }
+    // Parse the child definition and apply it after its parent block.
 }
 ```
 
@@ -274,39 +209,12 @@ Generic 工厂的 `params` 没有 `@Nullable` 标注，实现里要么接受 nul
 
 ```java
 @Context
-public class MyModFactories {
-
+public final class MyModFactories {
     @PostConstruct
-    public void init() {
-        // 方块工厂：id 只含 path，namespace 已被 handler 剥掉
-        FactoryRegistry.register("my_door", (id, params) -> blockWithItem(id, MyDoorBlock::new));
-
-        // 同一工厂读 params 做变体
-        FactoryRegistry.register("my_window", (id, params) -> {
-            int height = params != null && params.has("height")
-                    ? params.get("height").getAsInt() : 1;
-            return blockWithItem(id, () -> new MyWindowBlock(height));
-        });
-
-        // 物品工厂
-        FactoryRegistry.registerItem("my_material", (id, params) -> ItemReg.of(id, Item::new));
-
-        // 方块实体工厂：validBlocks 是惰性 Supplier，存起来别当场 get()
-        FactoryRegistry.registerBlockEntity("my_be", MyModFactories::createBeReg);
-    }
-
-    @SuppressWarnings("unchecked")
-    private static <T extends Block> Reg<?, Block> blockWithItem(
-            String id, Function<BlockBehaviour.Properties, T> blockSupplier) {
-        return (Reg<?, Block>) (Reg<?, ?>) BlockReg.of(id, blockSupplier).withDefaultBlockItem(id);
-    }
-
-    private static Reg<?, ?> createBeReg(String id, Supplier<Block[]> validBlocks, JsonObject params) {
-        BlockEntityReg<MyBlockEntity> reg = new BlockEntityReg<>(id,
-                r -> (pos, state) -> new MyBlockEntity(r.getEntry(), pos, state));
-        reg.withProperty(Collection.class,
-                col -> { col.addAll(Arrays.asList(validBlocks.get())); return col; });
-        return reg;
+    void registerFactories() {
+        FactoryRegistry.register("mymod:door", this::createDoor);
+        FactoryRegistry.registerItem("mymod:material", this::createMaterial);
+        FactoryRegistry.registerBlockEntity("mymod:machine", this::createMachine);
     }
 }
 ```
@@ -317,11 +225,11 @@ public class MyModFactories {
 
 `params` 是定义里 `params` 字段的原始 JSON 对象，可以是 `null`，语义**完全由工厂定义**。内置的 `fsm_be` 从 params 读 `state_machine` / `model` / `model_name`，并把读不到的情况降级成 warn 而不是抛异常（`FsmBlockEntityFactories.java:63-76`）。自定义工厂同样应该：缺参数就打 warn，让对象以退化形态存在，而不是让整个条目失败。
 
-`BlockEntityFactory.validBlocks` 是 `Supplier<Block[]>`，惰性求值；工厂应把它存进 supplier，不要在 `create` 当时就 `get()`（`api-extension.md` §10）。
+`BlockEntityFactory.validBlocks` 是 `Supplier<Block[]>`，惰性求值；工厂应把它存进 supplier，不要在 `create` 当时就 `get()`（[FactoryRegistry Javadoc](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.registration.factory.FactoryRegistry)）。
 
 ### 3.4 缺工厂的行为：warn 跳过，不是报错
 
-例外：声明 `state_properties` 的方块要求支持该能力的工厂；缺工厂或不支持时会记录加载错误。扩展方法见[方块状态属性](../../reference/data-driven/block-state-properties.md)。
+例外：声明 `state_properties` 的方块要求支持该能力的工厂；缺工厂或不支持时会记录加载错误。扩展方法见[方块状态属性](block-state-properties.md)。
 
 如果 JSON 的 `type` 没有对应工厂，`RegTypeHandler.createRegistration` 按约定返回 `null`，模板随即打一条 WARN 并 return（`RegTypeHandler.apply:70-74`）：
 
@@ -333,7 +241,7 @@ if (reg == null) {
 }
 ```
 
-这条 WARN **只进日志，不进诊断桶**（`api-diagnostics.md` §12 列在「只进日志」一栏）。原因是「工厂可能还没注册」是开发期常见状态，把它当加载错误会让桶噪声过大；但代价是——**缺工厂时该方块/物品会被静默跳过，运行时只看到一条 WARN**。排查「方块没出现」时先看这条日志。
+这条 WARN **只进日志，不进诊断桶**（[Diagnostics Javadoc](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.registration.data_driven.diagnostics.Diagnostics) 列在「只进日志」一栏）。原因是「工厂可能还没注册」是开发期常见状态，把它当加载错误会让桶噪声过大；但代价是——**缺工厂时该方块/物品会被静默跳过，运行时只看到一条 WARN**。排查「方块没出现」时先看这条日志。
 
 内嵌的方块实体另有前置检查：父方块找不到或 BE 类型未知时，`BlockEntityTypeHandler.apply:75-86` 也是 warn 跳过。
 
@@ -393,7 +301,7 @@ JsonItemParser.INSTANCE.registerParser("mymod:durability_bonus", (key, value) ->
 
 ### 4.5 为什么这样设计
 
-属性被编译成 `Function<Properties, Properties>` 后，由 `Reg` 的 property 链按父先子后的顺序叠加（`Reg.applyProperties`，`Reg.java:103-110`），方块级最后应用因而优先级最高。这种「链式覆盖、整键替换」让分组可以给出默认值、方块级可以覆盖它，而不需要任何字段合并逻辑（详见 `api-extension.md` §11.3）。
+属性被编译成 `Function<Properties, Properties>` 后，由 `Reg` 的 property 链按父先子后的顺序叠加（`Reg.applyProperties`，`Reg.java:103-110`），方块级最后应用因而优先级最高。这种「链式覆盖、整键替换」让分组可以给出默认值、方块级可以覆盖它，而不需要任何字段合并逻辑（详见 [Reg Javadoc](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.registration.Reg)）。
 
 ## 5. 接入诊断
 
@@ -452,42 +360,19 @@ reload 期内容（`/reload` 时从包栈读取、可被数据包覆盖）由 `R
 
 ### 6.2 实现并注册一个 `ReloadHandler`
 
-最短的例子是 `FsmClipsReloadHandler`（index-only、无跨类型校验）。照它的形状写：`typeName()` 认领顶层键，`decode` 纯解码，`register` 写自己的桶。下面的类演示接口的每个回调（`MyThing` / `MyThingCodec` / `MyBucket` 是作者自己的占位类型，不是框架 API；`bucket.clearResource()` / `registerResource(...)` 就是这个 handler 拥有的桶，仿 `FsmAnimationClips` 的 `clearResource` / `registerResource`）：
+最短的例子是 `FsmClipsReloadHandler`（index-only、无跨类型校验）。照它的形状写：`typeName()` 认领顶层键，`decode` 纯解码，`register` 写自己的桶。下面是职责骨架：解码保持纯函数，畸形条目返回诊断，只清理资源来源的 bucket 内容。回调时机与失败契约见 [`ReloadHandler`](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.registration.data_driven.reload.ReloadHandler) 的 Javadoc：
 
 ```java
-package com.example.mymod.reload;
-
-import com.google.gson.JsonObject;
-import cn.kycraft.lattice.registration.data_driven.reload.Decoded;
-import cn.kycraft.lattice.registration.data_driven.reload.ReloadHandler;
-
-public final class MyThingsReloadHandler implements ReloadHandler<MyThing> {
-
+final class MyThingsReloadHandler implements ReloadHandler<MyThing> {
     private final MyBucket bucket;
 
-    public MyThingsReloadHandler(MyBucket bucket) { this.bucket = bucket; }
-
-    @Override
-    public String typeName() { return "my_things"; }        // 认领的顶层键，兼作去重碰撞空间
-
-    @Override
-    public String describeFile() { return "my thing file"; } // decode 诊断里的名词（默认 "reload-domain file"）
-
-    @Override
-    public void clearBucket() {
-        bucket.clearResource();   // 只丢 reload 来源；脚本/代码注册的条目跨 reload 存活
+    @Override public String typeName() { return "my_things"; }
+    @Override public void clearBucket() { bucket.clearResource(); }
+    @Override public Decoded<MyThing> decode(JsonObject root) {
+        return MyThingCodec.decode(root); // report malformed entries in Decoded
     }
-
-    @Override
-    public Decoded<MyThing> decode(JsonObject root) {
-        // 纯解码：不读文件（编排器负责 I/O），畸形内容作为 errors 返回而非抛异常。
-        // 转调你自己的纯解码器，把条目包成 Decoded.Entry(id, payload)。
-        return MyThingCodec.decode(root);
-    }
-
-    @Override
-    public void register(MyThing payload) {
-        bucket.registerResource(payload.id(), payload);  // last-wins 胜者在此落地
+    @Override public void register(MyThing value) {
+        bucket.registerResource(value.id(), value);
     }
 }
 ```
@@ -496,10 +381,9 @@ public final class MyThingsReloadHandler implements ReloadHandler<MyThing> {
 
 ```java
 @Context
-public class MyModReloadHandlers {
-
+final class MyModReloadHandlers {
     @PostConstruct
-    public void init() {
+    void register() {
         ReloadHandlerRegistry.register(new MyThingsReloadHandler(MyBucket.GLOBAL));
     }
 }
@@ -581,27 +465,16 @@ assertSame(expectedParams, capturedParams);   // apply 传给工厂的对象不�
 
 ### 7.3 FML 门下的注册断言
 
-真实注册（进 `BuiltInRegistries`）只能在有 mod 列表的运行时验证。用 `Assumptions.assumeTrue` 守卫，纯 JVM 会跳过、FML 测试运行时真跑。范例 `FanDataDrivenRegistrationTest`（`:45-73`）：
+真实注册（进 `BuiltInRegistries`）只能在有 mod 列表的运行时验证。用 `Assumptions.assumeTrue` 守卫，纯 JVM 会跳过、FML 测试运行时真跑。以下片段省略 `neoForgeRuntimeLoaded()` 的环境检测实现。范例 `FanDataDrivenRegistrationTest`（`:45-73`）：
 
 ```java
 @Test
 void dataDrivenIndexLoadsWithoutErrors() {
-    Assumptions.assumeTrue(neoForgeRuntimeLoaded(), "NeoForge runtime / mod list not available");
-
+    Assumptions.assumeTrue(neoForgeRuntimeLoaded());
     JsonTreeBuilder.clearLoadingErrors(MOD_ID);
     JsonRegistryGroup root = JsonTreeBuilder.buildForMod(MOD_ID);
-
     assertNotNull(root);
     assertEquals(List.of(), JsonTreeBuilder.getLoadingErrors(MOD_ID));
-}
-
-private static boolean neoForgeRuntimeLoaded() {
-    try {
-        ModList modList = ModList.get();
-        return modList != null && !modList.getModFiles().isEmpty();
-    } catch (Throwable t) {
-        return false;
-    }
 }
 ```
 
@@ -647,26 +520,17 @@ private static boolean neoForgeRuntimeLoaded() {
 2. **`TypeHandlerRegistry` 是全局静态表**，无命名空间隔离、同名 `put` 静默覆盖（`TypeHandlerRegistry.register:11-13`），也没有注销入口。测试里注册的自定义 handler 会在同一 JVM 内存活到进程结束（例如 `TestGenericFactory` 注册的 `TestEffect`）。
 3. **`parse` 拿不到 `BuildContext` 或 modId**，无法在解析期登记非致命诊断；解析期的软错误只能在 apply 阶段补记（§5.2）。
 4. **`RegTypeHandler` 内部吞异常**（`apply:107-111`），继承它的 handler 失败不进诊断桶（§5.3）。
-5. **`RegTypeHandler.resolveItemProperties` 声明了但无调用点**（`RegTypeHandler.java:34`；`api-extension.md` §8.4 也提到）。实现类改在自己的 `configureTypeSpecific` 里解析属性。
+5. **`RegTypeHandler.resolveItemProperties` 声明了但无调用点**（`RegTypeHandler.java:34`；[RegTypeHandler Javadoc](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.registration.data_driven.handler.RegTypeHandler) 也提到）。实现类改在自己的 `configureTypeSpecific` 里解析属性。
 6. **一个父类型最多挂一个内嵌子类型**：`TypeHandlerRegistry.findByParent` 返回首个匹配（`TypeHandlerRegistry.java:23-30`）。
 7. **属性编译器只能追加、无法覆盖内置键**：匹配是「首个命中生效」，内置项在前（§4.2）；`removeCompiler` 需要精确实例，内置项未暴露。
 8. **两类属性解析器的键语义不一致**：`JsonPropertyParser` 把键归一化为 `ResourceLocation`（小写、可带命名空间），`JsonItemParser` 逐字匹配且区分大小写（§4.2、§4.3）。
 9. **`Diagnostics` 的 domain 维已有写入方**：reload 错误落在 `Domain.RELOAD_DATA`、键 = 命名空间（§5.4）。扩展的失败按归属选维。
 10. **内置物品属性解析器只覆盖少数键**：`JsonItemParser` 内置 `stacks_to` / `rarity` / `fire_resistant` / `durability` / `no_repair`（`tab` 由 loader 单独消费）；food 属性、物品组件（component）等未内置，未知键只 warn 并忽略（`JsonItemParser:63`）。需要时用 `registerParser` 扩展（§4.3）。
-11. **内嵌 BE 的 `data_type`（DataFixer 类型）不能从 JSON 配置**：`BlockEntityReg` 有 `DataType` 修饰器（`RegFacade.transformObject("DataType", …)`，传给 `BlockEntityType.Builder.build(dataType)`），但 JSON 侧的 `block_entity` 只有 `type` / `params`（[schema.md](../../reference/data-driven/schema.md) §2.5），没有对应通道。
+11. **内嵌 BE 的 `data_type`（DataFixer 类型）不能从 JSON 配置**：`BlockEntityReg` 有 `DataType` 修饰器（`RegFacade.transformObject("DataType", …)`，传给 `BlockEntityType.Builder.build(dataType)`），但 JSON 侧的 `block_entity` 只有 `type` / `params`（[schema.md](schema.md) §2.5），没有对应通道。
 
 ---
 
 ## 相关文档
 
-- `api-extension.md` §8（TypeHandler 体系）、§9（BuildContext / RegBuildContext）、§10（FactoryRegistry）、§11（属性解析器），`api-diagnostics.md` §12（错误分类）、§6（Diagnostics）、§7（/lattice_data 命令），`api-reload.md` §13（重载 API）——本文引用的每个签名都在这里查。
-- `schema.md` §1（索引清单与 D1–D6）、§2（注册期内容文件）、§2.5（block_entities 内嵌）、§4（reload 内容）、§5（错误分类与出口）——字段级规则。
-- `guide-content.md`——纯 JSON 的内容组织：建目录、写索引、写 blocks/items/block_entity、属性速查。
-- `intro.md`——从零跑通的第一条路径。
-
-## 附：本文未展开、留给数据驱动 API 参考页的内容
-
-- 各方法的完整签名与参数表。
-- `DuplicateIdResolver` / `EffectiveId` 的算法细节。
-- `ReloadHandler` / `ReloadHandlerRegistry` / `Decoded` / `Reloaded` 的完整签名，以及 `ReloadOrchestrator` 一个完整周期的 stage 与四层参与者级守卫加一层兜底。
-- `FsmDefinitions` / `FsmAnimationClips` 的 script-wins 分桶语义。
+- [上手流程](intro.md)、[内容编写](guide-content.md)与 [JSON Schema](schema.md)。
+- [TypeHandler](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.registration.data_driven.TypeHandler)、[FactoryRegistry](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.registration.factory.FactoryRegistry)、[属性解析器](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.registration.data_driven.property.JsonPropertyParser)、[Diagnostics](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.registration.data_driven.diagnostics.Diagnostics) 与 [ReloadHandler](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.registration.data_driven.reload.ReloadHandler) 的 Javadoc 提供完整 Java 契约。

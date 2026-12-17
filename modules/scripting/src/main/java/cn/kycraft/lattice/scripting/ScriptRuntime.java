@@ -32,6 +32,15 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 
+/**
+ * Per-resource-manager owner of script packages, engine threads and game-side scripting.
+ *
+ * <p>Each running server or client resource manager receives its own runtime. Reloads are
+ * serialized through {@code reloadTail}: the previous thread group is shut down before a new
+ * package scan begins, and superseded scans never clear a newer registry. Package discovery,
+ * script execution and timers stay on dedicated script threads while game callbacks are posted
+ * back to the owning host.</p>
+ */
 public class ScriptRuntime implements ScopedResourcePackListener {
     private static final Logger LOGGER = LogUtils.getLogger();
     private final @Nullable MinecraftServer server;
@@ -61,6 +70,7 @@ public class ScriptRuntime implements ScopedResourcePackListener {
         this.resourceManager = resourceManager;
     }
 
+    /** Stops accepting work, retires the active game runtime and shuts down its script threads. */
     public void close() {
         ScriptThreadGroup old;
         synchronized (this) {
@@ -99,6 +109,13 @@ public class ScriptRuntime implements ScopedResourcePackListener {
         });
     }
 
+    /**
+     * Re-scans packages and recreates the script thread group for the reloaded packs.
+     *
+     * <p>Work is serialized behind any earlier reload. A reload that has been superseded before
+     * it starts is skipped. Timeouts are observed for logging without unblocking the actual
+     * shutdown barrier, so a stuck old engine cannot overlap the next scan.</p>
+     */
     @Override
     public void onReloaded(ScopedResourceManager resourceManager) {
         List<ScopedPackResources> packs = List.copyOf(resourceManager.getPackResources());

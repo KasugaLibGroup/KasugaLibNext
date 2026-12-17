@@ -6,12 +6,23 @@ import java.util.*;
 /** Composite display, itself a target; owns children and composes model and UI transforms together. */
 public final class WorldDisplayScene extends WorldDisplayTarget {
     private final List<WorldDisplayTarget> children = new ArrayList<>();
+
+    /**
+     * Adds a child target and transfers ownership to this scene.
+     *
+     * @param target the child model, panel, light or nested scene
+     * @param <T> the target type
+     * @return the same target for chaining
+     * @throws IllegalArgumentException if the addition would form an ownership cycle
+     */
     public <T extends WorldDisplayTarget> T add(T target) {
         requireOpen(); Objects.requireNonNull(target);
         for (Object node=this; node instanceof WorldDisplayTarget parent; node=parent.owner())
             if(node == target) throw new IllegalArgumentException("Display scene cycle");
         target.claim(this);children.add(target);return target;
     }
+
+    /** Returns an immutable snapshot of the direct children. */
     public List<WorldDisplayTarget> children() { return List.copyOf(children); }
     /** Removal destroys the entire owned subtree. */
     public void remove(WorldDisplayTarget target) { if(children.remove(target)) target.close(); }
