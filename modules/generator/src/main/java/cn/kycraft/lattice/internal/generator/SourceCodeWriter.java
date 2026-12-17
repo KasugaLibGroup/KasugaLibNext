@@ -37,7 +37,7 @@ public class SourceCodeWriter {
     }
 
     public static void postProcess(CompilationUnit source) {
-        HashSet<AnnotationExpr> shouldRemove = new HashSet<>();
+        Set<AnnotationExpr> shouldRemove = new LinkedHashSet<>();
 
         source.walk(AnnotationExpr.class, a->{
             if(a.containsData(TO_BE_REMOVE)){
@@ -62,7 +62,7 @@ public class SourceCodeWriter {
             }
         });
 
-        for (ImportDeclaration anImport : Set.copyOf(source.getImports())) {
+        for (ImportDeclaration anImport : List.copyOf(source.getImports())) {
             if (anImport.getNameAsString().startsWith("template.")) {
                 anImport.setName(anImport.getNameAsString().substring("template.".length()));
             }
@@ -92,7 +92,7 @@ public class SourceCodeWriter {
         });
 
 
-        for (ImportDeclaration anImport : Set.copyOf(source.getImports())) {
+        for (ImportDeclaration anImport : List.copyOf(source.getImports())) {
             if(anImport.getNameAsString().startsWith("cn.kycraft.lattice.internal.generator")){
                 source.remove(anImport);
                 continue;

@@ -78,7 +78,7 @@ tasks.named('runInGameTests') {
         def result = GradleRunner.create()
                 .withProjectDir(root)
                 .withPluginClasspath()
-                .withArguments('--stacktrace', ':consumer:runInGameTests', '-PtestTag=integration', '-PlatticeRendererMods=false')
+                .withArguments(CiMirror.argumentsWithInitScript(['--stacktrace', ':consumer:runInGameTests', '-PtestTag=integration', '-PlatticeRendererMods=false']))
                 .buildAndFail()
         assertTrue(result.output.contains('In-game test request failed'), result.output)
 
@@ -184,7 +184,7 @@ tasks.named('runInGameTests') {
             def result = GradleRunner.create()
                     .withProjectDir(root)
                     .withPluginClasspath()
-                    .withArguments('--stacktrace', ':runInGameTests', "-PinvalidConsumerConfig=${invalidConfig}")
+                    .withArguments(CiMirror.argumentsWithInitScript(['--stacktrace', ':runInGameTests', "-PinvalidConsumerConfig=${invalidConfig}"]))
                     .buildAndFail()
             assertTrue(result.output.contains('Invalid consumer testkit configuration'), result.output)
             if (invalidConfig == 'note') {
@@ -232,7 +232,7 @@ tasks.named('runInGameTests') {
         def result = GradleRunner.create()
                 .withProjectDir(root)
                 .withPluginClasspath()
-                .withArguments('--configuration-cache', ':runInGameTests', '-PtestId=second-success')
+                .withArguments(CiMirror.argumentsWithInitScript(['--configuration-cache', ':runInGameTests', '-PtestId=second-success']))
                 .build()
         assertTrue(result.output.contains('Configuration cache entry discarded'), result.output)
 
@@ -249,7 +249,7 @@ tasks.named('runInGameTests') {
         def rejected = GradleRunner.create()
                 .withProjectDir(root)
                 .withPluginClasspath()
-                .withArguments('--configuration-cache', ':runInGameTests', '-PtestId=second-success', '-Pbackend=windowed_client')
+                .withArguments(CiMirror.argumentsWithInitScript(['--configuration-cache', ':runInGameTests', '-PtestId=second-success', '-Pbackend=windowed_client']))
                 .buildAndFail()
         assertTrue(rejected.output.contains('Testkit request rejected before game launch'), rejected.output)
 
@@ -305,7 +305,7 @@ tasks.named('runInGameTests') {
         def result = GradleRunner.create()
                 .withProjectDir(root)
                 .withPluginClasspath()
-                .withArguments('--stacktrace', ':consumer:runInGameTests', '-PtestId=missing-fixture')
+                .withArguments(CiMirror.argumentsWithInitScript(['--stacktrace', ':consumer:runInGameTests', '-PtestId=missing-fixture']))
                 .buildAndFail()
         assertTrue(result.output.contains('In-game test request failed'), result.output)
 

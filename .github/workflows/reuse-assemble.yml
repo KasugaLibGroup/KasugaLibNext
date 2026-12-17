@@ -1,0 +1,64 @@
+name: Assemble frozen Lattice distribution
+on:
+  workflow_call:
+    inputs:
+      source-sha:
+        type: string
+        required: true
+      plan-artifact-id:
+        type: string
+        required: true
+      base-artifact-id:
+        type: string
+        required: true
+      native-artifact-pattern:
+        type: string
+        required: true
+    outputs:
+      artifact-id:
+        value: ${{ jobs.node.outputs.artifact-id }}
+permissions:
+  contents: read
+  actions: read
+jobs:
+  node:
+    name: Assemble final distribution JAR
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      GRADLE_OPTS: '-Dorg.gradle.jvmargs=-Xmx3g'
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source-sha }}
+      - uses: ./.github/actions/setup-lattice
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ inputs.plan-artifact-id }}
+          path: build/ci-plan
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ inputs.base-artifact-id }}
+          path: build/ci-base
+          merge-multiple: true
+      - name: Download native matrix artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: ${{ inputs.native-artifact-pattern }}
+          path: build/ci-natives
+          merge-multiple: false
+      - shell: bash
+        run: >-
+          python .github/ci/pipeline.py assemble --repository build/ci-base
+          --natives build/ci-natives --destination build/ci-bundle
+      - id: upload
+        name: Upload node result
+        uses: actions/upload-artifact@v4
+        with:
+          name: distribution-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/ci-bundle
+          if-no-files-found: error
+          retention-days: 14

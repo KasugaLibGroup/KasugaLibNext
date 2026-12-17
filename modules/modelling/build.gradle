@@ -597,6 +597,7 @@ neoForge.ideSyncTask generateModMetadata
 
 // Box3D is C17 and is linked statically into a small JNI bridge. The resulting
 // platform library is placed in the jar under native/<os>-<arch>/.
+// BEGIN LATTICE NATIVE CLASSIFIER
 def box3dOs = {
     def value = System.getProperty('os.name').toLowerCase(Locale.ROOT)
     if (value.contains('win')) return 'windows'
@@ -611,6 +612,7 @@ def box3dArch = {
     return value.replaceAll('[^a-z0-9_-]', '_')
 }.call()
 def box3dClassifier = "${box3dOs}-${box3dArch}"
+// END LATTICE NATIVE CLASSIFIER
 def renderHarnessNatives = 'natives-' + (box3dOs == 'macos' ? 'macos' : box3dOs == 'windows' ? 'windows' : 'linux')
 if (box3dArch == 'aarch64') renderHarnessNatives += '-arm64'
 dependencies {
@@ -676,6 +678,7 @@ tasks.register('modelAssemblyProbe', JavaExec) {
                     .getOrElse(layout.buildDirectory.file('reports/modelAssemblyProbe/report.json').get().asFile.absolutePath),
             providers.gradleProperty('latticeAssemblyOrder').getOrElse('uncached-first')
 }
+// BEGIN LATTICE NATIVE BUILD
 def box3dSourceDirectory = layout.projectDirectory.dir('src/main/native')
 def box3dBuildDirectory = layout.buildDirectory.dir('native/box3d')
 def box3dResourceDirectory = box3dBuildDirectory.map { it.dir('resources') }
@@ -790,6 +793,7 @@ tasks.register('buildBox3D', Exec) {
     }
 }
 
+// END LATTICE NATIVE BUILD
 tasks.named('processResources') {
     dependsOn tasks.named('buildBox3D')
     if (box3dCanBuild) {
@@ -828,11 +832,6 @@ publishing {
     publications {
         register('mavenJava', MavenPublication) {
             from components.java
-        }
-    }
-    repositories {
-        maven {
-            url "file://${project.projectDir}/repo"
         }
     }
 }

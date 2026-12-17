@@ -1,0 +1,20 @@
+plugins {
+    id 'java'
+    id 'builder.lattice.resource-compiler'
+    id 'builder.lattice.shader'
+}
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+repositories {
+    exclusiveContent {
+        forRepository { maven { url = uri(providers.gradleProperty('latticeRepository').get()) } }
+        filter { includeGroup 'cn.kycraft.lattice' }
+    }
+    mavenCentral()
+}
+def latticeVersion = providers.gradleProperty('latticeVersion').get()
+dependencies {
+    implementation("cn.kycraft.lattice:lattice:${latticeVersion}") { transitive = false }
+    implementation("cn.kycraft.lattice:inject:${latticeVersion}") { transitive = false }
+    implementation 'io.micronaut:micronaut-inject:4.9.10'
+}
+sourceSets.main.resources.srcDir('src/compiled/resources')

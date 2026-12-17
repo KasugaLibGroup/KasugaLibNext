@@ -1,0 +1,125 @@
+name: Prepare Lattice publication
+on:
+  workflow_call:
+    inputs:
+      source-sha:
+        type: string
+        required: true
+      channel:
+        type: string
+        default: nightly
+      serial:
+        type: string
+        default: '1'
+      trusted:
+        type: boolean
+        default: false
+    outputs:
+      artifact-id:
+        value: ${{ jobs.node.outputs.artifact-id }}
+      version:
+        value: ${{ jobs.node.outputs.version }}
+      repository:
+        value: ${{ jobs.node.outputs.repository }}
+      native-platforms:
+        value: ${{ jobs.node.outputs.native-platforms }}
+permissions:
+  contents: read
+  actions: read
+jobs:
+  node:
+    name: Prepare publication plan and restore cached natives (${{ inputs.channel }}, serial ${{ inputs.serial }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      GRADLE_OPTS: '-Dorg.gradle.jvmargs=-Xmx3g'
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      version: ${{ steps.plan.outputs.version }}
+      repository: ${{ steps.plan.outputs.repository }}
+      native-platforms: ${{ steps.native-restore.outputs.missed_platforms }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source-sha }}
+      - uses: ./.github/actions/setup-lattice
+      - id: plan
+        shell: bash
+        env:
+          CHANNEL: ${{ inputs.channel }}
+          SERIAL: ${{ inputs.serial }}
+        run: python .github/ci/pipeline.py prepare --channel "$CHANNEL" --serial "$SERIAL" --destination build/ci-plan
+      - id: native-keys
+        name: Compute native input fingerprints and cache keys
+        shell: bash
+        run: python .github/ci/pipeline.py native-keys --destination build/ci-native-keys.json
+      - id: restore-linux
+        name: Restore linux-x86_64 native cache
+        if: ${{ inputs.trusted && github.event_name != 'pull_request' && inputs.channel == 'nightly' || inputs.trusted && github.event_name != 'pull_request' && inputs.channel == 'internal' }}
+        uses: actions/cache/restore@v4
+        with:
+          path: build/ci-native-cache/linux-x86_64
+          key: ${{ steps.native-keys.outputs.key_linux_x86_64 }}
+          fail-on-cache-miss: false
+      - id: restore-windows
+        name: Restore windows-x86_64 native cache
+        if: ${{ inputs.trusted && github.event_name != 'pull_request' && inputs.channel == 'nightly' || inputs.trusted && github.event_name != 'pull_request' && inputs.channel == 'internal' }}
+        uses: actions/cache/restore@v4
+        with:
+          path: build/ci-native-cache/windows-x86_64
+          key: ${{ steps.native-keys.outputs.key_windows_x86_64 }}
+          fail-on-cache-miss: false
+          enableCrossOsArchive: true
+      - id: restore-macos
+        name: Restore macos-aarch64 native cache
+        if: ${{ inputs.trusted && github.event_name != 'pull_request' && inputs.channel == 'nightly' || inputs.trusted && github.event_name != 'pull_request' && inputs.channel == 'internal' }}
+        uses: actions/cache/restore@v4
+        with:
+          path: build/ci-native-cache/macos-aarch64
+          key: ${{ steps.native-keys.outputs.key_macos_aarch64 }}
+          fail-on-cache-miss: false
+      - id: native-restore
+        name: Validate cached natives and choose dynamic build matrix
+        shell: bash
+        env:
+          TRUSTED: ${{ inputs.trusted && github.event_name != 'pull_request' && inputs.channel == 'nightly' || inputs.trusted && github.event_name != 'pull_request' && inputs.channel == 'internal' }}
+          HIT_LINUX: ${{ steps.restore-linux.outputs.cache-hit }}
+          HIT_WINDOWS: ${{ steps.restore-windows.outputs.cache-hit }}
+          HIT_MACOS: ${{ steps.restore-macos.outputs.cache-hit }}
+        run: >-
+          python .github/ci/pipeline.py native-restore --cache-root build/ci-native-cache
+          --hits "linux-x86_64=${HIT_LINUX},windows-x86_64=${HIT_WINDOWS},macos-aarch64=${HIT_MACOS}"
+          --trusted "$TRUSTED" --destination build/ci-native-restored
+      - name: Upload reused linux-x86_64 native artifact
+        # Metadata records this artifact's attempt separately from its cached source.
+        if: ${{ steps.native-restore.outputs.hit_linux_x86_64 == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-${{ github.run_id }}-${{ github.run_attempt }}-linux-x86_64
+          path: build/ci-native-restored/linux-x86_64
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload reused windows-x86_64 native artifact
+        if: ${{ steps.native-restore.outputs.hit_windows_x86_64 == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-${{ github.run_id }}-${{ github.run_attempt }}-windows-x86_64
+          path: build/ci-native-restored/windows-x86_64
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload reused macos-aarch64 native artifact
+        if: ${{ steps.native-restore.outputs.hit_macos_aarch64 == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-${{ github.run_id }}-${{ github.run_attempt }}-macos-aarch64
+          path: build/ci-native-restored/macos-aarch64
+          if-no-files-found: error
+          retention-days: 14
+      - id: upload
+        name: Upload node result
+        uses: actions/upload-artifact@v4
+        with:
+          name: plan-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/ci-plan
+          if-no-files-found: error
+          retention-days: 14

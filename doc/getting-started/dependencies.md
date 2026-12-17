@@ -30,14 +30,27 @@
 | `modId` | `lattice` | 运行时模组 ID（`Lattice.MODID`） |
 | `displayName` | `Lattice` | 显示名称 |
 | `group` | `cn.kycraft.lattice` | Gradle `mod_group_id` |
-| `version` | `1.0.0` | 当前 `mod_version`，下游依赖范围 `lattice_version_range = [1.0.0,)` |
-| 默认归档名 | `lattice-library-1.0.0-all.jar` | 根 `build.gradle` 将子项目 `archivesName` 设为 `lattice-${project.name}`；`shadowJar` 带 `all` 分类器 |
+| `version` | `<base>-<channel suffix>` | `mod_version=1.0.0` 是基础版本；默认本地构建在 mod 元数据中写为 `1.0.0-nightly-local` |
+| 默认归档名 | `lattice-library-<full-version>-all.jar` | 根 `build.gradle` 将子项目 `archivesName` 设为 `lattice-${project.name}`；`shadowJar` 带 `all` 分类器。Maven 主附件坐标为 `cn.kycraft.lattice:lattice` |
 
 > **不要直接部署或依赖未重定位的瘦 JAR**：根 `build.gradle` 与 `modules/library/build.gradle` 明确要求整个聚合模组以单个 JAR 加载。若同时存在多个共享同包的子模块 JAR，FML / JPMS 模块层会拆分包空间并在启动时触发类加载错误。
 
 ### 当前仓库与发布状态
 
-当前仓库（`modules/library/build.gradle` 等）的 `publishing` 块仅配置了本地目录仓库 `file://${project.projectDir}/repo`，**尚未在构建脚本中配置远端公开 Maven 仓库地址**。在同一个工作空间或源码构建环境中，下游模组（如工作空间中的 `KuaYue`）通过 Gradle **Composite Build（`includeBuild`）+ 依赖替换**接入。
+源码 Composite Build 与 Maven 消费均受支持。`cn.kycraft.lattice:lattice:<完整版本>` 将完整 Shadow 聚合包作为无 classifier 的主 JAR 发布，在 Maven 中命名为 `lattice-<完整版本>.jar`。
+
+默认服务器是 `https://maven.kycraft.cn`；六个 channel 路由到四个仓库：
+
+| Channel | 仓库路径 | 基础版本 `1.0.0` 的示例 |
+| --- | --- | --- |
+| nightly | `/maven/nightly/` | `1.0.0-nightly-abcdef123456` |
+| alpha | `/maven/snapshots/` | `1.0.0-alpha.3` |
+| beta | `/maven/snapshots/` | `1.0.0-beta.3` |
+| rc | `/maven/snapshots/` | `1.0.0-rc.3` |
+| internal | `/maven/internal/` | `1.0.0-internal-abcdef123456` |
+| release | `/maven/releases/` | `1.0.0-release` |
+
+这些示例仅展示格式。请选择服务器上已经发布的完整版本；配置了 URL 不代表示例版本已存在。发布命令见 [库打包参考](../reference/library-packaging.md#maven-发布入口与制品)。
 
 ## 模块结构与坐标映射
 
@@ -71,9 +84,9 @@
 
 | 工程路径 | 产物 / 插件 ID | 用途 |
 | --- | --- | --- |
-| `./modules/gradle-plugin` | `builder.lattice.monorepo`<br>`builder.lattice.generator`<br>`builder.lattice.resource-compiler`<br>`builder.lattice.shader` | `useModProject`、JSON 深合并、`@RegGenerator` 代码生成、`compileResources`、`generateLatticeShaders` |
-| `:modules:generator` | `cn.kycraft.lattice.generator:generator` | `@RegGenerator` / `@CodeTemplate` 注解处理器（依赖 JavaParser `3.27.1`） |
-| `:modules:resource-compiler` | `cn.kycraft.lattice.resource:resource-compiler` | `ResourceCompilerMain` 资源编译与 `JsonMergeTransformer` |
+| `./modules/gradle-plugin` | `builder.lattice.monorepo`<br>`builder.lattice.generator`<br>`builder.lattice.resource-compiler`<br>`builder.lattice.shader`<br>`builder.lattice.testkit` | `useModProject`、JSON 深合并、`@RegGenerator` 代码生成、`compileResources`、`generateLatticeShaders`；实现坐标为 `lattice.build:gradle-plugin` |
+| `:modules:generator` | 内部工程；无 Maven 发布 | JavaExec 注册/RPC 模板生成器（依赖 JavaParser `3.27.1`） |
+| `:modules:resource-compiler` | `cn.kycraft.lattice:resource-compiler` | `ResourceCompilerMain` 资源编译与 `JsonMergeTransformer` |
 | `:modules:shader-graal` | `cn.kycraft.lattice:shader-graal` | 可选 GraalVM Polyglot/JS `24.1.2` Shader DSL 前端（纯 JVM 可运行） |
 | `:external:slp:javet` | `cn.kycraft.lattice.slp.javet`（`modId`: `lattice_javet`） | 可选 Javet `5.0.1` V8 JavaScript 脚本引擎支持模组 |
 | `:external:uip:ldlib` | `cn.kycraft.lattice.uip.ldlib`（`modId`: `lattice_ldlib2`） | 可选 LDLib2 `2.2.44` 世界空间 UI 提供方 |
@@ -121,11 +134,64 @@ dependencies {
 }
 ```
 
+### Maven 制品接入（无需本地源码）
+
+使用发布仓库时，在下游 `gradle.properties` 中设置完整共享版本：
+
+```properties
+# 示例格式；请选择服务器上已经发布的版本。
+latticeVersion=1.0.0-release
+```
+
+在下游 `build.gradle` 添加仓库与主依赖：
+
+```groovy
+repositories {
+    maven {
+        url = uri('https://maven.kycraft.cn/maven/releases/')
+        content { includeGroup 'cn.kycraft.lattice' }
+    }
+    mavenCentral()
+}
+
+def latticeVersion = providers.gradleProperty('latticeVersion').get()
+dependencies {
+    implementation("cn.kycraft.lattice:lattice:${latticeVersion}") {
+        transitive = false
+    }
+}
+```
+
+Maven 主附件已是完整聚合包，不需要在此请求 `Bundling.SHADOWED` 或 `:all` classifier。alpha/beta/rc 使用 `/snapshots/`；其他 channel 使用上表路径。你的 `neoforge.mods.toml` 仍需声明 `modId="lattice"`。最低版本范围 `[1.0.0-alpha.0,)` 才接受该基础的预发布版；`[1.0.0,)` 会排除 alpha/beta。
+
+下游 `settings.gradle` 的 `pluginManagement` 块可这样选择 Gradle 插件实现：
+
+```groovy
+pluginManagement {
+    def latticeVersion = providers.gradleProperty('latticeVersion').get()
+    repositories {
+        maven { url = uri('https://maven.kycraft.cn/maven/releases/') }
+        gradlePluginPortal()
+    }
+    resolutionStrategy {
+        eachPlugin {
+            if (requested.id.id.startsWith('builder.lattice.')) {
+                useModule("lattice.build:gradle-plugin:${latticeVersion}")
+            }
+        }
+    }
+}
+```
+
+随后按需在 `build.gradle` 的 `plugins` 块应用 `builder.lattice.resource-compiler` 或 `builder.lattice.shader`。它们会自动解析匹配版本的工具；library 依赖本身不应用插件。资源编译器读取 `resources/`，需要自行将 `src/compiled/resources` 加入 `sourceSets.main.resources`；shader 插件会自动挂接生成资源。详见 [Gradle 插件参考](../reference/gradle-and-codegen.md)。generator 仍为内部工具，没有下游 Maven 依赖。
+
+### 下游自行使用 DI 时
+
 若模组自身还使用 `ModApplicationContext`、`@Context`、`@Configurable` 或 `@BeanOnlyIn`，再补充 Micronaut 注解处理器与 `cn.kycraft.lattice:inject`：
 
 ```groovy
 dependencies {
-    implementation("cn.kycraft.lattice:inject:1.0.0") {
+    implementation("cn.kycraft.lattice:inject:${latticeVersion}") {
         transitive = false
     }
     implementation("io.micronaut:micronaut-inject:4.9.10") {
@@ -163,7 +229,7 @@ dependencies {
 | 组件 / 模组 | 状态 | 机制与说明 |
 | --- | --- | --- |
 | Minecraft `1.21.1` + NeoForge `[21.1.268,)` | 必需 | 由 `neoforge.mods.toml` 强制声明 |
-| Create `6.0.10-280` + Ponder + Flywheel + Registrate | 聚合 JAR 需提供 | 虽然 DI Bean 使用 `@CreateModBeans`（`IfCreateModLoaded`）条件启用，但 `:modules:library` 的 `neoforge.mods.toml` 无条件声明了 `lattice_create.mixins.json`（`required: true`），且 `CreateMixinPlugin` 会读取 `BezierConnection.class`，缺 Create 时客户端加载会抛出 `IllegalStateException` |
+| Create `6.0.10-280` + Ponder + Flywheel + Registrate | 可选 Auto Compat | `requiredMods=["create"]` 门控 Mixin 配置；缺 Create 时插件跳过 Create Mixin。依赖 Create 类型的客户端订阅只在 Create/客户端条件满足后注册。已检查 macOS ARM64 有/无 Create（均无 Iris）启动；其他平台与世界内行为仍单独记录 |
 | `lattice_javet`（`external/slp/javet`） | 可选 | 提供 JavaScript（Javet `5.0.1`）脚本引擎；仅在加载声明 `javascript` 的脚本包时必需。首次运行会由 `JavetDownloader` 拉取平台 V8 原生库至 `<gameDir>/native-libraries/javet/` |
 | Iris `1.8.14-beta.1` + Sodium `0.8.14-beta.2` | 可选（仅客户端） | `lattice_iris.mixins.json` 设为 `required: false`，`IrisCameraMixinPlugin` 与 `IrisCompat` 在启动时做 ASM ABI 探测，不兼容或缺失时自动回退 |
 | Voxy / Sable | 可选 | `VoxyCompat` 与 `Create` Sable 适配器均按 `ModList` / 类存在性探测启用 |
