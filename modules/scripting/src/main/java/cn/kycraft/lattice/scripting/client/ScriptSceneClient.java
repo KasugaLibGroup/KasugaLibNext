@@ -139,13 +139,15 @@ public final class ScriptSceneClient {
     }
 
     private record Light(String type, double[] position, float range, Float kelvin, float intensity, float density,
-                         float width, float height, float yaw, float pitch) {
+                         float width, float height, float yaw, float pitch, Float innerAngle, Float outerAngle) {
         LightSource source() {
             double x = position[0], y = position[1], z = position[2];
             LightSource.Builder builder = switch (Objects.requireNonNullElse(type, "volumetric")) {
                 case "point" -> LightSource.point(x, y, z);
                 case "area" -> LightSource.area(x, y, z, width, height).rotation(yaw, pitch);
                 case "volumetric" -> LightSource.volumetric(x, y, z).medium(density, 0.15f);
+                case "spot" -> LightSource.spot(x, y, z).rotation(yaw, pitch).medium(density, 0.15f)
+                        .cone(innerAngle == null ? 15 : innerAngle, outerAngle == null ? 25 : outerAngle);
                 default -> throw new IllegalArgumentException("Unknown light type: " + type);
             };
             if (kelvin != null) builder.temperature(kelvin);
@@ -156,7 +158,8 @@ public final class ScriptSceneClient {
             return other instanceof Light light && Arrays.equals(position, light.position)
                     && Objects.equals(type, light.type) && Objects.equals(kelvin, light.kelvin)
                     && range == light.range && intensity == light.intensity && density == light.density
-                    && width == light.width && height == light.height && yaw == light.yaw && pitch == light.pitch;
+                    && width == light.width && height == light.height && yaw == light.yaw && pitch == light.pitch
+                    && Objects.equals(innerAngle, light.innerAngle) && Objects.equals(outerAngle, light.outerAngle);
         }
 
         @Override public int hashCode() { return Arrays.hashCode(position); }

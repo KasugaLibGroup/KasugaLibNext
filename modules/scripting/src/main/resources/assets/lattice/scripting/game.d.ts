@@ -953,7 +953,11 @@ export interface SceneTransform {
 }
 
 export interface WorldLightDefinition {
-    readonly type?: "point" | "area" | "volumetric";
+    readonly type?: "point" | "area" | "volumetric" | "spot";
+    /** Fully lit spot half-angle in degrees, default 15. */
+    readonly innerAngle?: number;
+    /** Spot cutoff half-angle in degrees, default 25. */
+    readonly outerAngle?: number;
     readonly x?: number;
     readonly y?: number;
     readonly z?: number;

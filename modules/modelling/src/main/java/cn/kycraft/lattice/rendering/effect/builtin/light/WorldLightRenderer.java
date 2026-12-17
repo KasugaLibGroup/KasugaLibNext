@@ -15,6 +15,7 @@ import cn.kycraft.lattice.rendering.effect.shader.RenderShaderDescriptor;
 import cn.kycraft.lattice.rendering.effect.shader.RenderShaderHandle;
 import cn.kycraft.lattice.rendering.lighting.LightBuffer;
 import cn.kycraft.lattice.rendering.lighting.LightFrame;
+import cn.kycraft.lattice.rendering.lighting.LightMask;
 import cn.kycraft.lattice.rendering.lighting.LightSource;
 import cn.kycraft.lattice.rendering.lighting.LightTiles;
 import cn.kycraft.lattice.rendering.models.uml.backend.gpu.buf.tbo.TBOBuffer;
@@ -28,7 +29,9 @@ import org.lwjgl.system.MemoryUtil;
 
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 final class WorldLightRenderer implements EffectRenderer<WorldLight> {
     private static final PostProcessGraphTarget MAIN = PostProcessGraphTarget.main();
@@ -41,6 +44,8 @@ final class WorldLightRenderer implements EffectRenderer<WorldLight> {
     private boolean pointsOnly;
     private int maxTexels;
     private final List<LightFrame> lights = new ArrayList<>();
+    private final Map<LightMask, Integer> masks = new LinkedHashMap<>();
+    private int maskTexels;
     private final RenderShaderHandle shader;
     private final Matrix4f inverse = new Matrix4f();
     private WorldRenderPipelineContext collected;
@@ -72,6 +77,8 @@ final class WorldLightRenderer implements EffectRenderer<WorldLight> {
 
     @Override public void begin(WorldRenderPipelineContext context) {
         lights.clear();
+        masks.clear();
+        maskTexels = 0;
         collected = context;
         hasVolume = false;
         pointsOnly = true;
@@ -82,20 +89,35 @@ final class WorldLightRenderer implements EffectRenderer<WorldLight> {
         lights.add(frame);
         LightSource source = frame.source();
         if (source.type() != LightSource.Type.POINT) pointsOnly = false;
-        if (source.type() == LightSource.Type.VOLUMETRIC && source.density() > 0) hasVolume = true;
+        if (source.hasVolume()) hasVolume = true;
+        LightMask mask = source.mask();
+        if (mask != null && masks.putIfAbsent(mask, maskTexels) == null) {
+            maskTexels = Math.addExact(maskTexels, mask.texels());
+        }
     }
 
     private void draw(PostProcessGraphContext context) {
         WorldRenderPipelineContext world = context.world();
         Vec3 eye = world.camera().getPosition();
-        int bytes = Math.multiplyExact(lights.size(), LightBuffer.BYTES_PER_LIGHT);
+        if (maxTexels == 0) maxTexels = GL11.glGetInteger(GL31.GL_MAX_TEXTURE_BUFFER_SIZE);
+        // The fixed records precede shared mask grids, followed by optional tile headers and indices.
+        int recordTexels = Math.multiplyExact(lights.size(), LightBuffer.BYTES_PER_LIGHT / 16);
+        int texels = Math.addExact(recordTexels, maskTexels);
+        if (texels > Math.min(maxTexels, 1 << 24)) {
+            throw new IllegalStateException("Visible lights and masks exceed texture buffer capacity: " + texels);
+        }
+        int bytes = texels * 16;
         if (data == null || data.capacity() < bytes) resizeData(bytes);
         data.clear();
-        for (LightFrame light : lights) LightBuffer.write(data, light, eye.x, eye.y, eye.z);
+        for (LightFrame light : lights) {
+            LightMask mask = light.source().mask();
+            int address = mask == null ? 0 : recordTexels + masks.get(mask);
+            LightBuffer.write(data, light, eye.x, eye.y, eye.z, address);
+        }
+        for (LightMask mask : masks.keySet()) mask.write(data);
         RenderTarget scene = context.read(SCENE);
         inverse.set(world.projectionMatrix()).mul(world.modelViewMatrix());
-        if (maxTexels == 0) maxTexels = GL11.glGetInteger(GL31.GL_MAX_TEXTURE_BUFFER_SIZE);
-        int suffix = tiles.prepare(data, lights.size(), inverse, scene.width, scene.height, maxTexels);
+        int suffix = tiles.prepare(data, lights.size(), inverse, scene.width, scene.height, maxTexels - maskTexels);
         if (suffix > 0) {
             bytes = Math.addExact(bytes, suffix);
             if (data.capacity() < bytes) resizeData(bytes);
@@ -136,6 +158,7 @@ final class WorldLightRenderer implements EffectRenderer<WorldLight> {
                 .uniforms(instance -> {
                     instance.safeGetUniform("InverseViewProjection").set(inverse);
                     instance.safeGetUniform("LightCount").set(lights.size());
+                    instance.safeGetUniform("MaskTexels").set(maskTexels);
                     instance.safeGetUniform("TileSize").set(tileSize);
                     instance.safeGetUniform("PointLightsOnly").set(pointsOnly ? 1 : 0);
                     instance.safeGetUniform("VolumeSteps").set(steps);
@@ -145,6 +168,7 @@ final class WorldLightRenderer implements EffectRenderer<WorldLight> {
 
     void release() {
         lights.clear();
+        masks.clear();
         collected = null;
         if (data != null) {
             MemoryUtil.memFree(data);

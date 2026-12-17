@@ -5,7 +5,7 @@ import java.util.Objects;
 /**
  * Immutable world-space light settings, independent of Minecraft and graphics APIs.
  *
- * <p>Use {@link #point(double, double, double)}, {@link #area(double, double, double, float, float)}
+ * <p>Use {@link #point(double, double, double)}, {@link #spot(double, double, double)}, {@link #area(double, double, double, float, float)}
  * or {@link #volumetric(double, double, double)} to start a builder. Coordinates are world blocks
  * (doubles), {@code range} is in blocks, and intensity is a relative artistic value rather than
  * a physical photometric unit. Color temperature is optional through
@@ -19,7 +19,7 @@ import java.util.Objects;
  *         .build();
  * }</pre>
  *
- * @param type point, rectangular area or volumetric emitter
+ * @param type point, rectangular area, volumetric or spot emitter
  * @param x world-space X coordinate
  * @param y world-space Y coordinate
  * @param z world-space Z coordinate
@@ -28,15 +28,19 @@ import java.util.Objects;
  * @param intensity relative emission strength; zero disables the light
  * @param width emitting rectangle width in blocks (area lights only)
  * @param height emitting rectangle height in blocks (area lights only)
- * @param yaw rectangle yaw in degrees
- * @param pitch rectangle pitch in degrees; positive values point downward
+ * @param yaw local yaw in degrees
+ * @param pitch local pitch in degrees, positive values point downward
  * @param twoSided whether an area light emits from both faces
- * @param density scattering/extinction per block for volumetric lights
+ * @param density scattering/extinction per block for volumetric and spot lights
  * @param anisotropy Henyey-Greenstein scattering anisotropy in [-0.9, 0.9]
+ * @param innerAngle half-angle of the fully lit spot in degrees
+ * @param outerAngle half-angle of the spot cutoff in degrees
+ * @param mask optional projected spot mask or volumetric density field
  */
 public record LightSource(Type type, double x, double y, double z, float range,
                           LightColor color, float intensity, float width, float height,
-                          float yaw, float pitch, boolean twoSided, float density, float anisotropy) {
+                          float yaw, float pitch, boolean twoSided, float density, float anisotropy,
+                          float innerAngle, float outerAngle, LightMask mask) {
     /** Supported light shapes. */
     public enum Type {
         /** Omnidirectional emitter located at one point. */
@@ -44,7 +48,17 @@ public record LightSource(Type type, double x, double y, double z, float range,
         /** Rectangular emitter with an orientation and one or two emitting faces. */
         AREA,
         /** Point-shaped emitter that scatters light through a medium. */
-        VOLUMETRIC
+        VOLUMETRIC,
+        /** Directional cone with optional scattering and a projected mask. */
+        SPOT
+    }
+
+    /** Creates an unmasked light with the default spot half-angles of 15 and 25 degrees. */
+    public LightSource(Type type, double x, double y, double z, float range, LightColor color,
+                       float intensity, float width, float height, float yaw, float pitch,
+                       boolean twoSided, float density, float anisotropy) {
+        this(type, x, y, z, range, color, intensity, width, height, yaw, pitch, twoSided,
+                density, anisotropy, 15, 25, null);
     }
 
     /**
@@ -63,6 +77,13 @@ public record LightSource(Type type, double x, double y, double z, float range,
         positive(height, "height");
         nonnegative(intensity, "intensity");
         nonnegative(density, "density");
+        if (!(innerAngle >= 0 && innerAngle <= outerAngle && outerAngle > 0 && outerAngle < 90)) {
+            throw new IllegalArgumentException("Expected 0 <= innerAngle <= outerAngle < 90 and outerAngle > 0");
+        }
+        if (mask != null) {
+            Type required = mask.projected() ? Type.SPOT : Type.VOLUMETRIC;
+            if (type != required) throw new IllegalArgumentException("This light mask requires type " + required);
+        }
         if (!Float.isFinite(yaw) || !Float.isFinite(pitch)
                 || !Float.isFinite(anisotropy) || Math.abs(anisotropy) > .9f) {
             throw new IllegalArgumentException("Rotation must be finite; anisotropy must be in [-0.9, 0.9]");
@@ -79,6 +100,20 @@ public record LightSource(Type type, double x, double y, double z, float range,
      */
     public static Builder point(double x, double y, double z) {
         return new Builder(Type.POINT, x, y, z);
+    }
+
+    /**
+     * Starts a spot facing +Z with 15°/25° half-angles. Set {@link Builder#rotation(float, float)}
+     * to aim it and {@link Builder#medium(float, float)} to control the visible shaft (zero density
+     * for surface lighting alone).
+     *
+     * @param x X coordinate in blocks
+     * @param y Y coordinate in blocks
+     * @param z Z coordinate in blocks
+     * @return a spot-light builder
+     */
+    public static Builder spot(double x, double y, double z) {
+        return new Builder(Type.SPOT, x, y, z);
     }
 
     /**
@@ -114,7 +149,13 @@ public record LightSource(Type type, double x, double y, double z, float range,
      */
     public Builder toBuilder() {
         return new Builder(type, x, y, z).range(range).color(color).intensity(intensity)
-                .size(width, height).rotation(yaw, pitch).twoSided(twoSided).medium(density, anisotropy);
+                .size(width, height).rotation(yaw, pitch).twoSided(twoSided).medium(density, anisotropy)
+                .cone(innerAngle, outerAngle).mask(mask);
+    }
+
+    /** @return whether this source uses the volume integration pass */
+    public boolean hasVolume() {
+        return (type == Type.VOLUMETRIC || type == Type.SPOT) && density > 0;
     }
 
     /**
@@ -151,6 +192,9 @@ public record LightSource(Type type, double x, double y, double z, float range,
         private boolean twoSided;
         private float density = .08f;
         private float anisotropy;
+        private float innerAngle = 15;
+        private float outerAngle = 25;
+        private LightMask mask;
 
         private Builder(Type type, double x, double y, double z) {
             this.type = type;
@@ -214,7 +258,7 @@ public record LightSource(Type type, double x, double y, double z, float range,
          */
         public Builder size(float width, float height) { this.width = width; this.height = height; return this; }
         /**
-         * Sets the area-light orientation in degrees. At zero rotation the rectangle faces +Z;
+         * Sets the light orientation in degrees. At zero rotation the light faces +Z,
          * a pitch of +90 degrees points it downward.
          *
          * @param yaw rotation around the vertical axis
@@ -222,6 +266,27 @@ public record LightSource(Type type, double x, double y, double z, float range,
          * @return this builder
          */
         public Builder rotation(float yaw, float pitch) { this.yaw = yaw; this.pitch = pitch; return this; }
+
+        /**
+         * Sets the spot half-angles in degrees. Equal angles produce a hard edge.
+         *
+         * @param inner full intensity up to this angle, from zero through {@code outer}
+         * @param outer cutoff angle, strictly between zero and 90 degrees
+         * @return this builder
+         */
+        public Builder cone(float inner, float outer) {
+            innerAngle = inner;
+            outerAngle = outer;
+            return this;
+        }
+
+        /**
+         * Shapes both direct light and scattering in the local frame.
+         *
+         * @param value projected mask for a spot or density field for a volume, null to remove it
+         * @return this builder
+         */
+        public Builder mask(LightMask value) { mask = value; return this; }
         /**
          * Sets whether an area light emits from both faces.
          *
@@ -230,7 +295,7 @@ public record LightSource(Type type, double x, double y, double z, float range,
          */
         public Builder twoSided(boolean value) { twoSided = value; return this; }
         /**
-         * Sets the medium parameters used by volumetric lights. Values are checked when
+         * Sets the medium parameters used by volumetric and spot lights. Values are checked when
          * {@link #build()} is called.
          *
          * @param density finite, nonnegative scattering/extinction per block
@@ -251,7 +316,7 @@ public record LightSource(Type type, double x, double y, double z, float range,
          */
         public LightSource build() {
             return new LightSource(type, x, y, z, range, color, intensity, width, height,
-                    yaw, pitch, twoSided, density, anisotropy);
+                    yaw, pitch, twoSided, density, anisotropy, innerAngle, outerAngle, mask);
         }
     }
 }

@@ -69,7 +69,8 @@ public final class LightTiles {
     private static boolean hasVolume(ByteBuffer data, int lights) {
         for (int i = 0; i < lights; i++) {
             int settings = i * LightBuffer.BYTES_PER_LIGHT + 64;
-            if (data.getFloat(settings) == LightSource.Type.VOLUMETRIC.ordinal()
+            float type = data.getFloat(settings);
+            if ((type == LightSource.Type.VOLUMETRIC.ordinal() || type == LightSource.Type.SPOT.ordinal())
                     && data.getFloat(settings + 8) > 0) return true;
         }
         return false;

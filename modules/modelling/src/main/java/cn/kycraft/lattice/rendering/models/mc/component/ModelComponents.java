@@ -102,6 +102,8 @@ public final class ModelComponents {
                         number(light, "width", 16, .001f, 1e6f) / 16,
                         number(light, "height", 16, .001f, 1e6f) / 16);
                 case "volumetric" -> LightSource.volumetric(0, 0, 0);
+                case "spot" -> LightSource.spot(0, 0, 0).cone(
+                        number(light, "inner_angle", 15, 0, 90), number(light, "outer_angle", 25, 0, 90));
                 default -> throw error("lights." + id + ".type");
             };
             String color = string(light, "color", "#ffffff");

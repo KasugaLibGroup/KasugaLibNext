@@ -1,6 +1,6 @@
 # 世界空间光源
 
-`WorldLights` 提供客户端动态点光源、矩形面光源和球形体积光。光源属于指定的
+`WorldLights` 提供客户端动态点光源、矩形面光源、聚光灯和可塑形的体积光。光源属于指定的
 `ClientLevel`，使用已有的 `EffectRenderPipeline` 完成可见性筛选、tick、移除和切换世界清理。
 默认不创建光源；没有可见光源时不会复制场景或执行光照 shader。
 
@@ -19,6 +19,40 @@ EffectHandle<WorldLight> mist = WorldLights.spawn(level,
 以及 `cn.kycraft.lattice.rendering.effect.builtin.light` 中的 `WorldLights` 和 `WorldLight`。
 在客户端注册完成后创建光源；`WorldLights.ready()` 表示资源 shader 已可用。
 渲染和更新属于客户端，服务器不加载这些类。
+
+## 聚光灯与自定义形状
+
+```java
+EffectHandle<WorldLight> spot = WorldLights.spawn(level,
+        LightSource.spot(10, 74, 10).rotation(0, 90).cone(10, 18)
+                .temperature(3200).intensity(750).range(20).medium(.05f, .1f).build());
+```
+
+`rotation(0, 0)` 朝局部 +Z，正 yaw 转向 +X，pitch 为 90° 时向下。`cone(inner, outer)`
+使用从中心轴量起的半角，默认 15° 和 25°。内圈全亮，过渡区平滑衰减，外圈以外不产生照明或消光。
+角度满足 `0 ≤ inner ≤ outer < 90` 且 `outer > 0`，内外角相等为硬边。`medium(0, 0)` 只留下表面光斑。
+
+用 `cn.kycraft.lattice.rendering.lighting.LightMask` 定义截面或三维密度。下例将聚光灯的投影改成十字，并另建一盏圆环形体积光。
+
+```java
+LightMask cross = LightMask.projected(128, (u, v) -> Math.min(Math.abs(u), Math.abs(v)) < .15 ? 1 : 0);
+WorldLight beam = spot.effect();
+beam.source(beam.source().toBuilder().mask(cross).build());
+
+LightMask ring = LightMask.volume(40, (x, y, z) ->
+        Math.max(0, 1 - Math.hypot(Math.hypot(x, y) - .55, z) / .12));
+EffectHandle<WorldLight> halo = WorldLights.spawn(level,
+        LightSource.volumetric(4, 68, 12).mask(ring).range(5).intensity(600).medium(.2f, 0).build());
+```
+
+- `projected` 仅用于聚光灯。外锥截面映射到单位圆盘，正方形网格每边 2–256 个采样点，使用双线性插值。
+- `volume` 仅用于 `volumetric`。局部坐标除以 `range` 后在单位球内采样，每轴 2–64 个点，使用三线性插值。
+- 函数在创建遮罩时对整个 `[-1, 1]` 方形或立方体采样，返回值须在 `[0, 1]` 内。遮罩同时作用于直接照明、散射和消光。复用同一实例可让多盏灯共享一次上传。每个遮罩占一个头部和每四个采样点一个 RGBA32F 纹素，总量受 GPU 纹理缓冲区容量限制。
+- scene 与骨骼会带动灯轴和图案旋转。非均匀缩放或剪切时保留变换后的朝向、镜像和原始锥角，范围按包围球缩放。
+
+脚本场景使用 `type: "spot"`、`innerAngle` 和 `outerAngle`。Blockbench 的 `lattice.lights` 使用 `type: "spot"`、`inner_angle` 和 `outer_angle`，朝向由 Locator 和骨骼提供。函数遮罩通过 Java API 设置。
+
+用 `scripts/run-headless-client.sh -PlatticeFilm=spotlight -PlatticeRendererMods=false -PlatticeClientDirectory=run/spotlight` 录制[演示影片](film-capture.md)。
 
 ## 参数和更新
 
@@ -63,7 +97,7 @@ models.close();                           // 关闭挂载、scene 和全部子�
 | 面光源尺寸 | 矩形宽、高，单位方块；强度代表单位面积辐射亮度，因此扩大面板会增加总能量 |
 | `rotation(yaw, pitch)` | 度数，零角度面朝 +Z，pitch +90 向下；矩形宽度轴随 yaw 旋转 |
 | `twoSided(true)` | 矩形两面发光，默认单面；不创建可见的灯具模型 |
-| `medium(density, anisotropy)` | 非负散射/消光系数；各向异性范围 -0.9–0.9。仅用于体积光 |
+| `medium(density, anisotropy)` | 聚光灯和体积光的非负散射/消光系数。各向异性范围 -0.9–0.9 |
 
 `LightSource` 为不可变值，更新时整体替换，避免 tick 和渲染读到一半修改的数据：
 
@@ -82,7 +116,7 @@ mist.remove();
 
 复用现有 shader 注册、后处理图、场景颜色/深度复制、fullscreen draw 和 `TBOBuffer`。
 收集与处理运行在 `POST_PROCESS` 的 priority 700/701，位于内置水面处理之前。
-默认将三种光源合并为一次全屏处理，按可见数量上传光源。
+默认将所有光源合并为一次全屏处理，按可见数量上传光源。
 相机各自使用其矩阵、世界、位置和输出尺寸；绘制不会推进光源时间。
 
 shader 文件位于 `assets/lattice/shaders/core/lighting/world_lights.{json,vsh,fsh}`，
@@ -97,7 +131,7 @@ shader 文件位于 `assets/lattice/shaders/core/lighting/world_lights.{json,vsh
 积分范围由当前视线的场景深度截断，支持相机位于介质内部。它不是 billboard。
 多个体积的散射近似相加、光学厚度相加，没有完整求解重叠介质之间的多次散射。
 面光源使用 16 个采样点。可见光源达到 8 盏或存在密度大于零的体积光时，渲染器尝试按 64×64 像素分块，保留每块内的光源顺序。
-点光源和体积光按球体的投影轮廓计算分块范围。面光源分别投影变换后的两条半轴，再沿各裁剪坐标轴计入作用距离。
+点光源、聚光灯和体积光按球体的投影轮廓计算分块范围。聚光灯在积分前还会把视线裁到外锥的包围棱锥。面光源分别投影变换后的两条半轴，再沿各裁剪坐标轴计入作用距离。
 跨越相机平面的光源覆盖全部分块。覆盖过密或索引超出纹理缓冲区容量时，渲染器直接遍历可见光源。
 
 ### 调整体积光质量

@@ -73,6 +73,7 @@ public final class FilmDirector {
         Map<String, Supplier<Film>> map = new LinkedHashMap<>();
         map.put("tidal", TidalFilm::new);
         map.put("dustlight", DustlightFilm::new);
+        map.put("spotlight", SpotlightFilm::new);
         map.put("gravity", GravityFilm::new);
         map.put("homecoming", HomecomingFilm::new);
         return Collections.unmodifiableMap(map);

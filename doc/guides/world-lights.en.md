@@ -1,6 +1,6 @@
 # World-Space Lights
 
-`WorldLights` provides client-side dynamic point lights, rectangular area lights, and spherical volumetric lights. Each light belongs to a specific `ClientLevel` and uses the existing `EffectRenderPipeline` for visibility culling, ticking, removal, and cleanup on world switches.
+`WorldLights` provides dynamic point lights, rectangular area lights, spotlights and shaped volumes on the client. Each light belongs to a specific `ClientLevel` and uses the existing `EffectRenderPipeline` for visibility culling, ticking, removal, and cleanup on world switches.
 No lights are created by default; when no lights are visible, the scene is neither copied nor shaded by the lighting pass.
 
 ```java
@@ -17,6 +17,42 @@ EffectHandle<WorldLight> mist = WorldLights.spawn(level,
 Import `cn.kycraft.lattice.rendering.lighting.LightSource`, `cn.kycraft.lattice.rendering.effect.EffectHandle`, and `WorldLights` / `WorldLight` from `cn.kycraft.lattice.rendering.effect.builtin.light`.
 Spawn lights after client registration completes; `WorldLights.ready()` reports whether the resource shader is ready.
 Rendering and updates are client-only; the server does not load these classes.
+
+## Spotlights and custom shapes
+
+```java
+EffectHandle<WorldLight> spot = WorldLights.spawn(level,
+        LightSource.spot(10, 74, 10).rotation(0, 90).cone(10, 18)
+                .temperature(3200).intensity(750).range(20).medium(.05f, .1f).build());
+```
+
+`rotation(0, 0)` faces local +Z. Positive yaw turns toward +X and pitch 90° aims down.
+`cone(inner, outer)` takes half-angles measured from the axis, defaulting to 15° and 25°.
+The core is fully lit, with a smooth transition to zero illumination and extinction at the outer edge.
+Use `0 ≤ inner ≤ outer < 90` with `outer > 0`. Equal angles give a hard edge. `medium(0, 0)` keeps only the surface spot.
+
+Use `cn.kycraft.lattice.rendering.lighting.LightMask` for a projected pattern or a 3D density field.
+This example projects a cross and creates a separate ring of scattering medium.
+
+```java
+LightMask cross = LightMask.projected(128, (u, v) -> Math.min(Math.abs(u), Math.abs(v)) < .15 ? 1 : 0);
+WorldLight beam = spot.effect();
+beam.source(beam.source().toBuilder().mask(cross).build());
+
+LightMask ring = LightMask.volume(40, (x, y, z) ->
+        Math.max(0, 1 - Math.hypot(Math.hypot(x, y) - .55, z) / .12));
+EffectHandle<WorldLight> halo = WorldLights.spawn(level,
+        LightSource.volumetric(4, 68, 12).mask(ring).range(5).intensity(600).medium(.2f, 0).build());
+```
+
+- `projected` applies to spots. The outer cone maps to the unit disk. A square grid of 2–256 samples per side uses bilinear interpolation.
+- `volume` applies to volumetric lights. Local coordinates divided by `range` map to the unit sphere. A grid of 2–64 samples per axis uses trilinear interpolation.
+- The callback runs at creation across the entire `[-1, 1]` square or cube and must return values in `[0, 1]`. The mask modulates direct lighting, scattering and extinction. Reuse one instance across lights to share its upload. Each mask needs a header and one RGBA32F texel per four samples. All visible masks and light records must fit the GPU texture buffer.
+- Scene and bone transforms rotate both the axis and the pattern. Nonuniform scale and shear preserve the transformed aim, handedness and original cone angles while scaling range by a bounding sphere.
+
+Scene scripts accept `type: "spot"`, `innerAngle` and `outerAngle`. Blockbench `lattice.lights` uses `type: "spot"`, `inner_angle` and `outer_angle` with orientation from the Locator and bone. Define custom masks in Java.
+
+Run `scripts/run-headless-client.sh -PlatticeFilm=spotlight -PlatticeRendererMods=false -PlatticeClientDirectory=run/spotlight` to [record the demo](film-capture.en.md).
 
 ## Parameters and Updates
 
@@ -59,7 +95,7 @@ Area lights preserve full rotation (including roll) and panel scale. Under non-u
 | Area size | Rectangle width and height in blocks; intensity represents radiance per unit area, so enlarging the panel increases total output |
 | `rotation(yaw, pitch)` | Degrees; zero faces `+Z` and pitch `+90` points downward. The rectangle's width axis rotates with yaw |
 | `twoSided(true)` | Emits from both faces of the rectangle (single-sided by default); creates no visible fixture geometry |
-| `medium(density, anisotropy)` | Non-negative scattering/extinction coefficient; anisotropy in `[-0.9, 0.9]`. Used only by volumetric lights |
+| `medium(density, anisotropy)` | Non-negative scattering/extinction coefficient for spotlights and volumes. Anisotropy in `[-0.9, 0.9]` |
 
 `LightSource` is immutable; replace it atomically on update so ticking and rendering never observe partially mutated state:
 
@@ -77,7 +113,7 @@ Color temperature uses [Tanner Helland's approximation fit](https://tannerhellan
 
 Reuses the existing shader registration, post-process graph, scene color/depth copy, fullscreen draw, and `TBOBuffer`.
 Collection and shading run at `POST_PROCESS` priorities 700 and 701, before the built-in water pass.
-The default path evaluates all three light types in one fullscreen pass and uploads the visible lights.
+The default path evaluates all light types in one fullscreen pass and uploads the visible lights.
 Each camera view uses its own matrices, world, position, and output dimensions; rendering never advances light time.
 
 The shader files are at `assets/lattice/shaders/core/lighting/world_lights.{json,vsh,fsh}`, loaded from resources and compatible with the standard resource reload flow. No new GLSL is embedded in Java code.
@@ -89,7 +125,7 @@ These lights do not change vanilla block lighting values and do not affect mob s
 
 By default, volumetric lights integrate across 48 steps through a spherical medium with smooth radial density, extinction, and the Henyey–Greenstein phase function; the integration range is clamped to the visible scene depth along each ray and supports the camera being inside the medium. It is not a billboard.
 Multiple volumes add their scattered light and optical depths without solving multi-scattering between overlapping media.
-Area lights use 16 samples. With at least eight visible lights or any volume with positive density, the renderer tries 64×64 pixel tiles, preserving light order within each tile. Point and volumetric lights use the projected sphere silhouette. Area lights project both transformed half axes and include the light range on each clip axis. Lights crossing the eye plane cover every tile. Dense lists or lists exceeding texture buffer capacity fall back to direct iteration.
+Area lights use 16 samples. With at least eight visible lights or any volume with positive density, the renderer tries 64×64 pixel tiles, preserving light order within each tile. Point lights, spots and volumes use the projected sphere silhouette. Spotlights also clip the ray to a pyramid enclosing the cone before integration. Area lights project both transformed half axes and include the light range on each clip axis. Lights crossing the eye plane cover every tile. Dense lists or lists exceeding texture buffer capacity fall back to direct iteration.
 
 ### Adjusting volumetric quality
 

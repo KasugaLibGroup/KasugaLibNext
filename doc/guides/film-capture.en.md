@@ -7,6 +7,7 @@ The website features Dustlight and Gravity Reversal at 1080p and 30 fps.
 | --- | --- | --- | --- |
 | `tidal` | Tidal | 24 s | Night harbour in the rain: dynamic world lights, rain volume, low dolly into a crane-up |
 | `dustlight` | Dustlight | 20 s | Window light, depth-limited volumetric fog integration and drifting dust in a stone gallery |
+| `spotlight` | Aperture | 10 s | Two moving spotlights, a rotating pattern and a ring of scattering medium in a stone hall |
 | `gravity` | Gravity Reversal | 14 s | 21 Box3D rigid bodies tumble and collide between the floor and ceiling |
 | `homecoming` | Homecoming | 26 s | Sunset viaduct: camera follows the moving carriage under a volumetric cloud deck |
 
@@ -31,6 +32,7 @@ Output:
 ```
 <gameDirectory>/debug/films/tidal.mp4
 <gameDirectory>/debug/films/dustlight.mp4
+<gameDirectory>/debug/films/spotlight.mp4
 <gameDirectory>/debug/films/gravity.mp4
 <gameDirectory>/debug/films/homecoming.mp4
 ```
