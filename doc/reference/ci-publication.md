@@ -94,7 +94,7 @@ python3 -m unittest discover -s .github/ci -p 'test_*.py'
 actionlint .github/workflows/reuse-*.yml .github/workflows/build-nightly-lattice.yml
 ```
 
-入口文件在 `dev/pipeline` 上的 push 事件会向 GitHub 注册新工作流且不执行发布。手动触发运行完整 nightly 流水线。开发分支验证不会改变默认分支，也不会创建 PR 或合并。
+入口文件不在 `dev/pipeline` 上注册 push 触发器。手动触发运行完整 nightly 流水线。开发分支验证不会改变默认分支，也不会创建 PR 或合并。
 
 ## 重复发布与选择性重跑
 

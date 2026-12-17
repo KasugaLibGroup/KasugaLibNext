@@ -3,10 +3,6 @@ on:
   schedule:
     - cron: '17 20 * * *'
   workflow_dispatch:
-  # Registers this new workflow on the development branch without changing master.
-  push:
-    branches: [dev/pipeline]
-    paths: [.github/workflows/build-nightly-lattice.yml]
 permissions:
   contents: read
   actions: read

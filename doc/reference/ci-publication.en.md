@@ -94,7 +94,7 @@ python3 -m unittest discover -s .github/ci -p 'test_*.py'
 actionlint .github/workflows/reuse-*.yml .github/workflows/build-nightly-lattice.yml
 ```
 
-Push events for the entry file on dev/pipeline register the new workflow with GitHub and do not publish. Manual dispatch runs the full nightly pipeline. Development branch validation does not alter the default branch or create a PR or merge.
+The entry file no longer registers a push trigger on dev/pipeline. Manual dispatch runs the full nightly pipeline. Development branch validation does not alter the default branch or create a PR or merge.
 
 ## Repeated Publication and Selective Reruns
 
