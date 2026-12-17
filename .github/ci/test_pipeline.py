@@ -783,6 +783,52 @@ class PublicationTest(unittest.TestCase):
         self.assertIn('apt-get update', action)
         self.assertIn('apt-get install', action)
 
+    def test_distribution_jobs_keep_running_when_native_matrix_is_skipped(self):
+        root = Path(__file__).resolve().parents[2]
+        workflow = root / '.github/workflows/reuse-distribution.yml'
+        jobs = {}
+        current = None
+        for line in workflow.read_text().splitlines():
+            if line and not line.startswith(' ') and line.endswith(':'):
+                current = None
+            elif line.startswith('  ') and not line.startswith('    ') and line.endswith(':'):
+                current = line.strip()[:-1]
+                jobs[current] = {}
+            elif current is not None and line.startswith("    if: "):
+                jobs[current]['if'] = line.split('if: ', 1)[1].strip()
+        conditions = {name: job.get('if', '') for name, job in jobs.items()}
+        # Every downstream job must state its own result-based condition rather than
+        # relying on GitHub's implicit success(), which turns false when the empty
+        # native matrix is skipped even though all cached natives were restored.
+        for name in ('consumer', 'jni-cache', 'jni', 'client', 'verification', 'publish', 'repository-check'):
+            condition = conditions.get(name, '')
+            self.assertTrue(condition, name)
+            self.assertIn('!cancelled()', condition, name)
+            self.assertNotIn('always()', condition, name)
+        self.assertIn("needs.prepare.result == 'success'", conditions['consumer'])
+        self.assertIn("needs.assemble.result == 'success'", conditions['consumer'])
+        self.assertIn("needs.assemble.result == 'success'", conditions['jni-cache'])
+        self.assertIn("needs.jni-cache.result == 'success'", conditions['jni'])
+        self.assertIn("needs.jni-cache.outputs.missed-platforms != '[]'", conditions['jni'])
+        self.assertIn("needs.prepare.result == 'success'", conditions['client'])
+        self.assertIn("needs.assemble.result == 'success'", conditions['client'])
+        for dep in ('assemble', 'consumer', 'jni-cache', 'client'):
+            self.assertIn(f"needs.{dep}.result == 'success'", conditions['verification'])
+        self.assertIn("needs.jni.result != 'failure'", conditions['verification'])
+        self.assertIn("needs.jni.result != 'cancelled'", conditions['verification'])
+        self.assertIn('inputs.publish', conditions['publish'])
+        for dep in ('prepare', 'assemble', 'verification'):
+            self.assertIn(f"needs.{dep}.result == 'success'", conditions['publish'])
+        # repository-check stays tied to a successful publish; skipped publish stays skipped.
+        self.assertIn("needs.publish.result == 'success'", conditions['repository-check'])
+        self.assertNotIn('always()', conditions['repository-check'])
+        # assemble itself must accept a skipped native matrix.
+        self.assertIn("needs.native.result != 'failure'", conditions['assemble'])
+        self.assertIn("needs.native.result != 'cancelled'", conditions['assemble'])
+        # Guard the failure/cancel semantics: a failed or cancelled dependency never matches.
+        self.assertNotIn("result != 'skipped'", conditions['consumer'] + conditions['publish'])
+        self.assertNotIn("result != 'skipped'", conditions['verification'] + conditions['repository-check'])
+
 
 if __name__ == '__main__':
     unittest.main()

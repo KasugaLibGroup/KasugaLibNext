@@ -66,6 +66,7 @@ jobs:
       native-artifact-pattern: native-${{ github.run_id }}-${{ github.run_attempt }}-*
   consumer:
     needs: [prepare, assemble]
+    if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.assemble.result == 'success' }}
     uses: ./.github/workflows/reuse-consumer-check.yml
     with:
       source-sha: ${{ inputs.source-sha }}
@@ -73,6 +74,7 @@ jobs:
       bundle-artifact-id: ${{ needs.assemble.outputs.artifact-id }}
   jni-cache:
     needs: [assemble]
+    if: ${{ !cancelled() && needs.assemble.result == 'success' }}
     uses: ./.github/workflows/reuse-jni-cache.yml
     with:
       source-sha: ${{ inputs.source-sha }}
@@ -81,7 +83,7 @@ jobs:
       bundle-artifact-id: ${{ needs.assemble.outputs.artifact-id }}
   jni:
     needs: [assemble, jni-cache]
-    if: ${{ needs.jni-cache.outputs.missed-platforms != '[]' }}
+    if: ${{ !cancelled() && needs.assemble.result == 'success' && needs.jni-cache.result == 'success' && needs.jni-cache.outputs.missed-platforms != '[]' }}
     name: Verify final JAR JNI matrix (${{ matrix.platform }})
     strategy:
       fail-fast: false
@@ -97,6 +99,7 @@ jobs:
       trusted: ${{ inputs.trusted }}
   client:
     needs: [prepare, assemble]
+    if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.assemble.result == 'success' }}
     name: Client compatibility matrix (${{ matrix.compat }})
     strategy:
       fail-fast: false
@@ -120,7 +123,7 @@ jobs:
       jni-evidence-artifact-pattern: jni-evidence-${{ github.run_id }}-${{ github.run_attempt }}-*
       client-combinations: none,create,iris,create-iris
   publish:
-    if: ${{ inputs.publish && needs.prepare.result == 'success' && needs.assemble.result == 'success' && needs.verification.result == 'success' }}
+    if: ${{ !cancelled() && inputs.publish && needs.prepare.result == 'success' && needs.assemble.result == 'success' && needs.verification.result == 'success' }}
     needs: [prepare, assemble, verification]
     uses: ./.github/workflows/reuse-publish-maven.yml
     with:
@@ -134,6 +137,7 @@ jobs:
       reposilite-token: ${{ secrets.reposilite-token }}
   repository-check:
     needs: [prepare, assemble, publish]
+    if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.assemble.result == 'success' && needs.publish.result == 'success' }}
     uses: ./.github/workflows/reuse-repository-check.yml
     with:
       source-sha: ${{ inputs.source-sha }}

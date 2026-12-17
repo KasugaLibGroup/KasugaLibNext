@@ -67,6 +67,7 @@ nightly 入口显式将 `KUAYUE_MAVEN_USERNAME` 与 `KUAYUE_MAVEN_PASSWORD` 映�
 
 只有可信触发能读写缓存：`schedule` 的 nightly，以及受信任仓库分支上的 `workflow_dispatch`。`build.yml` 的 push/PR 路径显式传 `trusted: false`，`pull_request` 事件在可复用作业内也被拒绝。缓存复用仅对 `nightly`、`internal` 通道启用；`release` 及其它正式通道始终强制新鲜原生构建与新鲜 JNI 验证。
 
+动态矩阵为空（全部平台缓存命中）时，`reuse-distribution.yml` 中 `assemble` 及下游 `consumer`、`jni-cache`、`client`、`jni`、`verification`、`publish`、`repository-check` 都使用基于 `needs.*.result` 的显式 `if` 条件（配合 `!cancelled()`），不会因被跳过的 `native` 祖先触发 GitHub 隐式 `success()` 而整片跳过造成假绿；真实失败或取消仍会阻断下游与发布。
 JNI 证据复用有 30 天 TTL（从最初新鲜验证的 `verified_at` 起算）。过期、schema/verification_version 不符、指纹不符、库 sha256 不符、来源不可信、缺少来源字段或缓存文件损坏都按未命中处理并回到新鲜平台校验。命中恢复的原生/证据都会重新校验 manifest、期望指纹与库 sha256；不合法则视为未命中。需要新鲜构建或校验却因 runner 排队失败或被取消时，流程失败而不会用旧证据顶替。
 
 ### 命中恢复、动态矩阵与回执
