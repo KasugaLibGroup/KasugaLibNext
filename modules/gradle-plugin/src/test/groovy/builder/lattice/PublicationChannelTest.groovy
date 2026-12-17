@@ -96,7 +96,7 @@ class PublicationChannelTest {
                 assertEquals('3', pom.getElementsByTagName('lattice.serial').item(0).textContent)
             }
             if (channel in ['nightly', 'internal']) {
-                assertEquals('105.2-run-attempt', pom.getElementsByTagName('lattice.buildId').item(0).textContent)
+                assertEquals(sourceSha, pom.getElementsByTagName('lattice.buildId').item(0).textContent)
                 assertEquals(sourceSha, pom.getElementsByTagName('lattice.sourceSha').item(0).textContent)
             }
             new JarFile(jar).withCloseable { archive ->
@@ -217,6 +217,32 @@ class PublicationChannelTest {
             }.toSet()
             assertEquals(pomCoordinates, moduleCoordinates, "${module} POM and Gradle metadata disagree")
         }
+    }
+
+    @Test
+    void sameSourceHasIdenticalFixedFilesOnAnotherRunAndWithDifferentInputTimestamps() {
+        def directory = fixture()
+        def resource = new File(directory, 'src/main/resources/marker.txt')
+        resource.parentFile.mkdirs()
+        resource.text = 'fixed resource bytes\n'
+        new File(directory, 'build.gradle').append('''
+            tasks.named('jar') {
+                doFirst { file('build/resources/main/marker.txt').setLastModified(providers.gradleProperty('markerTime').get() as long) }
+            }
+        '''.stripIndent())
+        def repository = temporary.resolve('stable-repository').toFile()
+        def shared = ['publish', '--rerun-tasks', '-Pchannel=nightly',
+                      '-PlatticeSourceSha=abcdef1234567890abcdef1234567890abcdef12',
+                      "-PlatticeMavenNightlyUrl=${repository.toURI()}".toString()]
+        runner(directory, shared + ['-PlatticeBuildId=100.1-abcdef123456', '-PmarkerTime=946684800000']).build()
+        def versionFolder = new File(repository, 'cn/kycraft/lattice/probe/2.3.4-nightly-abcdef123456')
+        def before = [:]
+        versionFolder.eachFile { file -> before[file.name] = file.bytes }
+        runner(directory, shared + ['-PlatticeBuildId=101.2-abcdef123456', '-PmarkerTime=1767225600000']).build()
+        versionFolder.eachFile { file -> assertArrayEquals(before[file.name], file.bytes, file.name) }
+        assertTrue(before.keySet().any { it.endsWith('.pom') })
+        assertTrue(before.keySet().any { it.endsWith('.jar') })
+        assertTrue(before.keySet().any { it.endsWith('.module') })
     }
 
     @Test

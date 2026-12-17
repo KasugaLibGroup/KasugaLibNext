@@ -36,7 +36,7 @@
   - 所有子项目统一设置 `base { archivesName = "lattice-${project.name}" }`，移除了各子模块把 JAR 改名为 `lattice` 的配置，避免 ModDev 运行时 JPMS 模块层把多个同名 JAR 合并而导致 `NoClassDefFoundError`。
 - **Maven 发布与版本前缀**（`gradle/publication-channel.gradle`）：
   - 主发布族采用 `cn.kycraft.lattice:lattice`（无 classifier 的 Shadow 聚合 JAR）、`cn.kycraft.lattice:inject`、`cn.kycraft.lattice:utils`、`cn.kycraft.lattice:resource-compiler`、`cn.kycraft.lattice:shader`，以及 `lattice.build:gradle-plugin` 与各插件 marker；generator 保持内部、不发布。
-  - 发布版本由 `mod_version` 基础版本 + channel 后缀生成（`nightly`/`internal` 使用 12 位源码 SHA，如 `1.0.0-nightly-abcdef123456`；alpha/beta/rc 使用 `snapshot_serial`；release 为 `1.0.0-release`）。完整构建标识保留在 POM 的 `lattice.buildId` / `lattice.sourceSha` 属性中。
+  - 发布版本由 `mod_version` 基础版本 + channel 后缀生成（`nightly`/`internal` 使用 12 位源码 SHA，如 `1.0.0-nightly-abcdef123456`；alpha/beta/rc 使用 `snapshot_serial`；release 为 `1.0.0-release`）。POM 的 `lattice.buildId` / `lattice.sourceSha` 记录稳定的源码标识，Run ID/Attempt 保留在 CI 回执中。
   - 发布目标为 `https://maven.kycraft.cn/maven/{nightly,snapshots,releases,internal}/`，由 `latticeMaven*Url` 与同名凭据属性配置；各模块内旧的本地 `file://.../repo` 目标已移除。新增 `publishLatticeToMavenLocal` / `publishLatticeChannel` 任务，可用 `-PlatticeLibraryArtifact` 发布已合并原生库的最终 JAR。
 - **CI 发布与验证流水线**（`.github/workflows/reuse-*.yml`、`.github/ci/pipeline.py`）：
   - `build.yml` 调用可复用的发行流水线，`build-nightly-lattice.yml` 负责 nightly 计划与手动触发；流水线包含 JVM 构建、三平台 Box3D 原生构建、独立合并、独立 Maven 消费者、JNI 矩阵、客户端启动矩阵、公开仓库回读校验与 Reposilite 发布。

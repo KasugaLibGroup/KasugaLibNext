@@ -64,6 +64,7 @@ jobs:
           key: ${{ steps.cache-key.outputs.key }}
           enableCrossOsArchive: ${{ inputs.platform == 'windows-x86_64' }}
       - name: Upload node result
+        # The run/attempt name lets assemble select across selective reruns.
         uses: actions/upload-artifact@v4
         with:
           name: native-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.platform }}

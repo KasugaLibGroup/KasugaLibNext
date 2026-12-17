@@ -63,7 +63,7 @@ jobs:
       source-sha: ${{ inputs.source-sha }}
       plan-artifact-id: ${{ needs.prepare.outputs.artifact-id }}
       base-artifact-id: ${{ needs.build.outputs.artifact-id }}
-      native-artifact-pattern: native-${{ github.run_id }}-${{ github.run_attempt }}-*
+      native-artifact-pattern: native-${{ github.run_id }}-*
   consumer:
     needs: [prepare, assemble]
     if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.assemble.result == 'success' }}
@@ -120,7 +120,7 @@ jobs:
       source-sha: ${{ inputs.source-sha }}
       bundle-artifact-id: ${{ needs.assemble.outputs.artifact-id }}
       consumer-artifact-id: ${{ needs.consumer.outputs.artifact-id }}
-      jni-evidence-artifact-pattern: jni-evidence-${{ github.run_id }}-${{ github.run_attempt }}-*
+      jni-evidence-artifact-pattern: jni-evidence-${{ github.run_id }}-*
       client-combinations: none,create,iris,create-iris
   publish:
     if: ${{ !cancelled() && inputs.publish && needs.prepare.result == 'success' && needs.assemble.result == 'success' && needs.verification.result == 'success' }}

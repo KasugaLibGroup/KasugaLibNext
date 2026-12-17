@@ -1,0 +1,87 @@
+import org.gradle.api.Action
+import org.gradle.api.artifacts.repositories.MavenArtifactRepository
+import org.gradle.api.internal.artifacts.repositories.AbstractArtifactRepository
+import org.gradle.api.internal.artifacts.repositories.RepositoryContentDescriptorInternal
+
+// Gradle 8.14.3 has no public API for reading/copying repository filters. Use
+// its descriptor copy API, preserving later exclusiveContent changes as well.
+class LatticeMirrorContent implements RepositoryContentDescriptorInternal {
+    @Delegate RepositoryContentDescriptorInternal local
+    Closure source
+
+    @Override
+    Action toContentFilter() {
+        def originalFilter = source().toContentFilter()
+        def localFilter = local.toContentFilter()
+        return { details ->
+            originalFilter?.execute(details)
+            localFilter?.execute(details)
+        } as Action
+    }
+
+    @Override
+    RepositoryContentDescriptorInternal asMutableCopy() {
+        def original = source().asMutableCopy()
+        new LatticeMirrorContent(local: local.asMutableCopy(), source: { original })
+    }
+
+    @Override
+    Set<String> getIncludedConfigurations() {
+        def original = source().includedConfigurations
+        def own = local.includedConfigurations
+        original == null ? own : own == null ? original : original.intersect(own)
+    }
+
+    @Override
+    Set<String> getExcludedConfigurations() {
+        def excluded = (source().excludedConfigurations ?: []) + (local.excludedConfigurations ?: [])
+        excluded ? excluded.toSet() : null
+    }
+
+    @Override
+    Map getRequiredAttributes() {
+        def result = new LinkedHashMap(source().requiredAttributes ?: [:])
+        (local.requiredAttributes ?: [:]).each { key, values ->
+            result[key] = result.containsKey(key) ? result[key].intersect(values) : values
+        }
+        result
+    }
+}
+
+def mirrorUrl = 'https://maven-central.storage-download.googleapis.com/maven2/'
+def mirrorName = 'latticeCiMavenCentralMirror'
+def contentField = AbstractArtifactRepository.getDeclaredField('repositoryContentDescriptor')
+contentField.accessible = true
+
+def watchRepositories = { repos ->
+    def mirrored = Collections.newSetFromMap(new IdentityHashMap())
+    repos.all { repo ->
+        if (!(repo instanceof MavenArtifactRepository) || mirrored.contains(repo)) return
+        def uri = repo.url
+        if (uri == null || uri.scheme != 'https') return
+        def path = uri.path.replaceAll('/+$', '')
+        if (!((uri.host in ['repo.maven.apache.org', 'repo1.maven.org'] && path == '/maven2') ||
+                (uri.host == 'plugins.gradle.org' && path == '/m2'))) return
+        mirrored.add(repo)
+        def mirror = repos.maven {
+            name = mirrored.size() == 1 ? mirrorName : mirrorName + mirrored.size()
+            url = mirrorUrl
+        }
+        contentField.set(mirror, new LatticeMirrorContent(
+                local: mirror.repositoryDescriptorCopy,
+                source: { repo.repositoryDescriptorCopy }))
+        // Insert at the original's position; earlier custom repositories stay first.
+        repos.remove(mirror)
+        repos.add(repos.toList().indexOf(repo), mirror)
+    }
+}
+
+gradle.beforeSettings { settings ->
+    watchRepositories(settings.pluginManagement.repositories)
+    watchRepositories(settings.dependencyResolutionManagement.repositories)
+    watchRepositories(settings.buildscript.repositories)
+}
+gradle.beforeProject { project ->
+    watchRepositories(project.buildscript.repositories)
+    watchRepositories(project.repositories)
+}

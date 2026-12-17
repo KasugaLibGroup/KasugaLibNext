@@ -17,7 +17,7 @@ import tomllib
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 import xml.etree.ElementTree as ET
-from zipfile import ZipFile
+from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 ROOT = Path(__file__).resolve().parents[2]
 PLATFORMS = {
@@ -42,7 +42,7 @@ REPOSITORIES = {'nightly': 'nightly', 'alpha': 'snapshots', 'beta': 'snapshots',
 CHECKSUM_SUFFIXES = ('.md5', '.sha1', '.sha256', '.sha512')
 
 # Bump a schema/version constant whenever the corresponding hash or cache wiring changes.
-NATIVE_INPUT_SCHEMA = 1
+NATIVE_INPUT_SCHEMA = 2
 NATIVE_MANIFEST_SCHEMA = 1
 VERIFICATION_SCHEMA = 1
 VERIFICATION_VERSION = 1
@@ -110,6 +110,34 @@ def source_run_url():
     return f'{server}/{source_repository()}/actions/runs/{run_id}'
 
 
+def artifact_provenance():
+    return {'artifact_run_id': os.environ.get('GITHUB_RUN_ID', '0'),
+            'artifact_run_attempt': int(os.environ.get('GITHUB_RUN_ATTEMPT', '1'))}
+
+
+def artifact_attempt(record, path, prefix):
+    """The artifact's current-run attempt is distinct from cached source provenance."""
+    run_id = record.get('artifact_run_id')
+    attempt = record.get('artifact_run_attempt')
+    for parent in Path(path).parents:
+        match = re.fullmatch(re.escape(prefix) + r'-([0-9]+)-([1-9][0-9]*)-.+', parent.name)
+        if match:
+            if run_id is not None and str(run_id) != match[1]:
+                raise ValueError('Artifact run metadata differs from its name')
+            if attempt is not None and attempt != int(match[2]):
+                raise ValueError('Artifact attempt metadata differs from its name')
+            run_id, attempt = match[1], int(match[2])
+            break
+    if run_id is not None and os.environ.get('GITHUB_RUN_ID') and str(run_id) != os.environ['GITHUB_RUN_ID']:
+        raise ValueError('Artifact belongs to another workflow run')
+    attempt = 1 if attempt is None else attempt
+    if type(attempt) is not int or attempt < 1:
+        raise ValueError('Invalid artifact attempt')
+    if os.environ.get('GITHUB_RUN_ATTEMPT') and attempt > int(os.environ['GITHUB_RUN_ATTEMPT']):
+        raise ValueError('Artifact belongs to a future attempt')
+    return attempt, run_id
+
+
 def trusted_workflow_enabled(trusted, channel=None):
     if isinstance(trusted, str):
         trusted = trusted.strip().lower() in ('1', 'true', 'yes', 'on')
@@ -153,22 +181,24 @@ TRANSIENT_DOWNLOAD_MARKERS = (
     'connect timed out',
     'read timed out',
     'tls handshake timeout',
-    'timed out waiting for',
     'temporary failure in name resolution',
 )
 TRANSIENT_DOWNLOAD_PREFIXES = ('could not get', 'could not download', 'could not resolve')
-NETWORK_MARKERS = ('timeout', 'timed out', 'connection reset', 'connection refused',
-                   'connection timed out', 'network is unreachable', 'tls', '429',
-                   'too many requests', 'status code 50')
+NETWORK_MARKERS = ('timed out', 'sockettimeoutexception', 'connection reset', 'connection refused',
+                   'network is unreachable', 'too many requests')
 
 
 def is_transient_download_error(output):
     text = output.lower()
-    if any(marker in text for marker in TRANSIENT_DOWNLOAD_MARKERS):
-        return True
-    if any(prefix in text for prefix in TRANSIENT_DOWNLOAD_PREFIXES):
-        return any(marker in text for marker in NETWORK_MARKERS)
-    return False
+    # Ignore normal task output, including failed tests that quote network errors.
+    if 'failure: build failed with an exception.' in text:
+        text = text.split('failure: build failed with an exception.', 1)[1]
+        text = text.split('* try:', 1)[0]
+    if re.search(r'there were failing tests|compilation failed|assertionerror', text):
+        return False
+    return (any(prefix in text for prefix in TRANSIENT_DOWNLOAD_PREFIXES) and
+            (any(marker in text for marker in TRANSIENT_DOWNLOAD_MARKERS + NETWORK_MARKERS) or
+             re.search(r'status code (?:429|5[0-9]{2})\b', text) is not None))
 
 
 def _execute(command, cwd=ROOT, timeout=None):
@@ -268,13 +298,21 @@ def native_input_hash(platform, root=None):
                 if path.is_file() and path.suffix.lower() in {'.c', '.h', '.inl', '.in'}:
                     relative = path.relative_to(base).as_posix()
                     entries[relative] = normalized_text_digest(path)
+    # Hash the actual Gradle implementation and arguments, not a second copy.
+    build_script = (root / 'modules/modelling/build.gradle').read_bytes().replace(b'\r\n', b'\n')
+    for section in ('CLASSIFIER', 'BUILD'):
+        start = f'// BEGIN LATTICE NATIVE {section}\n'.encode()
+        end = f'// END LATTICE NATIVE {section}\n'.encode()
+        if build_script.count(start) != 1 or build_script.count(end) != 1:
+            raise ValueError(f'Native Gradle fingerprint section is missing or ambiguous: {section}')
+        if build_script.index(end) < build_script.index(start):
+            raise ValueError(f'Native Gradle fingerprint section is reversed: {section}')
+        body = build_script.split(start, 1)[1].split(end, 1)[0]
+        entries[f'@gradle/{section.lower()}'] = bytes_digest(body)
     config = {
         'schema': NATIVE_INPUT_SCHEMA,
         'platform': platform,
         'native_classifier': platform,
-        'build_type': 'Release',
-        'library_name': 'lattice_box3d',
-        'cmake_osx_architectures': 'arm64' if platform == 'macos-aarch64' else None,
     }
     payload = json.dumps({'config': config, 'files': entries}, sort_keys=True, separators=(',', ':'))
     return bytes_digest(payload.encode('utf-8'))
@@ -482,7 +520,7 @@ def properties(plan):
 
 def prepare(args):
     sha = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
-    build_id = f'{os.environ.get("GITHUB_RUN_ID", "local")}.{os.environ.get("GITHUB_RUN_ATTEMPT", "1")}-{sha[:12]}'
+    build_id = sha  # Fixed Maven files must be identical on another run/attempt.
     draft = {'channel': args.channel, 'serial': args.serial, 'build_id': build_id,
              'source_sha': sha}
     if args.channel not in REPOSITORIES or not re.fullmatch(r'0|[1-9][0-9]*', args.serial):
@@ -532,6 +570,7 @@ def native(args):
         'source_repository': source_repository(),
         'source_event': os.environ.get('GITHUB_EVENT_NAME', 'workflow_dispatch'),
         'source_trusted': env_flag('TRUSTED'), 'verified_at': utc_timestamp(),
+        **artifact_provenance(),
     })
     print(f'Built native library: {args.platform}, {fingerprint}')
 
@@ -584,7 +623,7 @@ def restore_native_platform(platform, folder, destination):
     shutil.copy2(source, target)
     restored = dict(manifest)
     restored.update(reused=True, native_input_hash=expected, fingerprint=expected,
-                    restored_at=utc_timestamp())
+                    restored_at=utc_timestamp(), **artifact_provenance())
     write_json(target_root / 'native-manifest.json', restored)
     return restored
 
@@ -652,16 +691,10 @@ def check_jar(path, plan):
             raise ValueError('Aggregate version differs from plan')
 
 
-def assemble(args):
-    plan = read_plan(args.plan)
-    target = Path(args.destination).resolve()
-    target.mkdir(parents=True, exist_ok=True)
-    shutil.copytree(args.repository, target / 'maven', dirs_exist_ok=True)
-    write_json(target / 'plan.json', plan)
-    replacements = {}
+def select_native_artifacts(roots):
+    selected = {}
     manifests = []
-    native_provenance = {}
-    for root in args.natives:
+    for root in roots:
         root = Path(root)
         direct = root / 'native-manifest.json'
         if direct.is_file():
@@ -671,24 +704,47 @@ def assemble(args):
         else:
             raise ValueError(f'Native artifact root does not exist: {root}')
     for manifest_path in sorted(manifests):
-        folder = manifest_path.parent
-        manifest = json.loads(manifest_path.read_text())
-        platform = manifest['platform']
-        if platform not in PLATFORMS or platform in replacements:
-            raise ValueError('Unexpected or duplicate native platform')
-        file = folder / 'native' / platform / PLATFORMS[platform]
-        expected_hash = native_input_hash(platform)
-        if (manifest.get('native_input_hash') != expected_hash or
-                digest(file) != manifest.get('sha256')):
-            raise ValueError('Native artifact does not match current native input or checksum')
-        if manifest.get('reused'):
-            for field in ('source_run_url', 'source_commit', 'verified_at'):
-                if not manifest.get(field):
-                    raise ValueError('Reused native artifact is missing provenance metadata')
-            validate_native_source(manifest)
+        try:
+            manifest = json.loads(manifest_path.read_text())
+            if not isinstance(manifest, dict):
+                raise ValueError('Native manifest must be a JSON object')
+            platform = manifest['platform']
+            if platform not in PLATFORMS or manifest.get('schema') != NATIVE_MANIFEST_SCHEMA:
+                raise ValueError('Unexpected native platform or schema')
+            attempt, _ = artifact_attempt(manifest, manifest_path, 'native')
+            file = manifest_path.parent / 'native' / platform / PLATFORMS[platform]
+            if (manifest.get('native_input_hash') != native_input_hash(platform) or
+                    digest(file) != manifest.get('sha256')):
+                raise ValueError('Native artifact does not match current native input or checksum')
+            if manifest.get('reused'):
+                validate_native_source(manifest)
+        except (ValueError, KeyError, OSError) as error:
+            print(f'Ignoring invalid native candidate {manifest_path}: {error}')
+            continue
+        previous = selected.get(platform)
+        if previous is not None and previous[0] == attempt:
+            raise ValueError('Duplicate native platform within one attempt')
+        if previous is None or attempt > previous[0]:
+            selected[platform] = (attempt, manifest, file)
+    if set(selected) != set(PLATFORMS):
+        raise ValueError('Missing native platform')
+    return selected
+
+
+def assemble(args):
+    plan = read_plan(args.plan)
+    selected = select_native_artifacts(args.natives)
+    target = Path(args.destination).resolve()
+    target.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(args.repository, target / 'maven', dirs_exist_ok=True)
+    write_json(target / 'plan.json', plan)
+    replacements = {}
+    native_provenance = {}
+    for platform, (attempt, manifest, file) in selected.items():
         native_provenance[platform] = {
             'sha256': manifest['sha256'],
-            'native_input_hash': expected_hash,
+            'native_input_hash': manifest['native_input_hash'],
+            'artifact_run_attempt': attempt,
             'reused': bool(manifest.get('reused', False)),
             'source_run_url': manifest.get('source_run_url'),
             'source_commit': manifest.get('source_commit'),
@@ -697,8 +753,6 @@ def assemble(args):
             'version': manifest.get('version'),
         }
         replacements[platform] = file.read_bytes()
-    if set(replacements) != set(PLATFORMS):
-        raise ValueError('Missing native platform')
     jar_path = target / 'maven' / library_path(plan)
     temporary = jar_path.with_suffix('.assembling')
     native_entries = {f'native/{p}/{PLATFORMS[p]}': data for p, data in replacements.items()}
@@ -706,11 +760,15 @@ def assemble(args):
         names = original.namelist()
         if len(names) != len(set(names)):
             raise ValueError('Duplicate base JAR entries')
-        for entry in original.infolist():
-            if entry.filename not in native_entries:
-                merged.writestr(entry, original.read(entry.filename))
-        for name, data in native_entries.items():
-            merged.writestr(name, data)
+        for name in sorted(set(names) | set(native_entries)):
+            data = native_entries[name] if name in native_entries else original.read(name)
+            entry = ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+            entry.create_system = 3
+            entry.external_attr = ((0o40755 if name.endswith('/') else 0o100644) << 16)
+            if name.endswith('/'):
+                entry.external_attr |= 0x10
+            entry.compress_type = ZIP_DEFLATED
+            merged.writestr(entry, data, compresslevel=9)
     temporary.replace(jar_path)
     for algorithm in ('md5', 'sha1', 'sha256', 'sha512'):
         sidecar = Path(str(jar_path) + '.' + algorithm)
@@ -732,7 +790,7 @@ def assemble(args):
     shutil.copy2(jar_path, download)
     Path(str(download) + '.sha256').write_text(f'{digest(download)}  {download.name}\n')
     files = {p.relative_to(target).as_posix(): {'size': p.stat().st_size, 'sha256': digest(p)}
-             for p in target.rglob('*') if p.is_file()}
+             for p in target.rglob('*') if p.is_file() and p != target / 'manifest.json'}
     write_json(target / 'manifest.json', {'schema': 1, 'files': files, 'version': version,
                                         'source_sha': plan['source_sha'], 'library': 'maven/' + library_path(plan),
                                         'natives': native_provenance})
@@ -820,6 +878,7 @@ def build_reused_evidence(platform, cached, bundle_jar, now=None):
         'source_repository': cached['source_repository'], 'source_event': cached['source_event'],
         'source_trusted': True, 'verified_at': cached['verified_at'],
         'source_bundle_sha256': cached.get('bundle_sha256'),
+        **artifact_provenance(),
     }
 
 
@@ -894,6 +953,7 @@ def native_check(args):
         'source_run_url': source_run_url(), 'source_repository': source_repository(),
         'source_event': os.environ.get('GITHUB_EVENT_NAME', 'workflow_dispatch'),
         'source_trusted': trusted_workflow_enabled(env_flag('TRUSTED')),
+        **artifact_provenance(),
     })
 
 
@@ -914,6 +974,37 @@ def client_check(args):
     print(f'Client startup verified: {args.compat}')
 
 
+def native_evidence_receipt(report, platform, bundle_jar, plan, bundle_digest, now, file):
+    attempt, run_id = artifact_attempt(report, file, 'jni-evidence')
+    if report.get('success') is not True:
+        raise ValueError('Verification evidence is not successful')
+    if report.get('mode') == 'reused':
+        fingerprint, age = validate_reused_evidence(report, platform, bundle_jar, now)
+        mode = 'reused'
+    else:
+        if report.get('source_sha') != plan['source_sha'] or report.get('version') != plan['version']:
+            raise ValueError('Verification evidence does not match frozen distribution')
+        if report.get('bundle_sha256') != bundle_digest:
+            # A reassembled manifest may have newer native provenance, although
+            # the JNI inputs are unchanged. Reuse fresh proof only inside this
+            # same run, from an earlier attempt, and revalidate the actual JAR.
+            if (not run_id or run_id != os.environ.get('GITHUB_RUN_ID') or
+                    attempt >= int(os.environ.get('GITHUB_RUN_ATTEMPT', '1')) or
+                    report.get('schema') != VERIFICATION_SCHEMA or
+                    report.get('verification_version') != VERIFICATION_VERSION or
+                    report.get('fingerprint') != evidence_fingerprint(platform, bundle_jar) or
+                    report.get('library_sha256') != jar_native_sha256(bundle_jar, platform)):
+                raise ValueError('Previous-attempt JNI evidence does not match current inputs')
+        fingerprint, age, mode = report.get('fingerprint'), 0, 'fresh'
+    return attempt, {
+        'mode': mode, 'artifact_run_attempt': attempt,
+        'source_run_url': report.get('source_run_url'),
+        'source_commit': report.get('source_commit') or plan['source_sha'],
+        'fingerprint': fingerprint, 'age_seconds': int(age),
+        'verified_at': report.get('verified_at'),
+    }
+
+
 def gate(args):
     plan, manifest = verify_bundle(args.bundle)
     bundle = Path(args.bundle).resolve()
@@ -926,41 +1017,48 @@ def gate(args):
     required = {'consumer'} | {f'native:{p}' for p in PLATFORMS}
     reports = {}
     native_receipts = {}
+    native_attempts = {}
     now = utc_now()
-    for file in Path(args.evidence).rglob('*.json'):
-        report = json.loads(file.read_text())
+    for file in sorted(Path(args.evidence).rglob('*.json')):
+        jni_artifact = any(parent.name.startswith('jni-evidence-') for parent in file.parents)
+        try:
+            report = json.loads(file.read_text())
+            if not isinstance(report, dict):
+                raise ValueError('Evidence must be a JSON object')
+        except (ValueError, OSError) as error:
+            if not jni_artifact:
+                raise
+            print(f'Ignoring corrupt JNI candidate {file}: {error}')
+            continue
         check = report.get('check')
-        if check in reports:
-            raise ValueError('Duplicate verification evidence')
-        if report.get('success') is not True:
-            raise ValueError('Verification evidence is not successful')
-        if report.get('mode') == 'reused':
-            if not isinstance(check, str) or not check.startswith('native:'):
-                raise ValueError('Only native JNI evidence may be reused')
+        if check not in required:
+            if jni_artifact:
+                print(f'Ignoring unexpected JNI candidate {file}')
+                continue
+            raise ValueError('Unexpected verification evidence')
+        if check.startswith('native:'):
             platform = check.split(':', 1)[1]
-            if platform not in PLATFORMS:
-                raise ValueError('Reused evidence names an unsupported platform')
-            bundle_jar = bundle / manifest['library']
-            fingerprint, age = validate_reused_evidence(report, platform, bundle_jar, now)
-            native_receipts[platform] = {
-                'mode': 'reused', 'source_run_url': report.get('source_run_url'),
-                'source_commit': report.get('source_commit'), 'fingerprint': fingerprint,
-                'age_seconds': int(age), 'verified_at': report.get('verified_at'),
-            }
+            try:
+                attempt, receipt = native_evidence_receipt(
+                    report, platform, bundle / manifest.get('library', ''), plan, bundle_digest, now, file)
+            except (ValueError, KeyError, OSError) as error:
+                print(f'Ignoring invalid JNI candidate {file}: {error}')
+                continue
+            previous = native_attempts.get(platform)
+            if previous == attempt:
+                raise ValueError('Duplicate JNI evidence within one attempt')
+            if previous is not None and previous > attempt:
+                continue
+            native_attempts[platform] = attempt
+            native_receipts[platform] = receipt
         else:
-            if (report.get('source_sha') != plan['source_sha'] or
+            if check in reports:
+                raise ValueError('Duplicate verification evidence')
+            if (report.get('success') is not True or report.get('mode') == 'reused' or
+                    report.get('source_sha') != plan['source_sha'] or
                     report.get('version') != plan['version'] or
                     report.get('bundle_sha256') != bundle_digest):
                 raise ValueError('Verification evidence does not match frozen distribution')
-            if isinstance(check, str) and check.startswith('native:'):
-                platform = check.split(':', 1)[1]
-                if platform in PLATFORMS:
-                    native_receipts[platform] = {
-                        'mode': 'fresh', 'source_run_url': report.get('source_run_url'),
-                        'source_commit': report.get('source_commit') or plan['source_sha'],
-                        'fingerprint': report.get('fingerprint'),
-                        'age_seconds': 0, 'verified_at': report.get('verified_at'),
-                    }
         reports[check] = report
     if set(reports) != required:
         raise ValueError(f'Incomplete verification: {required ^ set(reports)}')
@@ -970,6 +1068,7 @@ def gate(args):
     checks = required | {f'client:{value}' for value in client_combinations}
     write_json(args.destination, {'success': True, 'bundle_sha256': bundle_digest,
                                  'source_sha': plan['source_sha'], 'checks': sorted(checks),
+                                 'source_run_url': source_run_url(), **artifact_provenance(),
                                  'native': {platform: native_receipts[platform]
                                             for platform in sorted(PLATFORMS)}})
 
@@ -1007,10 +1106,15 @@ class Reposilite:
             return 0, b''
 
     def get(self, path):
-        status, data = self.request('GET', path)
-        if status not in (200, 404):
-            raise ValueError(f'Maven GET failed ({status}): {path}')
-        return data if status == 200 else None
+        for attempt in range(4):
+            status, data = self.request('GET', path)
+            if status in (200, 404):
+                return data if status == 200 else None
+            if status not in (0, 429) and not 500 <= status <= 599:
+                break
+            if attempt < 3:
+                time.sleep(min(2 ** attempt, 8))
+        raise ValueError(f'Maven GET failed ({status}): {path}')
 
     def put(self, path, data, mutable=False):
         for attempt in range(4):
@@ -1088,7 +1192,8 @@ def publish(args):
         raise ValueError('Required organizational Maven credentials are unavailable')
     remote = Reposilite(plan['repository'], name, token)
     receipt = {'version': plan['version'], 'repository': plan['repository'], 'source_sha': plan['source_sha'],
-               'bundle_sha256': digest(Path(args.bundle) / 'manifest.json'), 'status': 'uploading', 'files': {}}
+               'bundle_sha256': digest(Path(args.bundle) / 'manifest.json'), 'status': 'uploading', 'files': {},
+               'source_run_url': source_run_url(), **artifact_provenance()}
     root = Path(args.bundle)
     paths = [name for name in manifest['files'] if name.startswith('maven/')]
     metadata = [p for p in paths if p.endswith('/maven-metadata.xml')]

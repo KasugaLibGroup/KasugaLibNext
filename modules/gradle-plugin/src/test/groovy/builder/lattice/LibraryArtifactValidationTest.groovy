@@ -89,4 +89,21 @@ class LibraryArtifactValidationTest {
         assembled(directory, '[[mods]]\nmodId="lattice"\nversion="1.0.0-beta.3"\n', false)
         assertTrue(runner(directory).buildAndFail().output.contains('aggregate implementation and mod metadata'))
     }
+
+    @Test
+    void parsesRealTablesAcrossCommentsCrLfAndMultilineStrings() {
+        def directory = fixture()
+        for (String quote : ["'", '"']) {
+            def delimiter = quote * 3
+            def fake = "[[mods]]\nmodId='lattice'\nversion='1.0.0-beta.3'\n"
+            def absent = "description = ${delimiter}\n${fake}${delimiter}\n[[mods]]\nmodId='companion'\nversion='wrong'\n"
+            assembled(directory, absent)
+            assertTrue(runner(directory).buildAndFail().output.contains('lattice mod does not have publication version'))
+            def valid = "[[mods]] # real table\nmodId='lattice' # real ID\nversion='1.0.0-beta.3'\ndescription=${delimiter}\n${fake}${delimiter}\n"
+            for (String newline : ['\n', '\r\n']) {
+                assembled(directory, valid.replace('\n', newline))
+                runner(directory).build()
+            }
+        }
+    }
 }

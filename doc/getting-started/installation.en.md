@@ -77,7 +77,7 @@ Ragdoll and rigid-body physics ([PMX and glTF Ragdoll Configuration](../referenc
 
 - Building locally with `./gradlew :modules:library:assemble` compiles only the **build host's OS/architecture** when `cmake` is on `PATH` (for example `native/macos-aarch64/liblattice_box3d.dylib` on Apple Silicon).
 - If `cmake` is missing on `PATH`, Gradle logs a warning and omits the native binary; at runtime `NativeBox3D.availableOrWarn()` disables Box3D physics gracefully while all non-physics modelling and rendering features keep working.
-- **Cross-platform distribution**: To support Linux x86_64, Windows x86_64, and macOS ARM64 from a single JAR, follow the `package-universal` workflow in `.github/workflows/build.yml` (or a manual build): compile `buildBox3D` on each OS, merge all `native/<os>-<arch>/` directories at the top level of the JAR and verify each native file plus SHA-256. To publish an already assembled final JAR, pass `-PlatticeLibraryArtifact=/path/to/final.jar` to the formal publication entry so Shadow does not overwrite it.
+- **Cross-platform distribution**: To support Linux x86_64, Windows x86_64, and macOS ARM64 from a single JAR, follow [the current CI distribution pipeline](../reference/ci-publication.en.md), where `reuse-distribution.yml` calls `reuse-assemble.yml`, or build manually: compile `buildBox3D` on each OS, merge all `native/<os>-<arch>/` directories at the top level of the JAR and verify each native file plus SHA-256. To publish an already assembled final JAR, pass `-PlatticeLibraryArtifact=/path/to/final.jar` to the formal publication entry so Shadow does not overwrite it.
 
 ## 5. Server/Client Configuration and Headless Launches
 

@@ -53,7 +53,8 @@ jobs:
         with:
           pattern: ${{ inputs.jni-evidence-artifact-pattern }}
           path: build/ci-evidence/native
-          merge-multiple: true
+          # Keep attempt directories; pipeline.py validates and selects each platform.
+          merge-multiple: false
       - shell: bash
         env:
           CLIENT_COMBINATIONS: ${{ inputs.client-combinations }}

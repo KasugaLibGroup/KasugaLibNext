@@ -84,6 +84,11 @@ def create_native_source_tree(root):
     (base / 'README.md').write_text('readme\n')
     (base / 'BOX3D_SOURCES.json').write_text('{}\n')
     (base / 'box3d/LICENSE').write_text('MIT\n')
+    (root / 'modules/modelling/build.gradle').write_text(
+        '// BEGIN LATTICE NATIVE CLASSIFIER\ndef classifier = "linux-x86_64"\n'
+        '// END LATTICE NATIVE CLASSIFIER\n'
+        '// BEGIN LATTICE NATIVE BUILD\nargs "-DCMAKE_BUILD_TYPE=Release"\n'
+        '// END LATTICE NATIVE BUILD\n')
     return base
 
 
@@ -95,6 +100,116 @@ def metadata(version):
 
 
 class PublicationTest(unittest.TestCase):
+    def test_native_selection_keeps_old_attempts_and_chooses_latest_valid(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+
+            def candidate(platform, attempt, valid=True, suffix=''):
+                folder = root / f'native-42-{attempt}-{platform}{suffix}'
+                file = folder / 'native' / platform / pipeline.PLATFORMS[platform]
+                file.parent.mkdir(parents=True)
+                file.write_bytes(synthetic_native(platform) + str(attempt).encode())
+                pipeline.write_json(folder / 'native-manifest.json', {
+                    'schema': pipeline.NATIVE_MANIFEST_SCHEMA, 'platform': platform,
+                    'native_input_hash': pipeline.native_input_hash(platform),
+                    'sha256': pipeline.digest(file) if valid else 'wrong',
+                    'artifact_run_id': '42', 'artifact_run_attempt': attempt,
+                })
+            for platform in pipeline.PLATFORMS:
+                candidate(platform, 1)
+            candidate('linux-x86_64', 2)
+            candidate('linux-x86_64', 3, valid=False)
+            with patch.dict(os.environ, {'GITHUB_RUN_ID': '42', 'GITHUB_RUN_ATTEMPT': '3'}):
+                selected = pipeline.select_native_artifacts([root])
+                self.assertEqual({'linux-x86_64': 2, 'windows-x86_64': 1, 'macos-aarch64': 1},
+                                 {p: value[0] for p, value in selected.items()})
+                candidate('linux-x86_64', 2, suffix='-duplicate')
+                with self.assertRaisesRegex(ValueError, 'Duplicate native'):
+                    pipeline.select_native_artifacts([root])
+
+    def test_gate_selects_latest_valid_jni_and_validates_old_bundle_inputs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            bundle, jar, plan, manifest, natives = self._gate_bundle(root)
+            evidence = root / 'evidence'
+            common = {'success': True, 'source_sha': plan['source_sha'], 'version': plan['version'],
+                      'bundle_sha256': pipeline.digest(bundle / 'manifest.json')}
+            pipeline.write_json(evidence / 'consumer.json', dict(common, check='consumer'))
+            for platform in pipeline.PLATFORMS:
+                report = dict(common, check=f'native:{platform}', artifact_run_id='42', artifact_run_attempt=1,
+                              schema=pipeline.VERIFICATION_SCHEMA, verification_version=pipeline.VERIFICATION_VERSION,
+                              fingerprint=pipeline.evidence_fingerprint(platform, jar),
+                              library_sha256=pipeline.bytes_digest(natives[platform]))
+                # A newer assembly has different manifest provenance, same JNI inputs.
+                report['bundle_sha256'] = 'old-assembly'
+                pipeline.write_json(evidence / f'jni-evidence-42-1-{platform}' / 'evidence.json', report)
+            latest = dict(common, check='native:linux-x86_64', artifact_run_id='42', artifact_run_attempt=2,
+                          fingerprint=pipeline.evidence_fingerprint('linux-x86_64', jar))
+            pipeline.write_json(evidence / 'jni-evidence-42-2-linux-x86_64' / 'evidence.json', latest)
+            pipeline.write_json(evidence / 'jni-evidence-42-3-macos-aarch64' / 'evidence.json',
+                                dict(common, check='native:macos-aarch64', success=False,
+                                     artifact_run_id='42', artifact_run_attempt=3))
+            corrupt = evidence / 'jni-evidence-42-3-windows-x86_64' / 'corrupt.json'
+            corrupt.parent.mkdir(parents=True)
+            corrupt.write_text('not json')
+            args = SimpleNamespace(bundle=bundle, evidence=evidence, destination=root / 'gate.json',
+                                   client_combinations='none,create,iris,create-iris')
+            with patch.object(pipeline, 'verify_bundle', return_value=(plan, manifest)), \
+                    patch.dict(os.environ, {'GITHUB_RUN_ID': '42', 'GITHUB_RUN_ATTEMPT': '3'}):
+                pipeline.gate(args)
+                receipt = json.loads(args.destination.read_text())
+                self.assertEqual({'linux-x86_64': 2, 'windows-x86_64': 1, 'macos-aarch64': 1},
+                                 {p: r['artifact_run_attempt'] for p, r in receipt['native'].items()})
+                old = evidence / 'jni-evidence-42-1-windows-x86_64' / 'evidence.json'
+                report = json.loads(old.read_text())
+                report['fingerprint'] = 'wrong'
+                pipeline.write_json(old, report)
+                with self.assertRaisesRegex(ValueError, 'Incomplete verification'):
+                    pipeline.gate(args)
+
+    def test_http_get_retries_transient_errors_and_keeps_permanent_semantics(self):
+        remote = pipeline.Reposilite('nightly')
+        for status in (0, 429, 500, 503, 524):
+            with patch.object(remote, 'request', side_effect=[(status, b''), (200, b'body')]) as request, \
+                    patch.object(pipeline.time, 'sleep') as sleep:
+                self.assertEqual(b'body', remote.get('probe.jar'))
+                self.assertEqual(2, request.call_count)
+                sleep.assert_called_once()
+        for status in (401, 403):
+            with patch.object(remote, 'request', return_value=(status, b'')) as request:
+                with self.assertRaises(ValueError): remote.get('probe.jar')
+                request.assert_called_once()
+        with patch.object(remote, 'request', return_value=(404, b'')):
+            self.assertIsNone(remote.get('probe.jar'))
+        with patch.object(remote, 'request', return_value=(503, b'')) as request, patch.object(pipeline.time, 'sleep'):
+            with self.assertRaises(ValueError): remote.get('probe.jar')
+            self.assertEqual(4, request.call_count)
+
+    def test_publish_preflight_and_put_readback_recover_and_reuse_identical_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            file = root / 'maven/probe.jar'
+            file.parent.mkdir(parents=True)
+            file.write_bytes(b'fixed-body')
+            pipeline.write_json(root / 'manifest.json', {})
+            pipeline.write_json(root / 'verification.json', {'success': True,
+                                'bundle_sha256': pipeline.digest(root / 'manifest.json')})
+            plan = {'version': '1.0.0-nightly-aaaaaaaaaaaa', 'repository': 'nightly', 'source_sha': 'a' * 40}
+            manifest = {'library': 'maven/probe.jar', 'files': {'maven/probe.jar': {'sha256': pipeline.digest(file)}}}
+            remote = pipeline.Reposilite('nightly')
+            with patch.object(pipeline, 'verify_bundle', return_value=(plan, manifest)), \
+                    patch.object(pipeline, 'Reposilite', return_value=remote), \
+                    patch.object(remote, 'request', side_effect=[(503, b''), (200, b'fixed-body'), (200, b'fixed-body')]) as request, \
+                    patch.object(pipeline.time, 'sleep'), \
+                    patch.dict(os.environ, {'REPOSILITE_NAME': 'fixture', 'REPOSILITE_TOKEN': 'fixture'}):
+                pipeline.publish(SimpleNamespace(bundle=root, verification=root / 'verification.json', repository='nightly',
+                                                destination=root / 'receipt.json'))
+                self.assertTrue(all(call.args[0] == 'GET' for call in request.call_args_list))
+                self.assertEqual('reused', json.loads((root / 'receipt.json').read_text())['files']['maven/probe.jar'])
+            with patch.object(remote, 'request', side_effect=[(404, b''), (524, b''), (503, b''), (200, b'body')]), \
+                    patch.object(pipeline.time, 'sleep'):
+                self.assertEqual('uploaded', remote.put('other.jar', b'body'))
+
     def test_assembly_updates_checksums_and_rejects_tampering(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -153,6 +268,17 @@ class PublicationTest(unittest.TestCase):
                 self.assertFalse(bundle_manifest['natives']['linux-x86_64']['reused'])
                 self.assertEqual(f'https://github.com/{pipeline.source_repository()}/actions/runs/99',
                                  bundle_manifest['natives']['windows-x86_64']['source_run_url'])
+                second = root / 'second-bundle'
+                with patch.dict(os.environ, {'GITHUB_RUN_ID': '100', 'GITHUB_RUN_ATTEMPT': '2'}):
+                    pipeline.assemble(SimpleNamespace(**dict(vars(args), destination=second)))
+                fixed = [p for p in (args.destination / 'maven').rglob('*') if p.is_file()]
+                for file in fixed:
+                    self.assertEqual(file.read_bytes(), (second / 'maven' / file.relative_to(args.destination / 'maven')).read_bytes())
+                pipeline.assemble(args)
+                pipeline.verify_bundle(args.destination)
+                with ZipFile(final) as archive:
+                    self.assertEqual(sorted(archive.namelist()), archive.namelist())
+                    self.assertTrue(all(info.date_time == (1980, 1, 1, 0, 0, 0) for info in archive.infolist()))
                 final.write_bytes(b'corrupted-after-verification')
                 with self.assertRaises(ValueError):
                     pipeline.verify_bundle(args.destination)
@@ -363,6 +489,18 @@ class PublicationTest(unittest.TestCase):
                 path = base / relative
                 path.write_text('changed')
                 self.assertEqual(linux, pipeline.native_input_hash('linux-x86_64', root), relative)
+            build_script = root / 'modules/modelling/build.gradle'
+            original_script = build_script.read_text()
+            for change in [original_script.replace('Release', 'Debug'),
+                           original_script.replace('args ', 'args "-DCMAKE_C_FLAGS=-DNEW_DEFINE", '),
+                           original_script.replace('linux-x86_64', 'custom-classifier')]:
+                build_script.write_text(change)
+                self.assertNotEqual(linux, pipeline.native_input_hash('linux-x86_64', root))
+            build_script.write_text(original_script + '// unrelated publishing comment\n')
+            self.assertEqual(linux, pipeline.native_input_hash('linux-x86_64', root))
+            build_script.write_bytes(original_script.encode().replace(b'\n', b'\r\n'))
+            self.assertEqual(linux, pipeline.native_input_hash('linux-x86_64', root))
+            build_script.write_text(original_script)
             # CRLF/LF checkout differences must not change the fingerprint.
             core = base / 'box3d/src/core.c'
             original = core.read_bytes()
@@ -795,7 +933,7 @@ class PublicationTest(unittest.TestCase):
         self.assertEqual(0, clock.sleep.call_count)
 
     def test_run_raises_when_transient_retries_are_exhausted(self):
-        failure = (1, "Connection reset while downloading Maven artifact\n")
+        failure = (1, "Could not download Maven artifact: Connection reset\n")
         with patch.object(pipeline, '_execute', return_value=failure) as execute, \
                 patch.object(pipeline, 'time') as clock:
             with self.assertRaises(Exception):
@@ -803,11 +941,44 @@ class PublicationTest(unittest.TestCase):
         self.assertEqual(pipeline.GRADLE_ATTEMPTS, execute.call_count)
         self.assertEqual(pipeline.GRADLE_ATTEMPTS - 1, clock.sleep.call_count)
 
+    def test_run_never_retries_test_or_compile_failures_with_network_words(self):
+        cases = [
+            'AssertionError: timed out waiting for test server',
+            'AssertionError: Could not download fixture: connection reset',
+            'Could not resolve org.example:tls-library:429.0: artifact not found',
+            'Compilation failed: Could not resolve test fixture: connection reset',
+            "Could not GET 'https://repo.maven.apache.org/recovered.jar': status code 429\n"
+            "FAILURE: Build failed with an exception.\n* What went wrong:\nExecution failed for task ':test'.\n"
+            '> There were failing tests: Could not download test fixture: status code 503\n* Try:\n',
+        ]
+        for output in cases:
+            with patch.object(pipeline, '_execute', return_value=(1, output)) as execute, patch.object(pipeline, 'time') as clock:
+                with self.assertRaises(Exception):
+                    pipeline.run(['gradlew', 'test'])
+                self.assertEqual(1, execute.call_count)
+                clock.sleep.assert_not_called()
+
+    def test_dependency_resolution_on_a_test_task_still_retries(self):
+        output = "FAILURE: Build failed with an exception.\n* What went wrong:\nExecution failed for task ':test'.\n" \
+                 "> Could not resolve all files for configuration ':testRuntimeClasspath'.\n" \
+                 "> Could not GET 'https://repo.maven.apache.org/library.jar': status code 429\n* Try:\n"
+        with patch.object(pipeline, '_execute', side_effect=[(1, output), (0, 'BUILD SUCCESSFUL')]) as execute, \
+                patch.object(pipeline.time, 'sleep'):
+            pipeline.run(['gradlew', 'test'])
+            self.assertEqual(2, execute.call_count)
+
 
     def test_setup_lattice_mirror_covers_plugin_portal_and_testkit(self):
         root = Path(__file__).resolve().parents[2]
         action = (root / '.github/actions/setup-lattice/action.yml').read_text()
-        self.assertIn('https://plugins.gradle.org/m2', action)
+        mirror = (root / '.github/ci/maven-mirror.gradle').read_text()
+        self.assertIn("uri.host == 'plugins.gradle.org'", mirror)
+        self.assertIn('gradle.beforeSettings', mirror)
+        self.assertIn('gradle.beforeProject', mirror)
+        self.assertIn('repos.toList().indexOf(repo)', mirror)
+        self.assertNotIn('repos.add(0, mirror)', mirror)
+        self.assertIn('repositoryDescriptorCopy', mirror)
+        self.assertIn('maven-mirror.gradle', action)
         self.assertIn('LATTICE_CI_GRADLE_INIT_SCRIPT=$INIT_SCRIPT', action)
         tests = root / 'modules/gradle-plugin/src/test/groovy/builder/lattice'
         self.assertIn('LATTICE_CI_GRADLE_INIT_SCRIPT',

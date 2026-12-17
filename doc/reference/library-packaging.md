@@ -108,7 +108,7 @@
 
 ## Maven 发布入口与制品
 
-`gradle/publication-channel.gradle` 为主工程和独立的 included plugin build 统一完整版本、Manifest、POM 和目标仓库。`mod_version` 是基础版本；默认本地构建的版本是 `1.0.0-nightly-local`。CI nightly/internal 版本使用 12 位源码提交 SHA（例如 `1.0.0-nightly-abcdef123456`），完整 Run ID、Attempt 与源码 SHA 仍记录在 POM 的 `lattice.buildId` / `lattice.sourceSha` 属性中。六个 channel 与四个仓库路径的对应关系见 [依赖配置](../getting-started/dependencies.md#当前仓库与发布状态)。
+`gradle/publication-channel.gradle` 为主工程和独立的 included plugin build 统一完整版本、Manifest、POM 和目标仓库。`mod_version` 是基础版本；默认本地构建的版本是 `1.0.0-nightly-local`。CI nightly/internal 版本使用 12 位源码提交 SHA（例如 `1.0.0-nightly-abcdef123456`），POM 的 `lattice.buildId` / `lattice.sourceSha` 使用稳定的源码标识；Run ID、Attempt 保留在 CI 验证和发布回执中。六个 channel 与四个仓库路径的对应关系见 [依赖配置](../getting-started/dependencies.md#当前仓库与发布状态)。
 
 | 主发布坐标 | 附件 / 用途 |
 | --- | --- |

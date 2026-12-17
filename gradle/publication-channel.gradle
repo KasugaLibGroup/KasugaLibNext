@@ -128,6 +128,8 @@ allprojects { p ->
     }
     p.tasks.withType(Jar).configureEach {
         archiveVersion.set(publicationVersion)
+        preserveFileTimestamps = false
+        reproducibleFileOrder = true
         manifest.attributes('Lattice-Channel': channelName, 'Lattice-Publication-Version': publicationVersion)
     }
     p.plugins.withId('base') {
@@ -144,7 +146,7 @@ allprojects { p ->
                 pom.properties.put('lattice.channel', channelName)
                 pom.properties.put('lattice.baseVersion', baseVersion)
                 pom.properties.put('lattice.repository', repositoryType)
-                if (channel in [LatticePublicationChannel.NIGHTLY, LatticePublicationChannel.INTERNAL]) pom.properties.put('lattice.buildId', buildId)
+                if (channel in [LatticePublicationChannel.NIGHTLY, LatticePublicationChannel.INTERNAL]) pom.properties.put('lattice.buildId', sourceSha ?: artifactRevision)
                 if (sourceSha) pom.properties.put('lattice.sourceSha', sourceSha)
                 if (channel in [LatticePublicationChannel.ALPHA, LatticePublicationChannel.BETA, LatticePublicationChannel.RC]) pom.properties.put('lattice.serial', serial)
             }

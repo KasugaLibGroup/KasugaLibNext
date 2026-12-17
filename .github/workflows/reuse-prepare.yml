@@ -91,6 +91,7 @@ jobs:
           --hits "linux-x86_64=${HIT_LINUX},windows-x86_64=${HIT_WINDOWS},macos-aarch64=${HIT_MACOS}"
           --trusted "$TRUSTED" --destination build/ci-native-restored
       - name: Upload reused linux-x86_64 native artifact
+        # Metadata records this artifact's attempt separately from its cached source.
         if: ${{ steps.native-restore.outputs.hit_linux_x86_64 == 'true' }}
         uses: actions/upload-artifact@v4
         with:

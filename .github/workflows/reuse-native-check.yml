@@ -64,6 +64,7 @@ jobs:
           key: ${{ steps.cache-key.outputs.key }}
           enableCrossOsArchive: ${{ inputs.platform == 'windows-x86_64' }}
       - name: Upload node result
+        # Gate selects the newest valid proof across this run's attempt directories.
         uses: actions/upload-artifact@v4
         with:
           name: jni-evidence-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.platform }}

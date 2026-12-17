@@ -82,6 +82,7 @@ jobs:
           --hits "linux-x86_64=${HIT_LINUX},windows-x86_64=${HIT_WINDOWS},macos-aarch64=${HIT_MACOS}"
           --trusted "$TRUSTED" --destination build/ci-reused-evidence
       - name: Upload reused linux-x86_64 evidence
+        # Keep the original verification timestamp, but stamp the current artifact attempt.
         if: ${{ steps.collect.outputs.hit_linux_x86_64 == 'true' }}
         uses: actions/upload-artifact@v4
         with:

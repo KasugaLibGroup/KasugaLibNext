@@ -108,7 +108,7 @@ At present `:modules:annotations` contains **no Java source files**; it acts as 
 
 ## Maven Publication Entry Points and Artifacts
 
-`gradle/publication-channel.gradle` shares the full version, Manifest, POM and target repository between the main build and included plugin build. `mod_version` is the base; a default local build uses `1.0.0-nightly-local`. CI nightly/internal versions use the 12-character source commit SHA, such as `1.0.0-nightly-abcdef123456`; the full Run ID, Attempt and source SHA remain available in the POM's `lattice.buildId` / `lattice.sourceSha` properties. See [dependencies](../getting-started/dependencies.en.md#repository-publishing-status) for six channels and four repository paths.
+`gradle/publication-channel.gradle` shares the full version, Manifest, POM and target repository between the main build and included plugin build. `mod_version` is the base; a default local build uses `1.0.0-nightly-local`. CI nightly/internal versions use the 12-character source commit SHA, such as `1.0.0-nightly-abcdef123456`; the POM's `lattice.buildId` / `lattice.sourceSha` use stable source identities, while Run ID and Attempt remain in CI verification and publication receipts. See [dependencies](../getting-started/dependencies.en.md#repository-publishing-status) for six channels and four repository paths.
 
 | Main publication coordinate | Attachments / purpose |
 | --- | --- |

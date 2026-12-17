@@ -191,7 +191,7 @@ If your mod also creates its own `ModApplicationContext` with `@Context`, `@Conf
 
 ```groovy
 dependencies {
-    implementation("cn.kycraft.lattice:inject:1.0.0") {
+    implementation("cn.kycraft.lattice:inject:${latticeVersion}") {
         transitive = false
     }
     implementation("io.micronaut:micronaut-inject:4.9.10") {

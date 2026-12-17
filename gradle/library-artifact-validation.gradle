@@ -1,3 +1,13 @@
+// Use the TOML parser shipped with the pinned Gradle wrapper, without downloads.
+buildscript {
+    dependencies {
+        classpath fileTree(new File(gradle.gradleHomeDir, 'lib')) {
+            include 'tomlj-*.jar', 'antlr4-runtime-*.jar'
+        }
+    }
+}
+import org.tomlj.Toml
+
 // Validate an explicitly supplied final JAR without rebuilding its Shadow output.
 def externalLibraryArtifact = providers.gradleProperty('latticeLibraryArtifact')
 if (externalLibraryArtifact.isPresent()) {
@@ -12,16 +22,12 @@ if (externalLibraryArtifact.isPresent()) {
                     throw new GradleException('The supplied library artifact must contain the aggregate implementation and mod metadata.')
                 }
                 def text = zip.getInputStream(metadata).getText('UTF-8')
-                // Read fields from the canonical generated [[mods]] table only;
-                // a dependency, comment or companion's version cannot validate Lattice.
-                def modTables = text.split(/(?m)^\h*\[\[mods\]\]\h*(?:#.*)?$/).drop(1)
-                        .collect { it.split(/(?m)^\h*\[/, 2)[0] }
-                def latticeTables = modTables.findAll {
-                    it =~ /(?m)^\h*modId\h*=\h*["']lattice["']\h*(?:#.*)?$/
-                }
-                def versions = latticeTables.size() == 1 ?
-                        (latticeTables.first() =~ /(?m)^\h*version\h*=\h*["']([^"'\r\n]+)["']\h*(?:#.*)?$/)
-                                .collect { match -> match[1] } : []
+                def parsed = Toml.parse(text)
+                if (parsed.hasErrors()) throw new GradleException('The supplied library JAR has invalid TOML mod metadata.')
+                def mods = parsed.getArray('mods')
+                def latticeTables = mods == null ? [] : (0..<mods.size()).collect { mods.getTable(it) }
+                        .findAll { it.getString('modId') == 'lattice' }
+                def versions = latticeTables.size() == 1 ? [latticeTables.first().getString('version')] : []
                 if (versions != [expectedVersion]) {
                     throw new GradleException("The supplied library JAR's lattice mod does not have publication version ${expectedVersion}.")
                 }

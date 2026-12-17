@@ -23,58 +23,7 @@ runs:
         mkdir -p "$GRADLE_DIR/init.d"
         GRADLE_DIR="$(cd "$GRADLE_DIR" && pwd)"
         INIT_SCRIPT="$GRADLE_DIR/init.d/lattice-ci-mirror.gradle"
-        cat > "$INIT_SCRIPT" <<'EOF'
-        def mirrorUrl = 'https://maven-central.storage-download.googleapis.com/maven2/'
-        def mirrorName = 'latticeCiMavenCentralMirror'
-
-        def isCentralOrPortal = { repo ->
-            if (!(repo instanceof org.gradle.api.artifacts.repositories.MavenArtifactRepository)) {
-                return false
-            }
-            def url = repo.url.toString()
-            return url.startsWith('https://repo.maven.apache.org/maven2') ||
-                    url.startsWith('https://repo1.maven.org/maven2') ||
-                    url.startsWith('https://plugins.gradle.org/m2')
-        }
-
-        def prependMirror = { repos ->
-            if (repos.findByName(mirrorName) != null) {
-                return
-            }
-            if (!repos.any { isCentralOrPortal(it) }) {
-                return
-            }
-            def mirror = repos.maven {
-                name = mirrorName
-                url = mirrorUrl
-            }
-            repos.remove(mirror)
-            repos.add(0, mirror)
-        }
-
-        gradle.settingsEvaluated { settings ->
-            prependMirror(settings.pluginManagement.repositories)
-            try {
-                prependMirror(settings.dependencyResolutionManagement.repositories)
-            } catch (Exception ignored) {
-            }
-        }
-
-        gradle.allprojects { project ->
-            prependMirror(project.buildscript.repositories)
-            try {
-                project.afterEvaluate {
-                    prependMirror(project.repositories)
-                }
-            } catch (Exception ignored) {
-            }
-        }
-
-        gradle.projectsEvaluated { gradle.rootProject.allprojects { project ->
-            prependMirror(project.buildscript.repositories)
-            prependMirror(project.repositories)
-        } }
-        EOF
+        cp .github/ci/maven-mirror.gradle "$INIT_SCRIPT"
         if [ -n "${GITHUB_ENV:-}" ]; then
           echo "LATTICE_CI_GRADLE_INIT_SCRIPT=$INIT_SCRIPT" >> "$GITHUB_ENV"
         fi
