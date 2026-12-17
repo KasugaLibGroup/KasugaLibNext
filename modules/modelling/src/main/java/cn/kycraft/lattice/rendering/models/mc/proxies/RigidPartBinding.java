@@ -3,6 +3,7 @@ package cn.kycraft.lattice.rendering.models.mc.proxies;
 import cn.kycraft.lattice.rendering.models.uml.dynamic.ModelInstance;
 import cn.kycraft.lattice.rendering.models.uml.dynamic.RebindableRootTransformDriver;
 import cn.kycraft.lattice.rendering.models.uml.dynamic.RootTransformDriver;
+import cn.kycraft.lattice.rendering.models.uml.dynamic.SkeletonInstance;
 import cn.kycraft.lattice.rendering.models.uml.dynamic.animation.scope.AnimationRenderPort;
 import cn.kycraft.lattice.rendering.models.uml.dynamic.animation.scope.AnimationTarget;
 import cn.kycraft.lattice.rendering.models.uml.dynamic.animation.scope.AnimationTargetRef;
@@ -10,6 +11,7 @@ import cn.kycraft.lattice.rendering.models.uml.dynamic.animation.scope.OutputSta
 import cn.kycraft.lattice.rendering.models.uml.dynamic.animation.scope.RenderSampleContext;
 import cn.kycraft.lattice.rendering.models.uml.dynamic.animation.scope.TargetPublication;
 import cn.kycraft.lattice.rendering.models.uml.dynamic.fsm.StateMachine;
+import cn.kycraft.lattice.rendering.models.uml.dynamic.fsm.TransformLerp;
 import cn.kycraft.lattice.rendering.models.uml.math.Transform;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3d;
@@ -36,6 +38,15 @@ final class RigidPartBinding
     private final ModelGroupFrameState frameState;
     private volatile Transform local;
     private final Vector3f worldLightOffset;
+
+    // A binding may be sampled by several renderers concurrently. No model or frame is retained.
+    private static final ThreadLocal<RootScratch> ROOT_SCRATCH = ThreadLocal.withInitial(RootScratch::new);
+
+    private static final class RootScratch {
+        final Transform placement = new Transform();
+        final TransformLerp.Scratch interpolation = new TransformLerp.Scratch();
+        final Vector3f light = new Vector3f();
+    }
 
     @Nullable
     private volatile ModelInstance instance;
@@ -186,7 +197,7 @@ final class RigidPartBinding
         if (frame == null) {
             return;
         }
-        writeRoot(model, frame.root().at(partialTick), frame.motion(index).sample(partialTick));
+        writeRoot(model, frame.root(), partialTick, frame.motion(index).sample(partialTick));
     }
 
     @Override
@@ -214,21 +225,25 @@ final class RigidPartBinding
         if (frame != null) {
             Transform frameMotion = frame.motion(index).sample(
                     (float) context.interpolationAlpha());
-            writeRoot(model, frame.root().at(1f), frameMotion);
+            writeRoot(model, frame.root(), 1f, frameMotion);
             return;
         }
         RigidPartOutput output = active.currentOutput();
-        writeRoot(model, output.root().at((float) context.interpolationAlpha()),
-                output.motion().sample((float) context.interpolationAlpha()));
+        float alpha = (float) context.interpolationAlpha();
+        writeRoot(model, output.root(), alpha, output.motion().sample(alpha));
     }
 
-    private void writeRoot(ModelInstance model, Transform groupRoot, @Nullable Transform localMotion) {
-        Transform placement = groupRoot.copy().mul(local);
+    private void writeRoot(ModelInstance model, RootSnapshot root, float alpha, @Nullable Transform localMotion) {
+        SkeletonInstance skeleton = model.getSkeletonInstance();
+        RootScratch scratch = ROOT_SCRATCH.get();
+        Transform placement = root.at(alpha, scratch.placement, scratch.interpolation);
+        Vector3d light = new Vector3d(placement.apply(scratch.light.set(worldLightOffset)));
+        placement.mul(local);
         if (localMotion != null) {
             placement.mul(localMotion);
         }
-        model.getSkeletonInstance().transformRootWorld(placement);
-        worldLightPosition = new Vector3d(groupRoot.apply(new Vector3f(worldLightOffset)));
+        skeleton.transformRootWorld(placement);
+        worldLightPosition = light;
     }
 
     @Override

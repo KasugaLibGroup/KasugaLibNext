@@ -68,6 +68,20 @@ public class BackendInstance implements AutoCloseable {
 
     void renderInFrame(Object token) { renderFrameToken = token; }
 
+    /**
+     * An already evaluated, single-pass stock asset cannot contribute to this pass.
+     * Never advance procedural updates or rebuild geometry on the early path.
+     */
+    boolean skipPreparedEmptyPass(ModelRenderPass pass, Object frameToken) {
+        if (parts.size() != 1 || parts.containsKey(pass)
+                || !model.isPreparedForRenderFrame(frameToken)
+                || renderMeshes != model.getSkeletonInstance().getRenderMeshes()) {
+            return false;
+        }
+        renderInFrame(frameToken);
+        return true;
+    }
+
     private void prepareModel() {
         if (renderFrameToken == null) {
             if (model.checkForUpdate()) model.update();

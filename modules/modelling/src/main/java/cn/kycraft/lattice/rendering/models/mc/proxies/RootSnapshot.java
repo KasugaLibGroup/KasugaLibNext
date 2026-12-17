@@ -25,11 +25,15 @@ public record RootSnapshot(Transform previous, Transform current) {
 
     /** Samples into a caller-owned transform, avoiding a per-part result allocation. */
     public Transform at(float partialTick, Transform target) {
+        return at(partialTick, target, new TransformLerp.Scratch());
+    }
+
+    Transform at(float partialTick, Transform target, TransformLerp.Scratch scratch) {
         if (!Float.isFinite(partialTick)) {
             throw new IllegalArgumentException("partialTick must be finite");
         }
         TransformLerp.lerpInto(previous, current, partialTick,
-                Objects.requireNonNull(target, "target"), new TransformLerp.Scratch());
+                Objects.requireNonNull(target, "target"), scratch);
         return target;
     }
 

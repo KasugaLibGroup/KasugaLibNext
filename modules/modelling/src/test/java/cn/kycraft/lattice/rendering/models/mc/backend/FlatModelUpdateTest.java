@@ -1,6 +1,10 @@
 package cn.kycraft.lattice.rendering.models.mc.backend;
 
+import cn.kycraft.lattice.rendering.models.mc.backend.data_type.MCRenderableContext;
 import cn.kycraft.lattice.rendering.models.mc.backend.transform.BoneTransformTBO;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.DeltaTracker;
+import java.util.concurrent.ForkJoinPool;
 import cn.kycraft.lattice.rendering.models.mc.backend.transform.CpuVertexSkinning;
 import com.mojang.blaze3d.vertex.VertexFormatElement;
 import cn.kycraft.lattice.rendering.models.uml.dynamic.ModelInstance;
@@ -436,6 +440,112 @@ class FlatModelUpdateTest {
                     MeshMode.TRIANGLES, null, null);
             model.getMorph().addMorph("pos", new VertexPosMorph<>(vertices[0], "pos", new Vector3f(2, 0, 0)));
             return new ModelInstance(model, null, null, null, null, null);
+        }
+    }
+
+    @Test void skipRequiresExactlyOneStablePartAndAnAlreadyPreparedFrame() throws Exception {
+        try (ModelInstance model = branchedModel();
+             BackendInstance backend = new BackendInstance(model, ForkJoinPool.commonPool(), false, true)) {
+            Object frame = new Object();
+            assertFalse(backend.skipPreparedEmptyPass(ModelRenderPass.MASK, frame));
+            model.prepareRenderFrame(frame);
+            assertTrue(backend.skipPreparedEmptyPass(ModelRenderPass.MASK, frame));
+            assertFalse(backend.skipPreparedEmptyPass(ModelRenderPass.OPAQUE, frame));
+            assertFalse(backend.skipPreparedEmptyPass(ModelRenderPass.MASK, new Object()));
+
+            model.forceUpdate();
+            assertFalse(backend.skipPreparedEmptyPass(ModelRenderPass.MASK, frame));
+            model.prepareRenderFrame(frame);
+            assertTrue(backend.skipPreparedEmptyPass(ModelRenderPass.MASK, frame));
+
+            model.getSkeletonInstance().setBoneVisible("root", false);
+            assertFalse(backend.skipPreparedEmptyPass(ModelRenderPass.MASK, frame));
+            assertFalse(backend.hasPass(ModelRenderPass.OPAQUE));
+        }
+        try (ModelInstance model = fixture(true).model;
+             BackendInstance backend = new BackendInstance(model, ForkJoinPool.commonPool(), false, true)) {
+            Object frame = new Object();
+            model.prepareRenderFrame(frame);
+            assertFalse(backend.skipPreparedEmptyPass(ModelRenderPass.TRANSLUCENT, frame),
+                    "mixed-pass models stay on the reference draw path");
+        }
+    }
+
+    @Test void stockEmptyPassAvoidsPoseAndLightAfterRootPrepare() throws Exception {
+        try (ModelInstance model = fixture().model; MCBackend backend = new MCBackend()) {
+            int[] samples = {0};
+            model.setRootTransformDriver(tick -> samples[0]++);
+            backend.add("part", new MCBridge(), model);
+            MCBackendContext emptyView = new MCBackendContext(null, new PoseStack(), null, null, null, null,
+                    new Matrix4f(), new Matrix4f(), 0, DeltaTracker.ONE, null) {
+                @Override public PoseStack getPoseStack() { throw new AssertionError("empty draw"); }
+            };
+            assertTrue(backend.prepareTranslucent(emptyView).isEmpty());
+            assertTrue(backend.prepareTranslucent(emptyView).isEmpty());
+            assertEquals(1, samples[0]);
+
+            IllegalStateException ready = new IllegalStateException("ready to draw");
+            MCBackendContext itemView = new MCBackendContext(null, new PoseStack(), null, null, null, null,
+                    new Matrix4f(), new Matrix4f(), 0, DeltaTracker.ONE, null) {
+                @Override public ItemLighting getItemLighting() { return new ItemLighting(0x00400020, 0x0003000a); }
+                @Override public Matrix4f getModelViewMatrix() { throw ready; }
+            };
+            MCRenderableContext renderable = (MCRenderableContext) backend.getRenderingObjects().get("part");
+            assertSame(ready, assertThrows(IllegalStateException.class, () -> backend.render(renderable, itemView)));
+            FlatModelData opaque = renderable.apply().getData(ModelRenderPass.OPAQUE);
+            assertEquals(0x00400020, opaque.getLightmap());
+            assertEquals(0x0003000a, opaque.getOverlay());
+            opaque.updateForDraw(false);
+            assertEquals(0x20, opaque.getBuffer().getShort(opaque.getLightmapOffset()));
+            assertTrue(itemView.getPoseStack().clear());
+            assertEquals(1, samples[0]);
+        }
+    }
+
+    @Test void skipProbeDoesNotInvokeAnUnallocatedRenderableFactory() throws Exception {
+        try (ModelInstance model = fixture().model; MCBackend backend = new MCBackend()) {
+            model.setRootTransformDriver(tick -> {});
+            MCBridge bridge = new MCBridge();
+            backend.add("first", bridge, model);
+            MCBackendContext setup = new MCBackendContext(null, new PoseStack(), null, null, null, null,
+                    new Matrix4f(), new Matrix4f(), 0, DeltaTracker.ONE, null).withItemLighting(3, 5);
+            assertTrue(backend.prepareTranslucent(setup).isEmpty());
+
+            try (MCRenderableContext other = new MCRenderableContext(bridge, model,
+                    ignored -> { throw new AssertionError("factory must not run early"); })) {
+                IllegalStateException beforeDraw = new IllegalStateException("before draw");
+                MCBackendContext view = new MCBackendContext(null, new PoseStack(), null, null, null, null,
+                        new Matrix4f(), new Matrix4f(), 0, DeltaTracker.ONE, null) {
+                    @Override public PoseStack getPoseStack() { throw beforeDraw; }
+                };
+                assertSame(beforeDraw, assertThrows(IllegalStateException.class, () -> backend.render(other, view)));
+                assertNull(other.peekRenderable());
+            }
+        }
+    }
+
+    @Test void emptyPassDoesNotSwallowCustomCallbacksOrSyntheticLightPhase() throws Exception {
+        int[] callbacks = {0};
+        try (ModelInstance model = fixture().model; MCBackend backend = new MCBackend() {
+            @Override protected MCRenderableContext createContext(MCBridge bridge, ModelInstance instance) {
+                return new MCRenderableContext(bridge, instance, m -> bridge.createRenderable(m, executor)) {
+                    @Override public BackendTransform beforeRender(MCBackendContext context) {
+                        callbacks[0]++;
+                        return null;
+                    }
+                };
+            }
+        }) {
+            model.setRootTransformDriver(tick -> {});
+            backend.add("part", new MCBridge(), model);
+            MCBackendContext view = new MCBackendContext(null, new PoseStack(), null, null, null, null,
+                    new Matrix4f(), new Matrix4f(), 0, DeltaTracker.ONE, null);
+            FlatModelData opaque = backend.getRenderingObjects().get("part").apply().getData(ModelRenderPass.OPAQUE);
+            assertTrue(backend.prepareTranslucent(view).isEmpty());
+            assertEquals(0f, opaque.getBrightness());
+            assertTrue(backend.prepareTranslucent(view).isEmpty());
+            assertEquals((float) java.lang.Math.sin(.05f), opaque.getBrightness());
+            assertEquals(2, callbacks[0]);
         }
     }
 
