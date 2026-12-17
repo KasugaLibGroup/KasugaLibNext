@@ -16,6 +16,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 
+/** Provides script item lookup, inventory access, and slot operations. */
 public final class ScriptItems implements ReusableScriptHandle {
     private record SlotAddress(ScriptInventory.Address inventory, int index) {}
 

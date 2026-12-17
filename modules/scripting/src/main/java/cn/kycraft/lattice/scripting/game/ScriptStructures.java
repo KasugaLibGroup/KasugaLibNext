@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+/** Provides structure pattern queries and block-pattern placement operations. */
 public final class ScriptStructures implements ReusableScriptHandle {
     private final ScriptGame game;
 

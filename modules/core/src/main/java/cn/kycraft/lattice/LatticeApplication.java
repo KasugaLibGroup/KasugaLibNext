@@ -20,6 +20,12 @@ import org.slf4j.Logger;
 import java.net.URL;
 import java.util.Optional;
 
+/**
+ * Shared server/common Micronaut context bean.
+ *
+ * <p>Initialization registers the library's own {@link #REGISTRY} with the mod event bus.
+ * Client-only extensions are contributed by {@link LatticeClientApplication}.</p>
+ */
 @Context()
 public class LatticeApplication {
     @Inject() ModContainer modContainer;
@@ -32,6 +38,8 @@ public class LatticeApplication {
 
     public static final Registry REGISTRY = LatticeRegistry.getRegistryOf(Lattice.MODID);
     Logger logger = LogUtils.getLogger();
+
+    /** Initializes the shared context and attaches the library registry to the mod event bus. */
     @PostConstruct
     public void init() {
         // Initialize the application

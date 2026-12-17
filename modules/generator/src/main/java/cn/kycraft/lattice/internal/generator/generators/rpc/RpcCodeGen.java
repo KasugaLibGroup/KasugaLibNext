@@ -88,6 +88,16 @@ public class RpcCodeGen implements CodeGenerator {
 
 
             memberPrototype.setTypeParameters(typeParameters);
+            StringBuilder rpcTypeDoc = new StringBuilder(isReturnable
+                    ? "Request/response RPC variant accepting " + i + " typed request arguments."
+                    : "One-way RPC variant accepting " + i + " typed request arguments.");
+            if (isReturnable) {
+                rpcTypeDoc.append("\n\n@param <R> type of the response value.");
+            }
+            for (int j = 1; j <= i; j++) {
+                rpcTypeDoc.append("\n@param <T").append(j).append("> type of request argument p").append(j).append('.');
+            }
+            memberPrototype.setJavadocComment(rpcTypeDoc.toString());
 
             for (ConstructorDeclaration constructor : memberPrototype.getConstructors()) {
                 NodeList<Parameter> parameters = constructor.getParameters();
@@ -109,6 +119,19 @@ public class RpcCodeGen implements CodeGenerator {
                     cleanUpTypeArgumentTag(type);
                     parameters.add(new Parameter(type, name));
                 }
+                StringBuilder constructorDoc = new StringBuilder(
+                        "Creates this RPC variant and its request payload codec."
+                );
+                constructorDoc.append("\n\n@param name registry name of the RPC.");
+                constructorDoc.append("\n@param f server-side handler for incoming requests.");
+                if (isReturnable) {
+                    constructorDoc.append("\n@param responseCodecs codec used to encode the response.");
+                }
+                for (int j = 1; j <= finalI; j++) {
+                    constructorDoc.append("\n@param c").append(j)
+                            .append(" codec used to encode and decode request argument p").append(j).append('.');
+                }
+                constructor.setJavadocComment(constructorDoc.toString());
 
                 constructor.getBody().accept(new ModifierVisitor<NodeList<TypeParameter>>(){
                     @Override
@@ -125,15 +148,28 @@ public class RpcCodeGen implements CodeGenerator {
                 switch (memberPrototypeMember.asClassOrInterfaceDeclaration().getNameAsString()) {
                     case "Request":
                         ClassOrInterfaceDeclaration requestClass = memberPrototypeMember.asClassOrInterfaceDeclaration();
+                        requestClass.setJavadocComment(
+                                "Typed request payload. Fields are serialized in argument order with their matching codecs."
+                        );
                         ConstructorDeclaration constructorDeclaration = requestClass.getConstructors().getFirst();
+                        StringBuilder requestConstructorDoc = new StringBuilder(
+                                i == 0 ? "Creates an empty request payload." : "Creates a request payload with the supplied arguments."
+                        );
                         for (int j = 1; j <= i; j++) {
                             String typeName = "T" + j;
-                            requestClass.getMembers().add(new FieldDeclaration(new NodeList<>(
+                            FieldDeclaration argumentField = new FieldDeclaration(new NodeList<>(
                                     new Modifier(Modifier.Keyword.PUBLIC)
-                            ), new VariableDeclarator(new TypeParameter(typeName), "p" + j)));
+                            ), new VariableDeclarator(new TypeParameter(typeName), "p" + j));
+                            argumentField.setJavadocComment(
+                                    "Request argument " + j + "; encoded with the matching {@code c" + j + "} codec."
+                            );
+                            requestClass.getMembers().add(argumentField);
                             constructorDeclaration.getParameters().add(new Parameter(new TypeParameter(typeName), "p" + j));
                             constructorDeclaration.getBody().addStatement("this.p" + j + " = p" + j + ";");
+                            requestConstructorDoc.append("\n@param p").append(j)
+                                    .append(" value of request argument ").append(j).append('.');
                         }
+                        constructorDeclaration.setJavadocComment(requestConstructorDoc.toString());
                         break;
                     case "RpcFunction":
                         ClassOrInterfaceDeclaration functionInterface = memberPrototypeMember.asClassOrInterfaceDeclaration();
@@ -143,12 +179,35 @@ public class RpcCodeGen implements CodeGenerator {
                             typeParameters1.add(new TypeParameter("T" + j));
                         }
                         functionInterface.getTypeParameters().addAll(typeParameters1);
+                        StringBuilder handlerTypeDoc = new StringBuilder(
+                                "Server-side handler invoked for each decoded RPC request."
+                        );
+                        if (isReturnable) {
+                            handlerTypeDoc.append("\n\n@param <R> type returned to the caller.");
+                        }
+                        for (int j = 1; j <= i; j++) {
+                            handlerTypeDoc.append("\n@param <T").append(j).append("> type of request argument p")
+                                    .append(j).append('.');
+                        }
+                        functionInterface.setJavadocComment(handlerTypeDoc.toString());
                         for (MethodDeclaration method : methods) {
                             NodeList<Parameter> parameters = method.getParameters();
                             for (int j = 1; j <= i; j++) {
                                 parameters.add(new Parameter(new TypeParameter("T" + j), "p" + j));
                             }
                             method.setParameters(parameters);
+                            StringBuilder handlerMethodDoc = new StringBuilder(
+                                    "Handles an incoming request using the decoded arguments."
+                            );
+                            handlerMethodDoc.append("\n\n@param context payload context for the incoming request.");
+                            for (int j = 1; j <= i; j++) {
+                                handlerMethodDoc.append("\n@param p").append(j)
+                                        .append(" decoded request argument ").append(j).append('.');
+                            }
+                            if (isReturnable) {
+                                handlerMethodDoc.append("\n@return response value sent to the caller.");
+                            }
+                            method.setJavadocComment(handlerMethodDoc.toString());
                             method.getBody().ifPresent(body->{
                                 body.accept(new ModifierVisitor<>(){
                                     @Override
@@ -242,6 +301,17 @@ public class RpcCodeGen implements CodeGenerator {
                         for (int j = 1; j <= i; j++) {
                             parameters.add(new Parameter(new TypeParameter("T" + j), "p" + j));
                         }
+                        StringBuilder callDoc = new StringBuilder(isReturnable
+                                ? "Sends this request to the player and waits asynchronously for its response."
+                                : "Sends this request to the player without waiting for a response.");
+                        callDoc.append("\n\n@param player recipient of this RPC call.");
+                        for (int j = 1; j <= i; j++) {
+                            callDoc.append("\n@param p").append(j).append(" request argument ").append(j).append('.');
+                        }
+                        if (isReturnable) {
+                            callDoc.append("\n@return future completed with the remote response.");
+                        }
+                        methodDeclaration.setJavadocComment(callDoc.toString());
                         BlockStmt body = methodDeclaration.getBody().orElseThrow();
                         body.accept(new ModifierVisitor<>(){
                             @Override
@@ -317,6 +387,25 @@ public class RpcCodeGen implements CodeGenerator {
             for(int j=1;j<=i;j++){
                 wrapMethod.addParameter(new Parameter(new TypeParameter("StreamCodec<? super FriendlyByteBuf,T"+j+">"), "c"+j));
             }
+            StringBuilder wrapDoc = new StringBuilder(isReturnable
+                    ? "Creates an RPC endpoint that sends a response to each request."
+                    : "Creates a one-way RPC endpoint.");
+            if (isReturnable) {
+                wrapDoc.append("\n\n@param <R> type of the response value.");
+            }
+            for (int j = 1; j <= i; j++) {
+                wrapDoc.append("\n@param <T").append(j).append("> type of request argument p").append(j).append('.');
+            }
+            wrapDoc.append("\n@param name registry name of the RPC.");
+            wrapDoc.append("\n@param func server-side handler invoked for incoming requests.");
+            if (isReturnable) {
+                wrapDoc.append("\n@param r codec used to encode the response.");
+            }
+            for (int j = 1; j <= i; j++) {
+                wrapDoc.append("\n@param c").append(j).append(" codec for request argument p").append(j).append('.');
+            }
+            wrapDoc.append("\n@return configured RPC endpoint.");
+            wrapMethod.setJavadocComment(wrapDoc.toString());
 
             BlockStmt body = new BlockStmt();
             ObjectCreationExpr newExpr = new ObjectCreationExpr();

@@ -1,7 +1,7 @@
 # How multi-layer volumetric cloud rendering works
 
 For cloud field configuration, instance control, preview, and the verification entry see the
-[API reference](../reference/volumetric-clouds.md).
+[Javadoc](https://lib.kycraft.cn/en/docs/reference/README?type=cn.kycraft.lattice.rendering.cloud.SkyCloudSettings).
 
 ## Weather and density layers
 

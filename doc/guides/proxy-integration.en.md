@@ -8,6 +8,8 @@ concerns.
 Read [Proxy system principles](../explanation/proxy/README.md) first, especially the session
 lifecycle, tick/frame boundary, and port definitions.
 
+See the Javadoc for member signatures on [ProxyComposition](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.rendering.models.uml.dynamic.proxy.ProxyComposition), [ProxySessionHost](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.rendering.models.mc.proxies.ProxySessionHost), and [ProxyTickers](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.rendering.models.mc.proxies.ProxyTickers). The snippets below keep the integration order and key calls.
+
 ## Choose the Host Integration
 
 | Host condition | Recommended integration |
@@ -45,47 +47,18 @@ inside a composition or visual, not in a public port value.
 
 ## 2. Implement Ports and Assemble a Composition
 
-Create a composition for each element instance. The skeleton below uses a no-op controller and no
-targets; replace them with the real FSM and `TargetBinding`s when animation is required.
+Create a composition for each element instance. The host supplies the port implementations; pass those ports and target bindings to the composition:
 
 ```java
-public static ProxyComposition<MyBlockEntity, MyInput, MyOutput, MyCommand, MyFrame>
-create(MyBlockEntity element) {
-    ProxyInputPort<MyBlockEntity, MyInput> input =
-            host -> new MyInput(host.speed(), host.isPowered());
-
-    ProxyControllerPort<MyInput, MyOutput> controller =
-            new ProxyControllerPort<>() {
-                private MyOutput output;
-
-                @Override
-                public void prepare(MyInput input) {
-                    // Prepare this step's input only. Do not advance an FSM or another scope.
-                }
-
-                @Override
-                public RuntimeController<Void> controller() {
-                    return RuntimeController.none();
-                }
-
-                @Override
-                public MyOutput output() {
-                    return output;
-                }
-            };
-
-    return ProxyComposition.of(
-            LogicalStepPolicy.fixed(1.0 / 20.0, 5),
-            input,
-            controller,
-            (host, value) -> {
-                // Write to the host only after the scope commits successfully.
-            },
-            ProxyCommandPort.none(),
-            ProxyVisualPort.none(),
-            List.of() // Add TargetBindings when the visual needs animation.
-    );
-}
+return ProxyComposition.of(
+        stepPolicy,
+        inputPort,
+        controllerPort,
+        writeback,
+        commandPort,
+        visualPort,
+        targetBindings
+);
 ```
 
 When a visual needs to replace models, reuse `RigidPartVisualStage` or
@@ -127,46 +100,18 @@ dedicated `Block` and controller.
 ## 3. Make the Block Entity Implement ProxySessionHost
 
 ```java
-public final class MyBlockEntity extends BlockEntity implements ProxySessionHost {
+final class MyBlockEntity extends BlockEntity implements ProxySessionHost {
+    private final ProxyAttachToken token = ProxyAttachToken.random();
+    @Nullable private ProxySession<?, ?, ?, ?, ?> session;
 
-    private final ProxyAttachToken attachToken = ProxyAttachToken.random();
-    @Nullable
-    private ProxySession<?, ?, ?, ?, ?> proxySession;
-
-    @Override
-    public ProxyAttachToken proxyAttachToken() {
-        return attachToken;
-    }
-
-    @Override
-    public @Nullable ProxySession<?, ?, ?, ?, ?> proxySession() {
-        return proxySession;
-    }
-
-    @Override
-    public void proxySession(@Nullable ProxySession<?, ?, ?, ?, ?> session) {
-        if (session != null && proxySession != null && proxySession != session) {
-            throw new IllegalStateException("element already has a proxy session");
-        }
-        proxySession = session;
-    }
-
-    @Override
-    public void setRemoved() {
-        closeProxySession();
-        super.setRemoved();
-    }
-
-    @Override
-    public void onChunkUnloaded() {
-        closeProxySession();
-        super.onChunkUnloaded();
-    }
+    // Implement the token/session accessors from ProxySessionHost.
+    // Close the session from setRemoved() and onChunkUnloaded().
 }
 ```
 
 The token must remain stable for the life of one element instance. A rebuilt element should get a
-new token; never let callbacks from the old visual control the new session.
+new token; never let callbacks from the old visual control the new session. The `ProxySessionHost`
+contract owns session installation, access, and closure.
 
 ## 4. Declare the Definition During Content Registration
 

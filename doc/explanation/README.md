@@ -1,7 +1,7 @@
 # 原理与设计
 
-本目录解释算法、数据流、模块边界、时序和资源所有权。具体接口、参数、schema、接入代码与命令
-集中在 [API reference](../reference/README.md)。
+本目录解释算法、数据流、模块边界、时序和资源所有权。Java 类型与成员契约见
+[Javadoc](https://lib.kycraft.cn/docs/reference/README)；接入流程和数据格式见[功能指南](../guides/README.md)。
 
 ## 架构与线程
 
@@ -9,6 +9,9 @@
 | --- | --- |
 | 线程封闭、有界/无锁跨线程移交与分代原子发布 | [线程模型](threads.md) |
 | 两种执行形态、客户端/服务端线程桥、多人屏障与报告判定 | [Testkit](testkit.md) |
+| 初始化阶段、资源释放和模组生命周期 | [生命周期](lifecycle.md) |
+| 物理侧、逻辑侧与客户端代码隔离 | [侧别模型](sidedness.md) |
+| 注册、数据驱动、脚本和渲染扩展的接入边界 | [扩展点](extensions.md) |
 
 ## 模型、物理、动画与 Proxy
 

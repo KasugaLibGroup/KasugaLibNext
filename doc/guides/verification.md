@@ -64,7 +64,7 @@ modelling JVM 测试、contentTesting 编译及 jar/source/javadoc 产物，以�
 ```
 
 这些任务启动独立 OpenGL 上下文。shader、上传、framebuffer、GPU 读回与时间查询在当前平台执行，
-不自动证明 Minecraft、Sodium/Iris 或其他平台的相同结果。云场场景选择见 [体积云 API](../reference/volumetric-clouds.md)。
+不自动证明 Minecraft、Sodium/Iris 或其他平台的相同结果。云场场景选择见 [体积云 API](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.rendering.cloud.SkyCloudSettings)。
 
 `model-lighting` 使用 GPU 蒙皮，在 128 × 128 浮点帧缓冲区中绘制 96 和 6,144 个顶点。
 两组使用同一生产 shader。`packed` 额外把光照和覆盖层写入顶点，`uniforms` 延后这些写入。
@@ -89,17 +89,17 @@ modelling JVM 测试、contentTesting 编译及 jar/source/javadoc 产物，以�
 
 Quick Play 的存档需预先存在于隔离目录 `saves/` 下，使用专用测试世界或副本。
 `runClientHeadless` 仍是完整客户端：桌面平台默认 hidden，Linux 默认 EGL；驱动要求见
-[headless API](offline-rendering.md#无窗口-mc-启动器)。
+[headless API](offline-rendering.md)。
 
 | 内容 | 参考 |
 | --- | --- |
-| MMD/glTF 模型、原生布娃娃 | [模型运行入口](../reference/modelling/README.md)、[配置/部署](../reference/mmd-ragdoll.md) |
-| 完整 GUI 与最终输出逐像素检查 | [Frame Output](../reference/frame-output.md#验证入口) |
-| 摄像机、共享时间轴与窗口 | [Camera Animation](../reference/camera-animation.md)、[多机位](../reference/multi-camera-output.md) |
-| Alpha/OIT 提交顺序与调试缓冲 | [Alpha/OIT](../reference/render-alpha-passes.md#可视化验收场景contenttesting) |
-| 世界 UI 自由光标、文本、滚轮和拖拽 | [World UI Input](../reference/world-ui-input.md#开发验收) |
-| GraalJS shader 生成、真实世界像素与参数面板 | [Shader DSL](../reference/shader-dsl.md#graaljs-脚本入口)，`-PlatticeTestGraalShader=true`；检查 `debug/graal-shader/report.json` |
-| 多层天空与单云 | [体积云](../reference/volumetric-clouds.md#示例与验证) |
+| MMD/glTF 模型、原生布娃娃 | [模型运行入口](modelling.md)、[配置/部署](mmd-ragdoll.md) |
+| 完整 GUI 与最终输出逐像素检查 | [Frame Output](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.rendering.output.mc.MinecraftFrameOutputs) |
+| 摄像机、共享时间轴与窗口 | [Camera Animation](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.rendering.output.camera.CameraAnimationPlayer)、[多机位](https://lib.kycraft.cn/docs/reference/README) |
+| Alpha/OIT 提交顺序与调试缓冲 | [Alpha/OIT](https://lib.kycraft.cn/docs/reference/README) |
+| 世界 UI 自由光标、文本、滚轮和拖拽 | [World UI Input](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.rendering.models.mc.backend.ui.WorldUiInputRouter) |
+| GraalJS shader 生成、真实世界像素与参数面板 | [Shader DSL](shader-dsl.md)，`-PlatticeTestGraalShader=true`；检查 `debug/graal-shader/report.json` |
+| 多层天空与单云 | [体积云](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.rendering.cloud.SkyCloudSettings) |
 
 ## 记录验证范围
 

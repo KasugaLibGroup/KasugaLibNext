@@ -2,14 +2,36 @@ package cn.kycraft.lattice.rendering.cloud;
 
 import java.util.Objects;
 
-/** Optical coefficients use world metres (Minecraft blocks). Zero sampling
- * overrides select the quality preset. Spatial reconstruction is independent
- * of history, so detached cameras and discontinuous views remain usable. */
+/**
+ * Optical and sampling settings for sky clouds.
+ *
+ * <p>Optical coefficients use world metres (Minecraft blocks). Zero sampling overrides select
+ * the quality preset. Spatial reconstruction is independent of history, so detached cameras
+ * and discontinuous views remain usable.</p>
+ *
+ * @param extinction extinction coefficient per block
+ * @param erosion density erosion amount in [0, 1]
+ * @param detailFrequency density-detail frequency in [1, 32]
+ * @param forwardAnisotropy forward scattering anisotropy in [0, 0.9]
+ * @param backwardAnisotropy backward scattering anisotropy in [-0.9, 0]
+ * @param backwardWeight weight of the backward scattering lobe in [0, 1]
+ * @param multipleScattering approximate multiple-scattering strength in [0, 0.8]
+ * @param ambientStrength ambient lighting multiplier in [0, 4]
+ * @param atmosphereDistance atmosphere thickness in blocks, in [100, 200000]
+ * @param viewSteps explicit primary ray-march steps, or zero to use the quality preset
+ * @param lightSteps explicit light-march steps, or zero to use the quality preset
+ * @param resolutionDivisor explicit resolution divisor, or zero to use the quality preset
+ * @param adaptive whether adaptive sampling may be used
+ * @param debug debug visualization channel
+ * @param colorSpace output color-space contract
+ * @param temporal temporal reconstruction mode
+ */
 public record SkyCloudRendering(float extinction, float erosion, float detailFrequency,
                                 float forwardAnisotropy, float backwardAnisotropy, float backwardWeight,
                                 float multipleScattering, float ambientStrength, float atmosphereDistance,
                                 int viewSteps, int lightSteps, int resolutionDivisor,
                                 boolean adaptive, DebugView debug, ColorSpace colorSpace, SkyCloudTemporal temporal) {
+    /** Default balanced cloud optics. */
     public static final SkyCloudRendering DEFAULT = new SkyCloudRendering(
             .009f, .12f, 4, .55f, -.25f, .15f, .5f, 1, 22360,
             0, 0, 0, true, DebugView.NONE, ColorSpace.DISPLAY_SRGB);
@@ -67,8 +89,12 @@ public record SkyCloudRendering(float extinction, float erosion, float detailFre
         return new SkyCloudRendering(extinction, erosion, detailFrequency, forwardAnisotropy, backwardAnisotropy, backwardWeight,
                 multipleScattering, ambientStrength, atmosphereDistance, viewSteps, lightSteps, resolutionDivisor, adaptive, debug, colorSpace, value);
     }
+    /** Debug visualization channels for cloud passes. */
     public enum DebugView { NONE, DENSITY, TRANSMITTANCE, RADIANCE, MARCH_STEPS, HISTORY_VALIDITY }
-    /** DISPLAY_SRGB explicitly decodes the host before composition and encodes
-     * the result once. LINEAR_HDR preserves linear radiance for HDR pipelines. */
+    /**
+     * Output color-space contract for the cloud post-process. {@code DISPLAY_SRGB} decodes the
+     * host before composition and encodes the result once; {@code LINEAR_HDR} preserves linear
+     * radiance for HDR pipelines.
+     */
     public enum ColorSpace { DISPLAY_SRGB, LINEAR_HDR }
 }

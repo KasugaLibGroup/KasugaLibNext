@@ -31,6 +31,16 @@ import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
+/**
+ * Declarative registration for an {@link Item}.
+ *
+ * <p>Generated {@code ItemRegConfigurations} methods map to {@link Item.Properties} modifiers;
+ * food and creative-tab helpers are contributed by the same configuration chain. A child
+ * {@link CreativeTabReg} can be targeted through {@link #tabTo(CreativeTabReg)} so the item is
+ * added when that tab collects its contents.</p>
+ *
+ * @param <T> the item type created by this registration
+ */
 @CodeTemplate(generator = "Reg")
 @RegGenerator(
         modifiers = {
@@ -76,10 +86,24 @@ public final class ItemReg<T extends Item> extends MinecraftDeferRegistryReg<Ite
 
     private final Function<ItemReg<T>, Function<Item.Properties, T>> supplier;
 
+    /**
+     * Creates an item registration with a simple factory.
+     *
+     * @param name the registry path name
+     * @param supplier creates the item from configured properties
+     * @param <T> the item type
+     * @return the new registration
+     */
     public static <T extends Item> ItemReg<T> of(String name, Function<Item.Properties, T> supplier) {
         return new ItemReg<T>(name, i -> supplier);
     }
 
+    /**
+     * Creates an item registration with access to the registration itself.
+     *
+     * @param name the registry path name
+     * @param supplier a self-referencing factory
+     */
     public ItemReg(String name, Function<ItemReg<T>, Function<Item.Properties, T>> supplier) {
         super(name, Registries.ITEM);
         this.supplier = supplier;
@@ -140,6 +164,9 @@ public final class ItemReg<T extends Item> extends MinecraftDeferRegistryReg<Ite
     private boolean tabIdCached = false;
     private ResourceLocation cachedTab;
 
+    /**
+     * Resolves the destination creative tab and registers the item when its tab is populated.
+     */
     @Override
     public void register(RegisterContext<?> context) {
         super.register(context);

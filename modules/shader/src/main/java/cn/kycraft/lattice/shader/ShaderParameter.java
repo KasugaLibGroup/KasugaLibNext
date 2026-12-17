@@ -4,7 +4,19 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
-/** Immutable declaration of one uniform that a shader deliberately exposes to users. */
+/**
+ * Immutable declaration of one shader uniform exposed to runtime controls.
+ *
+ * <p>The declared name must match a scalar, vector, or matrix uniform in the program. Defaults
+ * and values supplied by a control are checked against the component count, numeric type, and
+ * inclusive range before they are accepted.
+ *
+ * @param name GLSL uniform identifier
+ * @param description non-blank label or help text presented by the host
+ * @param type shader-side value type and component count
+ * @param range inclusive minimum and maximum accepted for every component
+ * @param defaultValues immutable initial values in component order
+ */
 public record ShaderParameter(
         String name,
         String description,
@@ -55,10 +67,28 @@ public record ShaderParameter(
         }
     }
 
+    /**
+     * Starts a declaration for a scalar, vector, color, or matrix uniform.
+     *
+     * @param name GLSL uniform identifier
+     * @param description non-blank label or help text
+     * @param type shader value type
+     * @return a builder requiring a range and defaults before {@link Builder#build()}
+     */
     public static Builder builder(String name, String description, ShaderParameterType type) {
         return new Builder(name, description, type);
     }
 
+    /**
+     * Creates a floating-point parameter with one default and an inclusive range.
+     *
+     * @param name GLSL uniform identifier
+     * @param description non-blank label or help text
+     * @param defaultValue initial value
+     * @param minimum inclusive lower bound
+     * @param maximum inclusive upper bound
+     * @return the validated parameter
+     */
     public static ShaderParameter floatParameter(
             String name,
             String description,
@@ -72,6 +102,16 @@ public record ShaderParameter(
                 .build();
     }
 
+    /**
+     * Creates an integer parameter with one default and an inclusive integer range.
+     *
+     * @param name GLSL uniform identifier
+     * @param description non-blank label or help text
+     * @param defaultValue initial value
+     * @param minimum inclusive lower bound
+     * @param maximum inclusive upper bound
+     * @return the validated parameter
+     */
     public static ShaderParameter intParameter(
             String name,
             String description,
@@ -85,6 +125,14 @@ public record ShaderParameter(
                 .build();
     }
 
+    /**
+     * Creates a boolean parameter, represented by the shader range {@code [0, 1]}.
+     *
+     * @param name GLSL uniform identifier
+     * @param description non-blank label or help text
+     * @param defaultValue initial boolean value
+     * @return the validated parameter
+     */
     public static ShaderParameter booleanParameter(
             String name,
             String description,
@@ -96,6 +144,13 @@ public record ShaderParameter(
                 .build();
     }
 
+    /**
+     * Validates values supplied by a runtime control.
+     *
+     * @param values component values in the order expected by {@link #type()}
+     * @throws NullPointerException if the array is {@code null}
+     * @throws IllegalArgumentException if the component count, numeric type, finite range, or bounds do not match
+     */
     public void validate(double... values) {
         Objects.requireNonNull(values, "values");
         if (values.length != type.componentCount()) {
@@ -153,17 +208,37 @@ public record ShaderParameter(
             this.type = Objects.requireNonNull(type, "type");
         }
 
+        /**
+         * Sets the inclusive bounds applied to every parameter component.
+         *
+         * @param minimum inclusive lower bound
+         * @param maximum inclusive upper bound
+         * @return this builder
+         */
         public Builder range(double minimum, double maximum) {
             range = ShaderParameterRange.of(minimum, maximum);
             return this;
         }
 
+        /**
+         * Sets the initial value for each component in shader declaration order.
+         *
+         * @param values one value per component
+         * @return this builder
+         */
         public Builder defaultValues(Number... values) {
             Objects.requireNonNull(values, "values");
             defaultValues = List.of(values.clone());
             return this;
         }
 
+        /**
+         * Validates and creates the immutable parameter declaration.
+         *
+         * @return the completed parameter
+         * @throws IllegalStateException if a range or default value has not been supplied
+         * @throws IllegalArgumentException if the declaration or defaults are invalid
+         */
         public ShaderParameter build() {
             if (range == null) throw new IllegalStateException("Shader parameter range is required");
             if (defaultValues == null) throw new IllegalStateException("Shader parameter default values are required");

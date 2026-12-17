@@ -13,16 +13,66 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+/**
+ * Validated data used to build a script form and verify its submitted answers.
+ *
+ * @param title form title shown to the player
+ * @param message optional explanatory text shown with the form
+ * @param fields ordered form inputs and their initial values
+ * @param actions buttons that can submit or cancel the form
+ */
 public record ScriptFormDefinition(String title, String message, List<Field> fields, List<Action> actions) {
     static final int MAX_LENGTH = 8192;
-    public enum Kind { TEXT, TOGGLE, CHOICE }
+
+    /** Input shapes accepted by a form field. */
+    public enum Kind {
+        /** Single-line text input. */
+        TEXT,
+        /** Boolean toggle input. */
+        TOGGLE,
+        /** Selection from a fixed list of options. */
+        CHOICE
+    }
+
+    /**
+     * One validated input in the form.
+     *
+     * @param id stable identifier used to match submitted values
+     * @param label text shown beside the input
+     * @param kind input shape used to validate the submitted value
+     * @param initial initial value; a string for text and choice fields, or a boolean for toggles
+     * @param options allowed values for a choice field; empty for other field kinds
+     * @param maxLength maximum text length for a text field; zero for other field kinds
+     */
     public record Field(String id, String label, Kind kind, Object initial, List<String> options, int maxLength) {}
+
+    /**
+     * A form action button.
+     *
+     * @param id action identifier returned when the player selects the button
+     * @param label text shown on the button
+     * @param enabled whether the action can currently be selected
+     */
     public record Action(String id, String label, boolean enabled) {}
 
+    /**
+     * Parses a form definition from JSON.
+     *
+     * @param json encoded form definition
+     * @return validated form with its declared fields and actions
+     * @throws IllegalArgumentException if the JSON is invalid or exceeds the form limits
+     */
     public static ScriptFormDefinition parse(String json) {
         return parse(json, false);
     }
 
+    /**
+     * Parses a live form definition that explicitly includes its action buttons.
+     *
+     * @param json encoded live form definition
+     * @return validated live form
+     * @throws IllegalArgumentException if the JSON is invalid or exceeds the form limits
+     */
     public static ScriptFormDefinition parseLive(String json) {
         return parse(json, true);
     }

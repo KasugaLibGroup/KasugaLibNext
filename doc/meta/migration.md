@@ -9,12 +9,12 @@
 - NeoForge 依赖 ID 改为 `lattice`，库资源使用 `lattice:`，Java 包改为 `cn.kycraft.lattice`。下游模组保留自己的命名空间。
 - Gradle 插件 ID 改为 `builder.lattice.*`。复合构建将 `cn.kycraft.lattice:lattice` 替换为 `:modules:library`；整合包文件名为 `lattice-library-<version>-all.jar`。本地仓库目录无需改名。
 - 库资源和数据迁到 `assets/lattice/` 与 `data/lattice/`，下游索引迁到 `data/<namespace>/lattice/data_driven/`。同步更新启动参数和 TestKit 的 `lattice.*` 属性。
-- Blockbench [Model Components v1](../reference/mc-model-components.md) 的扩展字段同步切换为 `lattice`，嵌入 IK 位于 `lattice.ik`，求解器 ID 使用 `lattice:dls` 与 `lattice:caliko`，协议版本仍为 `1`；旧字段和旧求解器 ID 不再读取。插件编辑态字段使用 `lattice_bone`、`lattice_components`、`lattice_emitter`、`lattice_light`、`lattice_metadata`。
+- Blockbench [Model Components v1](../guides/mc-model-components.md) 的扩展字段同步切换为 `lattice`，嵌入 IK 位于 `lattice.ik`，求解器 ID 使用 `lattice:dls` 与 `lattice:caliko`，协议版本仍为 `1`；旧字段和旧求解器 ID 不再读取。插件编辑态字段使用 `lattice_bone`、`lattice_components`、`lattice_emitter`、`lattice_light`、`lattice_metadata`。
 - 实时预览与编辑器插件同时切换到 `resourcepacks/lattice_live/`、`.lattice-sync.json` 和 `/lattice_models live`，不提供旧名称兼容。重新导出模型并更新开发资源包。
 
 ## 1. 数据驱动：从 v1 (`JsonTreeBuilder`) 迁移到 v2 (`DataDrivenBuildPipeline`)
 
-早期单文件平铺布局与旧注册入口已被 v2 多来源严格管线取代（细节与逐条排查见 [排查与迁移](../explanation/data-driven/08-troubleshooting-migration.md) 与 [数据驱动注册专题](../reference/data-driven/README.md)）：
+早期单文件平铺布局与旧注册入口已被 v2 多来源严格管线取代（细节与逐条排查见 [排查与迁移](../explanation/data-driven/08-troubleshooting-migration.md) 与 [数据驱动注册专题](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.registration.data_driven.TypeHandler)）：
 
 | 变更点 | 旧写法（已废弃 / 兼容受限） | 现行写法（v2） |
 | --- | --- | --- |
@@ -44,21 +44,21 @@
   - 原 `modules/modelling/old` 已整体迁移至 `:modules:old`，默认 `settings.gradle` 不再包含它；仅浏览历史原型源码时可通过 `-PlatticeIncludeOld=true` 临时挂入 Gradle。
 - **全局 Lombok 启用（提交 `050cf87d`）**：
   - 根 `build.gradle` 为所有 Java 子项目统一注入 `org.projectlombok:lombok:1.18.42`，子模块无需各自重复声明。
-- **渲染内核与 OpenGL 后端拆分**（[渲染后端接入参考](../reference/rendering-backends.md)）：
+- **渲染内核与 OpenGL 后端拆分**（[渲染后端接入参考](https://lib.kycraft.cn/docs/reference/README)）：
   - 图形 API 无关的 UML 模型结构、调度、`UploadRing` 与 `FrameOutputRouter` 位于 `modules/render-core`；OpenGL 实现（`GpuUploadRing`、`MacTboUploadDevice`、`FrameTexture`、`FramePreviewWindow`）位于 `modules/render-opengl`。接入新图形后端只依赖 `render-core`。
 
 ## 3. 模型、物理与坐标系统迁移
 
-- **物理与 IK 统一入口**（[PMX 与 glTF 布娃娃配置](../reference/mmd-ragdoll.md)）：
+- **物理与 IK 统一入口**（[PMX 与 glTF 布娃娃配置](../guides/mmd-ragdoll.md)）：
   - 物理刚体和姿态约束仍在 `Skeleton.getDynamics()` 下；IK 链与菱形闭环挂载到 `Skeleton.getIkRig()`，由每实例的 `IkRuntime` 执行。
   - Box3D C17（`lattice_box3d`）替代旧的物理/流体实验路径成为唯一求解器：旧自研流体浮力模型已移除；`simulation.solver_iterations`、`max_angular_speed`、`limit_stiffness`、`sleeping.delay_seconds` 在 JSON 中仅保留读取兼容，不再生效；建议从旧欧拉盒限位 `rotation_min_degrees` / `rotation_max_degrees` 迁移至 `max_swing_degrees` + `min_twist_degrees` / `max_twist_degrees`。
 - **大坐标浮动原点**：
   - 启用布娃娃或远距离场景显示时，不要把大世界坐标直接塞进单精度 `Transform` / `Matrix4f`；改用带 double `Vector3d worldOrigin` 的 `MinecraftRagdollDeployments.Request`、`*World(...)` 物理交互接口以及 `SceneModels.Entry.position(Vec3)`（[世界显示](../guides/world-display.md)）。
-- **Proxy 方块与 Blockbench loader 边界**（[Modelling 模块](../reference/modelling/README.md)）：
+- **Proxy 方块与 Blockbench loader 边界**（[Modelling 模块](../guides/modelling.md)）：
   - 简单动画模型方块优先复用通用数据驱动工厂 `proxy_model` / `proxy_model_be` 与 `ProxyComposition` / `ScopedPlaybackCommandApplier`，减少手写方块与方块实体样板代码。
   - Blockbench `.bbmodel` 像素 UV 归一化与 Z→Y→X 内旋欧拉角逻辑限定在 `KsgBbModelLoader` 内部；切勿把像素 UV 归一化或 Bedrock 符号取反写进共享 `FlatModelData` 或其他格式路径。
 
 ## 4. 统一资源平台与 VFS 迁移
 
-- 新增或重构跨注册、资源包与脚本的资产读取时，优先通过 `ResourceSystem`、`ResourceSources`、`ResourceSnapshot` 与 `VirtualFileSystem`（`VfsPath`、`MountTableVfs`、`VfsPackResourcesBridge`）传递不可变快照，避免直接读取零散文件路径而造成注册期与运行时包栈不一致（见 [统一资源平台](../reference/resource-platform.md) 与 [VFS 参考](../reference/vfs.md)）。
+- 新增或重构跨注册、资源包与脚本的资产读取时，优先通过 `ResourceSystem`、`ResourceSources`、`ResourceSnapshot` 与 `VirtualFileSystem`（`VfsPath`、`MountTableVfs`、`VfsPackResourcesBridge`）传递不可变快照，避免直接读取零散文件路径而造成注册期与运行时包栈不一致（见 [统一资源平台](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.core.resource.ResourceSystem) 与 [VFS 参考](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.core.vfs.VirtualFileSystem)）。
 - 对接资源生命周期事件时，使用 `ResourceEvent.HOST_BOOTSTRAP`（序列化名 `host_bootstrap`），注意旧版部分资料中曾误写为 `bootstrap`。

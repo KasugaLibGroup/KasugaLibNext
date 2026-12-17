@@ -1,6 +1,6 @@
 # 模型可见性与渲染调度原理
 
-模型句柄、调度方法和 Entity/BlockEntity 适配示例见 [API reference](../reference/render-scheduling.md)。
+模型句柄、调度方法和 Entity/BlockEntity 适配示例见 [Javadoc](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.rendering.models.mc.api.McModelHandle)。
 
 ## 逻辑与绘制分工
 

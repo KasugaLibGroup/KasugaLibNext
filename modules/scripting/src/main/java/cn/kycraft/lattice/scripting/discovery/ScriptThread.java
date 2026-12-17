@@ -13,6 +13,14 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.CopyOnWriteArrayList;
 
+/**
+ * Dedicated thread that owns one script engine and drains tasks, submission rings and ticks.
+ *
+ * <p>All engine entry points run on this thread, so packages and backends can use ordinary
+ * thread-confined state. Work can be posted with {@link #recordCall(Runnable)}; resource
+ * tickets use bounded {@link ScriptSubmissionRing}s drained in batches. Shutdown interrupts the
+ * loop, closes rings and runs termination actions before closing the engine.</p>
+ */
 public class ScriptThread extends Thread {
     private static final Logger LOGGER = LogUtils.getLogger();
 
@@ -78,6 +86,12 @@ public class ScriptThread extends Thread {
         }
     }
 
+    /**
+     * Queues a task on this script thread.
+     *
+     * @throws java.util.concurrent.RejectedExecutionException if the thread is shutting down or
+     *         its bounded queue is full
+     */
     public void recordCall(Runnable task) {
         synchronized (pendingTasks) {
             if (shouldShutdown.get()) throw new java.util.concurrent.RejectedExecutionException("Script thread closed");
@@ -94,6 +108,7 @@ public class ScriptThread extends Thread {
 
     public void wakeup() { synchronized (this) { this.notifyAll(); } }
 
+    /** Creates a bounded submission ring drained by this thread on every loop iteration. */
     public ScriptSubmissionRing createSubmissionRing(String scopeId, long generation, int capacity) {
         synchronized (pendingTasks) {
             if (shouldShutdown.get()) throw new java.util.concurrent.RejectedExecutionException("Script thread closed");
@@ -110,8 +125,10 @@ public class ScriptThread extends Thread {
         }
     }
 
+    /** Returns whether {@code candidate} is the engine owned by this thread. */
     public boolean owns(ScriptEngine candidate) { return engine == candidate; }
 
+    /** Requests shutdown and returns a future completed after cleanup and engine close. */
     public CompletableFuture<Void> shutdown() {
         synchronized (pendingTasks) { shouldShutdown.set(true); pendingTasks.clear(); }
         submissionRings.forEach(ScriptSubmissionRing::close);

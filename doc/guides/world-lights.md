@@ -6,27 +6,13 @@
 
 ```java
 EffectHandle<WorldLight> lamp = WorldLights.spawn(level,
-        LightSource.point(10, 65, 10)
-                .temperature(2700)
-                .intensity(30)
-                .range(14)
-                .build());
-
+        LightSource.point(10, 65, 10).temperature(2700).intensity(30).range(14).build());
 EffectHandle<WorldLight> panel = WorldLights.spawn(level,
-        LightSource.area(10, 69, 10, 4, 2)
-                .rotation(0, 90)
-                .temperature(4500)
-                .intensity(8)
-                .range(16)
-                .build());
-
+        LightSource.area(10, 69, 10, 4, 2).rotation(0, 90)
+                .temperature(4500).intensity(8).range(16).build());
 EffectHandle<WorldLight> mist = WorldLights.spawn(level,
-        LightSource.volumetric(13, 65, 10)
-                .temperature(9000)
-                .intensity(120)
-                .range(4)
-                .medium(0.12f, 0.2f)
-                .build());
+        LightSource.volumetric(13, 65, 10).temperature(9000).intensity(120)
+                .range(4).medium(0.12f, 0.2f).build());
 ```
 
 导入 `cn.kycraft.lattice.rendering.lighting.LightSource`、`cn.kycraft.lattice.rendering.effect.EffectHandle`，

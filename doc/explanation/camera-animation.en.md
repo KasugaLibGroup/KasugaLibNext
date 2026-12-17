@@ -1,6 +1,6 @@
 # How cameras and the shared animation timeline work
 
-For the control interfaces, track fields, and clip examples see the [API reference](../reference/camera-animation.md).
+For the control interfaces, track fields, and clip examples see the [Javadoc](https://lib.kycraft.cn/en/docs/reference/README?type=cn.kycraft.lattice.rendering.output.camera.CameraAnimationPlayer).
 
 ## Pose sources and component tracks
 

@@ -73,7 +73,7 @@
 
 ## 4. Box3D 原生物理库与跨平台打包
 
-布娃娃与刚体物理（[PMX 与 glTF 布娃娃配置](../reference/mmd-ragdoll.md)）由内嵌的 Box3D C17 引擎通过 JNI 库 `lattice_box3d` 执行。`NativeBox3D` 按运行平台加载 JAR 内的 `/native/<os>-<arch>/<mappedName>`：
+布娃娃与刚体物理（[PMX 与 glTF 布娃娃配置](../guides/mmd-ragdoll.md)）由内嵌的 Box3D C17 引擎通过 JNI 库 `lattice_box3d` 执行。`NativeBox3D` 按运行平台加载 JAR 内的 `/native/<os>-<arch>/<mappedName>`：
 
 - 本机执行 `./gradlew :modules:library:assemble` 时，仅当本机 `PATH` 中存在 `cmake`，才会编译**当前主机 OS/架构**的动态库（例如 macOS ARM64 为 `native/macos-aarch64/liblattice_box3d.dylib`）。
 - 缺少 `cmake` 时构建仍会成功，并打印警告；运行期 `NativeBox3D.availableOrWarn()` 会安全禁用 Box3D 物理，不影响模型渲染、FSM、数据驱动注册等其余能力。
@@ -89,7 +89,7 @@ Lattice 使用 NeoForge `ModConfigSpec`（通过 `@Configurable` 自动注册）
 | `config/lattice-common.toml` | `enable_multi_bogey_carriage = false`<br>`enable_carriage_y_offset = false`<br>`max_bogey_offset = 1.0`<br>`max_carriage_y_offset = 0.5`<br>`derailed_on_bogey_offset_overflow = false`<br>`enable_contraption_lod = true`<br>`enable_contraption_weather_filter = true`<br>`enable_sable_weather_filter = true` | Create 铁路、多转向架车厢、动态结构 LOD 与室内天气遮挡开关（`CreateConfig`，仅 Create 存在时注册） |
 | `config/lattice-client.toml` | `ignore_block_entity_renderer = false`<br>`enable_weather_filter = true`<br>`included_entity_types = []`<br>`excluded_entity_types = []` | 客户端 BER 注册开关（`ClientRenderingRegistry`）与室内 3D 天气过滤（`WeatherFilterConfig`） |
 
-完整配置参考见 [配置项](../reference/configuration.md) 与 [PBR 配置](../reference/pbr.md)。
+完整配置参考见 [配置项](configuration.md) 与 [PBR 配置](../guides/pbr.md)。
 
 ### 专用服务端与无窗口客户端
 

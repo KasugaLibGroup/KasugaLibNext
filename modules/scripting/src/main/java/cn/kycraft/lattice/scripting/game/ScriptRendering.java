@@ -21,6 +21,7 @@ import net.minecraft.world.phys.Vec3;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+/** Provides client-side render pipelines, effects, and GPU resource controls. */
 public final class ScriptRendering implements ReusableScriptHandle {
     private final ScriptGame game;
     private final Map<ResourceLocation, ScriptGpuBuffer> buffers = new LinkedHashMap<>();

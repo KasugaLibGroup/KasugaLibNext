@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+/** Registers and accesses script-defined devices and train devices. */
 public final class ScriptDevices implements ReusableScriptHandle {
     private record Address(UUID id) {}
     private final ScriptGame game;

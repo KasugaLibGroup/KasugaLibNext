@@ -4,16 +4,41 @@ import java.nio.ByteBuffer;
 import org.joml.Matrix4d;
 import org.joml.Vector3d;
 
-/** Shared five-vec4 GPU layout. Subtract the double-precision camera before converting positions. */
+/**
+ * Writes the shared five-vec4 light record used by the world-light shaders.
+ *
+ * <p>The slots contain camera-relative position/range, RGB/intensity, the first oriented
+ * emitter axis/half-width, the second axis/half-height, and type/flags/medium settings.
+ * Camera subtraction is performed in double precision before values are written as floats.</p>
+ */
 public final class LightBuffer {
+    /** Number of bytes in one packed light record. */
     public static final int BYTES_PER_LIGHT = 5 * 4 * Float.BYTES;
 
     private LightBuffer() {}
 
+    /**
+     * Appends a world-space light record to {@code output}.
+     *
+     * @param output destination buffer; its position advances by {@link #BYTES_PER_LIGHT}
+     * @param light light settings already expressed in world coordinates
+     * @param eyeX camera world-space X coordinate
+     * @param eyeY camera world-space Y coordinate
+     * @param eyeZ camera world-space Z coordinate
+     */
     public static void write(ByteBuffer output, LightSource light, double eyeX, double eyeY, double eyeZ) {
         write(output, LightFrame.world(light), eyeX, eyeY, eyeZ);
     }
 
+    /**
+     * Appends a transformed light record to {@code output}.
+     *
+     * @param output destination buffer; its position advances by {@link #BYTES_PER_LIGHT}
+     * @param frame light settings and local-to-world transform
+     * @param eyeX camera world-space X coordinate
+     * @param eyeY camera world-space Y coordinate
+     * @param eyeZ camera world-space Z coordinate
+     */
     public static void write(ByteBuffer output, LightFrame frame, double eyeX, double eyeY, double eyeZ) {
         LightSource light = frame.source();
         Vector3d position = frame.position();

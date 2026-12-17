@@ -39,6 +39,19 @@ import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Stream;
 
+/**
+ * JSON-driven registration entry point for the legacy v2 builder path.
+ *
+ * <p>Each mod ships index manifests under {@code data/<modid>/lattice/data_driven/}. A manifest
+ * lists content files through {@code on_register} and {@code on_reload}; the builder reads
+ * every manifest first, resolves each content file once, deduplicates ids before any handler
+ * runs, then applies {@link TypeHandler}s in lifecycle phase order. Failures are recorded in
+ * per-mod diagnostic buckets instead of aborting unrelated mods.</p>
+ *
+ * <p>New integrations that need the strict multi-source pipeline should use the dedicated
+ * data-driven registration API; this entry remains the stable compatibility path used by
+ * {@code buildForMod} and data reload tooling.</p>
+ */
 public class JsonTreeBuilder {
 
     private static final Logger LOGGER = LogUtils.getLogger();
@@ -58,6 +71,7 @@ public class JsonTreeBuilder {
      */
     private static final Map<String, List<Throwable>> loadingErrorsByMod = new ConcurrentHashMap<>();
 
+    /** Registers the built-in block, item, block-entity, group and shape handlers once. */
     public static synchronized void ensureHandlersRegistered() {
         if (handlersRegistered) return;
         handlersRegistered = true;
@@ -69,6 +83,12 @@ public class JsonTreeBuilder {
         TypeHandlerRegistry.register(new BlockEntityTypeHandler());
     }
 
+    /**
+     * Builds the registration tree for one mod from its index manifests.
+     *
+     * @param modId the owning mod id
+     * @return the built root group, or {@code null} when the mod declares no content
+     */
     public static JsonRegistryGroup buildForMod(String modId) {
         ensureHandlersRegistered();
         clearLoadingErrors(modId);
@@ -190,6 +210,7 @@ public class JsonTreeBuilder {
         }
     }
 
+    /** Builds every mod that ships data-driven content, keyed by mod id. */
     public static Map<String, JsonRegistryGroup> buildAll() {
         Set<Path> visitedRoots = new HashSet<>();
         Map<String, JsonRegistryGroup> result = new LinkedHashMap<>();

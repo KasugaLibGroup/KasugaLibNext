@@ -363,7 +363,7 @@ If `block_entities` is written as a top-level field, STRICT rejects the entire b
 
 Property names and enum values must match `[a-z0-9_]+`. For `integer`, `min` and `max` are required; the range must be non-negative, have `max > min`, contain 2 to 64 values, and have `max < Integer.MAX_VALUE` (`2147483647`). `boolean` defaults to `false`. `vanilla.property` must be an uppercase public static field name on `BlockStateProperties`, and the vanilla property's own name must match the JSON key. A single block definition may declare at most 4096 state combinations. A vanilla property key does not automatically substitute for a newly created `boolean` property of the same name.
 
-Modifying block-state properties changes the state encoding persisted in worlds. Adding, removing, or reordering properties after release can cause saved data to fall back or reset; the framework provides no automatic migration. See [Block-State Properties](../../reference/data-driven/block-state-properties.md) for full rules and the Java API.
+Modifying block-state properties changes the state encoding persisted in worlds. Adding, removing, or reordering properties after release can cause saved data to fall back or reset; the framework provides no automatic migration. See [Block-State Properties](../../guides/data-driven/block-state-properties.md) for full rules and the Java API.
 
 ## Reload Content
 

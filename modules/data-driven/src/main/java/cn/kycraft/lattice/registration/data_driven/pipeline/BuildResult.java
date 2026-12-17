@@ -42,6 +42,7 @@ public record BuildResult(
         return status == Status.APPLIED;
     }
 
+    /** Final outcome of applying the prepared registration session. */
     public enum Status {
         REJECTED,
         APPLIED,

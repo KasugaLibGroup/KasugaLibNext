@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+/** Builds player-facing forms and handles their submitted responses. */
 public final class ScriptForms implements ReusableScriptHandle {
     private final ScriptGame game;
 

@@ -13,10 +13,25 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 
-/** Executes already-built Java shader definitions and writes their generated jar resources. */
+/**
+ * Compiles already-built Java shader programs into Minecraft resources.
+ *
+ * <p>This utility writes generated GLSL and shader JSON as UTF-8 files beneath the supplied
+ * output directory. It does not discover providers or compile Java source itself; the Gradle
+ * plugin owns provider discovery and task wiring.
+ */
 public final class ShaderResourceCompiler {
     private ShaderResourceCompiler() {}
 
+    /**
+     * Compiles every program returned by the supplied providers.
+     *
+     * @param providers shader program providers
+     * @param outputDirectory destination root for generated resources
+     * @return counts and resource contents produced by this call
+     * @throws IOException if a generated resource cannot be written
+     * @throws IllegalArgumentException if programs generate the same resource path
+     */
     public static CompilationResult compileProviders(
             Collection<? extends ShaderProgramProvider> providers,
             Path outputDirectory
@@ -28,6 +43,18 @@ public final class ShaderResourceCompiler {
         );
     }
 
+    /**
+     * Generates and writes resources for the given programs.
+     *
+     * <p>Each program produces a vertex shader, fragment shader, and Minecraft shader JSON file.
+     * Resource path collisions fail before files are written.
+     *
+     * @param programs validated shader programs
+     * @param outputDirectory destination root; missing parent directories are created
+     * @return counts and resource contents produced by this call
+     * @throws IOException if a generated resource cannot be written
+     * @throws IllegalArgumentException if two programs generate the same resource path
+     */
     public static CompilationResult compile(
             Collection<ShaderProgram> programs,
             Path outputDirectory
@@ -53,6 +80,13 @@ public final class ShaderResourceCompiler {
         return new CompilationResult(programs.size(), resources.size(), Map.copyOf(resources));
     }
 
+    /**
+     * Summary and generated text from one resource compilation.
+     *
+     * @param programCount number of input shader programs
+     * @param resourceCount number of generated resource files
+     * @param resources generated resource paths mapped to UTF-8 contents
+     */
     public record CompilationResult(
             int programCount,
             int resourceCount,

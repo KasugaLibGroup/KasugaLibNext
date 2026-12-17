@@ -69,6 +69,12 @@ public final class SceneModels implements AutoCloseable {
         scope.world(RenderPipelineDescriptor.builder(id, RenderPhase.AFTER_BLOCK_ENTITIES).build(), this::render);
         ACTIVE.add(this);
     }
+
+    /**
+     * Opens a world model scene on the render thread.
+     *
+     * @param level the client level whose coordinate space the scene uses
+     */
     public static SceneModels open(ClientLevel level) { RenderSystem.assertOnRenderThread(); return new SceneModels(level); }
 
     /**
@@ -106,6 +112,7 @@ public final class SceneModels implements AutoCloseable {
         java.util.Objects.requireNonNull(host);
         return add(source, Vec3.ZERO).follow(host);
     }
+    /** Removes and closes an entry owned by this scene. */
     public void remove(Entry entry) {
         if (models.contains(entry)) entry.close();
     }
@@ -278,6 +285,7 @@ public final class SceneModels implements AutoCloseable {
             }
         }
     }
+    /** Releases every owned entry and unregisters this scene's render pipeline. */
     @Override public void close() {
         if (closed) return;
         closed = true; ACTIVE.remove(this);

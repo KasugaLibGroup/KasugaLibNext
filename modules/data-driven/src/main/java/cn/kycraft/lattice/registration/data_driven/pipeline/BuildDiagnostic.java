@@ -30,11 +30,13 @@ public record BuildDiagnostic(
         return severity == Severity.ERROR;
     }
 
+    /** Whether a diagnostic blocks the prepared build from being applied. */
     public enum Severity {
         WARNING,
         ERROR
     }
 
+    /** Pipeline stage that produced the diagnostic. */
     public enum Stage {
         SOURCE,
         MANIFEST,
@@ -46,6 +48,7 @@ public record BuildDiagnostic(
         FINALIZE
     }
 
+    /** Stable machine-readable category for a build diagnostic. */
     public enum Code {
         INVALID_SOURCE,
         UNKNOWN_DEPENDENCY,

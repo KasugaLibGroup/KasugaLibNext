@@ -1,6 +1,6 @@
 # Explanations and Design
 
-This directory explains algorithms, data flow, module boundaries, timing, and resource ownership. Concrete APIs, parameters, schemas, integration code, and commands are collected in [API reference](../reference/README.md).
+This directory explains algorithms, data flow, module boundaries, timing, and resource ownership. Java type and member contracts live in [Javadoc](https://lib.kycraft.cn/en/docs/reference/README); integration workflows and data formats are in the [guides](../guides/README.md).
 
 ## Architecture and Threading
 
@@ -8,6 +8,9 @@ This directory explains algorithms, data flow, module boundaries, timing, and re
 | --- | --- |
 | Thread confinement, bounded/lock-free cross-thread handoffs, and generational atomic publication | [Threading Model](threads.md) |
 | Two execution shapes, the client/server thread bridge, multiplayer barriers, and report verdicts | [Testkit](testkit.md) |
+| Initialization stages, resource cleanup, and mod lifecycle | [Lifecycle](lifecycle.md) |
+| Physical and logical sides, and client-code isolation | [Sidedness](sidedness.md) |
+| Integration boundaries for registration, data-driven content, scripting, and rendering | [Extension points](extensions.md) |
 
 ## Models, Physics, Animation, and Proxy
 

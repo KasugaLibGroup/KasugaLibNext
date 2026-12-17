@@ -2,7 +2,7 @@
 
 > For **content authors**: add blocks, items, groups, state machines, and animation clips with JSON alone, without writing Java.
 > Applies to: Minecraft 1.21.1 · NeoForge 21.1.203 · Parchment 2024.11.17 · Java 21. Line numbers in this page refer to the current working tree (the uncommitted data-driven reimplementation), baseline commit `ec864a1`.
-> This page answers "how to organize files" and "why organize them this way". The complete list of fields is not here — see [schema.md](../../reference/data-driven/schema.md).
+> This page answers "how to organize files" and "why organize them this way". The complete list of fields is not here — see [schema.md](schema.md).
 
 This page is written for someone with a concrete goal in hand: adding the blocks of one carriage, wiring up a fan, setting up a creative tab.
 Every step gives JSON fragments you can copy as-is and spells out the cost. Anything that takes Java to do (registering the factory behind a `type`, registering
@@ -31,7 +31,7 @@ flowchart LR
 
 This diagram holds one **asymmetry**, and it is the easiest pitfall in the whole page: `state_machines/` has an extra directory-glob entry point, while `animation_clips/` does not — the latter's files can **only** be listed by the index manifest (see section 6).
 
-The authoritative table of field names, types, requiredness, defaults, and rule IDs D1–D6 is in [schema.md](../../reference/data-driven/schema.md). The examples in this page are copied from real fixtures and can be adapted directly.
+The authoritative table of field names, types, requiredness, defaults, and rule IDs D1–D6 is in [schema.md](schema.md). The examples in this page are copied from real fixtures and can be adapted directly.
 
 ---
 
@@ -535,7 +535,7 @@ The state machine file `state_machines/fan_machine_data_driven.json` is **not in
 
 ### 7.1 Data-driven does not generate assets or localization
 
-Data-driven registers the **block / item / block entity** itself only (`blocks` entries have no `model` / `textures` field, see [schema.md](../../reference/data-driven/schema.md) section 2.3). For a block to display properly, its model, texture, and language still have to be provided in the resource pack following vanilla conventions, and the system does not generate them for you:
+Data-driven registers the **block / item / block entity** itself only (`blocks` entries have no `model` / `textures` field, see [schema.md](schema.md) section 2.3). For a block to display properly, its model, texture, and language still have to be provided in the resource pack following vanilla conventions, and the system does not generate them for you:
 
 - **Model / texture**: looked up following Minecraft conventions at `assets/<namespace>/blockstates/<path>.json` and `assets/<namespace>/models/block/<path>.json`, and you must supply them by hand; leave them out and you get a purple-and-black block.
 - **Translation key**: derived by convention as `block.<namespace>.<path>` (`item.<namespace>.<path>` for items), and you must add it in `lang/*.json` by hand; leave it out and the raw key name is displayed.
@@ -681,8 +681,8 @@ Transferring this to your own project: even with the manifest written correctly,
 
 | What you want | Where to go |
 |--------|------|
-| the complete list of fields, types, requiredness, defaults, and D1–D6 rules | [schema.md](../../reference/data-driven/schema.md) |
-| complete signatures of Java classes and methods, load timing, and the pure-function test surface | [the data-driven API reference](../../reference/data-driven/README.md) |
+| the complete list of fields, types, requiredness, defaults, and D1–D6 rules | [schema.md](schema.md) |
+| complete signatures of Java classes and methods, load timing, and the pure-function test surface | [the data-driven API reference](https://lib.kycraft.cn/en/docs/reference/README?type=cn.kycraft.lattice.registration.data_driven.TypeHandler) |
 | getting the first path working from scratch | [intro.md](intro.md) |
 | registering your own `type` factory, property compiler, and TypeHandler | [guide-extension.md](guide-extension.md) |
-| a dedicated explanation of the FSM state machine | [`../../reference/fsm.md`](../../reference/fsm.md) |
+| a dedicated explanation of the FSM state machine | [State-machine format and runtime behavior](fsm.md) |

@@ -3,7 +3,7 @@
 > 类型：Tutorial（学习向，跟着做一遍）。
 > 适用版本：Minecraft 1.21.1 · NeoForge 21.1.203 · Parchment 2024.11.17 · Java 21。本页的路径与行为只在这组版本下成立。
 > 代码基准：`Lattice` 分支 `model-loader`（2026-10-04，基准 commit `ec864a1`）。文中行号对应当前工作树（未提交的 data-driven 重实现）。
-> 本文只负责把你带起来。字段的完整清单看 [schema.md](../../reference/data-driven/schema.md)，Java 类与方法的签名看 [数据驱动 API 参考](../../reference/data-driven/README.md)，具体任务（加方块、配创造栏、继承）看 [guide-content.md](guide-content.md)，写自定义 TypeHandler 看 [guide-extension.md](guide-extension.md)。
+> 本文只负责把你带起来。字段的完整清单看 [schema.md](schema.md)，Java 类与方法的签名看 [数据驱动 API 参考](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.registration.data_driven.TypeHandler)，具体任务（加方块、配创造栏、继承）看 [guide-content.md](guide-content.md)，写自定义 TypeHandler 看 [guide-extension.md](guide-extension.md)。
 
 ## 1. 数据驱动解决什么问题
 
@@ -53,7 +53,7 @@ reload 期的状态机与动画剪辑文件同样是内容文件，只是被列�
 
 JSON 里的 `type` 是一个**工厂注册键**。照抄下面的例子前，先确认这个键在你的环境里存在：
 
-- 库提供普通方块工厂 `data_driven_block`（支持 [JSON 方块状态属性](../../reference/data-driven/block-state-properties.md)）；modelling 侧另有 `fsm_block` 工厂；
+- 库提供普通方块工厂 `data_driven_block`（支持 [JSON 方块状态属性](block-state-properties.md)）；modelling 侧另有 `fsm_block` 工厂；
 - 本文示例用的 `simple_block`、`simple_item` 这类键由本仓 `contentTesting` 源集注册，是**测试夹具，不随库发布**。
 
 未声明 `state_properties` 时，`type` 找不到工厂会打 WARN 并跳过（不进错误桶）；声明了状态属性而工厂不支持时会记录加载错误。给自己的模组写工厂的方法见 [guide-extension.md](guide-extension.md)。
@@ -102,7 +102,7 @@ src/main/resources/data/mymod/lattice_content/blocks.json        ← 内容：�
 }
 ```
 
-分组是「一组方块共享属性的容器」，方块物品进哪个创造栏也挂在这里的 `item_properties.tab`；`tab` 必须是你已经注册过的创造栏 id。`registry_groups` 的字段全表见 [schema.md](../../reference/data-driven/schema.md) 的「2.2 `registry_groups` 条目」。
+分组是「一组方块共享属性的容器」，方块物品进哪个创造栏也挂在这里的 `item_properties.tab`；`tab` 必须是你已经注册过的创造栏 id。`registry_groups` 的字段全表见 [schema.md](schema.md) 的「2.2 `registry_groups` 条目」。
 
 ### 4.5 写方块
 
@@ -123,7 +123,7 @@ src/main/resources/data/mymod/lattice_content/blocks.json        ← 内容：�
 }
 ```
 
-`registry_group` 指向 4.4 的分组。不写它方块照样注册，只是不继承分组属性、物品也不会进创造栏。`blocks` 的字段全表见 [schema.md](../../reference/data-driven/schema.md) 的「2.3 `blocks` 条目」。
+`registry_group` 指向 4.4 的分组。不写它方块照样注册，只是不继承分组属性、物品也不会进创造栏。`blocks` 的字段全表见 [schema.md](schema.md) 的「2.3 `blocks` 条目」。
 
 示例里的字段名与形状照抄自本仓夹具 `contentTesting/resources/data/lattice/lattice_content/`，只换了命名空间；这类形状能被解析、加载无错，由 `JsonTreeBuilderIndexPathTest.contentTestingIndexLoadsWithoutErrors` 覆盖。
 
@@ -223,7 +223,7 @@ src/main/resources/data/mymod/lattice_content/blocks.json        ← 内容：�
 }
 ```
 
-顶层是 `state_machines` 键，值是定义数组（多余的顶层键不再拒绝文件，见 [fsm.md](../../reference/fsm.md) §2.4）。定义元素内部（`state_vars`、`layers`……）属于状态机规范，见 [fsm.md](../../reference/fsm.md) 与 [schema.md](../../reference/data-driven/schema.md) 的「4.2 `state_machines` wrapper」。
+顶层是 `state_machines` 键，值是定义数组（多余的顶层键不再拒绝文件，见 [fsm.md](fsm.md) §2.4）。定义元素内部（`state_vars`、`layers`……）属于状态机规范，见 [fsm.md](fsm.md) 与 [schema.md](schema.md) 的「4.2 `state_machines` wrapper」。
 
 ### 5.4 reload 期：动画剪辑（只走索引）
 
@@ -254,7 +254,7 @@ src/main/resources/data/mymod/lattice_content/blocks.json        ← 内容：�
 }
 ```
 
-这个文件**必须**出现在 `on_reload` 里（5.1 已列），因为 `animation_clips/` 没有 glob。状态机里 `states[].clip` 引用的 `lattice:fan_fsm_data_driven` 就是这里的 id。元素格式见 [schema.md](../../reference/data-driven/schema.md) 的「4.3 `animation_clips` wrapper」。
+这个文件**必须**出现在 `on_reload` 里（5.1 已列），因为 `animation_clips/` 没有 glob。状态机里 `states[].clip` 引用的 `lattice:fan_fsm_data_driven` 就是这里的 id。元素格式见 [schema.md](schema.md) 的「4.3 `animation_clips` wrapper」。
 
 ### 5.5 热更
 
@@ -324,8 +324,8 @@ Loaded animation clip 'lattice:fan_fsm_data_driven' from 'data/lattice/animation
 
 ## 8. 下一步读什么
 
-- [schema.md](../../reference/data-driven/schema.md)：JSON 字段、类型、必填、默认与规则出处的完整规范。写内容时当字典查。
-- [数据驱动 API 参考](../../reference/data-driven/README.md)：`JsonTreeBuilder`、`Diagnostics`、`ReloadOrchestrator`、`ReloadHandler` 等类的签名与行为契约。
+- [schema.md](schema.md)：JSON 字段、类型、必填、默认与规则出处的完整规范。写内容时当字典查。
+- [数据驱动 API 参考](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.registration.data_driven.TypeHandler)：`JsonTreeBuilder`、`Diagnostics`、`ReloadOrchestrator`、`ReloadHandler` 等类的签名与行为契约。
 - [guide-content.md](guide-content.md)：具体任务的分步做法（加方块、配创造栏、属性继承……）。
 - [guide-extension.md](guide-extension.md)：Java 侧扩展。注册自己的工厂与 TypeHandler，把团队私有内容接进数据驱动。
-- [fsm.md](../../reference/fsm.md)：状态机定义与动画片段元素的格式。
+- [fsm.md](fsm.md)：状态机定义与动画片段元素的格式。

@@ -2,6 +2,8 @@
 
 This section holds recipes and examples for readers arriving with a concrete task: verifying builds, swapping outfits, composing world displays and lights, running offscreen multi-camera output, integrating model content and the Proxy Kernel, and walking through data-driven and Create multi-bogey carriage workflows.
 
+Java method signatures and member descriptions live in [Javadoc](https://lib.kycraft.cn/en/docs/reference/README). These guides retain integration workflows, reusable examples, and data formats that need explanation.
+
 | Page | Content |
 | --- | --- |
 | [Build and Verification Entries](verification.md) | Gradle tasks, standalone GL, client acceptance, and evidence boundaries |
@@ -20,3 +22,11 @@ This section holds recipes and examples for readers arriving with a concrete tas
 | [Multi-Bogey Train Carriages](create/multi-bogey-carriage.md) | Switches and configs, building a multi-bogey structure, curve tracking and derailing, and changing defaults from other mods |
 | [Carriage Vertical Posture](create/carriage-posture.md) | The posture event, config limits, server-authoritative values, and client smoothing |
 | [In-Game Tests With Testkit](testkit.md) | Single-instance and multiplayer skeletons, fixture saves, assertions and evidence, report reading, and common failures |
+| [Modelling and asset formats](modelling.md) | Choosing model formats, loading, and runtime use |
+| [Minecraft model components](mc-model-components.md) | Blockbench export data and game-side loading contract |
+| [Shader DSL](shader-dsl.md) | Java and GraalJS shader definitions and build workflow |
+| [Data-driven formats and extensions](data-driven/schema.md) | JSON schemas, block-state properties, shapes, and state-machine formats |
+| [MMD and glTF ragdolls](mmd-ragdoll.md) | Asset configuration and in-game integration |
+| [Built-in effects](builtin-effects.md) | Post-processing, water effects, spatial audio, and diagnostics |
+| [PBR materials](pbr.md) | PMX material conversion and runtime use |
+| [Game scripting](game-scripting.md) | Script packages, game-content registration, and behavior callbacks |

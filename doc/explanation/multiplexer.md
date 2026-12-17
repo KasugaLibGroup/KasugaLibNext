@@ -1,6 +1,6 @@
 # 模型变体选择原理
 
-Java DSL、Builder 和运行时方法见 [API reference](../reference/multiplexer.md)。
+Java DSL、Builder 和运行时方法见 [Javadoc](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.rendering.models.uml.dynamic.multiplexer.Multiplexer)。
 
 ## 共享定义与实例状态
 

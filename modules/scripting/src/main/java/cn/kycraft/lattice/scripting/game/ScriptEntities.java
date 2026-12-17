@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+/** Provides script entity lookup, spawning, and interaction operations. */
 public final class ScriptEntities implements ReusableScriptHandle {
     private record Address(ResourceLocation dimension, UUID uuid) {}
 

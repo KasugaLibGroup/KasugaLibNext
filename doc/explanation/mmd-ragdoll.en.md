@@ -1,6 +1,6 @@
 # How MMD and glTF Ragdoll Adaptation Works
 
-For profile, manifest, runtime deployment, and commands see the [API reference](../reference/mmd-ragdoll.md).
+For profile, manifest, runtime deployment, and commands see the [API reference](../guides/mmd-ragdoll.md).
 For the generic data and the Caliko structures see [Skeleton Dynamics](skeleton-dynamics.md).
 
 ## Reading Layer and Generic Runtime

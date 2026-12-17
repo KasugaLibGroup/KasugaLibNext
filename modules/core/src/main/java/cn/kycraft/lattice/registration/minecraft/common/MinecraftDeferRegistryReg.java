@@ -16,6 +16,19 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
+/**
+ * Base registration for Minecraft/NeoForge registry entries created during {@code RegisterEvent}.
+ *
+ * <p>The public holder is available immediately as a {@link DeferredFillHolder}, which allows
+ * children to capture a stable holder before the registry event fires. At
+ * {@link RegistrationStage#REGISTER_EVENT} the id is resolved through inherited
+ * {@link ResourceLocationModifiers}, the value is constructed, the holder is filled and the
+ * entry is registered with the event.</p>
+ *
+ * @param <S> the concrete registration type
+ * @param <R> the registry entry's base type
+ * @param <T> the concrete registered type
+ */
 public abstract class MinecraftDeferRegistryReg<S extends Reg<S, T>, R, T extends R> extends Reg<S, T> {
     private static Logger LOGGER = LogUtils.getLogger();
     private final String name;
@@ -31,6 +44,9 @@ public abstract class MinecraftDeferRegistryReg<S extends Reg<S, T>, R, T extend
         this.entryKey = entryKey;
     }
 
+    /**
+     * Resolves the id, constructs the entry and registers it when the matching registry event fires.
+     */
     @Override
     public void register(RegisterContext<?> context) {
         context.onStage(RegistrationStage.REGISTER_EVENT, (ctx)-> {
@@ -52,13 +68,30 @@ public abstract class MinecraftDeferRegistryReg<S extends Reg<S, T>, R, T extend
         });
     }
 
+    /**
+     * Runs {@code callback} immediately after the entry is constructed during registration.
+     *
+     * @param callback the action receiving the created value
+     * @return this registration for chaining
+     */
     public S onRegistered(Consumer<? super T> callback) {
         registeredCallbacks.add(callback);
         return self();
     }
 
+    /**
+     * Constructs the concrete object for the resolved id.
+     *
+     * @param id the final resource location
+     * @return the constructed value
+     */
     protected abstract T createObject(ResourceLocation id);
 
+    /**
+     * Returns the registered value.
+     *
+     * @throws IllegalStateException if registration has not completed yet
+     */
     @Override
     public T getEntry() {
         if(this.value == null) {
@@ -67,22 +100,27 @@ public abstract class MinecraftDeferRegistryReg<S extends Reg<S, T>, R, T extend
         return this.value;
     }
 
+    /** Returns the authored registration name without its namespace. */
     public String getName() {
         return name;
     }
 
+    /** Returns the holder, which becomes a real deferred holder after registration. */
     public Holder<R> getHolder() {
         return holder;
     }
 
+    /** Returns the string form of the target registry key. */
     public String getRegistryKey() {
         return entryKey.location().toString();
     }
 
+    /** Returns the resolved id after registration, or {@code null} before registration. */
     public ResourceLocation getResourceLocation() {
         return resourceLocation;
     }
 
+    /** Resolves this entry's id through inherited namespace modifiers and id transforms. */
     public ResourceLocation resolveId() {
         ResourceLocation id = transform(
                 ResourceLocationModifiers.ID,

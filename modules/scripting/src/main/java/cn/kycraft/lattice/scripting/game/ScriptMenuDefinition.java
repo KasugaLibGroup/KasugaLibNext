@@ -16,41 +16,166 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** A bounded component tree shared by both ends of a native script menu. */
+/**
+ * Bounded component tree shared by the client and server for a native script menu.
+ *
+ * @param title menu title shown to the player
+ * @param width menu width in GUI pixels
+ * @param children ordered menu component tree
+ * @param storageSize number of storage slots required by the menu
+ * @param backend renderer selected for this menu
+ * @param hasComposition whether the tree contains an LDLib Compose subtree
+ * @param encoded original validated JSON used to construct this definition
+ * @param progress current progress values indexed by progress component id
+ * @param controls input controls indexed by their ids
+ * @param actions button action ids declared in the component tree
+ */
 public record ScriptMenuDefinition(String title, int width, List<Node> children, int storageSize, Backend backend,
                                    boolean hasComposition, String encoded, Map<String, Float> progress,
                                    Map<String, Control> controls, Set<String> actions) {
+    /** Maximum encoded menu definition size in characters. */
     public static final int MAX_LENGTH = 8192;
     static final int MAX_INPUT_LENGTH = 1024;
 
-    public enum Backend { LDLIB, VANILLA }
+    /** Renderer used to create the native menu. */
+    public enum Backend {
+        /** Uses LDLib widgets and supports a Compose subtree. */
+        LDLIB,
+        /** Uses vanilla menu widgets and supports explicitly positioned inventory slots. */
+        VANILLA
+    }
+
+    /** Base type of every renderable node in a menu component tree. */
     public sealed interface Node permits Group, Text, Button, ItemSlot, Progress, Composition, Control, Image, ItemIcon, Spacer {}
+
+    /**
+     * A row or column that lays out its child nodes in order.
+     *
+     * @param row true for a horizontal row; false for a vertical column
+     * @param children nodes arranged by this group
+     */
     public record Group(boolean row, List<Node> children) implements Node {}
+
+    /**
+     * Static text component.
+     *
+     * @param text text shown by the component
+     */
     public record Text(String text) implements Node {}
+
+    /**
+     * Button that submits a menu action.
+     *
+     * @param id action id returned by the menu when selected
+     * @param label text displayed on the button
+     */
     public record Button(String id, String label) implements Node {}
+
+    /**
+     * Inventory slot included in the menu.
+     *
+     * @param player true for a player inventory slot; false for a menu storage slot
+     * @param index slot index within the selected inventory
+     * @param x horizontal GUI coordinate, or {@code -1} when positioned by the backend
+     * @param y vertical GUI coordinate, or {@code -1} when positioned by the backend
+     */
     public record ItemSlot(boolean player, int index, int x, int y) implements Node {
+        /** Creates a slot whose position is assigned by the menu backend. */
         public ItemSlot(boolean player, int index) { this(player, index, -1, -1); }
+
+        /**
+         * Checks whether explicit GUI coordinates were supplied.
+         *
+         * @return true when both coordinates are non-negative
+         */
         public boolean positioned() { return x >= 0 && y >= 0; }
     }
+
+    /**
+     * Progress indicator component.
+     *
+     * @param value progress fraction, normally between zero and one
+     * @param width indicator width in GUI pixels
+     * @param height indicator height in GUI pixels
+     * @param id optional identifier used to update the progress value
+     */
     public record Progress(float value, int width, int height, String id) implements Node {
+        /** Creates a progress indicator without an update identifier. */
         public Progress(float value, int width, int height) { this(value, width, height, ""); }
     }
+
+    /**
+     * A subtree rendered by the LDLib Compose backend.
+     *
+     * @param children nodes rendered inside the Compose subtree
+     */
     public record Composition(List<Node> children) implements Node {}
-    public enum ControlKind { TEXT, TOGGLE, SLIDER, CHOICE }
+
+    /** Input types supported by a {@link Control}. */
+    public enum ControlKind {
+        /** Single-line text input. */
+        TEXT,
+        /** Boolean toggle input. */
+        TOGGLE,
+        /** Numeric input constrained to a stepped range. */
+        SLIDER,
+        /** Selection from a fixed list of choices. */
+        CHOICE
+    }
+
+    /**
+     * Interactive input component with a stable id and validated value rules.
+     *
+     * @param kind input type that determines value parsing
+     * @param id control identifier used in input messages
+     * @param label text shown beside the control
+     * @param initial initial value encoded as text
+     * @param choices allowed values for a choice control; empty for other kinds
+     * @param minimum inclusive slider minimum
+     * @param maximum inclusive slider maximum
+     * @param step slider snapping interval
+     * @param width control width in GUI pixels
+     * @param maxLength maximum accepted text length for a text control
+     */
     public record Control(ControlKind kind, String id, String label, String initial, List<String> choices,
                           double minimum, double maximum, double step, int width, int maxLength) implements Node {
+        /**
+         * Converts a slider value to its normalized, unclamped fraction.
+         *
+         * @param value numeric slider value
+         * @return fraction relative to the configured minimum and maximum
+         */
         public double sliderFraction(double value) {
             return (value - minimum) / (maximum - minimum);
         }
 
+        /**
+         * Converts a normalized fraction to a value snapped to the configured slider step.
+         *
+         * @param fraction normalized value; values outside zero through one are clamped
+         * @return value within the slider range, aligned to its step
+         */
         public double sliderValue(double fraction) {
             return snapSlider(Math.clamp(fraction, 0, 1) * (maximum - minimum) + minimum, minimum, maximum, step);
         }
 
+        /**
+         * Checks whether text satisfies this control's length and character rules.
+         *
+         * @param text submitted text
+         * @return true when the text is accepted by this control
+         */
         public boolean acceptsText(String text) {
             return text.length() <= maxLength && StringUtil.filterText(text).equals(text);
         }
 
+        /**
+         * Parses and validates an encoded input value for this control.
+         *
+         * @param encoded client-submitted value
+         * @return a string, boolean, or number according to {@link #kind()}
+         * @throws IllegalArgumentException if the value does not satisfy the control constraints
+         */
         public Object value(String encoded) {
             return switch (kind) {
                 case TEXT -> {
@@ -81,9 +206,38 @@ public record ScriptMenuDefinition(String title, int width, List<Node> children,
             };
         }
     }
+    /**
+     * Texture component.
+     *
+     * @param texture texture resource location
+     * @param width rendered width in GUI pixels
+     * @param height rendered height in GUI pixels
+     */
     public record Image(ResourceLocation texture, int width, int height) implements Node {}
+
+    /**
+     * Item icon component.
+     *
+     * @param item item resource location
+     * @param width rendered width in GUI pixels
+     * @param height rendered height in GUI pixels
+     */
     public record ItemIcon(ResourceLocation item, int width, int height) implements Node {}
+
+    /**
+     * Empty layout space.
+     *
+     * @param width horizontal space in GUI pixels
+     * @param height vertical space in GUI pixels
+     */
     public record Spacer(int width, int height) implements Node {}
+
+    /**
+     * Encoded value submitted for one control.
+     *
+     * @param id id of the declared control
+     * @param value client-submitted value before control-specific parsing
+     */
     public record ControlInput(String id, String value) {}
 
     private static double snapSlider(double value, double min, double max, double step) {
@@ -94,6 +248,13 @@ public record ScriptMenuDefinition(String title, int width, List<Node> children,
         return Math.clamp(min + Math.floor(steps + 0.5) * step, min, max);
     }
 
+    /**
+     * Decodes and validates an encoded menu definition.
+     *
+     * @param encoded JSON menu definition
+     * @return validated component tree and derived menu metadata
+     * @throws IllegalArgumentException if the JSON is malformed or violates menu limits
+     */
     public static ScriptMenuDefinition decode(String encoded) {
         if (encoded.length() > MAX_LENGTH) throw new IllegalArgumentException("Script menu is too large");
         return parse(StrictResourceJson.object(StrictResourceJson.parse(encoded, 24)));

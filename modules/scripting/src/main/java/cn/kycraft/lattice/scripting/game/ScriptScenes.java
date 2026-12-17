@@ -9,6 +9,7 @@ import net.minecraft.world.phys.Vec3;
 
 import java.util.UUID;
 
+/** Creates script-owned scenes and manages their scene-node access. */
 public final class ScriptScenes implements ReusableScriptHandle {
     private final ScriptGame game;
 

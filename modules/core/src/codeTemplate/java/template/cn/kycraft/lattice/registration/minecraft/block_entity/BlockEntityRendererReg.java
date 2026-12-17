@@ -22,6 +22,7 @@ import java.util.Map;
 import java.util.function.BiPredicate;
 import java.util.function.Supplier;
 
+/** Registers a renderer builder for selected block entity types on the client. */
 @CodeTemplate(generator = "Reg")
 @RegGenerator(
         modifiers = {
@@ -36,6 +37,11 @@ public class BlockEntityRendererReg<B extends BlockEntity> extends Reg<BlockEnti
 
     private final Supplier<BlockEntityRendererBuilder<B>> provider;
 
+    /**
+     * Creates a renderer registration.
+     *
+     * @param provider supplies the renderer builder when the client registration stage runs
+     */
     public BlockEntityRendererReg(Supplier<BlockEntityRendererBuilder<B>> provider) {
         super();
         this.provider = provider;

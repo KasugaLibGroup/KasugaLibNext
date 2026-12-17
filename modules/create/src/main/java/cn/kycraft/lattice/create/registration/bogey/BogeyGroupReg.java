@@ -20,6 +20,14 @@ import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
+/**
+ * Registration for a Create bogey style group.
+ *
+ * <p>A style owns a cycle group id, display metadata, particles, sound and a list of
+ * {@link BogeySizeReg} / {@link BogeyBlockReg} / renderer triples. Validation runs before any
+ * commit so duplicate sizes, unregistered dependencies and mismatched block sizes fail with a
+ * precise error.</p>
+ */
 public final class BogeyGroupReg extends Reg<BogeyGroupReg, BogeyStyle> {
     private final String name;
     private final String cycleGroup;
@@ -33,40 +41,48 @@ public final class BogeyGroupReg extends Reg<BogeyGroupReg, BogeyStyle> {
     private Consumer<BogeyStyle> onCommitted = style -> {
     };
 
+    /** Creates a style registration for {@code name} within {@code cycleGroup}. */
     public BogeyGroupReg(String name, String cycleGroup) {
         this.name = Objects.requireNonNull(name, "name");
         this.cycleGroup = Objects.requireNonNull(cycleGroup, "cycleGroup");
     }
 
+    /** Sets the displayed style name. */
     public BogeyGroupReg displayName(Component displayName) {
         this.displayName = Objects.requireNonNull(displayName, "displayName");
         return this;
     }
 
+    /** Sets the translation key used as the displayed style name. */
     public BogeyGroupReg translationKey(String translationKey) {
         return displayName(Component.translatable(translationKey));
     }
 
+    /** Sets the sound played by this bogey style. */
     public BogeyGroupReg sound(Supplier<SoundEvent> soundEvent) {
         this.soundEvent = Objects.requireNonNull(soundEvent, "soundEvent");
         return this;
     }
 
+    /** Sets the contact particle emitted by this style. */
     public BogeyGroupReg contactParticle(ParticleOptions contactParticle) {
         this.contactParticle = Objects.requireNonNull(contactParticle, "contactParticle");
         return this;
     }
 
+    /** Sets the smoke particle emitted by this style. */
     public BogeyGroupReg smokeParticle(ParticleOptions smokeParticle) {
         this.smokeParticle = Objects.requireNonNull(smokeParticle, "smokeParticle");
         return this;
     }
 
+    /** Sets the default serialized data attached to new bogeys of this style. */
     public BogeyGroupReg defaultData(CompoundTag defaultData) {
         this.defaultData = Objects.requireNonNull(defaultData, "defaultData").copy();
         return this;
     }
 
+    /** Adds a size, block and renderer triple to this style. */
     public BogeyGroupReg bogey(
             BogeySizeReg size,
             BogeyBlockReg<?> block,

@@ -42,7 +42,7 @@ flowchart LR
 
 All OpenGL resource allocation/deletion, FBO transitions, `ShaderInstance` compilation/validation, and borrowed frame output routing must execute on Minecraft's render thread (`RenderSystem.assertOnRenderThread()`):
 
-- **Render-thread-confined components**: `MinecraftWorldViews`, `MinecraftFrameOutputs`, `FrameOutputRouter`, `CameraIrisSession`, `ShaderParameterBlock.apply/validate`, and `RenderBackend` (see [UML rendering framework](../reference/uml-render-framework.md)).
+- **Render-thread-confined components**: `MinecraftWorldViews`, `MinecraftFrameOutputs`, `FrameOutputRouter`, `CameraIrisSession`, `ShaderParameterBlock.apply/validate`, and `RenderBackend` (see [UML rendering framework](https://lib.kycraft.cn/en/docs/reference/README)).
 - **Off-thread retirement forwarding**: When scopes or registrations close off the render thread (`RenderShaderRegistry.closeShader`, `PostProcessGraphRegistry.releaseWhenUnused`, `WaterEffects`, `WorldLights`, `WeatherFilters`, `SableWeatherBridge`), callers check `RenderSystem.isOnRenderThread()` and defer cleanup via `RenderSystem.recordRenderCall(...)`.
 - **`ShaderPreloadScheduler` (frame-budgeted render-thread compilation)**: Pumps queued `DEFERRED` / late shaders during `RenderFrameEvent.Pre` under default limits of `2_000_000L` ns (`2 ms`) per frame, `4` jobs per frame, and `2` jobs per owner per frame (individual shader compilations are non-preemptible; the budget gates starting the next queued job).
 - **`GpuUploadRing` / `UploadRing` / `TextureUploadRing` (non-blocking upload ring)**:
@@ -104,8 +104,8 @@ Single-threaded script engines such as Javet (`V8Runtime`) are strictly confined
 
 ## Related Pages
 
-- [Lifecycle and Initialization Order](../reference/lifecycle.md)
-- [Sidedness Model](../reference/sidedness.md)
+- [Lifecycle and Initialization Order](lifecycle.md)
+- [Sidedness Model](sidedness.md)
 - [UML rendering framework and resource ownership](uml-render-framework.md)
 - [How Native Physics and the Pose Pipeline Work](physics.md)
-- [Unified Resource Platform and Script Tickets](../reference/resource-platform.md)
+- [Unified Resource Platform and Script Tickets](https://lib.kycraft.cn/en/docs/reference/README?type=cn.kycraft.lattice.core.resource.ResourceSystem)

@@ -1,6 +1,6 @@
 # 摄像机与共享动画时间轴原理
 
-控制接口、轨道字段和片段示例见 [API reference](../reference/camera-animation.md)。
+控制接口、轨道字段和片段示例见 [Javadoc](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.rendering.output.camera.CameraAnimationPlayer)。
 
 ## 姿态来源与分量轨道
 

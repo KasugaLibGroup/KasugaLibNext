@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+/** Provides script lookup and application of registered status effects. */
 public final class ScriptEffects implements ReusableScriptHandle {
     private final ScriptGame game;
     private final GameHandles<ResourceLocation, ScriptEffect> handles = new GameHandles<>();

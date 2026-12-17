@@ -15,16 +15,25 @@ public final class ModelAssemblyCache {
     private final Map<ModelAssembly.Request, ModelAssembly> entries = new LinkedHashMap<>(16, 0.75f, true);
     private long vertices, hits, misses, builds;
 
+    /** Creates a 32-entry, one-million-vertex cache using the standard assembler. */
     public ModelAssemblyCache() { this(32, 1_000_000, ModelAssembler.standard()); }
+    /** Creates a bounded cache using the standard assembler. */
     public ModelAssemblyCache(int maximumEntries, long maximumVertices) {
         this(maximumEntries, maximumVertices, ModelAssembler.standard());
     }
+    /** Creates a bounded cache with an explicit assembler implementation. */
     public ModelAssemblyCache(int maximumEntries, long maximumVertices, ModelAssembler assembler) {
         if (maximumEntries < 1 || maximumVertices < 1) throw new IllegalArgumentException("positive cache limits required");
         this.maximumEntries = maximumEntries; this.maximumVertices = maximumVertices;
         this.assembler = Objects.requireNonNull(assembler, "assembler");
     }
 
+    /**
+     * Returns the cached assembly for {@code request}, building and retaining it on a miss.
+     *
+     * <p>Assemblies larger than the vertex budget are returned to the caller without entering
+     * the cache. Concurrent misses for the same request are serialized.</p>
+     */
     public synchronized ModelAssembly getOrAssemble(ModelAssembly.Request request) {
         Objects.requireNonNull(request, "request");
         ModelAssembly current = entries.get(request);
@@ -45,9 +54,11 @@ public final class ModelAssemblyCache {
         return result;
     }
 
+    /** Invalidates every cached assembly that directly references {@code source}. */
     public synchronized int invalidate(Model source) {
         return invalidate(request -> request.parts().stream().anyMatch(part -> part.source().model() == source));
     }
+    /** Invalidates every cached assembly containing the named part. */
     public synchronized int invalidate(String partId) {
         return invalidate(request -> request.parts().stream().anyMatch(part -> part.id().equals(partId)));
     }
@@ -63,7 +74,18 @@ public final class ModelAssemblyCache {
         }
         return removed;
     }
+    /** Removes all cached assemblies. */
     public synchronized void clear() { entries.clear(); vertices = 0; }
+    /** Returns a point-in-time snapshot of cache counters and occupancy. */
     public synchronized Stats stats() { return new Stats(hits, misses, builds, entries.size(), vertices); }
+    /**
+     * Cache counters and current occupancy.
+     *
+     * @param hits successful cache lookups
+     * @param misses lookups that required assembly
+     * @param builds completed assemblies
+     * @param entries retained cache entries
+     * @param vertices total vertices retained in the cache
+     */
     public record Stats(long hits, long misses, long builds, int entries, long vertices) {}
 }

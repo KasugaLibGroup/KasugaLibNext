@@ -51,15 +51,15 @@
 | --- | --- | --- |
 | `:modules:library` | 聚合与 Shadow 打包入口 | 产出完整 `lattice-library-*-all.jar` |
 | `:modules:core` | 注册 DSL（`Reg` / `Registry`）、生命周期、资源平台、VFS、RPC、存档等 | 依赖 `Builder` 代码生成与 `lattice.mixins.json` |
-| `:modules:data-driven` | JSON 数据驱动注册与 `/reload` 重载管线 | 见 [数据驱动注册专题](../reference/data-driven/README.md) |
+| `:modules:data-driven` | JSON 数据驱动注册与 `/reload` 重载管线 | 见 [数据驱动注册专题](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.registration.data_driven.TypeHandler) |
 | `:modules:modelling` | 客户端模型加载、动画 FSM、骨骼物理/IK、渲染调度、特效与多机位 | 含 Box3D JNI 桥接与 `LatticeMixinPlugin` |
 | `:modules:iris-compat` | 可选 Iris/Sodium 兼容适配层 | 通过 ASM 字节码探测门控 `lattice_iris.mixins.json` |
 | `:modules:create` | Create 铁路/动态结构/转向架与 Sable 适配 | 含 `lattice_create.mixins.json` |
 | `:modules:scripting` | 脚本包发现、沙箱与生命周期宿主（`PackageSystem`） | 不直接绑定 JS 引擎，引擎由伴生模组提供 |
 | `:modules:inject` | 基于 Micronaut `4.9.10` 的 DI、`@Configurable`、`@BeanOnlyIn` | 在 `-all.jar` 内重定位至 `cn.kycraft.lattice.vendors.inject` |
 | `:modules:utils` | Gson 绑定、Glob/Path 匹配与注解基础工具 | Shadow 打入 `-all.jar` |
-| `:modules:formula` | 纯 JVM 表达式与命名空间求值引擎 | 见 [Formula 模块](../reference/formula/README.md) |
-| `:modules:shader` | 类型化 Shader DSL、IR 与 GLSL 生成器 | 见 [Java Shader DSL 参考](../reference/shader-dsl.md) |
+| `:modules:formula` | 纯 JVM 表达式与命名空间求值引擎 | 见 [Formula 模块](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.formula.compute.infrastructure.Formula) |
+| `:modules:shader` | 类型化 Shader DSL、IR 与 GLSL 生成器 | 见 [Java Shader DSL 参考](../guides/shader-dsl.md) |
 | `:modules:render-core` | 图形 API 无关的渲染核心、Caliko IK、glTF/PMX 模型定义 | `checkGraphicsApiIsolation` 强制零 MC/LWJGL 依赖 |
 | `:modules:render-opengl` | 基于 LWJGL `3.3.3` 的共享 OpenGL 实现 | — |
 | `:modules:annotations` | 运行期注解占位模块（`FMLModType=GAMELIBRARY`） | 当前无 Java 源码 |
@@ -174,4 +174,4 @@ dependencies {
 
 - 搭建第一个可运行的模组：阅读 [最小示例工程](minimal-example.md)
 - 构建产出 JAR 或部署到客户端 / 服务端 / 整合包：阅读 [安装与部署](installation.md)
-- 查看各系统生命周期与侧别边界：阅读 [生命周期与初始化顺序](../reference/lifecycle.md) 与 [侧边模型](../reference/sidedness.md)
+- 查看各系统生命周期与侧别边界：阅读 [生命周期与初始化顺序](../explanation/lifecycle.md) 与 [侧边模型](../explanation/sidedness.md)

@@ -31,29 +31,45 @@ public final class ShaderParameterSchema {
         return EMPTY;
     }
 
+    /**
+     * Builds an ordered schema, ignoring repeated identical declarations.
+     *
+     * @param parameters parameter declarations collected from shader stages
+     * @return an immutable schema, or the shared empty schema
+     * @throws IllegalArgumentException if one name has conflicting declarations
+     */
     public static ShaderParameterSchema of(Collection<ShaderParameter> parameters) {
         Objects.requireNonNull(parameters, "parameters");
         return parameters.isEmpty() ? EMPTY : new ShaderParameterSchema(parameters);
     }
 
+    /** Returns parameters in their first declaration order across stages. */
     public List<ShaderParameter> parameters() {
         return parameters;
     }
 
+    /** Returns a parameter by GLSL uniform name when the program exposes it. */
     public Optional<ShaderParameter> find(String name) {
         return Optional.ofNullable(byName.get(Objects.requireNonNull(name, "name")));
     }
 
+    /**
+     * Returns the parameter with the given GLSL uniform name.
+     *
+     * @throws IllegalArgumentException if the shader does not expose the name
+     */
     public ShaderParameter require(String name) {
         ShaderParameter parameter = byName.get(Objects.requireNonNull(name, "name"));
         if (parameter == null) throw new IllegalArgumentException("Shader does not expose parameter: " + name);
         return parameter;
     }
 
+    /** Returns whether the program exposes no runtime parameters. */
     public boolean isEmpty() {
         return parameters.isEmpty();
     }
 
+    /** Returns the number of exposed parameters. */
     public int size() {
         return parameters.size();
     }

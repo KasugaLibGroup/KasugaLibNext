@@ -16,6 +16,7 @@ import net.neoforged.neoforge.network.IContainerFactory;
 
 import java.util.function.Supplier;
 
+/** Registers a container menu and its optional client screen binding. */
 @CodeTemplate(generator = "Reg")
 public class MenuReg<T extends AbstractContainerMenu, U extends Screen & MenuAccess<T>> extends MinecraftDeferRegistryReg<MenuReg<T, U>, MenuType<?>, MenuType<T>> {
 
@@ -23,6 +24,13 @@ public class MenuReg<T extends AbstractContainerMenu, U extends Screen & MenuAcc
 
     private final Supplier<MenuRendererBuilder<T, U>> screenSupplier;
 
+    /**
+     * Creates a menu registration.
+     *
+     * @param name registry path for the menu type
+     * @param supplier factory for menu instances
+     * @param screenSupplier client screen builder, or {@code null} when no custom screen is registered
+     */
     public MenuReg(String name, IContainerFactory<T> supplier, Supplier<MenuRendererBuilder<T, U>> screenSupplier) {
         super(name, Registries.MENU);
         this.supplier = supplier;

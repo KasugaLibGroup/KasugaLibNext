@@ -29,6 +29,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+/** Provides package resource reads and registration of virtual resources. */
 public final class ScriptResources implements ReusableScriptHandle {
     private static final int MAX_READ = 1_048_576;
     private static final int WORKSPACE_SIZE = 8 * MAX_READ;

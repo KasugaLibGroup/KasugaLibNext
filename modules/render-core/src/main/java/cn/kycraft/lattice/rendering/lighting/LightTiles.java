@@ -9,6 +9,7 @@ import org.joml.Matrix4fc;
  * Zero extra bytes selects direct iteration for small, dense or oversized lists.
  */
 public final class LightTiles {
+    /** Width and height of one screen-space light tile in pixels. */
     public static final int TILE_SIZE = 64;
     private static final int MIN_LIGHTS = 8;
     private int[] bounds = new int[0];
@@ -18,7 +19,24 @@ public final class LightTiles {
     private int tiles;
     private int indices;
 
-    /** Read camera-relative light records before the tile suffix is appended. */
+    /** Creates a reusable screen-bin calculator. */
+    public LightTiles() {}
+
+    /**
+     * Calculates conservative screen-space bins for the packed light records.
+     *
+     * <p>Call this before {@link #append(ByteBuffer, int)}. A return value of zero means
+     * the renderer should use direct light iteration and must not append a tile suffix.</p>
+     *
+     * @param data buffer whose first packed light record starts at index zero
+     * @param lights number of consecutive records in {@code data}
+     * @param clip camera-relative clip transform
+     * @param width framebuffer width in pixels
+     * @param height framebuffer height in pixels
+     * @param maxTexels maximum number of texture-buffer texels available for records and bins
+     * @return bytes required for the tile suffix, or zero when direct iteration is preferred
+     * @throws ArithmeticException if the framebuffer tile count overflows an integer
+     */
     public int prepare(ByteBuffer data, int lights, Matrix4fc clip, int width, int height, int maxTexels) {
         if (lights < MIN_LIGHTS && !hasVolume(data, lights)) return 0;
         columns = Math.ceilDiv(width, TILE_SIZE);
@@ -57,7 +75,15 @@ public final class LightTiles {
         return false;
     }
 
-    /** One RGBA32F header per tile followed by four light indices per texel. */
+    /**
+     * Appends the tile headers and packed light indices after the light records.
+     *
+     * <p>Call only after {@link #prepare(ByteBuffer, int, Matrix4fc, int, int, int)} returns
+     * a positive byte count. The buffer position must point to the beginning of the tile suffix.</p>
+     *
+     * @param data buffer containing the records and writable tile suffix
+     * @param lights number of records used by the preceding {@code prepare} call
+     */
     public void append(ByteBuffer data, int lights) {
         int start = 0;
         for (int i = 0; i < tiles; i++) {

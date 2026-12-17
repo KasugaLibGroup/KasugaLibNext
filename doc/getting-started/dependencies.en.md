@@ -51,15 +51,15 @@ In the current repository (`modules/library/build.gradle` and sibling `publishin
 | --- | --- | --- |
 | `:modules:library` | Aggregate distribution & Shadow packaging | Produces `lattice-library-*-all.jar` |
 | `:modules:core` | Registration DSL (`Reg` / `Registry`), lifecycle, resource platform, VFS, RPC, saved data | Uses `@RegGenerator` codegen and `lattice.mixins.json` |
-| `:modules:data-driven` | JSON data-driven registration and `/reload` pipeline | See [Data-driven registration](../reference/data-driven/README.md) |
+| `:modules:data-driven` | JSON data-driven registration and `/reload` pipeline | See [Data-driven registration](https://lib.kycraft.cn/en/docs/reference/README?type=cn.kycraft.lattice.registration.data_driven.TypeHandler) |
 | `:modules:modelling` | Client model loaders, animation FSM, skeleton physics/IK, render scheduling, effects, multi-camera | Includes Box3D JNI bridge and `LatticeMixinPlugin` |
 | `:modules:iris-compat` | Optional Iris/Sodium compatibility adapter | Gated by ASM ABI checks in `IrisCameraMixinPlugin` (`lattice_iris.mixins.json`) |
 | `:modules:create` | Create railway/contraption/bogey & Sable integration | Ships `lattice_create.mixins.json` |
 | `:modules:scripting` | Script package discovery, sandbox, and lifecycle host (`PackageSystem`) | Engine-agnostic; JS engine lives in companion mod |
 | `:modules:inject` | Micronaut `4.9.10` DI bootstrap, `@Configurable`, `@BeanOnlyIn` | Relocated to `cn.kycraft.lattice.vendors.inject` inside `-all.jar` |
 | `:modules:utils` | Gson bindings, glob/path matchers, shared annotations | Shaded into `-all.jar` |
-| `:modules:formula` | Pure-JVM formula expression and namespace evaluator | See [Formula Module](../reference/formula/README.md) |
-| `:modules:shader` | Typed Shader DSL, IR, and GLSL code generator | See [Java Shader DSL Reference](../reference/shader-dsl.md) |
+| `:modules:formula` | Pure-JVM formula expression and namespace evaluator | See [Formula Module](https://lib.kycraft.cn/en/docs/reference/README?type=cn.kycraft.lattice.formula.compute.infrastructure.Formula) |
+| `:modules:shader` | Typed Shader DSL, IR, and GLSL code generator | See [Java Shader DSL Reference](../guides/shader-dsl.md) |
 | `:modules:render-core` | Graphics-API-isolated rendering core, Caliko IK, glTF/PMX definitions | `checkGraphicsApiIsolation` forbids MC/LWJGL imports |
 | `:modules:render-opengl` | Shared LWJGL `3.3.3` OpenGL backend | — |
 | `:modules:annotations` | Annotation library placeholder (`FMLModType=GAMELIBRARY`) | Currently contains no Java sources |
@@ -174,4 +174,4 @@ The full `Lattice` build (`:modules:library`, `:modules:create`, `:external:*`, 
 
 - Build a runnable minimal mod: [Minimal Example Project](minimal-example.md)
 - Build artifacts and deploy to clients, servers, or modpacks: [Installation and Deployment](installation.md)
-- Understand init ordering and client/server splits: [Lifecycle and Initialization Order](../reference/lifecycle.md) and [Sidedness Model](../reference/sidedness.md)
+- Understand init ordering and client/server splits: [Lifecycle and Initialization Order](../explanation/lifecycle.md) and [Sidedness Model](../explanation/sidedness.md)

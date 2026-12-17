@@ -417,52 +417,16 @@ This wraps context creation only; adhering to the host/root contract inside the 
 
 ## Host Provider
 
-`DataDrivenRegistrationProvider` is the per-mod takeover point:
-
-```java
-@FunctionalInterface
-public interface DataDrivenRegistrationProvider {
-    JsonRegistryGroup build(String hostModId);
-}
-```
+DataDrivenRegistrationProvider is the per-mod takeover point. See the [provider Javadoc](https://lib.kycraft.cn/en/docs/reference/README?type=cn.kycraft.lattice.registration.data_driven.DataDrivenRegistrationProvider) for the build callback contract and [DataDrivenRegistrationProviders Javadoc](https://lib.kycraft.cn/en/docs/reference/README?type=cn.kycraft.lattice.registration.data_driven.DataDrivenRegistrationProviders) for installation, lookup, and removal:
 
 Installation:
 
 ```java
-public final class ExamplePacks {
-    private static DataDrivenRegistrationProviders.Attachment attachment;
+private static DataDrivenRegistrationProviders.Attachment attachment;
 
-    public static void install(PipelineServices services) {
-        attachment = DataDrivenRegistrationProviders.install(
-                ExampleMod.MOD_ID,
-                hostModId -> buildRoot(hostModId, services)
-        );
-    }
-
-    private static JsonRegistryGroup buildRoot(
-            String hostModId,
-            PipelineServices services
-    ) {
-        List<ContentSource> sources = services.openFixedSources();
-        PreparedContent prepared;
-        try {
-            prepared = services.pipeline().prepare(
-                    sources,
-                    BuildOptions.STRICT,
-                    services.dependencies()
-            );
-        } finally {
-            services.closeSources(sources);
-        }
-
-        BuildResult result = services.pipeline().build(prepared);
-        services.report(result.diagnostics());
-        if (!result.successful()) {
-            return null;
-        }
-        services.commitRegisteredRoots(result, prepared);
-        return result.rootGroup();
-    }
+static void install(PipelineServices services) {
+    attachment = DataDrivenRegistrationProviders.install(
+            MOD_ID, hostModId -> buildRoot(hostModId, services));
 }
 ```
 
