@@ -98,7 +98,7 @@ public class SkeletonInstance implements AutoCloseable {
 
     /** BFS work queue; bones only — parent absolutes are read from {@link #absoluteTransforms}. */
     private final ArrayDeque<Bone> updateQueue = new ArrayDeque<>();
-    /** Scratch for parent∘bind composition; single-threaded per instance. */
+    /** Scratch for bind∘morph composition; single-threaded per instance. */
     private final Transform composeScratch = new Transform();
     /** Shared read-only identity for bones without an authored local transform. */
     private static final Transform IDENTITY_TRANSFORM = new Transform();
@@ -371,19 +371,26 @@ public class SkeletonInstance implements AutoCloseable {
         }
     }
 
+    private boolean isRegistered(Bone bone) {
+        if (bone == null) return false;
+        Map<String, Bone> registered = skeleton.getBoneMap();
+        // The public map may also contain a bone under a custom alias.
+        return registered.get(bone.getName()) == bone || registered.containsValue(bone);
+    }
+
+    private Transform localTransform(Bone bone) {
+        return transforms.computeIfAbsent(bone, ignored -> new Transform());
+    }
+
     /** Assign a local by value so changing one bone cannot mutate another bone's authored pose. */
     public boolean transform(String boneName, Transform transform) {
         return transform(skeleton.getBoneMap().get(boneName), transform);
     }
 
-    private boolean ownsNamedBone(Bone bone) {
-        return bone != null && skeleton.getBoneMap().get(bone.getName()) == bone;
-    }
-
     public boolean transform(Bone bone, Transform transform) {
-        if (!ownsNamedBone(bone)) return false;
+        if (!isRegistered(bone)) return false;
         if (transform == null) transforms.remove(bone);
-        else transforms.computeIfAbsent(bone, ignored -> new Transform()).set(transform);
+        else localTransform(bone).set(transform);
         markDirty(bone);
         return true;
     }
@@ -391,16 +398,14 @@ public class SkeletonInstance implements AutoCloseable {
     public boolean mulTransform(String boneName, Transform transform) {
         Bone bone = skeleton.getBoneMap().get(boneName);
         if (bone == null) return false;
-        Transform current = transforms.computeIfAbsent(bone, ignored -> new Transform());
-        current.mul(transform);
+        localTransform(bone).mul(transform);
         markDirty(bone);
         return true;
     }
 
     public boolean mulTransform(Bone bone, Transform transform) {
-        if (!ownsNamedBone(bone)) return false;
-        Transform current = transforms.computeIfAbsent(bone, ignored -> new Transform());
-        current.mul(transform);
+        if (!isRegistered(bone)) return false;
+        localTransform(bone).mul(transform);
         markDirty(bone);
         return true;
     }
@@ -408,16 +413,14 @@ public class SkeletonInstance implements AutoCloseable {
     public boolean offset(String boneName, Vector3f offset) {
         Bone bone = skeleton.getBoneMap().get(boneName);
         if (bone == null) return false;
-        Transform current = transforms.computeIfAbsent(bone, ignored -> new Transform());
-        current.translate(offset);
+        localTransform(bone).translate(offset);
         markDirty(bone);
         return true;
     }
 
     public boolean offset(Bone bone, Vector3f offset) {
-        if (!ownsNamedBone(bone)) return false;
-        Transform current = transforms.computeIfAbsent(bone, ignored -> new Transform());
-        current.translate(offset);
+        if (!isRegistered(bone)) return false;
+        localTransform(bone).translate(offset);
         markDirty(bone);
         return true;
     }
@@ -425,16 +428,14 @@ public class SkeletonInstance implements AutoCloseable {
     public boolean rotate(String boneName, Quaternionf rotation) {
         Bone bone = skeleton.getBoneMap().get(boneName);
         if (bone == null) return false;
-        Transform current = transforms.computeIfAbsent(bone, ignored -> new Transform());
-        current.mul(rotation);
+        localTransform(bone).mul(rotation);
         markDirty(bone);
         return true;
     }
 
     public boolean rotate(Bone bone, Quaternionf rotation) {
-        if (!ownsNamedBone(bone)) return false;
-        Transform current = transforms.computeIfAbsent(bone, ignored -> new Transform());
-        current.mul(rotation);
+        if (!isRegistered(bone)) return false;
+        localTransform(bone).mul(rotation);
         markDirty(bone);
         return true;
     }
@@ -442,16 +443,14 @@ public class SkeletonInstance implements AutoCloseable {
     public boolean scale(String boneName, Vector3f scale) {
         Bone bone = skeleton.getBoneMap().get(boneName);
         if (bone == null) return false;
-        Transform current = transforms.computeIfAbsent(bone, ignored -> new Transform());
-        current.scale(scale.x(), scale.y(), scale.z());
+        localTransform(bone).scale(scale.x(), scale.y(), scale.z());
         markDirty(bone);
         return true;
     }
 
     public boolean scale(Bone bone, Vector3f scale) {
-        if (!ownsNamedBone(bone)) return false;
-        Transform current = transforms.computeIfAbsent(bone, ignored -> new Transform());
-        current.scale(scale.x(), scale.y(), scale.z());
+        if (!isRegistered(bone)) return false;
+        localTransform(bone).scale(scale.x(), scale.y(), scale.z());
         markDirty(bone);
         return true;
     }
@@ -465,7 +464,7 @@ public class SkeletonInstance implements AutoCloseable {
     }
 
     public boolean reset(Bone bone) {
-        if (!ownsNamedBone(bone)) return false;
+        if (!isRegistered(bone)) return false;
         transforms.remove(bone);
         markDirty(bone);
         return true;
@@ -1012,17 +1011,17 @@ public class SkeletonInstance implements AutoCloseable {
             if (parentTransform == null || children == null) continue;
             for (Bone child : children) {
                 if (child == null) continue;
-                Transform childAbsolute = reusableAbsolute(child);
-                // absolute = parent ∘ bind ∘ morph ∘ evaluated-local, all in
-                // preallocated storage: zero steady-state allocation per bone.
-                composeScratch.set(parentTransform);
-                childAbsolute.set(child.getTransform());
-                getMorphTransform(child, childAbsolute);
-                composeScratch.mul(childAbsolute);
-                childAbsolute.set(composeScratch).mul(evaluatedLocalTransform(child));
+                evaluateChild(child, parentTransform);
                 updateQueue.add(child);
             }
         }
+    }
+
+    private void evaluateChild(Bone child, Transform parent) {
+        composeScratch.set(child.getTransform());
+        getMorphTransform(child, composeScratch);
+        Transform absolute = reusableAbsolute(child);
+        absolute.setProduct(parent, composeScratch).mul(evaluatedLocalTransform(child));
     }
 
     /** Returns the map-stored absolute instance for a bone, allocating on first use only. */
@@ -1231,12 +1230,7 @@ public class SkeletonInstance implements AutoCloseable {
         }
 
         updateQueue.clear();
-        Transform rootAbsolute = reusableAbsolute(root);
-        composeScratch.set(parentAbsolute);
-        rootAbsolute.set(root.getTransform());
-        getMorphTransform(root, rootAbsolute);
-        composeScratch.mul(rootAbsolute);
-        rootAbsolute.set(composeScratch).mul(evaluatedLocalTransform(root));
+        evaluateChild(root, parentAbsolute);
         updateQueue.add(root);
         recursiveUpdate();
     }

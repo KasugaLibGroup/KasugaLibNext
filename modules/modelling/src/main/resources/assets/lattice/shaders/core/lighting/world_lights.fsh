@@ -198,7 +198,8 @@ void main() {
         int base = lightIndex * 5;
         vec4 center = texelFetch(LightSampler, base);
         vec4 radiance = texelFetch(LightSampler, base + 1);
-        vec4 settings = texelFetch(LightSampler, base + 4);
+        // A tiled point-only list also needs just the center and radiance texels.
+        vec4 settings = PointLightsOnly != 0 ? vec4(0.0) : texelFetch(LightSampler, base + 4);
         if (radiance.a <= 0.0) continue;
         int type = int(settings.x + 0.5);
         if (surface) {

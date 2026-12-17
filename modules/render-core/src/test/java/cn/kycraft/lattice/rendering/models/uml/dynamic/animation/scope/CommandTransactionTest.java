@@ -182,6 +182,45 @@ class CommandTransactionTest {
         assertEquals(1, applier.discards);
     }
 
+    @Test
+    void emptyStageStillRunsCallbacksAndPublishesItsOriginalHistoryOnlyOnSuccess() {
+        for (boolean fail : new boolean[]{false, true}) {
+            CommandTransaction transaction = new CommandTransaction();
+            CommandEnvelope inner = envelope("inner", CommandPriority.CONTROLLER, 0,
+                    new PlaybackCommand.Stop(INSTANCE));
+            PlaybackCommandApplier accept = command -> CommandApplyResult.accepted();
+            List<String> calls = new ArrayList<>();
+            PlaybackCommandApplier outer = new PlaybackCommandApplier() {
+                @Override public CommandApplyResult apply(PlaybackCommand command) {
+                    throw new AssertionError("empty batch");
+                }
+
+                @Override public Stage begin() {
+                    calls.add("begin");
+                    assertEquals(1, transaction.commit(List.of(inner), accept).applied().size());
+                    return new Stage() {
+                        @Override public CommandApplyResult apply(PlaybackCommand command) {
+                            throw new AssertionError("empty batch");
+                        }
+
+                        @Override public void commit() {
+                            calls.add("commit");
+                            if (fail) throw new IllegalStateException("failed outer commit");
+                        }
+
+                        @Override public void discard() { calls.add("discard"); }
+                    };
+                }
+            };
+            CommandCommit result = transaction.commit(List.of(), outer);
+            assertEquals(fail, result.aborted());
+            assertEquals(fail ? List.of("begin", "commit", "discard") : List.of("begin", "commit"), calls);
+            assertEquals(fail ? 1 : 0, transaction.commit(List.of(inner), accept).idempotentReuses());
+            transaction.commit(List.of(), accept);
+            assertEquals(1, transaction.commit(List.of(inner), accept).idempotentReuses());
+        }
+    }
+
     private static CommandEnvelope envelope(
             String requestId,
             CommandPriority priority,

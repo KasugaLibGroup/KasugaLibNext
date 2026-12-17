@@ -192,6 +192,10 @@ public final class Blender {
         pose.ikEnabled().forEach((chain, enabled) ->
                 ikEnabled.computeIfAbsent(chain, ignored -> new SwitchAccum()).apply(mode, enabled));
         if (weight <= 0f) return;
+        applyBoneVisibility(mode, pose, mask);
+    }
+
+    void applyBoneVisibility(BlendMode mode, Pose pose, BoneMask mask) {
         pose.boneVisibility().forEach((name, visible) -> {
             if (mask == null || mask.matches(name)) {
                 boneVisibility.computeIfAbsent(name, ignored -> new SwitchAccum()).apply(mode, visible);

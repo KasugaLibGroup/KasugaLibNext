@@ -33,6 +33,26 @@ class ModelLightingTest {
     }
 
     @Test
+    void standardShadeValueIsReusableButLevelIsReadAgainOnEveryDraw() {
+        float[] down = {.5f};
+        BlockAndTintGetter level = (BlockAndTintGetter) Proxy.newProxyInstance(
+                getClass().getClassLoader(), new Class<?>[]{BlockAndTintGetter.class}, (proxy, method, args) ->
+                        switch ((Direction) args[0]) {
+                            case DOWN -> down[0];
+                            case UP -> 1f;
+                            case NORTH, SOUTH -> .8f;
+                            case EAST, WEST -> .6f;
+                        });
+        ModelLighting first = ModelLighting.world(ModelLightingMode.BLOCK, level);
+        assertSame(first, ModelLighting.world(ModelLightingMode.BLOCK, level));
+        assertNotSame(first, ModelLighting.item(ModelLightingMode.BLOCK));
+        down[0] = .7f;
+        assertEquals(.7f, ModelLighting.world(ModelLightingMode.BLOCK, level).downShade());
+        down[0] = .5f;
+        assertSame(first, ModelLighting.world(ModelLightingMode.BLOCK, level));
+    }
+
+    @Test
     void itemLightBypassesWorldOriginSamplingEvenWithoutALoadedWorld() {
         MCBackendContext worldContext = new MCBackendContext(null, new PoseStack(), null, null,
                 null, null, new Matrix4f(), new Matrix4f(), 0, null, null);

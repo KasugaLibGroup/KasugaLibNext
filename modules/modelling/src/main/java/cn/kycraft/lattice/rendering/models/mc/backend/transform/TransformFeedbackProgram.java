@@ -1,9 +1,13 @@
 package cn.kycraft.lattice.rendering.models.mc.backend.transform;
 
+import cn.kycraft.lattice.rendering.models.mc.backend.RenderState;
+import cn.kycraft.lattice.rendering.models.uml.backend.SkinningWork;
+import cn.kycraft.lattice.rendering.models.uml.backend.gpu.GlslProgram;
+import cn.kycraft.lattice.rendering.models.uml.backend.gpu.GpuUploadRing;
+import cn.kycraft.lattice.rendering.models.uml.backend.gpu.SkinningAttributes;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.VertexFormatElement;
-import cn.kycraft.lattice.rendering.models.mc.backend.RenderState;
 import lombok.Getter;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.ResourceLocation;
@@ -14,17 +18,17 @@ import java.io.Reader;
 import java.nio.ByteBuffer;
 import java.util.Map;
 import java.util.Optional;
-import java.util.function.Supplier;
 import java.util.function.LongSupplier;
-import cn.kycraft.lattice.rendering.models.uml.backend.SkinningWork;
-import cn.kycraft.lattice.rendering.models.uml.backend.gpu.GlslProgram;
-import cn.kycraft.lattice.rendering.models.uml.backend.gpu.SkinningAttributes;
-import cn.kycraft.lattice.rendering.models.uml.backend.gpu.GpuUploadRing;
+import java.util.function.Supplier;
 
 @Getter
 public class TransformFeedbackProgram implements AutoCloseable {
 
-    public static final int STRIDE = 12;
+    // Interleaved transform feedback packs vec3, vec3, vec4 without padding.
+    public static final int POSITION_OFFSET = 0;
+    public static final int NORMAL_OFFSET = POSITION_OFFSET + 3 * Float.BYTES;
+    public static final int TANGENT_OFFSET = NORMAL_OFFSET + 3 * Float.BYTES;
+    public static final int STRIDE = TANGENT_OFFSET + 4 * Float.BYTES;
 
     protected int programId = 0;
     protected boolean closed = false;
@@ -111,8 +115,12 @@ public class TransformFeedbackProgram implements AutoCloseable {
             throw new IllegalStateException("Failed to load Transform Feedback " +
                     "shader source from " + programLocation);
         }
+        return linkSkinning(shaderSource);
+    }
+
+    public static int linkSkinning(String shaderSource) {
         return GlslProgram.link(shaderSource, null, SkinningAttributes.LOCATIONS,
-                new String[]{"tf_Position"});
+                new String[]{"tf_Position", "tf_Normal", "tf_Tangent"});
     }
 
     protected String loadShaderSource() {

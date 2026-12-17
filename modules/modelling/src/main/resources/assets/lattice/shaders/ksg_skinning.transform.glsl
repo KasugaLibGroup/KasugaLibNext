@@ -21,6 +21,8 @@ uniform samplerBuffer ksg_BoneTransforms;
 #endif
 
 out vec3 tf_Position;
+out vec3 tf_Normal;
+out vec4 tf_Tangent;
 
 mat4 ksg_readBoneTransform(int boneIndex, int offset) {
     int base = (boneIndex + KSG_BONE_INDEX_OFFSET) * 9 + offset;
@@ -118,6 +120,16 @@ vec4 quat_slerp(vec4 q0, vec4 q1, float t) {
     return (sin((1.0 - t) * theta) * q0 + sin(t * theta) * q1) / sinTheta;
 }
 
+// Project after blending. A missing or collapsed tangent still needs a finite basis.
+vec3 ksg_orthogonalTangent(vec3 normal, vec3 tangent) {
+    vec3 projected = tangent - normal * dot(normal, tangent);
+    if (!(dot(projected, projected) > 1.0e-12 * dot(tangent, tangent))) {
+        vec3 axis = abs(normal.x) < 0.9 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
+        projected = axis - normal * dot(normal, axis);
+    }
+    return normalize(projected);
+}
+
 // Fix (Bug-GPU-1, equivalent to pmx_bugs.md CPU Bug #8):
 // BDEF normal must use the normal matrix of the composite skinning deformation
 // M = T_anim * T_bind^(-1), not just N(T_anim).
@@ -144,13 +156,13 @@ void ksg_applyBdefSkinning(inout vec3 position, inout vec3 normal, inout vec4 ta
         mat3 composite3x3 = mat3(absTransform) * mat3(invTransform);
         mat3 compositeNormal = transpose(inverse(composite3x3));
         skinnedNormal += (compositeNormal * normal) * weight;
-        skinnedTangent += (compositeNormal * tangent.xyz) * weight;
+        skinnedTangent += (composite3x3 * tangent.xyz) * weight;
         totalWeight += weight;
     }
     if (totalWeight > 0.0) {
         position = skinnedPosition.xyz / totalWeight;
-        normal = normalize(skinnedNormal);
-        tangent = vec4(normalize(skinnedTangent), tangent.w);
+        normal = dot(skinnedNormal, skinnedNormal) > 0.0 ? normalize(skinnedNormal) : vec3(0.0, 1.0, 0.0);
+        tangent.xyz = ksg_orthogonalTangent(normal, skinnedTangent);
     }
 }
 
@@ -250,5 +262,7 @@ void main() {
     vec4 skinnedTangent = Tangent;
     ksg_applyGpuSkinning(skinnedPosition, skinnedNormal, skinnedTangent);
     tf_Position = skinnedPosition;
+    tf_Normal = skinnedNormal;
+    tf_Tangent = skinnedTangent;
     gl_Position = vec4(0.0);
 }

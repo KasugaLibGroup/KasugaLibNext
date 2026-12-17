@@ -30,8 +30,9 @@ import java.util.function.Consumer;
  * machine.tick();
  * }</pre>
  *
- * <p>Layers run in parallel (orthogonality); each tick composes their poses (BASE/ADDITIVE/OVERRIDE)
- * into a {@link Blender} and flushes via the {@link PoseSink} (null on a logic-only server).
+ * <p>Layers advance their logic and clip clocks every tick. With a direct {@link PoseSink},
+ * the machine also composes and flushes the pose. A logic-only server can skip sampling, and
+ * {@link FsmPoseEvaluator} can sample once with the committed formula variables.
  *
  * <p>The typed value store ({@link #vars()} / {@link #mutableVars()}) holds {@link StateVar}-keyed values
  * (the FSM analog of Minecraft's {@code DataComponentMap}); signals are ordinary typed vars, and triggers are
@@ -149,6 +150,7 @@ public final class StateMachine<Owner> {
 
     public void tick(float dt) {
         blender.reset();
+        boolean compose = sink != null;
         boolean changed = false;
         for (Layer<Owner> layer : layers) {
             if (logicEnabled) {
@@ -158,11 +160,15 @@ public final class StateMachine<Owner> {
             } else {
                 layer.advancePuppet(dt);
             }
-            blender.applyLayer(layer.mode(), layer.activePose(), layer.weight(), layer.boneMask());
+            if (compose) blend(layer);
         }
         // Always flush when a sink is attached: even an empty blender must reach the sink so it can
         // neutralize channels posed last frame but absent this frame (ModelInstancePoseSink residue fix).
         if (sink != null) {
+            // A callback can attach the first sink mid-tick. Include the earlier layers too.
+            if (!compose) {
+                for (Layer<Owner> layer : layers) blend(layer);
+            }
             sink.apply(blender);
         }
         if (logicEnabled) {
@@ -172,6 +178,10 @@ public final class StateMachine<Owner> {
             }
         }
         tickCount++;
+    }
+
+    private void blend(Layer<Owner> layer) {
+        blender.applyLayer(layer.mode(), layer.activePose(), layer.weight(), layer.boneMask());
     }
 
     //endregion

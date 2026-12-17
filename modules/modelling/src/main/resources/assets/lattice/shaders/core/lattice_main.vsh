@@ -95,10 +95,7 @@ void main() {
         viewNormal = vec3(0.0, 1.0, 0.0);
     }
 
-    vec3 T = normalize(normalMatrix * skinnedTangent.xyz);
-    if (!(length(T) > 1e-6)) {
-        T = vec3(1.0, 0.0, 0.0);
-    }
+    vec3 T = ksg_orthogonalTangent(viewNormal, mat3(ModelViewMat) * (mat3(ksg_ModelPoseMat) * skinnedTangent.xyz));
     vec3 B = cross(viewNormal, T) * skinnedTangent.w;
     TBN = mat3(T, B, viewNormal);
 

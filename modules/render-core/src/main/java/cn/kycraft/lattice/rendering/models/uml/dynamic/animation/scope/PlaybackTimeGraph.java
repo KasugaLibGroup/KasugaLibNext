@@ -34,6 +34,7 @@ public final class PlaybackTimeGraph {
         requireFinite(previousRootLocalTime, "previousRootLocalTime");
         requireFinite(currentRootLocalTime, "currentRootLocalTime");
 
+        if (snapshot.instances().isEmpty()) return List.of();
         Resolver resolver = new Resolver(snapshot);
         List<PlaybackTimeResolution> resolved = new ArrayList<>(snapshot.instances().size());
         for (PlaybackInstanceState instance : snapshot.instances()) {

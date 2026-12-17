@@ -7,6 +7,7 @@ import com.mojang.blaze3d.vertex.VertexFormat;
 import cn.kycraft.lattice.rendering.models.mc.backend.data_type.LatticeGlobalBatchShaderInstance;
 import cn.kycraft.lattice.rendering.models.mc.backend.transform.BoneTransformTBO;
 import cn.kycraft.lattice.rendering.models.mc.backend.vbuffer.FencedVertexBuffer;
+import cn.kycraft.lattice.rendering.models.uml.backend.BonePalettePacker;
 import cn.kycraft.lattice.rendering.models.uml.backend.DepthBias;
 import cn.kycraft.lattice.rendering.models.uml.backend.FrameResourceCache;
 import cn.kycraft.lattice.rendering.models.uml.backend.gpu.PolygonOffsetScope;
@@ -35,18 +36,19 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.IntUnaryOperator;
+import java.util.function.ToIntFunction;
 
 final class GlobalModelBatcher implements AutoCloseable {
 
     static final int MAX_OBJECTS_PER_BATCH = Short.MAX_VALUE;
     private static final int OBJECT_TEXELS = 9;
     private static final int FLOATS_PER_OBJECT = OBJECT_TEXELS * 4;
-    private static final int FLOATS_PER_BONE = 36;
     private static final int MAX_MERGE_GAP = 64;
     // Small runs inside a mixed batch would save little vertex data at the cost of extra draws.
     private static final int MIN_MIXED_BATCH_BYTES_SAVED = 16 * 1024;
 
     private final Map<BatchKey, List<BatchItem>> submissions = new LinkedHashMap<>();
+    private final SubmissionSnapshots snapshots = new SubmissionSnapshots();
     private final FrameResourceCache<CacheKey, BatchBuffer> buffers = new FrameResourceCache<>(BatchBuffer::close);
     private final Set<BackendInstance> preparedInstances = Collections.newSetFromMap(new IdentityHashMap<>());
 
@@ -67,7 +69,7 @@ final class GlobalModelBatcher implements AutoCloseable {
     void begin(Matrix4f modelViewMatrix, Matrix4f projectionMatrix) {
         RenderSystem.assertOnRenderThread();
         if (!buffers.isFrameOpen()) beginFrame();
-        submissions.clear();
+        clearSubmissions();
         this.modelViewMatrix = new Matrix4f(modelViewMatrix);
         this.projectionMatrix = new Matrix4f(projectionMatrix);
         if (textureBufferLimitTexels == 0) {
@@ -91,8 +93,8 @@ final class GlobalModelBatcher implements AutoCloseable {
                 instance.lighting());
         FlatModelData data = instance.getData(pass);
         submissions.computeIfAbsent(key, ignored -> new ArrayList<>())
-                .add(new BatchItem(instance, new Matrix4f(pose), new Matrix3f(normal),
-                        data.getLightmap(), data.getOverlay(), data.getBrightness()));
+                .add(snapshots.capture(instance, pose, normal, data.getLightmap(),
+                        data.getOverlay(), data.getBrightness()));
         return true;
     }
 
@@ -107,20 +109,23 @@ final class GlobalModelBatcher implements AutoCloseable {
     private static int requiredBoneTexels(BackendInstance instance) {
         BoneTransformTBO tbo = instance.getBoneTransformTBO();
         if (instance.usesCpuSkinning() || tbo == null) return 0;
-        return Math.multiplyExact(tbo.getBoneCount(), FLOATS_PER_BONE / 4);
+        return Math.multiplyExact(tbo.getBoneCount(), BonePalettePacker.FLOATS_PER_BONE / 4);
     }
 
     DrawStats flush() {
         DrawStats stats = new DrawStats();
         if (!collecting) return stats;
         collecting = false;
-        long profileStart = ModelProfiler.start();
+        long profileStart = 0;
+        snapshots.beginFlush();
         try {
+            profileStart = ModelProfiler.start();
             for (Map.Entry<BatchKey, List<BatchItem>> entry : submissions.entrySet()) {
                 drawBatch(entry.getValue(), entry.getKey(), stats);
             }
         } finally {
             submissions.clear();
+            snapshots.endFlush();
             if (profileStart != 0) {
                 ModelProfiler.record("Rendering.globalBatch", profileStart,
                         "objects=" + stats.objects + ", draws=" + stats.draws
@@ -242,8 +247,14 @@ final class GlobalModelBatcher implements AutoCloseable {
         try {
             buffers.close();
         } finally {
-            submissions.clear();
+            clearSubmissions();
+            snapshots.close();
         }
+    }
+
+    private void clearSubmissions() {
+        submissions.clear();
+        snapshots.reset();
     }
 
     static record BatchKey(ModelRenderPass pass, VertexFormat.Mode mode,
@@ -265,8 +276,75 @@ final class GlobalModelBatcher implements AutoCloseable {
 
     private record CacheKey(BatchKey key, int chunk, boolean instanced) {}
 
-    private record BatchItem(BackendInstance instance, Matrix4f pose, Matrix3f normal,
-                             int light, int overlay, float brightness) {}
+    /** Retain only bounded CPU storage between passes, never model instances or caller matrices. */
+    static final class SubmissionSnapshots {
+        static final int MAX_RETAINED = 2048;
+        private final List<BatchItem> retained = new ArrayList<>();
+        private int used;
+        private int flushDepth;
+        private boolean closed;
+
+        BatchItem capture(BackendInstance instance, Matrix4f pose, Matrix3f normal,
+                          int light, int overlay, float brightness) {
+            if (closed || flushDepth != 0 || used == MAX_RETAINED) {
+                // Overflow and views invoked from draw callbacks use one-shot snapshots.
+                // A nested view must not replace matrices used by the outer flush.
+                return new BatchItem().capture(instance, pose, normal, light, overlay, brightness);
+            }
+            if (used == retained.size()) retained.add(new BatchItem());
+            return retained.get(used++).capture(instance, pose, normal, light, overlay, brightness);
+        }
+
+        void beginFlush() { flushDepth++; }
+
+        void endFlush() {
+            flushDepth--;
+            reset();
+        }
+
+        void reset() {
+            if (flushDepth != 0) return;
+            for (int i = 0; i < used; i++) retained.get(i).instance = null;
+            used = 0;
+            if (closed) retained.clear();
+        }
+
+        void close() {
+            closed = true;
+            reset();
+        }
+    }
+
+    static final class BatchItem implements BatchBonePalette.Item {
+        private BackendInstance instance;
+        private final Matrix4f pose = new Matrix4f();
+        private final Matrix3f normal = new Matrix3f();
+        private int light;
+        private int overlay;
+        private float brightness;
+
+        private BatchItem capture(BackendInstance instance, Matrix4f pose, Matrix3f normal,
+                                  int light, int overlay, float brightness) {
+            this.instance = instance;
+            this.pose.set(pose);
+            this.normal.set(normal);
+            this.light = light;
+            this.overlay = overlay;
+            this.brightness = brightness;
+            return this;
+        }
+
+        BackendInstance instance() { return instance; }
+        Matrix4f pose() { return pose; }
+        Matrix3f normal() { return normal; }
+        int light() { return light; }
+        int overlay() { return overlay; }
+        float brightness() { return brightness; }
+
+        @Override public @Nullable BoneTransformTBO bones() {
+            return instance.usesCpuSkinning() ? null : instance.getBoneTransformTBO();
+        }
+    }
 
     static final class DrawStats {
         int objects;
@@ -277,12 +355,74 @@ final class GlobalModelBatcher implements AutoCloseable {
         long geometryVertices;
     }
 
+    /** The last complete instance texture for this chunk. No retained actor or matrix references. */
+    static final class InstanceTable implements AutoCloseable {
+        private final ToIntFunction<FloatBuffer> upload;
+        private final float[] row = new float[FLOATS_PER_OBJECT];
+        private final float[] normal = new float[9];
+        private FloatBuffer data;
+        private int texture;
+        private int uploadedFloats = -1;
+
+        InstanceTable(ToIntFunction<FloatBuffer> upload) {
+            this.upload = upload;
+        }
+
+        int update(List<BatchItem> items, BatchBonePalette bones) {
+            int length = Math.multiplyExact(items.size(), FLOATS_PER_OBJECT);
+            boolean changed = length != uploadedFloats;
+            // A failed pack or upload must never validate a partially overwritten table.
+            uploadedFloats = -1;
+            if (data == null || data.capacity() < length) {
+                FloatBuffer next = MemoryUtil.memAllocFloat(length);
+                if (data != null) MemoryUtil.memFree(data);
+                data = next;
+            }
+            data.clear().limit(length);
+            for (int i = 0; i < items.size(); i++) {
+                pack(items.get(i), bones.offset(i), bones.hasPalette(i));
+                int start = i * FLOATS_PER_OBJECT;
+                if (!changed && matches(start)) continue;
+                changed = true;
+                data.put(start, row);
+            }
+            if (changed) texture = upload.applyAsInt(data);
+            uploadedFloats = length;
+            return texture;
+        }
+
+        private boolean matches(int start) {
+            for (int j = 0; j < row.length; j++) {
+                if (Float.floatToRawIntBits(data.get(start + j)) != Float.floatToRawIntBits(row[j])) return false;
+            }
+            return true;
+        }
+
+        private void pack(BatchItem item, int offset, boolean hasPalette) {
+            item.pose().get(row);
+            item.normal().get(normal);
+            // Three padded columns. The four padding entries in row remain zero.
+            for (int i = 0; i < 3; i++) System.arraycopy(normal, i * 3, row, 16 + i * 4, 3);
+            row[28] = item.brightness();
+            row[29] = offset;
+            row[30] = hasPalette ? 1f : 0f;
+            row[32] = item.light() & 0xffff;
+            row[33] = item.light() >>> 16;
+            row[34] = item.overlay() & 0xffff;
+            row[35] = item.overlay() >>> 16;
+        }
+
+        @Override public void close() {
+            if (data != null) MemoryUtil.memFree(data);
+            data = null;
+            uploadedFloats = -1;
+        }
+    }
+
     private static final class BatchBuffer implements AutoCloseable {
 
         private final List<FlatModelData> layout = new ArrayList<>();
         private final List<Integer> vertexOffsets = new ArrayList<>();
-        private final List<Integer> boneOffsets = new ArrayList<>();
-        private final IdentityHashMap<BackendInstance, Long> boneVersions = new IdentityHashMap<>();
         private long[] contentVersions;
 
         private FencedVertexBuffer vertexBuffer;
@@ -293,12 +433,9 @@ final class GlobalModelBatcher implements AutoCloseable {
         private final TextureUploadRing instanceBuffers = new TextureUploadRing();
         private int instanceTextureId;
         private final TextureUploadRing boneBuffers = new TextureUploadRing();
+        private final BatchBonePalette bones = new BatchBonePalette(boneBuffers::upload);
         private int boneTextureId;
-        private FloatBuffer instanceUpload;
-        /** Reused render-thread staging storage; bone layouts usually stay stable across frames. */
-        private FloatBuffer boneUpload;
-        private final float[] matrix4 = new float[16];
-        private final float[] matrix3 = new float[9];
+        private final InstanceTable instances = new InstanceTable(instanceBuffers::upload);
         private final BitSet mergedDirty = new BitSet();
 
         FencedVertexBuffer uploadSharedGeometry(FlatModelData data, VertexFormat.Mode mode) {
@@ -328,8 +465,8 @@ final class GlobalModelBatcher implements AutoCloseable {
                 updateDirtyVertices(items);
             }
 
-            updateBones(items, rebuilt);
-            updateInstances(items);
+            boneTextureId = bones.update(items, rebuilt);
+            instanceTextureId = instances.update(items, bones);
             FencedVertexBuffer geometry = shared == null ? vertexBuffer : shared;
             drawBuffer(key, geometry, shared == null ? 0 : items.size(), modelViewMatrix, projectionMatrix);
         }
@@ -348,16 +485,7 @@ final class GlobalModelBatcher implements AutoCloseable {
 
         private void rebuildLayout(List<BatchItem> items) {
             layout.clear();
-            boneOffsets.clear();
-            boneVersions.clear();
-            int boneCount = 0;
-            for (BatchItem item : items) {
-                BackendInstance instance = item.instance();
-                layout.add(instance.getData(entryPass));
-                boneOffsets.add(boneCount);
-                BoneTransformTBO tbo = instance.getBoneTransformTBO();
-                if (!instance.usesCpuSkinning() && tbo != null) boneCount += tbo.getBoneCount();
-            }
+            for (BatchItem item : items) layout.add(item.instance().getData(entryPass));
         }
 
         private void rebuildVertices(List<BatchItem> items, VertexFormat.Mode mode) {
@@ -442,78 +570,6 @@ final class GlobalModelBatcher implements AutoCloseable {
             vertexBuffer.upload(mergedVertices.duplicate().clear(), dirty, false);
         }
 
-        private void updateBones(List<BatchItem> items, boolean force) {
-            int totalBones = 0;
-            boolean changed = force;
-            for (BatchItem item : items) {
-                BackendInstance instance = item.instance();
-                BoneTransformTBO tbo = instance.getBoneTransformTBO();
-                if (instance.usesCpuSkinning() || tbo == null) continue;
-                totalBones += tbo.getBoneCount();
-                Long previous = boneVersions.get(instance);
-                changed |= previous == null || previous != tbo.getSkeletonVersion();
-            }
-            if (!changed) return;
-
-            int requiredFloats = Math.max(1, totalBones * FLOATS_PER_BONE);
-            if (boneUpload == null || boneUpload.capacity() < requiredFloats) {
-                if (boneUpload != null) MemoryUtil.memFree(boneUpload);
-                boneUpload = MemoryUtil.memAllocFloat(requiredFloats);
-            }
-            FloatBuffer merged = boneUpload;
-            merged.clear();
-            for (int itemIndex = 0; itemIndex < items.size(); itemIndex++) {
-                BatchItem item = items.get(itemIndex);
-                BackendInstance instance = item.instance();
-                BoneTransformTBO tbo = instance.getBoneTransformTBO();
-                if (instance.usesCpuSkinning() || tbo == null || tbo.getUploadCache() == null) continue;
-                FloatBuffer source = tbo.getUploadCache().duplicate();
-                source.position(0);
-                source.limit(tbo.getBoneCount() * FLOATS_PER_BONE);
-                merged.put(source);
-            }
-            merged.flip();
-            boneTextureId = boneBuffers.upload(merged);
-            for (BatchItem item : items) {
-                BoneTransformTBO tbo = item.instance().getBoneTransformTBO();
-                if (!item.instance().usesCpuSkinning() && tbo != null)
-                    boneVersions.put(item.instance(), tbo.getSkeletonVersion());
-            }
-        }
-
-        private void updateInstances(List<BatchItem> items) {
-            int requiredFloats = items.size() * FLOATS_PER_OBJECT;
-            if (instanceUpload == null || instanceUpload.capacity() < requiredFloats) {
-                if (instanceUpload != null) MemoryUtil.memFree(instanceUpload);
-                instanceUpload = MemoryUtil.memAllocFloat(requiredFloats);
-            }
-            FloatBuffer data = instanceUpload;
-            data.clear();
-            for (int itemIndex = 0; itemIndex < items.size(); itemIndex++) {
-                BatchItem item = items.get(itemIndex);
-                BackendInstance instance = item.instance();
-                item.pose().get(matrix4);
-                item.normal().get(matrix3);
-                data.put(matrix4);
-                for (int column = 0; column < 3; column++) {
-                    int offset = column * 3;
-                    data.put(matrix3[offset]).put(matrix3[offset + 1]).put(matrix3[offset + 2]).put(0f);
-                }
-                BoneTransformTBO tbo = instance.getBoneTransformTBO();
-                boolean gpuSkinning = !instance.usesCpuSkinning() && tbo != null && tbo.isValid();
-                data.put(item.brightness())
-                        .put(boneOffsets.get(itemIndex))
-                        .put(gpuSkinning ? 1f : 0f)
-                        .put(0f);
-                int light = item.light();
-                int overlay = item.overlay();
-                data.put(light & 0xffff).put((light >>> 16) & 0xffff)
-                        .put(overlay & 0xffff).put((overlay >>> 16) & 0xffff);
-            }
-            data.flip();
-            instanceTextureId = instanceBuffers.upload(data);
-        }
-
         private void drawBuffer(BatchKey key, FencedVertexBuffer geometry, int instanceCount,
                                 Matrix4f modelViewMatrix, Matrix4f projectionMatrix) {
             if (geometry == null || vertexCount == 0) return;
@@ -565,14 +621,12 @@ final class GlobalModelBatcher implements AutoCloseable {
         public void close() {
             if (vertexBuffer != null) vertexBuffer.close();
             if (mergedVertices != null) MemoryUtil.memFree(mergedVertices);
-            if (instanceUpload != null) MemoryUtil.memFree(instanceUpload);
-            if (boneUpload != null) MemoryUtil.memFree(boneUpload);
+            instances.close();
+            bones.close();
             instanceBuffers.close();
             boneBuffers.close();
             vertexBuffer = null;
             mergedVertices = null;
-            instanceUpload = null;
-            boneUpload = null;
             instanceTextureId = boneTextureId = 0;
         }
     }

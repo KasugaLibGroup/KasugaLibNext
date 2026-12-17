@@ -5,6 +5,8 @@ import cn.kycraft.lattice.rendering.models.uml.dynamic.animation.output.PoseOutp
 import cn.kycraft.lattice.rendering.models.uml.dynamic.animation.output.PoseOutputInterpolator;
 import cn.kycraft.lattice.rendering.models.uml.dynamic.animation.scope.AnimationTarget;
 import cn.kycraft.lattice.rendering.models.uml.dynamic.animation.scope.AnimationTargetRef;
+import cn.kycraft.lattice.rendering.models.uml.dynamic.animation.scope.Continuity;
+import cn.kycraft.lattice.rendering.models.uml.dynamic.animation.scope.OutputState;
 import cn.kycraft.lattice.rendering.models.uml.dynamic.animation.scope.RenderFrameToken;
 import cn.kycraft.lattice.rendering.models.uml.dynamic.animation.scope.RenderSampleContext;
 import cn.kycraft.lattice.rendering.models.uml.dynamic.animation.scope.TargetPublication;
@@ -82,6 +84,12 @@ public final class ModelPoseTarget implements AnimationTarget<PoseOutput> {
         lastSampleToken = context.frameToken();
         ModelInstancePoseSink currentSink = sink;
         if (currentSink == null) {
+            return;
+        }
+        if (publication.outputState() instanceof OutputState.Active<PoseOutput> active
+                && active.continuity() == Continuity.INTERPOLATE && active.previousOutput() != null
+                && currentSink.tryApplyBoneBlend(active.previousOutput().pose(),
+                        active.currentOutput().pose(), (float) context.interpolationAlpha())) {
             return;
         }
         Pose pose = interpolator.interpolate(

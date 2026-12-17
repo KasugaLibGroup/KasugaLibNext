@@ -1,5 +1,6 @@
 package cn.kycraft.lattice.rendering.models.mc.backend;
 
+import cn.kycraft.lattice.rendering.models.mc.backend.transform.TransformFeedbackProgram;
 import cn.kycraft.lattice.rendering.models.uml.backend.BonePalettePacker;
 import cn.kycraft.lattice.rendering.models.uml.backend.gpu.*;
 import cn.kycraft.lattice.rendering.models.uml.dynamic.ModelInstance;
@@ -50,9 +51,9 @@ final class AssemblySkinningRegression {
             int count = combined.getVertices().length;
             ByteBuffer packed = MemoryUtil.memCalloc(count * 104).order(ByteOrder.nativeOrder());
             FloatBuffer palette = MemoryUtil.memAllocFloat(combined.getBones().length * 36);
-            FloatBuffer result = MemoryUtil.memAllocFloat(count * 3);
-            int program = GlslProgram.link(resource("/assets/lattice/shaders/ksg_skinning.transform.glsl"),
-                    null, SkinningAttributes.LOCATIONS, new String[]{"tf_Position"});
+            int floatsPerVertex = TransformFeedbackProgram.STRIDE / Float.BYTES;
+            FloatBuffer result = MemoryUtil.memAllocFloat(count * floatsPerVertex);
+            int program = TransformFeedbackProgram.linkSkinning(resource("/assets/lattice/shaders/ksg_skinning.transform.glsl"));
             int output = GL15.glGenBuffers();
             try {
                 for (int i = 0; i < count; i++) {
@@ -85,7 +86,7 @@ final class AssemblySkinningRegression {
                 GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, vertexRing.upload(packed));
                 SkinningAttributes.configure(104, 0, 12, 16, 32, 36, 52, 68, 80, 92);
                 GL15.glBindBuffer(GL30.GL_TRANSFORM_FEEDBACK_BUFFER, output);
-                GL15.glBufferData(GL30.GL_TRANSFORM_FEEDBACK_BUFFER, (long) count * 12, GL15.GL_DYNAMIC_READ);
+                GL15.glBufferData(GL30.GL_TRANSFORM_FEEDBACK_BUFFER, (long) count * TransformFeedbackProgram.STRIDE, GL15.GL_DYNAMIC_READ);
                 GL30.glBindBufferBase(GL30.GL_TRANSFORM_FEEDBACK_BUFFER, 0, output);
                 GL20.glUseProgram(program); integer(program, "ksg_BoneTransforms", 0);
                 GL11.glEnable(GL30.GL_RASTERIZER_DISCARD);
@@ -104,9 +105,9 @@ final class AssemblySkinningRegression {
                                 combined.getSkeleton().getBindingInverse(bone)));
                     }
                     Vector3f cpu = vertex.getBinding().getFunc().apply(vertex, (List) contexts).getPosition();
-                    expect(result.get(i * 3), cpu.x, 1e-5, "assembled garment GPU x " + i);
-                    expect(result.get(i * 3 + 1), cpu.y, 1e-5, "assembled garment GPU y " + i);
-                    expect(result.get(i * 3 + 2), cpu.z, 1e-5, "assembled garment GPU z " + i);
+                    expect(result.get(i * floatsPerVertex), cpu.x, 1e-5, "assembled garment GPU x " + i);
+                    expect(result.get(i * floatsPerVertex + 1), cpu.y, 1e-5, "assembled garment GPU y " + i);
+                    expect(result.get(i * floatsPerVertex + 2), cpu.z, 1e-5, "assembled garment GPU z " + i);
                 }
                 noError("assembled garment transform feedback");
                 if (real) System.out.println("REAL_OVERLAY_SKINNING_PASS vertices=" + count + " bones=" + combined.getBones().length);

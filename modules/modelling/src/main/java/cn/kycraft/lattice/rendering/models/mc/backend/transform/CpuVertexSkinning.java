@@ -263,20 +263,40 @@ public final class CpuVertexSkinning {
             position.add(scratchPosition.mul(weight));
 
             scratchNormal.set(normalX, normalY, normalZ);
+            bindInverse.normal().transform(scratchNormal);
             absTransform.normal().transform(scratchNormal);
             normal.add(scratchNormal.mul(weight));
 
             if (tangent != null) {
                 scratchTangent.set(tangentX, tangentY, tangentZ);
-                absTransform.normal().transform(scratchTangent);
+                bindInverse.applyDirection(scratchTangent);
+                absTransform.applyDirection(scratchTangent);
                 tangent.x += scratchTangent.x() * weight;
                 tangent.y += scratchTangent.y() * weight;
                 tangent.z += scratchTangent.z() * weight;
             }
         }
         if (tangent != null) {
-            tangent.w = tangentW;
+            finishBdefTangent(normal, tangent, tangentW, scratchTangent);
         }
+    }
+
+    /** Orthogonalize once after all bone contributions, before packing the normal as bytes. */
+    public static void finishBdefTangent(Vector3f normal, Vector4f tangent, float handedness, Vector3f scratch) {
+        float normalLengthSq = normal.lengthSquared();
+        if (!(normalLengthSq > 0f) || !Float.isFinite(normalLengthSq)) {
+            normal.set(0, 1, 0);
+            normalLengthSq = 1f;
+        }
+        scratch.set(tangent.x, tangent.y, tangent.z);
+        float lengthSq = scratch.lengthSquared();
+        scratch.fma(-scratch.dot(normal) / normalLengthSq, normal);
+        if (!(scratch.lengthSquared() > 1e-12f * lengthSq)) {
+            if (normal.x * normal.x < .81f * normalLengthSq) scratch.set(1, 0, 0);
+            else scratch.set(0, 1, 0);
+            scratch.fma(-scratch.dot(normal) / normalLengthSq, normal);
+        }
+        tangent.set(scratch.normalize(), handedness);
     }
 
     private void putSkinnedVertex(int vertexOffset, int posOffset, int normalOffset, int tangentOffset,

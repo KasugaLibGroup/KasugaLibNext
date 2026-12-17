@@ -1,6 +1,12 @@
 package cn.kycraft.lattice.rendering.models.mc.backend;
 
+import cn.kycraft.lattice.rendering.models.mc.backend.data_type.MCRenderableContext;
 import cn.kycraft.lattice.rendering.models.mc.backend.transform.BoneTransformTBO;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.DeltaTracker;
+import java.util.concurrent.ForkJoinPool;
+import cn.kycraft.lattice.rendering.models.mc.backend.transform.CpuVertexSkinning;
+import com.mojang.blaze3d.vertex.VertexFormatElement;
 import cn.kycraft.lattice.rendering.models.uml.dynamic.ModelInstance;
 import cn.kycraft.lattice.rendering.models.uml.dynamic.morph.types.*;
 import cn.kycraft.lattice.rendering.models.uml.math.Transform;
@@ -12,8 +18,10 @@ import cn.kycraft.lattice.rendering.models.uml.structure.skeleton.*;
 import cn.kycraft.lattice.rendering.models.uml.util.MeshMode;
 import org.joml.*;
 import org.junit.jupiter.api.Test;
+import java.nio.ByteBuffer;
 import java.util.BitSet;
 import java.util.List;
+import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FlatModelUpdateTest {
@@ -66,6 +74,166 @@ class FlatModelUpdateTest {
             assertEquals(255, Byte.toUnsignedInt(data.getBuffer().get(data.getColorOffset() + 1)));
             assertEquals(255, Byte.toUnsignedInt(data.getBuffer().get(data.getColorOffset() + 2)));
             assertEquals(255, Byte.toUnsignedInt(data.getBuffer().get(data.getColorOffset() + 3)));
+        }
+    }
+
+    @Test void packedLightingKeepsColorsAndDefersWritesWhileInstanced() throws Exception {
+        try (ModelInstance model = fixture().model; FlatModelData data = data(model, false)) {
+            data.updateModel();
+            data.getDirtyVertices().clear();
+            long version = data.getContentVersion();
+            int color = data.getBuffer().getInt(data.getColorOffset());
+            data.setLight(0x00400020);
+            data.setOverlay(0x0003000a);
+            assertFalse(data.updateModel(false, false));
+            assertTrue(data.getDirtyVertices().isEmpty());
+            assertEquals(version, data.getContentVersion());
+            assertTrue(data.updateModel(false, true));
+            assertEquals(version + 1, data.getContentVersion());
+            assertEquals(data.getVertexCount(), data.getDirtyVertices().cardinality());
+            for (int i = 0; i < data.getVertexCount(); i++) {
+                int base = i * data.getVertexSize();
+                assertEquals(color, data.getBuffer().getInt(base + data.getColorOffset()));
+                assertEquals(0x20, data.getBuffer().getShort(base + data.getLightmapOffset()));
+                assertEquals(0x40, data.getBuffer().getShort(base + data.getLightmapOffset() + 2));
+                assertEquals(10, data.getBuffer().getShort(base + data.getOverlayOffset()));
+                assertEquals(3, data.getBuffer().getShort(base + data.getOverlayOffset() + 2));
+            }
+            data.getDirtyVertices().clear();
+            assertFalse(data.updateModel(false, true));
+            assertTrue(data.getDirtyVertices().isEmpty());
+        }
+    }
+
+    @Test void uniformDrawsReuseGeometryUntilAPackedConsumerNeedsTheLatestValues() throws Exception {
+        try (ModelInstance model = fixture().model; FlatModelData data = data(model, false)) {
+            data.updateModel();
+            data.getDirtyVertices().clear();
+            long version = data.getContentVersion();
+            Object geometry = data.getBatchGeometry();
+            int originalLight = data.getBuffer().getInt(data.getLightmapOffset());
+            int originalOverlay = data.getBuffer().getInt(data.getOverlayOffset());
+            for (int i = 1; i <= 11; i++) {
+                data.setLight(0x00400000 | (i << 4));
+                data.setOverlay(0x00030000 | i);
+                assertFalse(data.updateForDraw(true));
+                assertFalse(data.updateModel(false, false));
+                assertTrue(data.getDirtyVertices().isEmpty());
+                assertEquals(version, data.getContentVersion());
+                assertSame(geometry, data.getBatchGeometry());
+                assertEquals(originalLight, data.getBuffer().getInt(data.getLightmapOffset()));
+                assertEquals(originalOverlay, data.getBuffer().getInt(data.getOverlayOffset()));
+            }
+            assertEquals(0x004000b0, data.getLightmap());
+            assertEquals(0x0003000b, data.getOverlay());
+            assertTrue(data.updateForDraw(false));
+            assertEquals(version + 1, data.getContentVersion());
+            assertEquals(data.getVertexCount(), data.getDirtyVertices().cardinality());
+            for (int i = 0; i < data.getVertexCount(); i++) {
+                int base = i * data.getVertexSize();
+                assertEquals(176, data.getBuffer().getShort(base + data.getLightmapOffset()));
+                assertEquals(64, data.getBuffer().getShort(base + data.getLightmapOffset() + 2));
+                assertEquals(11, data.getBuffer().getShort(base + data.getOverlayOffset()));
+                assertEquals(3, data.getBuffer().getShort(base + data.getOverlayOffset() + 2));
+            }
+            data.getDirtyVertices().clear();
+            assertFalse(data.updateForDraw(false));
+            assertTrue(data.getDirtyVertices().isEmpty());
+        }
+    }
+
+    @Test void uniformLightingStillPublishesColorAlphaAndGeometryChanges() throws Exception {
+        try (ModelInstance model = fixture().model; FlatModelData data = data(model, false)) {
+            data.updateModel();
+            data.getDirtyVertices().clear();
+            int color = data.getColorOffset();
+            data.setVertexColor(0, new Vector4f(.5f, 1, 1, .25f));
+            data.setLight(0x00f00040);
+            assertTrue(data.updateForDraw(true));
+            assertEquals(128, Byte.toUnsignedInt(data.getBuffer().get(color)));
+            assertEquals(64, Byte.toUnsignedInt(data.getBuffer().get(color + 3)));
+            data.getDirtyVertices().clear();
+            data.setReadAlpha(false);
+            data.setLight(0x00f00060);
+            assertTrue(data.updateForDraw(true));
+            assertEquals(255, Byte.toUnsignedInt(data.getBuffer().get(color + 3)));
+            assertEquals(data.getVertexCount(), data.getDirtyVertices().cardinality());
+            data.getDirtyVertices().clear();
+            model.getMorph().activateMorph("pos", 1f);
+            model.update();
+            data.setOverlay(0x00030002);
+            assertTrue(data.updateForDraw(true));
+            assertEquals(2f, data.getBuffer().getFloat(data.getPosOffset()));
+            assertTrue(data.getDirtyVertices().get(0));
+            data.getDirtyVertices().clear();
+            data.updateForDraw(false);
+            assertEquals(96, data.getBuffer().getShort(data.getLightmapOffset()));
+            assertEquals(2, data.getBuffer().getShort(data.getOverlayOffset()));
+        }
+    }
+
+    @Test void materialMorphAndAlphaTogglesDoNotMakeLaterLightChangesRewriteGeometry() throws Exception {
+        try (ModelInstance model = fixture().model; FlatModelData data = data(model, false)) {
+            data.updateModel();
+            data.getDirtyVertices().clear();
+            model.getMorph().activateMorph("color", 1f);
+            model.update();
+            data.setLight(0x00400030);
+            assertTrue(data.updateForDraw(true));
+            int alpha = data.getColorOffset() + 3;
+            assertEquals(128, Byte.toUnsignedInt(data.getBuffer().get(alpha)));
+            data.getDirtyVertices().clear();
+            data.setLight(0x00800040);
+            assertFalse(data.updateForDraw(true));
+            assertTrue(data.getDirtyVertices().isEmpty());
+
+            data.setReadAlpha(false);
+            assertTrue(data.updateForDraw(true));
+            for (int i = 0; i < data.getVertexCount(); i++) {
+                assertEquals(255, Byte.toUnsignedInt(data.getBuffer().get(i * data.getVertexSize() + alpha)));
+            }
+            data.setReadAlpha(true);
+            assertTrue(data.updateForDraw(true));
+            for (int i = 0; i < data.getVertexCount(); i++) {
+                assertEquals(128, Byte.toUnsignedInt(data.getBuffer().get(i * data.getVertexSize() + alpha)));
+            }
+            data.getDirtyVertices().clear();
+            data.setOverlay(0x00030004);
+            assertFalse(data.updateForDraw(true));
+            assertTrue(data.getDirtyVertices().isEmpty());
+            assertTrue(data.updateForDraw(false));
+            assertEquals(64, data.getBuffer().getShort(data.getLightmapOffset()));
+            assertEquals(4, data.getBuffer().getShort(data.getOverlayOffset()));
+        }
+    }
+
+    @Test void lightingRefreshPicksUpColorSettersAndAlphaWithoutConsumingDeferredLight() throws Exception {
+        try (ModelInstance model = fixture().model; FlatModelData data = data(model, false)) {
+            data.updateModel();
+            int start = data.getColorOffset();
+            data.setVertexColor(0, new Vector4f(.5f, 1, 1, .25f));
+            data.setLight(1);
+            data.updateBOL();
+            assertEquals(128, Byte.toUnsignedInt(data.getBuffer().get(start)));
+            assertEquals(64, Byte.toUnsignedInt(data.getBuffer().get(start + 3)));
+            data.setMeshColors(0, new Vector4f(1, .25f, 1, 1));
+            data.setOverlay(2);
+            data.updateBOL();
+            assertEquals(64, Byte.toUnsignedInt(data.getBuffer().get(start + 1)));
+            data.setMaterialColor(0, new Vector4f(1, 1, .5f, 1));
+            data.setLight(3);
+            data.updateBOL();
+            assertEquals(128, Byte.toUnsignedInt(data.getBuffer().get(start + 2)));
+            data.setReadAlpha(false);
+            data.setLight(4);
+            assertTrue(data.updateModel(false, false));
+            assertEquals(255, Byte.toUnsignedInt(data.getBuffer().get(start + 3)));
+            assertEquals(3, data.getBuffer().getShort(data.getLightmapOffset()));
+            assertTrue(data.updateModel(false, true));
+            assertEquals(4, data.getBuffer().getShort(data.getLightmapOffset()));
+            data.setReadAlpha(true);
+            data.updateBOL();
+            assertEquals(64, Byte.toUnsignedInt(data.getBuffer().get(start + 3)));
         }
     }
 
@@ -210,6 +378,42 @@ class FlatModelUpdateTest {
         }
     }
 
+    @Test void bothCpuBdefPathsUseTheForwardCompositeForTangents() throws Exception {
+        try (ModelInstance model = branchedModel()) {
+            Vertex vertex = model.getModel().getVertices()[0];
+            Mesh mesh = model.getModel().getMeshes()[0];
+            Vector3f normal = new Vector3f(1, 1, 0).normalize();
+            vertex.getNormals().put(mesh, normal);
+            Skeleton skeleton = model.getModel().getSkeleton();
+            Bone leaf = skeleton.getBoneMap().get("leaf");
+            skeleton.getBindingInverse(leaf).scale(2, 1, 1);
+            model.getSkeletonInstance().transform(leaf, new Transform().translate(7, 8, 9).scale(2, 1, 2));
+            model.getSkeletonInstance().updateTransform();
+            Vector3f expected = new Vector3f(4, -1, 2).normalize();
+            try (FlatModelData data = data(model, true)) {
+                data.setVertexNormal(0, normal);
+                data.setVertexTangent(0, new Vector4f(1, -1, 1, -1));
+                Vector4f tangent = new Vector4f();
+                Vector3f skinnedNormal = new Vector3f();
+                data.applyBdef(0, new Vector3f(), skinnedNormal, tangent, new Vector3f(), new Vector3f(), new Vector3f());
+                assertEquals(0, new Vector3f(tangent.x, tangent.y, tangent.z).distance(expected), 1e-5);
+                assertEquals(0, skinnedNormal.dot(expected), 1e-5);
+                assertEquals(-1, tangent.w);
+            }
+
+            ByteBuffer packed = ByteBuffer.allocate(32);
+            packed.putFloat(16, 1).putFloat(20, -1).putFloat(24, 1).putFloat(28, -1);
+            CpuVertexSkinning skinning = new CpuVertexSkinning(packed, 32, Map.of(
+                    VertexFormatElement.POSITION, 0, VertexFormatElement.NORMAL, 12, RenderState.TANGENT, 16),
+                    skeleton, List.of(vertex), List.of(mesh), false);
+            skinning.captureBaseTangents();
+            skinning.updateRange(model.getSkeletonInstance(), 0, 1, CpuVertexSkinning.Tangents.SKIN, null);
+            assertEquals(0, new Vector3f(packed.getFloat(16), packed.getFloat(20), packed.getFloat(24)).distance(expected), 1e-5);
+            assertEquals(-1, packed.getFloat(28));
+            assertEquals(1f / 4, (float) packed.get(12) / packed.get(13), .01f);
+        }
+    }
+
     private static ModelInstance branchedModel() {
         Bone root = new Bone("root", new Transform(), null);
         Bone left = new Bone("left", new Transform(), null);
@@ -236,6 +440,112 @@ class FlatModelUpdateTest {
                     MeshMode.TRIANGLES, null, null);
             model.getMorph().addMorph("pos", new VertexPosMorph<>(vertices[0], "pos", new Vector3f(2, 0, 0)));
             return new ModelInstance(model, null, null, null, null, null);
+        }
+    }
+
+    @Test void skipRequiresExactlyOneStablePartAndAnAlreadyPreparedFrame() throws Exception {
+        try (ModelInstance model = branchedModel();
+             BackendInstance backend = new BackendInstance(model, ForkJoinPool.commonPool(), false, true)) {
+            Object frame = new Object();
+            assertFalse(backend.skipPreparedEmptyPass(ModelRenderPass.MASK, frame));
+            model.prepareRenderFrame(frame);
+            assertTrue(backend.skipPreparedEmptyPass(ModelRenderPass.MASK, frame));
+            assertFalse(backend.skipPreparedEmptyPass(ModelRenderPass.OPAQUE, frame));
+            assertFalse(backend.skipPreparedEmptyPass(ModelRenderPass.MASK, new Object()));
+
+            model.forceUpdate();
+            assertFalse(backend.skipPreparedEmptyPass(ModelRenderPass.MASK, frame));
+            model.prepareRenderFrame(frame);
+            assertTrue(backend.skipPreparedEmptyPass(ModelRenderPass.MASK, frame));
+
+            model.getSkeletonInstance().setBoneVisible("root", false);
+            assertFalse(backend.skipPreparedEmptyPass(ModelRenderPass.MASK, frame));
+            assertFalse(backend.hasPass(ModelRenderPass.OPAQUE));
+        }
+        try (ModelInstance model = fixture(true).model;
+             BackendInstance backend = new BackendInstance(model, ForkJoinPool.commonPool(), false, true)) {
+            Object frame = new Object();
+            model.prepareRenderFrame(frame);
+            assertFalse(backend.skipPreparedEmptyPass(ModelRenderPass.TRANSLUCENT, frame),
+                    "mixed-pass models stay on the reference draw path");
+        }
+    }
+
+    @Test void stockEmptyPassAvoidsPoseAndLightAfterRootPrepare() throws Exception {
+        try (ModelInstance model = fixture().model; MCBackend backend = new MCBackend()) {
+            int[] samples = {0};
+            model.setRootTransformDriver(tick -> samples[0]++);
+            backend.add("part", new MCBridge(), model);
+            MCBackendContext emptyView = new MCBackendContext(null, new PoseStack(), null, null, null, null,
+                    new Matrix4f(), new Matrix4f(), 0, DeltaTracker.ONE, null) {
+                @Override public PoseStack getPoseStack() { throw new AssertionError("empty draw"); }
+            };
+            assertTrue(backend.prepareTranslucent(emptyView).isEmpty());
+            assertTrue(backend.prepareTranslucent(emptyView).isEmpty());
+            assertEquals(1, samples[0]);
+
+            IllegalStateException ready = new IllegalStateException("ready to draw");
+            MCBackendContext itemView = new MCBackendContext(null, new PoseStack(), null, null, null, null,
+                    new Matrix4f(), new Matrix4f(), 0, DeltaTracker.ONE, null) {
+                @Override public ItemLighting getItemLighting() { return new ItemLighting(0x00400020, 0x0003000a); }
+                @Override public Matrix4f getModelViewMatrix() { throw ready; }
+            };
+            MCRenderableContext renderable = (MCRenderableContext) backend.getRenderingObjects().get("part");
+            assertSame(ready, assertThrows(IllegalStateException.class, () -> backend.render(renderable, itemView)));
+            FlatModelData opaque = renderable.apply().getData(ModelRenderPass.OPAQUE);
+            assertEquals(0x00400020, opaque.getLightmap());
+            assertEquals(0x0003000a, opaque.getOverlay());
+            opaque.updateForDraw(false);
+            assertEquals(0x20, opaque.getBuffer().getShort(opaque.getLightmapOffset()));
+            assertTrue(itemView.getPoseStack().clear());
+            assertEquals(1, samples[0]);
+        }
+    }
+
+    @Test void skipProbeDoesNotInvokeAnUnallocatedRenderableFactory() throws Exception {
+        try (ModelInstance model = fixture().model; MCBackend backend = new MCBackend()) {
+            model.setRootTransformDriver(tick -> {});
+            MCBridge bridge = new MCBridge();
+            backend.add("first", bridge, model);
+            MCBackendContext setup = new MCBackendContext(null, new PoseStack(), null, null, null, null,
+                    new Matrix4f(), new Matrix4f(), 0, DeltaTracker.ONE, null).withItemLighting(3, 5);
+            assertTrue(backend.prepareTranslucent(setup).isEmpty());
+
+            try (MCRenderableContext other = new MCRenderableContext(bridge, model,
+                    ignored -> { throw new AssertionError("factory must not run early"); })) {
+                IllegalStateException beforeDraw = new IllegalStateException("before draw");
+                MCBackendContext view = new MCBackendContext(null, new PoseStack(), null, null, null, null,
+                        new Matrix4f(), new Matrix4f(), 0, DeltaTracker.ONE, null) {
+                    @Override public PoseStack getPoseStack() { throw beforeDraw; }
+                };
+                assertSame(beforeDraw, assertThrows(IllegalStateException.class, () -> backend.render(other, view)));
+                assertNull(other.peekRenderable());
+            }
+        }
+    }
+
+    @Test void emptyPassDoesNotSwallowCustomCallbacksOrSyntheticLightPhase() throws Exception {
+        int[] callbacks = {0};
+        try (ModelInstance model = fixture().model; MCBackend backend = new MCBackend() {
+            @Override protected MCRenderableContext createContext(MCBridge bridge, ModelInstance instance) {
+                return new MCRenderableContext(bridge, instance, m -> bridge.createRenderable(m, executor)) {
+                    @Override public BackendTransform beforeRender(MCBackendContext context) {
+                        callbacks[0]++;
+                        return null;
+                    }
+                };
+            }
+        }) {
+            model.setRootTransformDriver(tick -> {});
+            backend.add("part", new MCBridge(), model);
+            MCBackendContext view = new MCBackendContext(null, new PoseStack(), null, null, null, null,
+                    new Matrix4f(), new Matrix4f(), 0, DeltaTracker.ONE, null);
+            FlatModelData opaque = backend.getRenderingObjects().get("part").apply().getData(ModelRenderPass.OPAQUE);
+            assertTrue(backend.prepareTranslucent(view).isEmpty());
+            assertEquals(0f, opaque.getBrightness());
+            assertTrue(backend.prepareTranslucent(view).isEmpty());
+            assertEquals((float) java.lang.Math.sin(.05f), opaque.getBrightness());
+            assertEquals(2, callbacks[0]);
         }
     }
 

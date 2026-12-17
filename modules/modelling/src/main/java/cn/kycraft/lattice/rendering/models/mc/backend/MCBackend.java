@@ -16,12 +16,14 @@ import cn.kycraft.lattice.rendering.models.uml.dynamic.animation.scope.FrameInpu
 import cn.kycraft.lattice.rendering.models.uml.dynamic.animation.scope.RenderFrameToken;
 import cn.kycraft.lattice.rendering.models.uml.dynamic.animation.scope.RenderSampleContext;
 import cn.kycraft.lattice.rendering.models.uml.dynamic.SkeletonInstance;
+import cn.kycraft.lattice.rendering.models.uml.dynamic.RootTransformDriver;
 import cn.kycraft.lattice.rendering.models.uml.framework.schedule.ModelRenderScheduling;
 import cn.kycraft.lattice.rendering.models.uml.framework.schedule.RenderScheduler;
 import cn.kycraft.lattice.rendering.models.uml.framework.schedule.FrameSampleCache;
 import cn.kycraft.lattice.rendering.models.uml.framework.schedule.AnimationLod;
 import cn.kycraft.lattice.rendering.output.mc.MinecraftWorldViews;
 import cn.kycraft.lattice.rendering.models.uml.math.QuaternionHelper;
+import cn.kycraft.lattice.rendering.models.uml.math.Transform;
 import cn.kycraft.lattice.rendering.models.uml.structure.basic.Vertex;
 import cn.kycraft.lattice.rendering.models.uml.structure.skeleton.Bone;
 import lombok.Getter;
@@ -40,6 +42,7 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3d;
+import org.joml.Vector3dc;
 import org.joml.Vector3f;
 
 import java.util.Map;
@@ -67,8 +70,39 @@ public class MCBackend extends Backend<MCBridge, BackendInstance, MCBackendConte
     private long frameNumber;
     private final Map<ModelInstance, PoseBounds> boundsCache = new IdentityHashMap<>();
 
+    /** Private stock draw metadata. Public beforeRender results remain independent mutable snapshots. */
+    static final class RootMetadata {
+        private final Matrix4f matrix = new Matrix4f();
+        private final Vector3d origin = new Vector3d();
+        private final Vector3d currentOrigin = new Vector3d();
+        private final Vector3d probe = new Vector3d();
+        private boolean hasProbe;
+        private BackendTransform cached;
+
+        BackendTransform resolve(ModelInstance model) {
+            SkeletonInstance skeleton = model.getSkeletonInstance();
+            RootTransformDriver driver = model.getRootTransformDriver();
+            Vector3dc light = driver == null ? null : driver.worldLightPosition();
+            Transform root = skeleton.getTransform();
+            skeleton.getWorldOrigin(currentOrigin);
+            // Neither the mutable root nor a driver's light point is keyed by the pose version.
+            if (cached != null && matrix.equals(root.transform()) && origin.equals(currentOrigin)
+                    && hasProbe == (light != null) && (light == null || probe.equals(light))) {
+                return cached;
+            }
+            BackendTransform result = MCRenderableContext.toBackendTransform(root, currentOrigin, light);
+            matrix.set(root.transform());
+            origin.set(currentOrigin);
+            hasProbe = light != null;
+            if (hasProbe) probe.set(light);
+            cached = result;
+            return result;
+        }
+    }
+
     /** Camera-independent bounds reused by every material pass and view of a pose. */
     static final class PoseBounds {
+        private final RootMetadata rootMetadata = new RootMetadata();
         private final Vector3f min = new Vector3f();
         private final Vector3f max = new Vector3f();
         private final Vector3d origin = new Vector3d(Double.NaN);
@@ -188,8 +222,18 @@ public class MCBackend extends Backend<MCBridge, BackendInstance, MCBackendConte
         if (model.getRootTransformDriver() != null && sampleOnce(model, context)) {
             model.prepareRenderFrame(renderFrameToken);
         }
-        BackendTransform transform = renderable.beforeRender(context);
-        if (!isInView(model, transform, context)) return;
+        PoseBounds bounds = boundsCache.computeIfAbsent(model, PoseBounds::new);
+        boolean stock = renderable.getClass() == MCRenderableContext.class && model.getClass() == ModelInstance.class;
+        BackendTransform transform = stock ? bounds.rootMetadata.resolve(model) : renderable.beforeRender(context);
+        if (!isInView(model, bounds, transform, context)) return;
+
+        if (stock && sampledThisFrame.hasSampled(model)) {
+            BackendInstance allocated = renderable.peekRenderable();
+            if (allocated != null && allocated.getClass() == BackendInstance.class && allocated.getModel() == model
+                    && allocated.skipPreparedEmptyPass(pass, renderFrameToken)) {
+                return;
+            }
+        }
 
         PoseStack poseStack = context.getPoseStack();
         poseStack.pushPose();
@@ -198,7 +242,7 @@ public class MCBackend extends Backend<MCBridge, BackendInstance, MCBackendConte
             // physics is advanced by MinecraftRagdollRuntime independently of
             // render visibility; tying it to this method froze culled instances.
             if (sampleOnce(model, context)) {
-                transform = renderable.beforeRender(context);
+                transform = stock ? bounds.rootMetadata.resolve(model) : renderable.beforeRender(context);
             }
             Vec3 cameraPosition = context.getCamera() == null ? Vec3.ZERO : context.getCamera().getPosition();
             var worldOrigin = model.getSkeletonInstance().getWorldOrigin();
@@ -240,7 +284,7 @@ public class MCBackend extends Backend<MCBridge, BackendInstance, MCBackendConte
                     model, BackendInstance.isIrisEnabled());
             instance.updateLightData(lightData.packedLight(), overlay, lightData.brightness());
             if (prepared != null) {
-                if (instance.prepareDraw(pass)) {
+                if (instance.prepareDraw(pass, renderType)) {
                     prepared.add(new PreparedModelDraw(instance, poseStack.last().copy(),
                             emissive, ambientLightEnhancement, model.getDepthBias(), instance.lighting()));
                 }
@@ -318,9 +362,9 @@ public class MCBackend extends Backend<MCBridge, BackendInstance, MCBackendConte
      * static bind-pose bounds culled on-screen ragdolls (they flickered
      * invisible whenever physics dragged the pose outside the authored box).
      */
-    private boolean isInView(ModelInstance model, @Nullable BackendTransform transform, MCBackendContext context) {
+    private boolean isInView(ModelInstance model, PoseBounds bounds, @Nullable BackendTransform transform,
+                             MCBackendContext context) {
         Vector3f position = transform == null ? null : transform.getPosition();
-        PoseBounds bounds = boundsCache.computeIfAbsent(model, PoseBounds::new);
         AABB box = bounds.resolve(model, position);
         if (box == null) return true;
         Vec3 camera = context.getCamera() == null ? null : context.getCamera().getPosition();
@@ -348,14 +392,22 @@ public class MCBackend extends Backend<MCBridge, BackendInstance, MCBackendConte
      * the extent math stays unit-testable without Minecraft types.
      */
     static boolean scanEvaluatedBounds(ModelInstance model, Vector3f min, Vector3f max) {
-        var absolute = model.getSkeletonInstance().getAbsoluteTransforms();
+        Map<Bone, Transform> absolute = model.getSkeletonInstance().getAbsoluteTransforms();
         if (absolute.isEmpty()) return false;
-        for (cn.kycraft.lattice.rendering.models.uml.math.Transform transform : absolute.values()) {
+        float minX = min.x, minY = min.y, minZ = min.z;
+        float maxX = max.x, maxY = max.y, maxZ = max.z;
+        for (Transform transform : absolute.values()) {
             Matrix4f m = transform.transform();
             float x = m.m30(), y = m.m31(), z = m.m32();
-            min.set(Math.min(min.x, x), Math.min(min.y, y), Math.min(min.z, z));
-            max.set(Math.max(max.x, x), Math.max(max.y, y), Math.max(max.z, z));
+            minX = Math.min(minX, x);
+            minY = Math.min(minY, y);
+            minZ = Math.min(minZ, z);
+            maxX = Math.max(maxX, x);
+            maxY = Math.max(maxY, y);
+            maxZ = Math.max(maxZ, z);
         }
+        min.set(minX, minY, minZ);
+        max.set(maxX, maxY, maxZ);
         return true;
     }
 

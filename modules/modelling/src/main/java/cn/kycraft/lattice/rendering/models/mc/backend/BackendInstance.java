@@ -68,6 +68,20 @@ public class BackendInstance implements AutoCloseable {
 
     void renderInFrame(Object token) { renderFrameToken = token; }
 
+    /**
+     * An already evaluated, single-pass stock asset cannot contribute to this pass.
+     * Never advance procedural updates or rebuild geometry on the early path.
+     */
+    boolean skipPreparedEmptyPass(ModelRenderPass pass, Object frameToken) {
+        if (parts.size() != 1 || parts.containsKey(pass)
+                || !model.isPreparedForRenderFrame(frameToken)
+                || renderMeshes != model.getSkeletonInstance().getRenderMeshes()) {
+            return false;
+        }
+        renderInFrame(frameToken);
+        return true;
+    }
+
     private void prepareModel() {
         if (renderFrameToken == null) {
             if (model.checkForUpdate()) model.update();
@@ -75,11 +89,6 @@ public class BackendInstance implements AutoCloseable {
             model.prepareRenderFrame(renderFrameToken);
         }
         refreshRenderParts();
-    }
-
-    private void updateData(FlatModelData data, boolean updatePackedLighting) {
-        data.updateModel(false, updatePackedLighting);
-        if (tbo != null) tbo.updateForVersion();
     }
 
     public BackendInstance(ModelInstance instance, ExecutorService executor, boolean cpuSkinning) {
@@ -210,7 +219,8 @@ public class BackendInstance implements AutoCloseable {
         prepareModel();
         RenderPart part = parts.get(pass);
         if (part == null) return false;
-        updateData(part.data, updatePackedLighting);
+        part.data.updateModel(false, updatePackedLighting);
+        if (tbo != null) tbo.updateForVersion();
         part.lastUsedBuffer = null;
         return true;
     }
@@ -240,20 +250,22 @@ public class BackendInstance implements AutoCloseable {
                               Matrix4f modelViewMatrix, Matrix4f projectionMatrix,
                               float emissiveStrength, float ambientLightEnhancement,
                               int oitMode) {
-        if (!prepareDraw(pass)) return;
+        if (!prepareDraw(pass, renderType)) return;
         drawPreparedBuffer(pass, pose, renderType, modelViewMatrix, projectionMatrix,
                 emissiveStrength, ambientLightEnhancement, oitMode);
     }
 
     /** Upload once before replaying immutable geometry through the peel layers. */
-    boolean prepareDraw(ModelRenderPass pass) {
+    boolean prepareDraw(ModelRenderPass pass, RenderType renderType) {
         prepareModel();
         RenderPart part = parts.get(pass);
         if (part == null) return false;
         GLContext context = part.getContext();
         IVertexBuffer buffer = part.getBuffer();
         if (context == null || buffer == null) return false;
-        updateData(part.data, true);
+        boolean uniformLighting = buffer == part.vanillaBuffer && RenderState.usesUniformLighting(renderType);
+        part.data.updateForDraw(uniformLighting);
+        if (tbo != null) tbo.updateForVersion();
         buffer.updateGpuBuffer(part.data.getDirtyVertices(), part.lastUsedBuffer != buffer);
         part.lastUsedBuffer = buffer;
         part.data.getDirtyVertices().clear();

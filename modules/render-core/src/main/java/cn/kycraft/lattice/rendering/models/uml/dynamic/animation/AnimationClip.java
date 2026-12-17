@@ -153,7 +153,7 @@ public record AnimationClip(
         public static final Codec<Keyframe> CODEC = RecordCodecBuilder.create(instance -> instance.group(
                 Codec.FLOAT.fieldOf("time").forGetter(Keyframe::time),
                 TransformDefinition.CODEC.fieldOf("transform").forGetter(Keyframe::transform),
-                EASING_CODEC.optionalFieldOf("easing", Easing.linear()).forGetter(Keyframe::easing)
+                Easing.CODEC.optionalFieldOf("easing", Easing.linear()).forGetter(Keyframe::easing)
         ).apply(instance, Keyframe::new));
     }
 
@@ -214,7 +214,7 @@ public record AnimationClip(
         public static final Codec<MorphKeyframe> CODEC = RecordCodecBuilder.create(instance -> instance.group(
                 Codec.FLOAT.fieldOf("time").forGetter(MorphKeyframe::time),
                 Codec.FLOAT.fieldOf("value").forGetter(MorphKeyframe::value),
-                EASING_CODEC.optionalFieldOf("easing", Easing.linear()).forGetter(MorphKeyframe::easing)
+                Easing.CODEC.optionalFieldOf("easing", Easing.linear()).forGetter(MorphKeyframe::easing)
         ).apply(instance, MorphKeyframe::new));
     }
 

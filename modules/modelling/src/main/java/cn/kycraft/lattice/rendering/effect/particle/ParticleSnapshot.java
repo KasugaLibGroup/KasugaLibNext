@@ -25,6 +25,11 @@ public final class ParticleSnapshot {
         this.visible = visible;
     }
 
+    ParticleState copyToState(int ageTicks, int lifetimeTicks) {
+        return ParticleState.copySnapshotValues(transform, velocity, color, attributes,
+                ageTicks, lifetimeTicks, visible);
+    }
+
     public long id() {
         return id;
     }
