@@ -18,6 +18,8 @@ import java.util.UUID;
  */
 public final class PlaybackRegistry {
 
+    private static final PlaybackRegistrySnapshot EMPTY = new PlaybackRegistrySnapshot(List.of());
+
     private final UUID authorityScopeId;
     private final Map<PlaybackInstanceId, PlaybackInstanceState> instances;
     private long nextSequence = 1;
@@ -133,6 +135,7 @@ public final class PlaybackRegistry {
     }
 
     public PlaybackRegistrySnapshot snapshot() {
+        if (instances.isEmpty()) return EMPTY;
         return new PlaybackRegistrySnapshot(List.copyOf(instances.values()));
     }
 

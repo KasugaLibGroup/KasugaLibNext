@@ -14,6 +14,8 @@ import java.util.Set;
  */
 public final class ScopeInputStore {
 
+    private static final ScopeInputSnapshot EMPTY = new ScopeInputSnapshot(Map.of(), Set.of());
+
     private final Map<InputKey<?>, Object> values = new HashMap<>();
     private final Set<InputTriggerKey> triggers = new HashSet<>();
     private final AnimationInputPort inputPort = new AnimationInputPort() {
@@ -40,11 +42,12 @@ public final class ScopeInputStore {
     }
 
     public synchronized ScopeInputSnapshot freeze() {
+        if (values.isEmpty() && triggers.isEmpty()) return EMPTY;
         return new ScopeInputSnapshot(values, triggers);
     }
 
     public synchronized void commit(ScopeInputSnapshot snapshot) {
         Objects.requireNonNull(snapshot, "snapshot");
-        triggers.removeIf(snapshot::triggered);
+        if (!triggers.isEmpty()) triggers.removeIf(snapshot::triggered);
     }
 }

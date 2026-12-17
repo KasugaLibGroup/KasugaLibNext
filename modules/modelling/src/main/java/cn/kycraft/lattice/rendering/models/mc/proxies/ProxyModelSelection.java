@@ -2,6 +2,7 @@ package cn.kycraft.lattice.rendering.models.mc.proxies;
 
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -62,12 +63,11 @@ public final class ProxyModelSelection {
     public CompiledModelGroup resolve(BlockState state) {
         Objects.requireNonNull(state, "state");
         for (Rule rule : rules) {
-            Property<?> property = state.getProperties().stream()
-                    .filter(candidate -> candidate.getName().equals(rule.property()))
-                    .findFirst()
-                    .orElseThrow(() -> new IllegalStateException(
-                            "proxy model selection references missing block-state property '"
-                                    + rule.property() + "'"));
+            Property<?> property = findProperty(state, rule.property());
+            if (property == null) {
+                throw new IllegalStateException(
+                        "proxy model selection references missing block-state property '" + rule.property() + "'");
+            }
             CompiledModelGroup selected = rule.groups().get(serializedName(state, property));
             if (selected != null) {
                 return selected;
@@ -80,11 +80,10 @@ public final class ProxyModelSelection {
     public void validate(BlockState state) {
         Objects.requireNonNull(state, "state");
         for (Rule rule : rules) {
-            Property<?> property = state.getProperties().stream()
-                    .filter(candidate -> candidate.getName().equals(rule.property()))
-                    .findFirst()
-                    .orElseThrow(() -> new IllegalArgumentException(
-                            "model_by_state references missing property '" + rule.property() + "'"));
+            Property<?> property = findProperty(state, rule.property());
+            if (property == null) {
+                throw new IllegalArgumentException("model_by_state references missing property '" + rule.property() + "'");
+            }
             Map<String, Boolean> known = new LinkedHashMap<>();
             validateValues(property, known);
             for (String value : rule.groups().keySet()) {
@@ -95,6 +94,13 @@ public final class ProxyModelSelection {
                 }
             }
         }
+    }
+
+    private static @Nullable Property<?> findProperty(BlockState state, String name) {
+        for (Property<?> property : state.getProperties()) {
+            if (property.getName().equals(name)) return property;
+        }
+        return null;
     }
 
     private static <T extends Comparable<T>> String serializedName(

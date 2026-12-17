@@ -200,6 +200,37 @@ class ProxyKernelTest {
     }
 
     @Test
+    void exceptionAfterAPartialAdvanceUsesTheCommittedRevisionWithoutRetryingTheTick() {
+        ProxyRuntime runtime = new ProxyRuntime();
+        RecordingController controller = new RecordingController(new ArrayList<>());
+        RuntimeException failure = new IllegalStateException("checkpoint commit failed");
+        controller.commitFailure = failure;
+        controller.failOnCommit = 2;
+        AtomicInteger writebacks = new AtomicInteger();
+        ProxyDefinition<String, String, String, String, String> definition =
+                definition(ProxyKey.external("test", "checkpoint-failure"), element -> "input",
+                        controller, (element, output) -> writebacks.incrementAndGet(),
+                        new RecordingVisual(new ArrayList<>()));
+        runtime.register(definition);
+        try (ProxySession<String, String, String, String, String> session =
+                     runtime.attach(definition, "external", ProxyAttachToken.random()).orElseThrow()) {
+            ProxyTickOutcome failed = session.tick(1L, 0.10);
+            ProxyTickOutcome duplicate = session.tick(1L, 0.10);
+
+            assertTrue(failed.advanced());
+            assertTrue(failed.aborted());
+            assertSame(failure, failed.failure());
+            assertEquals(1L, failed.revision());
+            assertEquals(session.animationScope().view().revision(), session.revision());
+            assertFalse(duplicate.advanced());
+            assertFalse(duplicate.aborted());
+            assertEquals(1L, duplicate.revision());
+            assertEquals(2, controller.advances.get());
+            assertEquals(0, writebacks.get());
+        }
+    }
+
+    @Test
     void failedCommandDoesNotConsumeTheLogicalStepAndCanBeRetried() {
         ProxyRuntime runtime = new ProxyRuntime();
         RecordingController controller = new RecordingController(new ArrayList<>());
@@ -796,7 +827,10 @@ class ProxyKernelTest {
         private final AtomicInteger advances = new AtomicInteger();
         private RuntimeException failure;
         private RuntimeException outputFailure;
+        private RuntimeException commitFailure;
         private int failOnAdvance;
+        private int failOnCommit;
+        private int commits;
         private String output = "output";
 
         private RecordingController(List<String> order) {
@@ -826,7 +860,17 @@ class ProxyKernelTest {
 
                 @Override
                 public ControllerCheckpoint beginStep() {
-                    return ControllerCheckpoint.NONE;
+                    if (commitFailure == null) return ControllerCheckpoint.NONE;
+                    return new ControllerCheckpoint() {
+                        @Override
+                        public void commit() {
+                            if (++commits == failOnCommit) throw commitFailure;
+                        }
+
+                        @Override
+                        public void rollback() {
+                        }
+                    };
                 }
             };
         }
