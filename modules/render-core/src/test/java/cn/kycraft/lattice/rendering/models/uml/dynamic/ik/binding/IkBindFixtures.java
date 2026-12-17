@@ -156,48 +156,48 @@ final class IkBindFixtures {
 
     static TargetDefinition bonePosition(String id, String role) {
         return new TargetDefinition(id, TargetMode.POSITION, SourceKind.BONE, role,
-                null, null, null, null, null);
+                null, null, null, null, null, null);
     }
 
     static TargetDefinition bonePose(String id, String role) {
         return new TargetDefinition(id, TargetMode.POSE, SourceKind.BONE, role,
-                null, null, null, null, null);
+                null, null, null, null, null, null);
     }
 
     static TargetDefinition bonePoseWithoutOrientation(String id, String role) {
         return new TargetDefinition(id, TargetMode.POSE, SourceKind.BONE, role,
                 null, null, null,
                 new IkTaskMask(true, true, true, false, false, false),
-                new IkTaskWeights(1f, 0f));
+                new IkTaskWeights(1f, 0f), null);
     }
 
     static TargetDefinition boneLegacyDirection(String id, String role) {
         return new TargetDefinition(id, TargetMode.LEGACY_DIRECTION, SourceKind.BONE, role,
-                null, null, null, null, null);
+                null, null, null, null, null, null);
     }
 
     static TargetDefinition constantPosition(String id) {
         return new TargetDefinition(id, TargetMode.POSITION, SourceKind.CONSTANT, null,
-                null, identityPose(), null, null, null);
+                null, identityPose(), null, null, null, null);
     }
 
     static TargetDefinition externalPosition(String id) {
         return new TargetDefinition(id, TargetMode.POSITION, SourceKind.EXTERNAL, null,
-                null, null, null, null, null);
+                null, null, null, null, null, null);
     }
 
     static TargetDefinition partialPosition(String id, String role) {
         return new TargetDefinition(id, TargetMode.POSITION, SourceKind.BONE, role,
                 null, null, null,
                 new IkTaskMask(true, false, false, false, false, false),
-                new IkTaskWeights(1f, 0f));
+                new IkTaskWeights(1f, 0f), null);
     }
 
     static TargetDefinition orientationOnly(String id, String role) {
         return new TargetDefinition(id, TargetMode.POSITION, SourceKind.BONE, role,
                 null, null, null,
                 new IkTaskMask(false, false, false, true, false, false),
-                new IkTaskWeights(0f, 1f));
+                new IkTaskWeights(0f, 1f), null);
     }
 
     // ------------------------------------------------------------------

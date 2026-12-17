@@ -29,7 +29,7 @@ public final class IkLegacyRigBuilder {
             String targetId = "legacy/target/" + targets.size();
             targets.add(new TargetDefinition(targetId, chain.targetMode() == IkLegacyTargetMode.DIRECTION
                     ? TargetMode.LEGACY_DIRECTION : TargetMode.POSITION, SourceKind.BONE,
-                    role(roles, chain.controller()), null, null, null, null, null));
+                    role(roles, chain.controller()), null, null, null, null, null, null));
             chains.add(new ChainDefinition(chain.name(), links.getFirst().role(), links,
                     role(roles, chain.effector()), null, null, targetId,
                     IkCompatibilityProfile.settings(chain.iterations(), chain.tolerance(), chain.maxRotationStep()),

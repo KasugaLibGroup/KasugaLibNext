@@ -114,7 +114,7 @@ class DlsValidationTest {
         IkAssetDefinition definition = new IkAssetDefinition(1,
                 List.of("j1", "j2", "j3", "j4", "j5", "j6", "tip"), List.of(chain),
                 List.of(new TargetDefinition("goalTarget", TargetMode.POSE, SourceKind.EXTERNAL, null,
-                        null, null, null, null, null)),
+                        null, null, null, null, null, null)),
                 List.of());
         IkBindResult result = bind(definition);
         assertFalse(result.isSuccess());

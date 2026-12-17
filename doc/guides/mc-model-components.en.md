@@ -74,7 +74,30 @@ IK is stored in a root-level `lattice.ik`: `asset` holds the skeleton-independen
 }
 ```
 
-`links` are ordered from base to tip and must be contiguous ancestors of the effector bone, excluding the effector itself; the target must lie outside the driven chain and may be a control bone without geometry. The game strictly validates `asset` format version, units, roles, chains, targets, and solver settings; lengths and tolerances are in pixels and angles in degrees, converted once to blocks and radians on load. Evaluation follows animation → IK → physics → attachments. The editor uses CCD and the game uses its solver backend, so exact pose-for-pose parity is not guaranteed near singular poses. Legacy per-bone `components.ik` and top-level `diamonds` remain readable for compatibility; new content should use `lattice.ik`.
+`links` are ordered from base to tip and must be contiguous ancestors of the effector bone, excluding the effector itself; a BONE target may lie on a driven bone itself or inside its subtree (including an empty control group parented under a driven bone), as long as the inter-chain dependency graph is acyclic and `asset.chains` is declared in topological order: if chain X's BONE target source bone is a driven bone of chain Y or any descendant of one, then X depends on Y and Y must appear before X in `asset.chains`; self-loops and cycles of any length are rejected, while unreferenced BONE targets do not create dependency edges. Each batch evaluates chains in `asset.chains` order and commits each chain before resolving later targets, so a downstream chain sees the newly committed pose of an upstream chain in the same frame (including the BONE target source bone, the target bone parent frame used by `constant_channels`, and the skeleton-root parent frame for root targets). Previously valid assets whose targets lie outside every driven bone subtree behave exactly as before. The game strictly validates `asset` format version, units, roles, chains, targets, and solver settings; lengths and tolerances are in pixels and angles in degrees, converted once to blocks and radians on load. Evaluation follows animation → IK → physics → attachments. The editor uses CCD and the game uses its solver backend, so exact pose-for-pose parity is not guaranteed near singular poses. Legacy per-bone `components.ik` and top-level `diamonds` remain readable for compatibility; new content should use `lattice.ik`.
+
+### Per-channel Constant Sources on Targets
+
+A `source_kind: "BONE"` target whose `mode` is not `LEGACY_DIRECTION` may optionally follow the goal bone on only some channels and take the rest from a fixed pose stored in the asset:
+
+```json
+"targets": [{
+  "id": "goal_target", "mode": "POSE",
+  "source_kind": "BONE", "source_role": "goal",
+  "source_offset": {"position": [0, 0, 0], "orientation": [0, 0, 0, 1]},
+  "constant_channels": {"px": false, "py": true, "pz": false, "rx": true, "ry": true, "rz": true},
+  "constant_pose": {"position": [160, 320, 0], "orientation": [0, 0, 0.6, 0.8]},
+  "mask": {"px": true, "py": true, "pz": true, "rx": true, "ry": true, "rz": true},
+  "weights": {"position": 1, "orientation": 1}
+}]
+```
+
+- `constant_channels` is a six-key boolean object (same shape as `mask`). When `px/py/pz` is `true`, that position axis comes from `constant_pose`; otherwise it follows the goal bone.
+- Orientation is treated as one unit: `rx/ry/rz` must be all `true` (all three axes take `constant_pose.orientation`) or all `false` (follow the goal bone); mixed values are rejected.
+- If any channel is `true`, `constant_pose` is required; otherwise `constant_pose` must be omitted. An all-`false` `constant_channels` is equivalent to omitting it.
+- `source_offset` still applies to bone-derived channels; constant channels come entirely from `constant_pose`.
+- `mask`/`weights` still only say whether a channel participates in the solve; they do not choose between constant and bone-following sources.
+- Units match every JSON pose: positions in pixels and orientations as unit quaternions. For BONE `constant_channels`, `constant_pose` uses the same coordinate frame as the goal bone's (the bone bound to `source_role`) own position/rotation — the goal bone's parent frame (converted to solve space with the parent's current committed working absolute frame; when the goal bone is the skeleton root, the root's parent frame reconstructed from the current root absolute frame and the root bone's current local pose, not the static `rigToSolve`). Upstream chains committed earlier in the same batch are visible to this parent frame in the same frame. The target therefore follows the goal bone's parent when that parent moves/rotates (in typical exports the goal bone sits under the synthetic root, so this is the model placement frame) and does not follow the goal bone's own local motion within its parent. The existing `source_kind: "CONSTANT"` keeps its old convention: the rest frame of the IK skeleton root's parent (solve-space pose = `rigToSolve * constant_pose`, with `rigToSolve = preAbsolute[skeletonRoot] * inverse(bindLocal[skeletonRoot])`).
 
 ## Diamond Closure and Active Inputs
 

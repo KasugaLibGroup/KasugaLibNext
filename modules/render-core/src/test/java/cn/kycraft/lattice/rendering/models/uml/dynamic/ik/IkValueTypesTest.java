@@ -108,7 +108,7 @@ class IkValueTypesTest {
     @Test
     void fromTargetReusesDefinitionMaskAndWeights() {
         TargetDefinition target = new TargetDefinition("goal", TargetMode.POSE, SourceKind.EXTERNAL,
-                null, null, null, null, null, null);
+                null, null, null, null, null, null, null);
         IkPose pose = new IkPose(new Vector3f(4f, 5f, 6f), new Quaternionf());
         IkTargetInput input = IkTargetInput.fromTarget(pose, target);
         assertEquals(pose, input.pose());

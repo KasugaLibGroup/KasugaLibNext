@@ -512,4 +512,42 @@ class IkAssetParserMappingTest {
         assertEquals(1f, parse(json).targets().get(0).weights().position());
         assertEquals(0f, parse(json).targets().get(0).weights().orientation());
     }
+
+    @Test
+    void mapsConstantChannelsAndConstantPoseOnBoneTarget() {
+        String json = """
+                {
+                  "format_version": 1,
+                  "units": {"length": "pixel", "angle": "degree"},
+                  "roles": ["base", "arm", "tip", "goal"],
+                  "chains": [{
+                    "id": "support", "root": "base", "links": %s,
+                    "effector_role": "tip", "target_id": "goal_target"
+                  }],
+                  "targets": [{
+                    "id": "goal_target", "mode": "POSE", "source_kind": "BONE", "source_role": "goal",
+                    "source_offset": {"position": [0, 0, 0], "orientation": [0, 0, 0, 1]},
+                    "constant_channels": {"px": true, "py": false, "pz": true,
+                                          "rx": true, "ry": true, "rz": true},
+                    "constant_pose": {"position": [160, 320, 0], "orientation": [0, 0, 0, 1]},
+                    "mask": {"px": true, "py": true, "pz": true, "rx": true, "ry": true, "rz": true},
+                    "weights": {"position": 1, "orientation": 1}
+                  }]
+                }
+                """.formatted(freeLinks());
+        TargetDefinition target = parse(json).targets().get(0);
+        assertTrue(target.mask().px() && target.mask().rx());
+        assertTrue(target.constantChannels().px());
+        assertTrue(!target.constantChannels().py());
+        assertTrue(target.constantChannels().pz());
+        assertTrue(target.constantChannels().rx() && target.constantChannels().ry()
+                && target.constantChannels().rz());
+        assertEquals(10f, target.constantPose().position().x(), 1.0e-7f);
+        assertEquals(20f, target.constantPose().position().y(), 1.0e-7f);
+        assertEquals(0f, target.constantPose().position().z(), 0f);
+        assertEquals(1f, target.constantPose().orientation().w(), 0f);
+
+        // Old JSON without the new fields leaves constantChannels null.
+        assertNull(parse(base(freeLinks(), "", "")).targets().get(0).constantChannels());
+    }
 }

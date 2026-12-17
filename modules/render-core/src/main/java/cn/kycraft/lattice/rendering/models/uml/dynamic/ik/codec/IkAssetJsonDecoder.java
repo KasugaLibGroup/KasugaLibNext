@@ -368,6 +368,7 @@ final class IkAssetJsonDecoder {
                 case "source_role" -> target.sourceRole = readNullableString(field);
                 case "source_offset" -> target.sourceOffset = readNullablePose(field);
                 case "constant_pose" -> target.constantPose = readNullablePose(field);
+                case "constant_channels" -> target.constantChannels = readNullableMask(field);
                 case "fallback_pose" -> target.fallbackPose = readNullablePose(field);
                 case "mask" -> target.mask = readNullableMask(field);
                 case "weights" -> target.weights = readNullableWeights(field);
@@ -670,11 +671,18 @@ final class IkAssetJsonDecoder {
                 : new IkTaskMask(raw.mask.px, raw.mask.py, raw.mask.pz, raw.mask.rx, raw.mask.ry, raw.mask.rz);
         IkTaskWeights weights = raw.weights == null ? null
                 : mapWeights(raw.weights, path + ".weights");
+        IkTaskMask constantChannels = raw.constantChannels == null ? null
+                : new IkTaskMask(raw.constantChannels.px, raw.constantChannels.py, raw.constantChannels.pz,
+                        raw.constantChannels.rx, raw.constantChannels.ry, raw.constantChannels.rz);
         try {
             return new TargetDefinition(raw.id, raw.mode, raw.sourceKind, raw.sourceRole, sourceOffset,
-                    constantPose, fallbackPose, mask, weights);
+                    constantPose, fallbackPose, mask, weights, constantChannels);
         } catch (IllegalArgumentException exception) {
-            throw ParseFailure.invalid(path, exception.getMessage());
+            String message = exception.getMessage();
+            String location = message != null && message.startsWith("constant_channels") ? path + ".constant_channels"
+                    : message != null && message.startsWith("constant_pose") ? path + ".constant_pose"
+                    : path;
+            throw ParseFailure.invalid(location, message);
         }
     }
 
@@ -1182,6 +1190,7 @@ final class IkAssetJsonDecoder {
         RawPose fallbackPose;
         RawMask mask;
         RawWeights weights;
+        RawMask constantChannels;
     }
 
     private record RawPose(double[] position, double[] orientation) {

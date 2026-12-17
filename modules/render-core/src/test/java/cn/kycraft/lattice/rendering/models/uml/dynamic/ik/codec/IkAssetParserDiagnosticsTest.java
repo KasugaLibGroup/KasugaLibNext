@@ -649,6 +649,89 @@ class IkAssetParserDiagnosticsTest {
     }
 
     @Test
+    void validatesConstantChannelsAndConstantPoseCombinations() {
+        String pose = "\"constant_pose\": {\"position\": [0, 0, 0], \"orientation\": [0, 0, 0, 1]}";
+        String target = """
+                {"id": "goal_target", "mode": "POSE", "source_kind": "BONE", "source_role": "goal", %s}""";
+        String channels = """
+                "constant_channels": {"px": true, "py": false, "pz": false,
+                                      "rx": false, "ry": false, "rz": false}, %s""";
+        String missingKey = """
+                {"id": "goal_target", "mode": "POSE", "source_kind": "BONE", "source_role": "goal",
+                 "constant_channels": {"px": true, "py": false, "pz": false, "rx": false, "ry": false},
+                 %s}""";
+        String unknownKey = """
+                {"id": "goal_target", "mode": "POSE", "source_kind": "BONE", "source_role": "goal",
+                 "constant_channels": {"px": true, "py": false, "pz": false, "rx": false, "ry": false,
+                                        "rz": false, "extra": false}, %s}""";
+        String nonBoolean = """
+                {"id": "goal_target", "mode": "POSE", "source_kind": "BONE", "source_role": "goal",
+                 "constant_channels": {"px": 1, "py": false, "pz": false, "rx": false, "ry": false, "rz": false},
+                 %s}""";
+        String mixedRotation = """
+                {"id": "goal_target", "mode": "POSE", "source_kind": "BONE", "source_role": "goal",
+                 "constant_channels": {"px": true, "py": false, "pz": false, "rx": true, "ry": false, "rz": true},
+                 %s}""";
+        String notObject = """
+                {"id": "goal_target", "mode": "POSE", "source_kind": "BONE", "source_role": "goal",
+                 "constant_channels": true, %s}""";
+
+        // Valid combinations decode.
+        assertTrue(IkAssetParser.parse(minimalWith(FREE_LINKS, "", target.formatted(channels.formatted(pose))))
+                .isSuccess());
+        assertTrue(IkAssetParser.parse(minimalWith(FREE_LINKS, "", """
+                {"id": "goal_target", "mode": "POSE", "source_kind": "BONE", "source_role": "goal",
+                 "constant_channels": {"px": false, "py": false, "pz": false,
+                                        "rx": false, "ry": false, "rz": false}}""")).isSuccess());
+
+        // Shape validation.
+        assertEquals(IkDiagnostic.Code.UNKNOWN_FIELD,
+                errorFor(minimalWith(FREE_LINKS, "", unknownKey.formatted(pose))).code());
+        assertCode(minimalWith(FREE_LINKS, "", missingKey.formatted(pose)), IkDiagnostic.Code.INVALID_VALUE);
+        assertCode(minimalWith(FREE_LINKS, "", nonBoolean.formatted(pose)), IkDiagnostic.Code.INVALID_VALUE);
+        assertCode(minimalWith(FREE_LINKS, "", notObject.formatted(pose)), IkDiagnostic.Code.INVALID_VALUE);
+
+        // Invariants land on the offending path.
+        IkDiagnostic mixed = errorFor(minimalWith(FREE_LINKS, "", mixedRotation.formatted(pose)));
+        assertEquals(IkDiagnostic.Code.INVALID_VALUE, mixed.code());
+        assertEquals("$.targets[0].constant_channels", mixed.path());
+
+        // Any channel true requires constant_pose.
+        IkDiagnostic missingPose = errorFor(minimalWith(FREE_LINKS, "", """
+                {"id": "goal_target", "mode": "POSE", "source_kind": "BONE", "source_role": "goal",
+                 "constant_channels": {"px": true, "py": false, "pz": false,
+                                        "rx": false, "ry": false, "rz": false}}"""));
+        assertEquals(IkDiagnostic.Code.INVALID_VALUE, missingPose.code());
+        assertEquals("$.targets[0].constant_pose", missingPose.path());
+
+        // constant_pose must be absent without active constant channels, including all-false.
+        IkDiagnostic strayPose = errorFor(minimalWith(FREE_LINKS, "", target.formatted(pose)));
+        assertEquals(IkDiagnostic.Code.INVALID_VALUE, strayPose.code());
+        assertEquals("$.targets[0].constant_pose", strayPose.path());
+        IkDiagnostic allFalsePose = errorFor(minimalWith(FREE_LINKS, "", """
+                {"id": "goal_target", "mode": "POSE", "source_kind": "BONE", "source_role": "goal",
+                 "constant_channels": {"px": false, "py": false, "pz": false,
+                                        "rx": false, "ry": false, "rz": false},
+                 "constant_pose": {"position": [0, 0, 0], "orientation": [0, 0, 0, 1]}}"""));
+        assertEquals(IkDiagnostic.Code.INVALID_VALUE, allFalsePose.code());
+        assertEquals("$.targets[0].constant_pose", allFalsePose.path());
+
+        // Only non-LEGACY_DIRECTION BONE targets may carry constant_channels.
+        String constantSource = """
+                {"id": "goal_target", "mode": "POSE", "source_kind": "CONSTANT",
+                 "constant_channels": {"px": true, "py": false, "pz": false,
+                                        "rx": false, "ry": false, "rz": false},
+                 "constant_pose": {"position": [0, 0, 0], "orientation": [0, 0, 0, 1]}}""";
+        assertCode(minimalWith(FREE_LINKS, "", constantSource), IkDiagnostic.Code.INVALID_VALUE);
+        String legacyDirection = """
+                {"id": "goal_target", "mode": "LEGACY_DIRECTION", "source_kind": "BONE", "source_role": "goal",
+                 "constant_channels": {"px": true, "py": false, "pz": false,
+                                        "rx": false, "ry": false, "rz": false},
+                 "constant_pose": {"position": [0, 0, 0], "orientation": [0, 0, 0, 1]}}""";
+        assertCode(minimalWith(FREE_LINKS, "", legacyDirection), IkDiagnostic.Code.INVALID_VALUE);
+    }
+
+    @Test
     void defaultOverloadParsesWithoutExplicitOptions() {
         IkParseResult result = IkAssetParser.parse(minimal());
         assertTrue(result.isSuccess(), () -> String.valueOf(result.diagnostics()));

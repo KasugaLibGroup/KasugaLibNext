@@ -137,23 +137,9 @@ public final class IkRigBinder {
             resolved.add(resolution.chain());
         }
 
-        Set<Bone> allDrivers = identitySet();
-        for (ResolvedChain chain : resolved) {
-            allDrivers.addAll(chain.drivers());
-        }
-        for (TargetDefinition target : definition.targets()) {
-            if (target.sourceKind() != SourceKind.BONE) {
-                continue;
-            }
-            Bone source = roleMap.get(target.sourceRole());
-            boolean legacyTarget = definition.chains().stream().anyMatch(c -> c.targetId().equals(target.id()))
-                    && definition.chains().stream().filter(c -> c.targetId().equals(target.id())).allMatch(IkCompatibilityProfile::isLegacy);
-            if (!legacyTarget && isDriverOrDescendant(source, allDrivers)) {
-                return failure(IkDiagnostic.Code.TARGET_DEPENDENCY,
-                        "$.targets[" + target.id() + "]",
-                        "BONE target source role '" + target.sourceRole()
-                                + "' resolves to a driven Bone or a descendant of one");
-            }
+        IkDiagnostic dependencyFailure = validateTargetDependencies(definition, roleMap, resolved);
+        if (dependencyFailure != null) {
+            return new IkBindResult(Optional.empty(), List.of(dependencyFailure));
         }
 
         IkDiagnostic diamondFailure = validateDiamonds(definition, resolved, skeleton, prefix);
@@ -650,6 +636,106 @@ public final class IkRigBinder {
         for (Bone current = child.getParent(); current != null; current = current.getParent())
             if (current == ancestor) return true;
         return false;
+    }
+
+    /**
+     * 按链间依赖图校验 BONE 目标：仅当链 X 实际引用的 BONE 目标来源骨落在链 Y 的驱动骨或其子树内时
+     * 才画有向边 X -> Y。拒绝任意长度的环（含自环），并要求链声明顺序是拓扑序（Y 必须排在 X 前）。
+     * 未被任何链引用的目标不产生依赖边。legacy profile 的既有豁免（目标仅被 legacy 链引用）保持不变。
+     */
+    private static IkDiagnostic validateTargetDependencies(IkAssetDefinition definition,
+            Map<String, Bone> roleMap, List<ResolvedChain> resolved) {
+        int count = resolved.size();
+        Map<String, Set<String>> dependencies = new LinkedHashMap<>();
+        Map<String, Integer> order = new LinkedHashMap<>();
+        Set<String> legacyTargets = new HashSet<>();
+        for (TargetDefinition target : definition.targets()) {
+            boolean referenced = false;
+            boolean allLegacy = true;
+            for (ChainDefinition chain : definition.chains()) {
+                if (!chain.targetId().equals(target.id())) {
+                    continue;
+                }
+                referenced = true;
+                allLegacy &= IkCompatibilityProfile.isLegacy(chain);
+            }
+            if (referenced && allLegacy) {
+                legacyTargets.add(target.id());
+            }
+        }
+        for (int xIndex = 0; xIndex < count; xIndex++) {
+            ResolvedChain x = resolved.get(xIndex);
+            String xId = x.bound().definition().id();
+            order.put(xId, xIndex);
+            Set<String> edges = new LinkedHashSet<>();
+            dependencies.put(xId, edges);
+            TargetDefinition target = x.target();
+            if (target.sourceKind() != SourceKind.BONE || legacyTargets.contains(target.id())) {
+                continue;
+            }
+            Bone source = roleMap.get(target.sourceRole());
+            if (source == null) {
+                continue;
+            }
+            for (ResolvedChain y : resolved) {
+                if (isDriverOrDescendant(source, y.drivers())) {
+                    edges.add(y.bound().definition().id());
+                }
+            }
+        }
+
+        Map<String, Integer> visitState = new LinkedHashMap<>();
+        List<String> stack = new ArrayList<>();
+        for (ResolvedChain resolvedChain : resolved) {
+            String chainId = resolvedChain.bound().definition().id();
+            if (visitState.getOrDefault(chainId, 0) != 0) {
+                continue;
+            }
+            List<String> cycle = findDependencyCycle(chainId, dependencies, visitState, stack);
+            if (cycle != null) {
+                return error(IkDiagnostic.Code.TARGET_DEPENDENCY, "$.chains[" + cycle.get(0) + "]",
+                        "chain dependency cycle: " + String.join(" -> ", cycle));
+            }
+        }
+
+        for (int xIndex = 0; xIndex < count; xIndex++) {
+            ResolvedChain x = resolved.get(xIndex);
+            String xId = x.bound().definition().id();
+            for (String yId : dependencies.get(xId)) {
+                int yIndex = order.get(yId);
+                if (yIndex > xIndex) {
+                    return error(IkDiagnostic.Code.TARGET_DEPENDENCY, "$.chains[" + xId + "]",
+                            "chain '" + xId + "' depends on chain '" + yId
+                                    + "' through BONE target '" + x.target().id() + "'; chain '"
+                                    + yId + "' must be declared before chain '" + xId + "'");
+                }
+            }
+        }
+        return null;
+    }
+
+    private static List<String> findDependencyCycle(String chainId, Map<String, Set<String>> dependencies,
+            Map<String, Integer> visitState, List<String> stack) {
+        visitState.put(chainId, 1);
+        stack.add(chainId);
+        for (String dependency : dependencies.get(chainId)) {
+            int state = visitState.getOrDefault(dependency, 0);
+            if (state == 1) {
+                int start = stack.indexOf(dependency);
+                List<String> cycle = new ArrayList<>(stack.subList(start, stack.size()));
+                cycle.add(dependency);
+                return cycle;
+            }
+            if (state == 0) {
+                List<String> found = findDependencyCycle(dependency, dependencies, visitState, stack);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        stack.remove(stack.size() - 1);
+        visitState.put(chainId, 2);
+        return null;
     }
 
     private static boolean isDriverOrDescendant(Bone source, Set<Bone> drivers) {

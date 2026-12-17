@@ -185,7 +185,8 @@ final class DefaultModelAssembler implements ModelAssembler {
                     requireUniqueIkName(targetNames, "target", id);
                     TargetDefinition mapped = new TargetDefinition(id, target.mode(), target.sourceKind(),
                             target.sourceRole() == null ? null : roleIds.get(target.sourceRole()), target.sourceOffset(),
-                            target.constantPose(), target.fallbackPose(), target.mask(), target.weights());
+                            target.constantPose(), target.fallbackPose(), target.mask(), target.weights(),
+                            target.constantChannels());
                     TargetDefinition reused = null;
                     for (int i = 0; i < previousTargets; i++) {
                         if (targetContent(targets.get(i)).equals(targetContent(mapped))
@@ -247,7 +248,8 @@ final class DefaultModelAssembler implements ModelAssembler {
         /** Target identity is its full content after role remapping, not its source-local ID. */
         static TargetDefinition targetContent(TargetDefinition target) {
             return new TargetDefinition("target", target.mode(), target.sourceKind(), target.sourceRole(),
-                    target.sourceOffset(), target.constantPose(), target.fallbackPose(), target.mask(), target.weights());
+                    target.sourceOffset(), target.constantPose(), target.fallbackPose(), target.mask(), target.weights(),
+                    target.constantChannels());
         }
 
         /** External targets carry independent inputs unless their associated chain can also be reused. */

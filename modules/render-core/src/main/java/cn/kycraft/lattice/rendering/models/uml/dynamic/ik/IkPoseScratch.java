@@ -88,6 +88,19 @@ final class IkPoseScratch implements IkPoseAccess, IkPoseWriter {
         return destination.set(require(corrections, bone, "correction"));
     }
 
+    /**
+     * 当前已提交工作姿态下骨架根的父级帧。普通布局中根父级帧在批次内保持不变；legacy 布局与旧
+     * 契约一致，由当前根绝对帧与根局部姿态还原。
+     */
+    Transform readRootParentFrame(Transform destination) {
+        if (!legacyLayout) {
+            return destination.set(rootParent);
+        }
+        Transform localRoot = require(baseLocal, root, "baseLocal").copy()
+                .mul(require(corrections, root, "correction"));
+        return destination.set(absolute(root)).mul(localRoot.invert());
+    }
+
     @Override
     public void setCorrection(Bone bone, Transform correction) {
         if (!corrections.containsKey(bone)) {
