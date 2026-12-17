@@ -934,7 +934,20 @@ public final class IkRuntime implements AutoCloseable {
                 }
                 Transform pose = freeze.preAbsolute.get(source).copy();
                 pose.mul(poseMatrix(definition.sourceOffset()));
-                return new IkTargetInput(toPose(pose), definition.mask(), definition.weights());
+                IkTaskMask constant = definition.constantChannels();
+                if (constant == null) {
+                    return new IkTargetInput(toPose(pose), definition.mask(), definition.weights());
+                }
+                Transform constPose = freeze.rigToSolve.copy().mul(poseMatrix(definition.constantPose()));
+                Vector3f bonePosition = pose.getPosition();
+                Vector3f constPosition = constPose.getPosition();
+                Vector3f mixedPosition = new Vector3f(
+                        constant.px() ? constPosition.x : bonePosition.x,
+                        constant.py() ? constPosition.y : bonePosition.y,
+                        constant.pz() ? constPosition.z : bonePosition.z);
+                Quaternionf mixedOrientation = constant.rx() ? constPose.getRotation() : pose.getRotation();
+                return new IkTargetInput(new IkPose(mixedPosition, mixedOrientation),
+                        definition.mask(), definition.weights());
             }
             case CONSTANT -> {
                 Transform pose = freeze.rigToSolve.copy().mul(poseMatrix(definition.constantPose()));

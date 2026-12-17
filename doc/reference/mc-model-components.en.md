@@ -76,6 +76,29 @@ IK is stored in a root-level `lattice.ik`: `asset` holds the skeleton-independen
 
 `links` are ordered from base to tip and must be contiguous ancestors of the effector bone, excluding the effector itself; the target must lie outside the driven chain and may be a control bone without geometry. The game strictly validates `asset` format version, units, roles, chains, targets, and solver settings; lengths and tolerances are in pixels and angles in degrees, converted once to blocks and radians on load. Evaluation follows animation → IK → physics → attachments. The editor uses CCD and the game uses its solver backend, so exact pose-for-pose parity is not guaranteed near singular poses. Legacy per-bone `components.ik` and top-level `diamonds` remain readable for compatibility; new content should use `lattice.ik`.
 
+### Per-channel Constant Sources on Targets
+
+A `source_kind: "BONE"` target whose `mode` is not `LEGACY_DIRECTION` may optionally follow the goal bone on only some channels and take the rest from a fixed pose stored in the asset:
+
+```json
+"targets": [{
+  "id": "goal_target", "mode": "POSE",
+  "source_kind": "BONE", "source_role": "goal",
+  "source_offset": {"position": [0, 0, 0], "orientation": [0, 0, 0, 1]},
+  "constant_channels": {"px": false, "py": true, "pz": false, "rx": true, "ry": true, "rz": true},
+  "constant_pose": {"position": [160, 320, 0], "orientation": [0, 0, 0.6, 0.8]},
+  "mask": {"px": true, "py": true, "pz": true, "rx": true, "ry": true, "rz": true},
+  "weights": {"position": 1, "orientation": 1}
+}]
+```
+
+- `constant_channels` is a six-key boolean object (same shape as `mask`). When `px/py/pz` is `true`, that position axis comes from `constant_pose`; otherwise it follows the goal bone.
+- Orientation is treated as one unit: `rx/ry/rz` must be all `true` (all three axes take `constant_pose.orientation`) or all `false` (follow the goal bone); mixed values are rejected.
+- If any channel is `true`, `constant_pose` is required; otherwise `constant_pose` must be omitted. An all-`false` `constant_channels` is equivalent to omitting it.
+- `source_offset` still applies to bone-derived channels; constant channels come entirely from `constant_pose`.
+- `mask`/`weights` still only say whether a channel participates in the solve; they do not choose between constant and bone-following sources.
+- Units match every JSON pose: positions in pixels and orientations as unit quaternions. `constant_pose` is in the same frame as `source_kind: "CONSTANT"` — the rest frame of the IK skeleton root's parent (solve-space pose = `rigToSolve * constant_pose`, with `rigToSolve = preAbsolute[skeletonRoot] * inverse(bindLocal[skeletonRoot])`) — so it moves and rotates with the skeleton root/instance transform, not with the goal bone.
+
 ## Diamond Closure and Active Inputs
 
 `asset.diamonds` in `lattice.ik` closes the endpoints of two IK chains onto a shared pin:

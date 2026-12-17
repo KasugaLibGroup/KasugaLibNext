@@ -165,7 +165,7 @@ final class DlsFixtures {
         ChainDefinition chain = new ChainDefinition("arm", joints.get(0).role(), joints, "tip", offset,
                 null, targetId, settings, null, null);
         TargetDefinition target = new TargetDefinition(targetId, TargetMode.POSE, SourceKind.EXTERNAL,
-                null, null, null, null, null, null);
+                null, null, null, null, null, null, null);
         return new IkAssetDefinition(1, roles, List.of(chain), List.of(target), List.of());
     }
 

@@ -384,7 +384,7 @@ class SkeletonInstanceIkTest {
         var definition = RuntimeIkFixtures.parseBentAsset();
         if (!boneTarget) definition = new IkAssetDefinition(1, definition.roles(), definition.chains(),
                 List.of(new TargetDefinition("goalTarget", TargetMode.POSITION, SourceKind.EXTERNAL,
-                        null, null, null, null, null, null)), List.of());
+                        null, null, null, null, null, null, null)), List.of());
         var bound = IkRigBinder.bind(definition, rig.skeleton(), rig.bindings());
         assertTrue(bound.isSuccess(), bound.diagnostics().toString());
         rig.skeleton().setIkRig(bound.rig().orElseThrow());

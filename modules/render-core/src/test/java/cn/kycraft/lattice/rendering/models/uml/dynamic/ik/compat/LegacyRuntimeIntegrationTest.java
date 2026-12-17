@@ -103,7 +103,7 @@ class LegacyRuntimeIntegrationTest {
     private static IkAssetDefinition asset(String id) {
         var free=new JointDefinition("base",JointType.FREE_ROTATION,null,null,null,null,0,0,null,null,0,null,null);
         var chain=new ChainDefinition(id,"base",List.of(free),"tip",null,null,"goalTarget",null,null,null);
-        var target=new TargetDefinition("goalTarget",TargetMode.POSITION,SourceKind.BONE,"goal",null,null,null,null,null);
+        var target=new TargetDefinition("goalTarget",TargetMode.POSITION,SourceKind.BONE,"goal",null,null,null,null,null, null);
         return new IkAssetDefinition(1,List.of("base","tip","goal"),List.of(chain),List.of(target),List.of());
     }
     private record Rig(Skeleton skeleton,Bone oldBase,Bone oldTip,Bone newBase,Bone newTip,Bone goal) {}

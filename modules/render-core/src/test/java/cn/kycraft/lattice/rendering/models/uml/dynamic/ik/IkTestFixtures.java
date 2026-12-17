@@ -55,12 +55,12 @@ final class IkTestFixtures {
 
     static TargetDefinition boneTarget(String id, String sourceRole) {
         return new TargetDefinition(id, TargetMode.POSITION, SourceKind.BONE, sourceRole,
-                null, null, null, null, null);
+                null, null, null, null, null, null);
     }
 
     static TargetDefinition constantTarget(String id) {
         return new TargetDefinition(id, TargetMode.POSE, SourceKind.CONSTANT, null,
-                null, identityPose(), null, null, null);
+                null, identityPose(), null, null, null, null);
     }
 
     static ChainDefinition chain(String id, String root, List<JointDefinition> links,

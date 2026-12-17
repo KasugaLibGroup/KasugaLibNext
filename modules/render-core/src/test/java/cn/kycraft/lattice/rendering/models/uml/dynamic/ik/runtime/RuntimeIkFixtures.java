@@ -324,13 +324,13 @@ final class RuntimeIkFixtures {
 
     static TargetDefinition externalTarget(String id) {
         return new TargetDefinition(id, TargetMode.POSITION, SourceKind.EXTERNAL, null,
-                null, null, null, null, null);
+                null, null, null, null, null, null);
     }
 
     static TargetDefinition constantTarget(String id) {
         return new TargetDefinition(id, TargetMode.POSITION, SourceKind.CONSTANT, null,
                 null, new IkPose(new Vector3f(1f, 1f, 1.5f), new Quaternionf()),
-                null, null, null);
+                null, null, null, null);
     }
 
     static SolverSettings solver(String algorithm) {

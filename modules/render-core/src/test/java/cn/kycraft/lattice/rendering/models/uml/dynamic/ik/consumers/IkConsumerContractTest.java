@@ -215,7 +215,7 @@ class IkConsumerContractTest {
         var chain = new ChainDefinition("arm", "base", List.of(free), "tip", null, null,
                 "armTarget", null, null, null);
         var target = new TargetDefinition("armTarget", TargetMode.POSITION, SourceKind.BONE, "goal",
-                null, null, null, null, null);
+                null, null, null, null, null, null);
         return new IkAssetDefinition(1, List.of("base", "tip", "goal"), List.of(chain), List.of(target), List.of());
     }
 

@@ -76,6 +76,29 @@ IK 作为根级 `lattice.ik` 保存：`asset` 是与骨骼无关的 IK 定义，
 
 `links` 从根到末梢排列，是末端骨骼的连续祖先，不包含末端本身；目标必须在驱动链外，可以是没有几何的控制骨骼。`asset` 的格式版本、单位、角色、链、目标和求解设置由游戏端严格校验；长度与误差使用像素，角度使用度，加载时转换一次到方块与弧度。求值顺序沿用动画 → IK → 物理 → 附着点。编辑器使用 CCD，游戏使用其求解后端，因此接近奇异姿态时不保证姿态逐项一致。旧的每骨骼 `components.ik` 与顶层 `diamonds` 仍由加载器兼容读取，新内容应直接使用 `lattice.ik`。
 
+### 目标的每通道常值来源
+
+`source_kind: "BONE"` 且 `mode` 非 `LEGACY_DIRECTION` 的目标可以可选地只让部分通道跟随目标骨，其余通道取自资产里的固定姿态：
+
+```json
+"targets": [{
+  "id": "goal_target", "mode": "POSE",
+  "source_kind": "BONE", "source_role": "goal",
+  "source_offset": {"position": [0, 0, 0], "orientation": [0, 0, 0, 1]},
+  "constant_channels": {"px": false, "py": true, "pz": false, "rx": true, "ry": true, "rz": true},
+  "constant_pose": {"position": [160, 320, 0], "orientation": [0, 0, 0.6, 0.8]},
+  "mask": {"px": true, "py": true, "pz": true, "rx": true, "ry": true, "rz": true},
+  "weights": {"position": 1, "orientation": 1}
+}]
+```
+
+- `constant_channels` 是六键布尔对象（与 `mask` 同形）。`px/py/pz` 为 `true` 时该平移轴取自 `constant_pose`，否则跟随目标骨。
+- 朝向按整单位处理：`rx/ry/rz` 必须全为 `true`（三轴都取 `constant_pose.orientation`）或全为 `false`（跟随目标骨），混用会被拒绝。
+- 至少一个通道为 `true` 时必须提供 `constant_pose`；否则 `constant_pose` 必须省略。全 `false` 的 `constant_channels` 等价于省略。
+- 与 `source_offset` 的关系：跟随目标骨的通道仍叠加 `source_offset`；常值通道完全取自 `constant_pose`。
+- `mask`/`weights` 仍只表示“该通道是否参与求解”，不改变取常值还是跟随目标骨的选择。
+- 单位与所有 JSON 姿态一致：位置为像素、朝向为单位四元数。常数姿态与既有 `source_kind: "CONSTANT"` 同帧，即 IK 骨架根骨骼的父级静止坐标系（求解空间姿态 = `rigToSolve * constant_pose`，其中 `rigToSolve = preAbsolute[skeletonRoot] * inverse(bindLocal[skeletonRoot])`），因此会随骨架根/实例变换一起移动旋转，不随目标骨移动或旋转。
+
 ## 菱形闭环与主动输入
 
 `lattice.ik` 的 `asset.diamonds` 将两条 IK 链的末端闭合到同一个销轴：

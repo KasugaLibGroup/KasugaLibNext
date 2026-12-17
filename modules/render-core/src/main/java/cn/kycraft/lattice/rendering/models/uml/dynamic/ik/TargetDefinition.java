@@ -22,7 +22,15 @@ public record TargetDefinition(
         /** 单位：无。按 mode 默认 xyz 或六维 mask；至少一个正权重激活分量。 */
         IkTaskMask mask,
         /** 单位：无量纲非负有限值；position 默认 1，pose orientation 默认 1。 */
-        IkTaskWeights weights) {
+        IkTaskWeights weights,
+        /**
+         * 单位：无。仅 BONE（且 mode != LEGACY_DIRECTION）可选的每通道常值来源开关，复用
+         * {@link IkTaskMask} 的六通道形状：px/py/pz 为 true 表示该平移轴取值来自
+         * {@link #constantPose}() 而非目标骨；rx/ry/rz 必须三者全等（全 true 表示整个朝向来自
+         * constantPose，全 false 表示跟随目标骨）。全 false 归一化为 null；与 {@link #mask}()
+         * 的“是否参与求解”语义相互独立。
+         */
+        IkTaskMask constantChannels) {
 
     public TargetDefinition {
         id = IkValidation.requireIdentifier(id, "target.id");
@@ -39,11 +47,33 @@ public record TargetDefinition(
         if (!IkValidation.hasActiveComponent(mask, weights)) {
             throw new IllegalArgumentException("target must activate a positive-weight component");
         }
+        if (constantChannels != null) {
+            if (sourceKind != SourceKind.BONE || mode == TargetMode.LEGACY_DIRECTION) {
+                throw new IllegalArgumentException(
+                        "constant_channels is only allowed on BONE targets with mode != LEGACY_DIRECTION");
+            }
+            if (constantChannels.rx() != constantChannels.ry()
+                    || constantChannels.rx() != constantChannels.rz()) {
+                throw new IllegalArgumentException(
+                        "constant_channels rotation channels rx/ry/rz must be all true or all false");
+            }
+            if (!anyChannel(constantChannels)) {
+                constantChannels = null;
+            }
+        }
         switch (sourceKind) {
             case BONE -> {
-                /** 单位：无。BONE 必须有 role，不能携带 constant/fallback。 */
-                if (sourceRole == null || constantPose != null || fallbackPose != null) {
+                /** 单位：block/radian。BONE 必须有 role、不能携带 fallback；constantPose 与 constantChannels 必须成对出现。 */
+                if (sourceRole == null || fallbackPose != null) {
                     throw new IllegalArgumentException("invalid BONE target source fields");
+                }
+                if (constantChannels != null && constantPose == null) {
+                    throw new IllegalArgumentException(
+                            "constant_pose is required when any constant_channels entry is true");
+                }
+                if (constantChannels == null && constantPose != null) {
+                    throw new IllegalArgumentException(
+                            "constant_pose is only allowed when a constant_channels entry is true");
                 }
                 sourceRole = IkValidation.requireIdentifier(sourceRole, "target.sourceRole");
             }
@@ -61,5 +91,10 @@ public record TargetDefinition(
                 }
             }
         }
+    }
+
+    private static boolean anyChannel(IkTaskMask channels) {
+        return channels.px() || channels.py() || channels.pz()
+                || channels.rx() || channels.ry() || channels.rz();
     }
 }
