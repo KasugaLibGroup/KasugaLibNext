@@ -17,8 +17,20 @@
     "minecraft:the_end",
     "minecraft:the_nether"
   ],
-  "allowedTestIds": ["vanilla-shovel-on-grass", "multiplayer-lifecycle", "mp-block-sync", "mp-sneak-sync"],
-  "allowedTags": ["vanilla", "interaction", "multiplayer-sync"],
+  "allowedTestIds": [
+    "vanilla-shovel-on-grass",
+    "multiplayer-lifecycle",
+    "mp-block-sync",
+    "mp-sneak-sync",
+    "je-model-mipmap-reload"
+  ],
+  "allowedTags": [
+    "vanilla",
+    "interaction",
+    "multiplayer-sync",
+    "modelling",
+    "reload"
+  ],
   "experimentalSettings": true,
   "source": "Programmatic flat world with seed 20261213, copied from ../headless-probe/modules/modelling/run/headless-probe/master/headless-probe-fixture; session.lock omitted.",
   "license": "MIT"
