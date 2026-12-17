@@ -9,8 +9,9 @@ import java.util.Set;
  *
  * <p>The gate closes synchronously when a {@link LatticeModelManager} starts a reload and only
  * opens after its textures have been applied and the new model generation has been published.
- * While closed, new mounts ({@code LatticeModelPipelines.createAndBind}) return {@code null} and
- * library world drawing is skipped, so no backend instance observes a half-swapped atlas.
+ * While closed (or after a failed reload), new mounts ({@code LatticeModelPipelines.createAndBind})
+ * return {@code null} and library world drawing is skipped, so no backend instance observes a
+ * half-swapped atlas.
  */
 public final class ModelResourceReadiness {
 
@@ -18,7 +19,9 @@ public final class ModelResourceReadiness {
 
     private static final Object LOCK = new Object();
     private static final Set<Object> pending = Collections.newSetFromMap(new IdentityHashMap<>());
-    private static State state = State.UNREADY;
+    // READY before any reload: nothing published yet, so lookups fail naturally instead of
+    // blocking standalone pipelines/tests that publish models without a LatticeModelManager.
+    private static State state = State.READY;
 
     private ModelResourceReadiness() {}
 

@@ -145,15 +145,13 @@ public final class JeReloadHarness {
                 var origin = minecraft.player.getEyePosition().add(minecraft.player.getLookAngle().scale(3.0));
                 handle = McModelHandle.of(MODEL, null, INSTANCE, origin);
             }
-            if (handle.mount()) {
+            if (!handle.isMounted() && handle.mount()) {
                 mountCount++;
                 if (handle.instance() != null && handle.instance() != boundInstance) {
                     boundInstance = handle.instance();
                 }
-                mounted = true;
-            } else {
-                mounted = handle.isMounted();
             }
+            mounted = handle.isMounted();
             probeModelAndSprite();
         } catch (Throwable thrown) {
             recordFailure("client_tick", thrown);
