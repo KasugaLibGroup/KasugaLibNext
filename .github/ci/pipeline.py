@@ -212,17 +212,30 @@ def native_input_hash(platform, root=None):
     return bytes_digest(payload.encode('utf-8'))
 
 
+# GitHub Actions caches are OS-scoped unless enableCrossOsArchive is set. The
+# Windows native/evidence caches are saved on Windows and restored on ubuntu,
+# so they use cross-OS archive mode and a bumped key version to avoid reading
+# legacy OS-scoped entries. Linux and macOS keep their existing v1 keys.
+CROSS_OS_CACHE_PLATFORMS = frozenset({'windows-x86_64'})
+
+
+def cache_key_version(platform):
+    if platform not in PLATFORMS:
+        raise ValueError('Unsupported platform')
+    return 'v2' if platform in CROSS_OS_CACHE_PLATFORMS else 'v1'
+
+
 def native_cache_key(platform, fingerprint=None):
     if platform not in PLATFORMS:
         raise ValueError('Unsupported platform')
     fingerprint = native_input_hash(platform) if fingerprint is None else fingerprint
-    return f'lattice-native-{platform}-v1-{fingerprint}'
+    return f'lattice-native-{platform}-{cache_key_version(platform)}-{fingerprint}'
 
 
 def evidence_cache_key(platform, fingerprint):
     if platform not in PLATFORMS:
         raise ValueError('Unsupported platform')
-    return f'lattice-evidence-{platform}-v1-{fingerprint}'
+    return f'lattice-evidence-{platform}-{cache_key_version(platform)}-{fingerprint}'
 
 
 def jar_entry_bytes(path, name):

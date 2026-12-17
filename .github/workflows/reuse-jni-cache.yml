@@ -59,6 +59,7 @@ jobs:
           path: build/ci-evidence-cache/windows-x86_64
           key: ${{ steps.evidence-keys.outputs.key_windows_x86_64 }}
           fail-on-cache-miss: false
+          enableCrossOsArchive: true
       - id: restore-macos
         name: Restore macos-aarch64 evidence cache
         if: ${{ inputs.trusted && github.event_name != 'pull_request' && inputs.channel == 'nightly' || inputs.trusted && github.event_name != 'pull_request' && inputs.channel == 'internal' }}

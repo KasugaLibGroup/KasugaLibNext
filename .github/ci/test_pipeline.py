@@ -378,7 +378,10 @@ class PublicationTest(unittest.TestCase):
             self.assertNotEqual(probe_hash, pipeline.probe_fingerprint(root))
             self.assertTrue(pipeline.native_cache_key('linux-x86_64').startswith(
                 'lattice-native-linux-x86_64-v1-'))
+            self.assertTrue(pipeline.native_cache_key('windows-x86_64').startswith(
+                'lattice-native-windows-x86_64-v2-'))
             self.assertEqual(64, len(pipeline.native_cache_key('linux-x86_64').rsplit('-', 1)[1]))
+            self.assertEqual(64, len(pipeline.native_cache_key('windows-x86_64').rsplit('-', 1)[1]))
 
     def test_evidence_fingerprint_stability_and_sensitivity(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -406,6 +409,10 @@ class PublicationTest(unittest.TestCase):
                 self.assertNotEqual(base, pipeline.evidence_fingerprint('linux-x86_64', jar, root))
             self.assertTrue(pipeline.evidence_cache_key('macos-aarch64', base).startswith(
                 'lattice-evidence-macos-aarch64-v1-'))
+            self.assertTrue(pipeline.evidence_cache_key('linux-x86_64', base).startswith(
+                'lattice-evidence-linux-x86_64-v1-'))
+            self.assertTrue(pipeline.evidence_cache_key('windows-x86_64', base).startswith(
+                'lattice-evidence-windows-x86_64-v2-'))
 
     def test_native_restore_validates_manifest_and_reuses_provenance(self):
         platform = 'linux-x86_64'
@@ -511,7 +518,8 @@ class PublicationTest(unittest.TestCase):
             self.assertEqual(set(pipeline.PLATFORMS), set(result['natives']))
             for platform, entry in result['natives'].items():
                 self.assertEqual(64, len(entry['native_input_hash']))
-                self.assertEqual(f'lattice-native-{platform}-v1-{entry["native_input_hash"]}', entry['key'])
+                version = 'v2' if platform == 'windows-x86_64' else 'v1'
+                self.assertEqual(f'lattice-native-{platform}-{version}-{entry["native_input_hash"]}', entry['key'])
             values = dict(line.split('=', 1) for line in output_file.read_text().splitlines())
             self.assertEqual(result['natives']['linux-x86_64']['key'], values['key_linux_x86_64'])
 
@@ -722,7 +730,8 @@ class PublicationTest(unittest.TestCase):
             self.assertEqual(set(pipeline.PLATFORMS), set(result['evidence']))
             for platform, entry in result['evidence'].items():
                 self.assertEqual(pipeline.evidence_fingerprint(platform, jar), entry['fingerprint'])
-                self.assertEqual(f'lattice-evidence-{platform}-v1-{entry["fingerprint"]}', entry['key'])
+                version = 'v2' if platform == 'windows-x86_64' else 'v1'
+                self.assertEqual(f'lattice-evidence-{platform}-{version}-{entry["fingerprint"]}', entry['key'])
             values = dict(line.split('=', 1) for line in output_file.read_text().splitlines())
             self.assertEqual(result['evidence']['macos-aarch64']['key'], values['key_macos_aarch64'])
 
@@ -745,6 +754,34 @@ class PublicationTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             pipeline.validate_native_binary('linux-x86_64', bytes(linux))
 
+
+    def test_windows_cache_cross_os_wiring(self):
+        root = Path(__file__).resolve().parents[2]
+        prepare = (root / '.github/workflows/reuse-prepare.yml').read_text()
+        jni_cache = (root / '.github/workflows/reuse-jni-cache.yml').read_text()
+        native_build = (root / '.github/workflows/reuse-native-build.yml').read_text()
+        native_check = (root / '.github/workflows/reuse-native-check.yml').read_text()
+        # Only the Windows restore steps opt into cross-OS archives.
+        self.assertEqual(1, prepare.count('enableCrossOsArchive: true'))
+        self.assertIn('key_windows_x86_64', prepare.split('enableCrossOsArchive: true')[0])
+        self.assertEqual(1, jni_cache.count('enableCrossOsArchive: true'))
+        self.assertIn('key_windows_x86_64', jni_cache.split('enableCrossOsArchive: true')[0])
+        # Save steps enable it conditionally for Windows.
+        self.assertIn("enableCrossOsArchive: ${{ inputs.platform == 'windows-x86_64' }}", native_build)
+        self.assertIn("enableCrossOsArchive: ${{ inputs.platform == 'windows-x86_64' }}", native_check)
+        # Windows keys are bumped to v2; Linux/macOS stay on v1.
+        self.assertTrue(pipeline.native_cache_key('linux-x86_64').startswith('lattice-native-linux-x86_64-v1-'))
+        self.assertTrue(pipeline.native_cache_key('macos-aarch64').startswith('lattice-native-macos-aarch64-v1-'))
+        self.assertTrue(pipeline.native_cache_key('windows-x86_64').startswith('lattice-native-windows-x86_64-v2-'))
+        self.assertTrue(pipeline.evidence_cache_key('windows-x86_64', 'a' * 64).startswith('lattice-evidence-windows-x86_64-v2-'))
+
+    def test_setup_display_retries_apt_without_swallowing_failure(self):
+        root = Path(__file__).resolve().parents[2]
+        action = (root / '.github/actions/setup-display/action.yml').read_text()
+        self.assertIn('for attempt in 1 2 3', action)
+        self.assertIn('exit 1', action)
+        self.assertIn('apt-get update', action)
+        self.assertIn('apt-get install', action)
 
 
 if __name__ == '__main__':

@@ -62,6 +62,7 @@ jobs:
         with:
           path: build/ci-evidence-cache/${{ inputs.platform }}
           key: ${{ steps.cache-key.outputs.key }}
+          enableCrossOsArchive: ${{ inputs.platform == 'windows-x86_64' }}
       - name: Upload node result
         uses: actions/upload-artifact@v4
         with:

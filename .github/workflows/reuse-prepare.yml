@@ -69,6 +69,7 @@ jobs:
           path: build/ci-native-cache/windows-x86_64
           key: ${{ steps.native-keys.outputs.key_windows_x86_64 }}
           fail-on-cache-miss: false
+          enableCrossOsArchive: true
       - id: restore-macos
         name: Restore macos-aarch64 native cache
         if: ${{ inputs.trusted && github.event_name != 'pull_request' && inputs.channel == 'nightly' || inputs.trusted && github.event_name != 'pull_request' && inputs.channel == 'internal' }}
