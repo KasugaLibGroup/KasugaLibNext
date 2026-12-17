@@ -97,7 +97,7 @@ A `source_kind: "BONE"` target whose `mode` is not `LEGACY_DIRECTION` may option
 - If any channel is `true`, `constant_pose` is required; otherwise `constant_pose` must be omitted. An all-`false` `constant_channels` is equivalent to omitting it.
 - `source_offset` still applies to bone-derived channels; constant channels come entirely from `constant_pose`.
 - `mask`/`weights` still only say whether a channel participates in the solve; they do not choose between constant and bone-following sources.
-- Units match every JSON pose: positions in pixels and orientations as unit quaternions. `constant_pose` is in the same frame as `source_kind: "CONSTANT"` — the rest frame of the IK skeleton root's parent (solve-space pose = `rigToSolve * constant_pose`, with `rigToSolve = preAbsolute[skeletonRoot] * inverse(bindLocal[skeletonRoot])`) — so it moves and rotates with the skeleton root/instance transform, not with the goal bone.
+- Units match every JSON pose: positions in pixels and orientations as unit quaternions. For BONE `constant_channels`, `constant_pose` is in global/solve-space coordinates (the same absolute space as the pose read from the goal bone; used directly without `rigToSolve`), so it does not move or rotate with the skeleton root/instance transform or with the goal bone. The existing `source_kind: "CONSTANT"` keeps its old convention: the rest frame of the IK skeleton root's parent (solve-space pose = `rigToSolve * constant_pose`, with `rigToSolve = preAbsolute[skeletonRoot] * inverse(bindLocal[skeletonRoot])`).
 
 ## Diamond Closure and Active Inputs
 

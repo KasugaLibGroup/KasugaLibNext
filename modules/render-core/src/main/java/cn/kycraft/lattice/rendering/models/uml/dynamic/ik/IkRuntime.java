@@ -938,7 +938,8 @@ public final class IkRuntime implements AutoCloseable {
                 if (constant == null) {
                     return new IkTargetInput(toPose(pose), definition.mask(), definition.weights());
                 }
-                Transform constPose = freeze.rigToSolve.copy().mul(poseMatrix(definition.constantPose()));
+                // BONE constant channels are authored in absolute solve space, not the rig-root frame.
+                Transform constPose = poseMatrix(definition.constantPose());
                 Vector3f bonePosition = pose.getPosition();
                 Vector3f constPosition = constPose.getPosition();
                 Vector3f mixedPosition = new Vector3f(

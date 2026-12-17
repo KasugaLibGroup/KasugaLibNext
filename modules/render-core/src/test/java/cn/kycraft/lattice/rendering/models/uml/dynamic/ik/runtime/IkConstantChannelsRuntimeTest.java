@@ -33,7 +33,7 @@ import cn.kycraft.lattice.rendering.models.uml.structure.skeleton.Anchor;
 import cn.kycraft.lattice.rendering.models.uml.structure.skeleton.Bone;
 import cn.kycraft.lattice.rendering.models.uml.structure.skeleton.Skeleton;
 
-/** BONE target constant_channels: per-axis position source, whole-unit orientation source, rig-root frame. */
+/** BONE target constant_channels: per-axis position source, whole-unit orientation source, absolute solve space. */
 class IkConstantChannelsRuntimeTest {
 
     private record GoalRig(Skeleton skeleton, Map<String, Bone> bindings, DlsFixtures.SixRig six, Bone goal) {
@@ -140,19 +140,29 @@ class IkConstantChannelsRuntimeTest {
     }
 
     @Test
-    void constantPoseIsExpressedInRigRootFrame() {
-        Vector3f rootTranslation = new Vector3f(2f, 1f, -1f);
+    void constantPoseIsExpressedInAbsoluteSolveSpace() {
+        Vector3f rootTranslation = new Vector3f(0.25f, 0.15f, -0.12f);
         Matrix4f skeletonTransform = new Matrix4f().translation(rootTranslation);
         GoalRig rig = rigWithGoal(skeletonTransform);
         IkPose known = DlsFixtures.effectorPose(DlsFixtures.KNOWN_ANGLES);
-        IkAssetDefinition asset = asset(new IkTaskMask(true, false, true, true, true, true), known, null);
+        // Authored absolute pose chosen so it is reachable from the shifted skeleton root: if it were
+        // additionally transformed by rigToSolve, the target would overshoot by rootTranslation again.
+        IkPose constantPose = new IkPose(known.position().add(rootTranslation), known.orientation());
+        // px/pz and orientation are constant; py follows the goal bone.
+        IkAssetDefinition asset = asset(new IkTaskMask(true, false, true, true, true, true), constantPose, null);
+        Transform goalLocal = localPose(known.position().x + 2f, known.position().y,
+                known.position().z - 2f, new Quaternionf().rotationY(0.9f));
 
-        Outcome outcome = solve(rig, asset, localPose(known.position().x + 2f, known.position().y,
-                known.position().z - 2f, new Quaternionf().rotationY(0.9f)));
+        Outcome outcome = solve(rig, asset, goalLocal);
         assertEquals(IkSolveStatus.SATISFIED, outcome.result().status(),
                 String.valueOf(outcome.result().diagnostics()));
-        Vector3f expectedWorld = known.position().add(rootTranslation);
-        assertNear(expectedWorld, outcome.actual().position(), 1.0e-3f);
-        assertTrue(DlsPoseAssertions.orientationResidual(known, outcome.actual()) <= 1.0e-3);
+        // Constant X/Z stay at their authored absolute solve-space coordinates instead of moving with
+        // the skeleton root transform; bone-derived Y follows the goal bone (whose absolute Y is
+        // known.y + rootTranslation.y).
+        Vector3f expected = new Vector3f(constantPose.position().x,
+                known.position().y + rootTranslation.y, constantPose.position().z);
+        assertNear(expected, outcome.actual().position(), 1.0e-3f);
+        // Constant orientation also stays absolute rather than rotating with the root transform.
+        assertTrue(DlsPoseAssertions.orientationResidual(constantPose, outcome.actual()) <= 1.0e-3);
     }
 }
