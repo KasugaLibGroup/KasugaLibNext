@@ -1,6 +1,8 @@
 package cn.kycraft.lattice.rendering.models.mc.backend;
 
 import cn.kycraft.lattice.rendering.models.mc.backend.transform.BoneTransformTBO;
+import cn.kycraft.lattice.rendering.models.mc.backend.transform.CpuVertexSkinning;
+import com.mojang.blaze3d.vertex.VertexFormatElement;
 import cn.kycraft.lattice.rendering.models.uml.dynamic.ModelInstance;
 import cn.kycraft.lattice.rendering.models.uml.dynamic.morph.types.*;
 import cn.kycraft.lattice.rendering.models.uml.math.Transform;
@@ -12,8 +14,10 @@ import cn.kycraft.lattice.rendering.models.uml.structure.skeleton.*;
 import cn.kycraft.lattice.rendering.models.uml.util.MeshMode;
 import org.joml.*;
 import org.junit.jupiter.api.Test;
+import java.nio.ByteBuffer;
 import java.util.BitSet;
 import java.util.List;
+import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FlatModelUpdateTest {
@@ -367,6 +371,42 @@ class FlatModelUpdateTest {
             model.getSkeletonInstance().transform("right", new Transform().translate(2, 0, 0));
             data.updateModel();
             assertEquals(BitSet.valueOf(new long[]{0b100}), data.getDirtyVertices());
+        }
+    }
+
+    @Test void bothCpuBdefPathsUseTheForwardCompositeForTangents() throws Exception {
+        try (ModelInstance model = branchedModel()) {
+            Vertex vertex = model.getModel().getVertices()[0];
+            Mesh mesh = model.getModel().getMeshes()[0];
+            Vector3f normal = new Vector3f(1, 1, 0).normalize();
+            vertex.getNormals().put(mesh, normal);
+            Skeleton skeleton = model.getModel().getSkeleton();
+            Bone leaf = skeleton.getBoneMap().get("leaf");
+            skeleton.getBindingInverse(leaf).scale(2, 1, 1);
+            model.getSkeletonInstance().transform(leaf, new Transform().translate(7, 8, 9).scale(2, 1, 2));
+            model.getSkeletonInstance().updateTransform();
+            Vector3f expected = new Vector3f(4, -1, 2).normalize();
+            try (FlatModelData data = data(model, true)) {
+                data.setVertexNormal(0, normal);
+                data.setVertexTangent(0, new Vector4f(1, -1, 1, -1));
+                Vector4f tangent = new Vector4f();
+                Vector3f skinnedNormal = new Vector3f();
+                data.applyBdef(0, new Vector3f(), skinnedNormal, tangent, new Vector3f(), new Vector3f(), new Vector3f());
+                assertEquals(0, new Vector3f(tangent.x, tangent.y, tangent.z).distance(expected), 1e-5);
+                assertEquals(0, skinnedNormal.dot(expected), 1e-5);
+                assertEquals(-1, tangent.w);
+            }
+
+            ByteBuffer packed = ByteBuffer.allocate(32);
+            packed.putFloat(16, 1).putFloat(20, -1).putFloat(24, 1).putFloat(28, -1);
+            CpuVertexSkinning skinning = new CpuVertexSkinning(packed, 32, Map.of(
+                    VertexFormatElement.POSITION, 0, VertexFormatElement.NORMAL, 12, RenderState.TANGENT, 16),
+                    skeleton, List.of(vertex), List.of(mesh), false);
+            skinning.captureBaseTangents();
+            skinning.updateRange(model.getSkeletonInstance(), 0, 1, CpuVertexSkinning.Tangents.SKIN, null);
+            assertEquals(0, new Vector3f(packed.getFloat(16), packed.getFloat(20), packed.getFloat(24)).distance(expected), 1e-5);
+            assertEquals(-1, packed.getFloat(28));
+            assertEquals(1f / 4, (float) packed.get(12) / packed.get(13), .01f);
         }
     }
 

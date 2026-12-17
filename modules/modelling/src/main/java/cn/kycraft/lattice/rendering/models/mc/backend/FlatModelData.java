@@ -2,6 +2,7 @@ package cn.kycraft.lattice.rendering.models.mc.backend;
 
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormatElement;
+import cn.kycraft.lattice.rendering.models.mc.backend.transform.CpuVertexSkinning;
 import cn.kycraft.lattice.rendering.models.mc.java_and_bedrock.data.SpriteHolder;
 import cn.kycraft.lattice.rendering.models.uml.dynamic.ModelInstance;
 import cn.kycraft.lattice.rendering.models.uml.dynamic.SkeletonInstance;
@@ -897,15 +898,15 @@ public class FlatModelData implements AutoCloseable {
 
             if (tangent != null) {
                 scratchTangent.set(tangentX, tangentY, tangentZ);
-                bindInverse.normal().transform(scratchTangent);
-                absTransform.normal().transform(scratchTangent);
+                bindInverse.applyDirection(scratchTangent);
+                absTransform.applyDirection(scratchTangent);
                 tangent.x += scratchTangent.x() * weight;
                 tangent.y += scratchTangent.y() * weight;
                 tangent.z += scratchTangent.z() * weight;
             }
         }
         if (tangent != null) {
-            tangent.w = tangentW;
+            CpuVertexSkinning.finishBdefTangent(normal, tangent, tangentW, scratchTangent);
         }
     }
 

@@ -102,8 +102,9 @@ void main() {
     vertexDistance = fog_distance(viewPos, FogShape);
     mat3 normalMatrix = mat3(ModelViewMat) * modelNormal;
     viewNormal = normalize(normalMatrix * skinnedNormal);
+    if (!(length(viewNormal) > 1e-6)) viewNormal = vec3(0.0, 1.0, 0.0);
 
-    vec3 tangent = normalize(normalMatrix * skinnedTangent.xyz);
+    vec3 tangent = ksg_orthogonalTangent(viewNormal, mat3(ModelViewMat) * (mat3(modelPose) * skinnedTangent.xyz));
     vec3 bitangent = cross(viewNormal, tangent) * skinnedTangent.w;
     TBN = mat3(tangent, bitangent, viewNormal);
 
