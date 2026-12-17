@@ -31,7 +31,7 @@ class LatticeGeneratorPluginTest {
                 .withProjectDir(directory)
                 .withTestKitDir(temporary.resolve('testkit').toFile())
                 .withPluginClasspath()
-                .withArguments(arguments + ['--offline', '--configuration-cache', '--console=plain'])
+                .withArguments(CiMirror.argumentsWithInitScript(arguments + ['--offline', '--configuration-cache', '--console=plain']))
     }
 
     @Test

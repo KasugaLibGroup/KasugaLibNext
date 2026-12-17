@@ -50,7 +50,7 @@ class LibraryArtifactValidationTest {
     private GradleRunner runner(File directory) {
         GradleRunner.create().withProjectDir(directory)
                 .withTestKitDir(temporary.resolve('testkit').toFile())
-                .withArguments('publish', '-PlatticeLibraryArtifact=assembled.jar', '--offline', '--configuration-cache', '--console=plain')
+                .withArguments(CiMirror.argumentsWithInitScript(['publish', '-PlatticeLibraryArtifact=assembled.jar', '--offline', '--configuration-cache', '--console=plain']))
     }
 
     @Test

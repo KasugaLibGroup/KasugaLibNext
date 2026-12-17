@@ -108,7 +108,7 @@ public final class CompositeCase extends LatticeTestCase {
 ''')
 
         def result = GradleRunner.create().withProjectDir(consumer)
-                .withArguments('help', 'verifyProcessorClasspath', '--no-configuration-cache', '--console=plain', '--stacktrace')
+                .withArguments(CiMirror.argumentsWithInitScript(['help', 'verifyProcessorClasspath', '--no-configuration-cache', '--console=plain', '--stacktrace']))
                 .build()
         assertEquals(TaskOutcome.SUCCESS, result.task(':help').outcome)
         assertEquals(TaskOutcome.SUCCESS, result.task(':compileInGameTestJava').outcome)

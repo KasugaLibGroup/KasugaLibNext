@@ -57,7 +57,7 @@ class PublicationChannelTest {
         GradleRunner.create()
                 .withProjectDir(directory)
                 .withTestKitDir(temporary.resolve('testkit').toFile())
-                .withArguments(arguments + ['--offline', '--max-workers=2', configurationCache ? '--configuration-cache' : '--no-configuration-cache', '--console=plain'])
+                .withArguments(CiMirror.argumentsWithInitScript(arguments + ['--offline', '--max-workers=2', configurationCache ? '--configuration-cache' : '--no-configuration-cache', '--console=plain']))
     }
 
     @Test

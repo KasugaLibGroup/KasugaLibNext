@@ -804,6 +804,24 @@ class PublicationTest(unittest.TestCase):
         self.assertEqual(pipeline.GRADLE_ATTEMPTS - 1, clock.sleep.call_count)
 
 
+    def test_setup_lattice_mirror_covers_plugin_portal_and_testkit(self):
+        root = Path(__file__).resolve().parents[2]
+        action = (root / '.github/actions/setup-lattice/action.yml').read_text()
+        self.assertIn('https://plugins.gradle.org/m2', action)
+        self.assertIn('LATTICE_CI_GRADLE_INIT_SCRIPT=$INIT_SCRIPT', action)
+        tests = root / 'modules/gradle-plugin/src/test/groovy/builder/lattice'
+        self.assertIn('LATTICE_CI_GRADLE_INIT_SCRIPT',
+                      (tests / 'CiMirror.groovy').read_text())
+        for name in ('LatticeTestkitCompositeTest.groovy',
+                     'LibraryArtifactValidationTest.groovy',
+                     'LatticeGeneratorPluginTest.groovy',
+                     'PublicationChannelTest.groovy',
+                     'GradleTestTaskIntegrationTest.groovy'):
+            source = (tests / name).read_text()
+            self.assertIn('CiMirror.argumentsWithInitScript', source, name)
+            self.assertNotIn('.withArguments(', source.replace(
+                '.withArguments(CiMirror.argumentsWithInitScript(', ''), name)
+
     def test_setup_display_retries_apt_without_swallowing_failure(self):
         root = Path(__file__).resolve().parents[2]
         action = (root / '.github/actions/setup-display/action.yml').read_text()
