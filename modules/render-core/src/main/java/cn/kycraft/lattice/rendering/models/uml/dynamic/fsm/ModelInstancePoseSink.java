@@ -3,8 +3,10 @@ package cn.kycraft.lattice.rendering.models.uml.dynamic.fsm;
 import cn.kycraft.lattice.rendering.models.uml.dynamic.ModelInstance;
 import cn.kycraft.lattice.rendering.models.uml.dynamic.SkeletonInstance;
 import cn.kycraft.lattice.rendering.models.uml.dynamic.morph.MorphInstance;
+import cn.kycraft.lattice.rendering.models.uml.math.Transform;
 import cn.kycraft.lattice.rendering.models.uml.structure.material.Material;
 import cn.kycraft.lattice.rendering.models.uml.structure.material.MaterialSetInstance;
+import cn.kycraft.lattice.rendering.models.uml.structure.skeleton.Bone;
 
 import java.util.HashSet;
 import java.util.Map;
@@ -36,6 +38,7 @@ public final class ModelInstancePoseSink implements PoseSink {
     private final Set<String> lastBoneVisibility = new HashSet<>();
     private final Set<String> lastIkChains = new HashSet<>();
     private final Blender poseBlender = new Blender();
+    private TransformLerp.Scratch boneScratch;
 
     public ModelInstancePoseSink(ModelInstance model, MaterialResolver materials) {
         this.model = Objects.requireNonNull(model, "model");
@@ -56,6 +59,8 @@ public final class ModelInstancePoseSink implements PoseSink {
 
     @Override
     public void apply(Blender blender) {
+        // An external layer stack supersedes the private BASE accumulators.
+        poseBlender.reset();
         flush(blender);
     }
 
@@ -72,8 +77,69 @@ public final class ModelInstancePoseSink implements PoseSink {
             pose = Pose.empty();
         }
         poseBlender.reset();
+        if (pose.isEmpty() && lastBones.isEmpty() && noOtherResets() && model.getClass() == ModelInstance.class) {
+            return;
+        }
         poseBlender.applyLayer(BlendMode.BASE, pose, 1f, BoneMask.all());
         flush(poseBlender);
+    }
+
+    /**
+     * Reuse the previous BASE layer for an interior blend with exactly the same bone channels.
+     * A false return requires ordinary pose resolution, including any channel resets.
+     */
+    public boolean tryApplyBoneBlend(Pose from, Pose to, float alpha) {
+        Map<String, Blender.BoneAccum> bones = poseBlender.bones();
+        int count = bones.size();
+        if (!(alpha > 0f && alpha < 1f) || count == 0 || count != lastBones.size()
+                || !boneChannelsOnly(from, count) || !boneChannelsOnly(to, count)
+                || !lastMorphs.isEmpty() || !lastIkChains.isEmpty()
+                || model.getClass() != ModelInstance.class) return false;
+
+        SkeletonInstance skeleton = model.getSkeletonInstance();
+        // Validate the whole set before interpolating. Aliases can make write order observable.
+        for (String name : bones.keySet()) {
+            Pose.Bone previous = from.bones().get(name);
+            Pose.Bone current = to.bones().get(name);
+            if (previous == null || current == null || !lastBones.contains(name)
+                    || bones.get(name).base.getClass() != Transform.class
+                    || previous.transform().getClass() != Transform.class
+                    || current.transform().getClass() != Transform.class) return false;
+            if (count > 1) {
+                Bone bone = skeleton.getSkeleton().getBoneMap().get(name);
+                if (bone != null && !name.equals(bone.getName())) return false;
+            }
+        }
+
+        // Stage every transform before touching the skeleton. A malformed later bone can throw.
+        if (boneScratch == null) boneScratch = new TransformLerp.Scratch();
+        for (Map.Entry<String, Blender.BoneAccum> entry : bones.entrySet()) {
+            String name = entry.getKey();
+            Pose.Bone current = to.bones().get(name);
+            Blender.BoneAccum accum = entry.getValue();
+            TransformLerp.lerpInto(from.bones().get(name).transform(), current.transform(), alpha, accum.base, boneScratch);
+            accum.mode = current.mode();
+        }
+        for (Map.Entry<String, Blender.BoneAccum> entry : bones.entrySet()) {
+            Blender.BoneAccum accum = entry.getValue();
+            applyBoneWrite(entry.getKey(), accum.base, accum.mode, skeleton);
+        }
+        Pose visibility = alpha < 0.5f ? from : to;
+        if (!visibility.boneVisibility().isEmpty() || !lastBoneVisibility.isEmpty()) {
+            poseBlender.boneVisibility().clear();
+            poseBlender.applyBoneVisibility(BlendMode.BASE, visibility, null);
+            flushVisibility(poseBlender, skeleton);
+        }
+        return true;
+    }
+
+    private static boolean boneChannelsOnly(Pose pose, int count) {
+        return pose.bones().size() == count && pose.morphs().isEmpty() && pose.frames().isEmpty()
+                && pose.ikEnabled().isEmpty();
+    }
+
+    private boolean noOtherResets() {
+        return lastMorphs.isEmpty() && lastBoneVisibility.isEmpty() && lastIkChains.isEmpty();
     }
 
     /** Releases the visibility overrides owned by this sink. */
@@ -115,19 +181,11 @@ public final class ModelInstancePoseSink implements PoseSink {
         }
         for (Map.Entry<String, Blender.BoneAccum> entry : blender.bones().entrySet()) {
             for (Blender.BoneWrite write : Blender.resolveBoneWrites(entry.getValue())) {
-                applyBoneWrite(entry.getKey(), write, skeleton);
+                applyBoneWrite(entry.getKey(), write.transform(), write.mode(), skeleton);
             }
         }
 
-        Map<String, Blender.SwitchAccum> visibility = blender.boneVisibility();
-        for (String name : lastBoneVisibility) {
-            if (!visibility.containsKey(name)) skeleton.setPoseBoneVisibility(name, null);
-        }
-        lastBoneVisibility.clear();
-        visibility.forEach((name, value) -> {
-            skeleton.setPoseBoneVisibility(name, value.enabled());
-            lastBoneVisibility.add(name);
-        });
+        flushVisibility(blender, skeleton);
 
         // IK switches are keyed by effective chain ID (the same ID the runtime and
         // IkTargetModule use), never by bone name; clearing restores the default enabled state.
@@ -159,12 +217,24 @@ public final class ModelInstancePoseSink implements PoseSink {
         lastBones.addAll(bonesNow);
     }
 
+    private void flushVisibility(Blender blender, SkeletonInstance skeleton) {
+        Map<String, Blender.SwitchAccum> visibility = blender.boneVisibility();
+        for (String name : lastBoneVisibility) {
+            if (!visibility.containsKey(name)) skeleton.setPoseBoneVisibility(name, null);
+        }
+        lastBoneVisibility.clear();
+        visibility.forEach((name, value) -> {
+            skeleton.setPoseBoneVisibility(name, value.enabled());
+            lastBoneVisibility.add(name);
+        });
+    }
+
     /** Dispatch one resolved bone write by its {@link ApplyMode} onto the skeleton. */
-    private static void applyBoneWrite(String name, Blender.BoneWrite write, SkeletonInstance skeleton) {
-        switch (write.mode()) {
-            case REPLACE -> skeleton.transform(name, write.transform());
-            case MULTIPLY -> skeleton.mulTransform(name, write.transform());
-            case ADD -> skeleton.offset(name, write.transform().getPosition());
+    private static void applyBoneWrite(String name, Transform transform, ApplyMode mode, SkeletonInstance skeleton) {
+        switch (mode) {
+            case REPLACE -> skeleton.transform(name, transform);
+            case MULTIPLY -> skeleton.mulTransform(name, transform);
+            case ADD -> skeleton.offset(name, transform.getPosition());
         }
     }
 }
