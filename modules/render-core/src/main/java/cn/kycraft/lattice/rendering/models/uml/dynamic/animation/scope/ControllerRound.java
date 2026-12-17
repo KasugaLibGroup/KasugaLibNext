@@ -15,6 +15,8 @@ public final class ControllerRound {
     }
 
     public List<PlaybackCommand> commands() {
+        if (steps.isEmpty()) return List.of();
+        if (steps.size() == 1) return steps.getFirst().commands();
         List<PlaybackCommand> commands = new ArrayList<>();
         for (ControllerStep step : steps) {
             commands.addAll(step.commands());
@@ -23,6 +25,8 @@ public final class ControllerRound {
     }
 
     public List<ControlEvent> events() {
+        if (steps.isEmpty()) return List.of();
+        if (steps.size() == 1) return steps.getFirst().events();
         List<ControlEvent> events = new ArrayList<>();
         for (ControllerStep step : steps) {
             events.addAll(step.events());

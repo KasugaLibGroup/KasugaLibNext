@@ -168,6 +168,10 @@ final class VanillaBlockLightingRegression {
         if (uv1 >= 0) { GL20.glDisableVertexAttribArray(uv1); GL30.glVertexAttribI2i(uv1, 0, 10); }
         int uv2 = GL20.glGetAttribLocation(program, "UV2");
         if (uv2 >= 0) { GL20.glDisableVertexAttribArray(uv2); GL30.glVertexAttribI2i(uv2, 240, 240); }
+        uniforms(program, mode, instanced, camera, modelNormal, skinning);
+    }
+
+    static void uniforms(int program, int mode, boolean instanced, Matrix4f camera, Matrix3f modelNormal, boolean skinning) {
         integer(program, "Sampler0", 0); integer(program, "Sampler1", 1); integer(program, "Sampler2", 2);
         integer(program, "ksg_NormalMap", 3); integer(program, "ksg_SpecularMap", 4);
         integer(program, "ksg_InstanceData", 5); integer(program, "ksg_BoneTransforms", 6);

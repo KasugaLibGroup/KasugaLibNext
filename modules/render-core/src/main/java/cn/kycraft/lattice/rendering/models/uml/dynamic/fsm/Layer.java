@@ -465,10 +465,8 @@ public final class Layer<Owner> {
         if (state.hasClip()) {
             float duration = PoseTarget.ClipTarget.duration(state.clipSampler(), state.clipData());
             float time = duration > 0f && state.clipLoop() ? clipTime % duration : Math.min(clipTime, duration);
-            return new Pose.Builder()
-                    .merge(state.buildPose())
-                    .merge(PoseTarget.ClipTarget.sample(state.clipSampler(), state.clipData(), time))
-                    .build();
+            return state.buildPose().withOverrides(
+                    PoseTarget.ClipTarget.sample(state.clipSampler(), state.clipData(), time));
         }
         return state.buildPose();
     }

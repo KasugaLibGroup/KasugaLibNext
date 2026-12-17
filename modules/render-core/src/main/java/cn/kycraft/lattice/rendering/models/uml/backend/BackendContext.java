@@ -6,6 +6,7 @@ import cn.kycraft.lattice.rendering.models.uml.framework.render.RenderContext;
 import cn.kycraft.lattice.rendering.models.uml.framework.render.RenderableFactory;
 import lombok.Getter;
 import lombok.Setter;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Objects;
 
@@ -38,6 +39,11 @@ public abstract class BackendContext<
         this.bridge = Objects.requireNonNull(bridge, "bridge");
         this.modelInstance = Objects.requireNonNull(modelInstance, "modelInstance");
         this.factory = Objects.requireNonNull(factory, "factory");
+    }
+
+    /** Returns the allocated resource without invoking a custom factory. */
+    public final @Nullable BackendRenderableType peekRenderable() {
+        return cache;
     }
 
     @Override

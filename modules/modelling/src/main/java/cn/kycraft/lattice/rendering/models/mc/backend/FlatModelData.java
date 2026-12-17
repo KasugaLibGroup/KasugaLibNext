@@ -2,6 +2,7 @@ package cn.kycraft.lattice.rendering.models.mc.backend;
 
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormatElement;
+import cn.kycraft.lattice.rendering.models.mc.backend.transform.CpuVertexSkinning;
 import cn.kycraft.lattice.rendering.models.mc.java_and_bedrock.data.SpriteHolder;
 import cn.kycraft.lattice.rendering.models.uml.dynamic.ModelInstance;
 import cn.kycraft.lattice.rendering.models.uml.dynamic.SkeletonInstance;
@@ -96,7 +97,6 @@ public class FlatModelData implements AutoCloseable {
     private final float[] tangents;            // dynamic;
 
     private final float[] colors;              // dynamic
-    private final BitSet dirtyColors;          // dynamic
     private final BitSet allMorphedColors;     // dynamic
 
     private final float[] uv0s;                      // dynamic
@@ -137,6 +137,8 @@ public class FlatModelData implements AutoCloseable {
 
     private boolean packedLightingDirty;
     private boolean alphaDirty;
+    // Direct color setters are consumed by the next full color or lighting refresh.
+    private boolean colorsChanged;
     private boolean closed;
 
     private final BiConsumer<Sprite, Vector4f> materialColorBlender;  // fixed
@@ -288,7 +290,6 @@ public class FlatModelData implements AutoCloseable {
         this.tangents = new float[vertexCount * 4];
 
         this.colors = new float[vertexCount * 4];
-        this.dirtyColors = new BitSet(vertexCount);
         this.allMorphedColors = new BitSet(vertexCount);
 
         this.uv0s = new float[vertexCount * 2];
@@ -401,6 +402,12 @@ public class FlatModelData implements AutoCloseable {
         return updateModel(evaluateModel, true);
     }
 
+    boolean updateForDraw(boolean uniformLighting) {
+        // Keep pending UVs for the next vertex-based consumer (e.g. after an Iris switch).
+        // Direct color edits still rely on a lighting refresh to repack RGBA.
+        return updateModel(false, !uniformLighting || colorsChanged);
+    }
+
     boolean updateModel(boolean evaluateModel, boolean updatePackedLighting) {
         boolean modelUpdated = evaluateModel && model.checkForUpdate();
         if (modelUpdated) model.update();
@@ -473,14 +480,23 @@ public class FlatModelData implements AutoCloseable {
 
     private boolean updateBOL(boolean updatePackedLighting) {
         if (!alphaDirty && !(updatePackedLighting && packedLightingDirty)) return false;
-        int bufOrg = 0;
-        for (int i = 0; i < vertexCount; i++) {
-            if (updatePackedLighting) fillLightAndOverlayToBuffer(bufOrg);
-            fillColorToBuffer(i, bufOrg);
-            dirtyColors.clear(i);
-            dirtyVertices.set(i);
-            bufOrg += vertexSize;
+        // A light or overlay change alone does not affect the packed RGBA values.
+        boolean writeColors = alphaDirty || colorsChanged || !dirtyMaterials.isEmpty();
+        if (!updatePackedLighting && !readAlpha && !colorsChanged && colorOffset >= 0) {
+            // The packed format is RGBA in memory on both byte orders.
+            for (int i = 0; i < vertexCount; i++) buffer.put(i * vertexSize + colorOffset + 3, (byte) 0xff);
+        } else if (!updatePackedLighting) {
+            for (int i = 0; i < vertexCount; i++) fillColorToBuffer(i, i * vertexSize);
+        } else if (!writeColors) {
+            for (int i = 0; i < vertexCount; i++) fillLightAndOverlayToBuffer(i * vertexSize);
+        } else {
+            for (int i = 0; i < vertexCount; i++) {
+                fillLightAndOverlayToBuffer(i * vertexSize);
+                fillColorToBuffer(i, i * vertexSize);
+            }
         }
+        dirtyVertices.set(0, vertexCount);
+        colorsChanged = false;
         alphaDirty = false;
         if (updatePackedLighting) packedLightingDirty = false;
         return true;
@@ -694,8 +710,8 @@ public class FlatModelData implements AutoCloseable {
         Material materialCache = materials[materialIndex];
         setMaterialUvBounds(materialIndex, materialCache);
         calculateMaterialColor(materialCache, matColor, consumer);
-        setMaterialColor(materialIndex, matColor);
         dirtyMaterials.set(materialIndex);
+        setMaterialColor(materialIndex, matColor);
         allMorphedMaterials.clear(materialIndex);
     }
 
@@ -729,6 +745,7 @@ public class FlatModelData implements AutoCloseable {
                     tangentCache, tangentCache2,
                     updateTangent);
         }
+        colorsChanged = false;
         advanceContentVersion();
     }
 
@@ -881,15 +898,15 @@ public class FlatModelData implements AutoCloseable {
 
             if (tangent != null) {
                 scratchTangent.set(tangentX, tangentY, tangentZ);
-                bindInverse.normal().transform(scratchTangent);
-                absTransform.normal().transform(scratchTangent);
+                bindInverse.applyDirection(scratchTangent);
+                absTransform.applyDirection(scratchTangent);
                 tangent.x += scratchTangent.x() * weight;
                 tangent.y += scratchTangent.y() * weight;
                 tangent.z += scratchTangent.z() * weight;
             }
         }
         if (tangent != null) {
-            tangent.w = tangentW;
+            CpuVertexSkinning.finishBdefTangent(normal, tangent, tangentW, scratchTangent);
         }
     }
 
@@ -1092,7 +1109,9 @@ public class FlatModelData implements AutoCloseable {
     }
 
     protected void setMaterialColor(int index, Vector4f org) {
-        materialColors[index * 4] =  org.x();
+        // Material morphs already schedule their own vertices for a full rewrite.
+        if (!dirtyMaterials.get(index)) colorsChanged = true;
+        materialColors[index * 4] = org.x();
         materialColors[index * 4 + 1] = org.y();
         materialColors[index * 4 + 2] = org.z();
         materialColors[index * 4 + 3] = org.w();
@@ -1376,6 +1395,7 @@ public class FlatModelData implements AutoCloseable {
         colors[position * 4 + 1] = org.y();
         colors[position * 4 + 2] = org.z();
         colors[position * 4 + 3] = org.w();
+        colorsChanged = true;
     }
 
     public void fillVertexColor(int position, Vector4f dest) {
@@ -1392,6 +1412,7 @@ public class FlatModelData implements AutoCloseable {
         meshColors[index * 4 + 1] = org.y();
         meshColors[index * 4 + 2] = org.z();
         meshColors[index * 4 + 3] = org.w();
+        colorsChanged = true;
     }
 
     public void fillMeshColors(int index, Vector4f dest) {

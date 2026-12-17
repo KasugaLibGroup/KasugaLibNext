@@ -3,6 +3,8 @@ package cn.kycraft.lattice.rendering.models.mc.backend;
 import com.mojang.blaze3d.vertex.PoseStack;
 import cn.kycraft.lattice.rendering.models.uml.backend.BackendContext;
 import cn.kycraft.lattice.rendering.models.uml.dynamic.ModelInstance;
+import cn.kycraft.lattice.rendering.models.uml.dynamic.RootTransformDriver;
+import cn.kycraft.lattice.rendering.models.mc.backend.data_type.MCRenderableContext;
 import cn.kycraft.lattice.rendering.models.uml.dynamic.ModelPoseBinding;
 import cn.kycraft.lattice.rendering.models.uml.math.Transform;
 import cn.kycraft.lattice.rendering.models.uml.framework.schedule.AnimationLod;
@@ -32,9 +34,54 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class McBackendBoundsTest {
+
+    @Test void drawMetadataTracksInPlaceChangesAndKeepsPublicResultsIndependent() throws Exception {
+        try (ModelInstance model = fixture(); MCRenderableContext mount = new MCRenderableContext(new MCBridge(), model)) {
+            MCBackend.RootMetadata metadata = new MCBackend.RootMetadata();
+            Transform root = model.getSkeletonInstance().getTransform();
+            root.translate(2, 3, 4);
+            long version = model.getSkeletonInstance().getVersion();
+            MCBackend.BackendTransform first = metadata.resolve(model);
+            assertSame(first, metadata.resolve(model));
+            MCBackend.BackendTransform exposed = mount.beforeRender(null);
+            exposed.getPosition().zero();
+            exposed.getPreciseWorldPosition().zero();
+            assertEquals(new Vector3f(2, 3, 4), metadata.resolve(model).getPosition());
+            assertEquals(new Vector3d(2, 3, 4), first.getPreciseWorldPosition());
+
+            root.translate(1, 0, 0).rotate(25, 0, 0, true).scale(1, 2, 3);
+            assertEquals(version, model.getSkeletonInstance().getVersion());
+            MCBackend.BackendTransform moved = metadata.resolve(model);
+            assertNotSame(first, moved);
+            assertEquals(new Vector3f(3, 3, 4), moved.getPosition());
+            assertEquals(mount.beforeRender(null).getRotation(), moved.getRotation());
+            assertEquals(mount.beforeRender(null).getScale(), moved.getScale());
+            model.getSkeletonInstance().enableFloatingOrigin(new Vector3d(30_000_000.25, 0, 0));
+            assertEquals(30_000_003.25, metadata.resolve(model).getPreciseWorldPosition().x);
+        }
+    }
+
+    @Test void lightPointCanMoveOrDisappearIndependentlyOfRootAndPoseVersion() {
+        try (ModelInstance model = fixture()) {
+            MCBackend.RootMetadata metadata = new MCBackend.RootMetadata();
+            Vector3d light = new Vector3d(7.25, 9, 11);
+            model.setRootTransformDriver(new RootTransformDriver() {
+                @Override public void sampleRoot(float partialTick) {}
+                @Override public Vector3d worldLightPosition() { return light; }
+            });
+            MCBackend.BackendTransform first = metadata.resolve(model);
+            assertSame(first, metadata.resolve(model));
+            light.x += .125;
+            assertEquals(light, metadata.resolve(model).getPreciseWorldPosition());
+            assertEquals(7.25, first.getPreciseWorldPosition().x);
+            model.setRootTransformDriver(null);
+            assertNull(metadata.resolve(model).getPreciseWorldPosition());
+        }
+    }
 
     @Test void movingHostUpdatesBoundsBeforeFrustumCulling() throws Exception {
         try (MCBackend backend = new MCBackend(); ModelInstance instance = fixture()) {

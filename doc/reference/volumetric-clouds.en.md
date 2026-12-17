@@ -176,7 +176,7 @@ Images and reports are in `modules/modelling/build/reports/renderHarness/`.
 ```
 
 The benchmark uses `GL_TIME_ELAPSED` and covers the depth copy, the complete cloud field, and compositing, across ground, scattered cloud, overcast,
-inside the cloud layer, rain, and a distant observer position. This is GPU time for a standalone scene and cannot be converted into a full Minecraft frame FPS.
+inside the cloud layer, rain, a distant observer position, temporal accumulation and night without direct sunlight. This is GPU time for a standalone scene and cannot be converted into a full Minecraft frame FPS.
 
 On 2026-11-09, on an Apple M3 Max using OpenGL 4.1 Metal, 1280×720, with 20 warm-up frames and 60 sampled frames:
 

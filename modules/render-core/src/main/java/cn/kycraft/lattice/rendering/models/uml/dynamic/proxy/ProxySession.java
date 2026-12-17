@@ -100,7 +100,7 @@ public final class ProxySession<T, I, O, C, F> implements AutoCloseable {
     }
 
     public synchronized long revision() {
-        return scope.view().revision();
+        return scope.currentRevision();
     }
 
     public synchronized boolean isClosed() {
@@ -139,13 +139,13 @@ public final class ProxySession<T, I, O, C, F> implements AutoCloseable {
             return outcome(false, true, failure);
         }
 
-        long revisionBeforeAdvance = scope.view().revision();
+        long revisionBeforeAdvance = scope.currentRevision();
         ScopeAdvanceResult result;
         try {
             result = scope.advance(new ScopeAdvance(
                     deltaSeconds, ScopeAdvanceCause.GAME_TICK));
         } catch (RuntimeException failure) {
-            boolean advanced = scope.view().revision() != revisionBeforeAdvance;
+            boolean advanced = scope.currentRevision() != revisionBeforeAdvance;
             if (advanced) {
                 lastGameTime = gameTime;
             }
@@ -456,6 +456,6 @@ public final class ProxySession<T, I, O, C, F> implements AutoCloseable {
     private ProxyTickOutcome outcome(boolean advanced, boolean aborted,
                                      @Nullable RuntimeException failure) {
         return new ProxyTickOutcome(
-                state, advanced, scope.view().revision(), aborted, failure);
+                state, advanced, scope.currentRevision(), aborted, failure);
     }
 }

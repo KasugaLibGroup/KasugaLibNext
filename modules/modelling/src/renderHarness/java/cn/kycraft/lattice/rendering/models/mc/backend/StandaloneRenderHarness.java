@@ -92,11 +92,21 @@ public final class StandaloneRenderHarness {
                 throw new AssertionError("Standalone GPU regression failed; inspect report.json");
             }
             if (!options.mode.equals("test")) {
-                report.put("scene", System.getProperty("lattice.render.scene", "model").equals("sky")
-                        ? (options.mode.equals("bench") ? SkyCloudRegression.benchmark(options) : SkyCloudRegression.preview(options, window))
-                        : System.getProperty("lattice.render.scene", "model").equals("cloud")
-                        ? (options.mode.equals("bench") ? CloudVolumeRegression.benchmark(options)
-                        : CloudVolumeRegression.preview(options, window)) : suite.measure(options, window));
+                boolean bench = options.mode.equals("bench");
+                String scene = System.getProperty("lattice.render.scene", "model");
+                report.put("scene", switch (scene) {
+                    case "sky" -> bench ? SkyCloudRegression.benchmark(options) : SkyCloudRegression.preview(options, window);
+                    case "cloud" -> bench ? CloudVolumeRegression.benchmark(options) : CloudVolumeRegression.preview(options, window);
+                    case "model-lighting" -> {
+                        if (!bench) throw new IllegalArgumentException("Model lighting requires renderBench");
+                        yield ModelLightingBenchmark.benchmark(options);
+                    }
+                    case "lights" -> {
+                        if (!bench) throw new IllegalArgumentException("World lights require renderBench");
+                        yield WorldLightRegression.benchmark(options);
+                    }
+                    default -> suite.measure(options, window);
+                });
             }
             if (options.mode.equals("bench")) {
                 report.put("uploadRingBenchmark", UploadRingBenchmark.run(options.warmup, options.frames));

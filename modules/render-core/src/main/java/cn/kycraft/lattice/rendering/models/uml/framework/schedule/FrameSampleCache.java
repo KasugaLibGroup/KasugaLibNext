@@ -17,6 +17,7 @@ public final class FrameSampleCache<I> {
 
     /** True only on the first sample across all views and material passes of this frame. */
     public boolean firstSample(I instance) { return sampled.add(Objects.requireNonNull(instance, "instance")); }
+    public boolean hasSampled(I instance) { return sampled.contains(instance); }
     public void forget(I instance) { sampled.remove(instance); }
     public void clear() { sampled.clear(); token = null; }
 }

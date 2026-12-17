@@ -1,5 +1,6 @@
 package cn.kycraft.lattice.rendering.models.mc.proxies;
 
+import cn.kycraft.lattice.rendering.models.uml.dynamic.ModelInstance;
 import cn.kycraft.lattice.rendering.models.uml.dynamic.ModelInstanceFixture;
 import cn.kycraft.lattice.rendering.models.uml.dynamic.ModelPoseBinding;
 import cn.kycraft.lattice.rendering.models.uml.dynamic.PoseDriver;
@@ -10,6 +11,7 @@ import cn.kycraft.lattice.rendering.models.uml.dynamic.animation.scope.RenderFra
 import cn.kycraft.lattice.rendering.models.uml.dynamic.animation.scope.RenderSampleContext;
 import cn.kycraft.lattice.rendering.models.uml.math.Transform;
 import org.joml.Vector3d;
+import org.joml.Vector3dc;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
@@ -94,6 +96,38 @@ class RigidPartBindingTest {
 
         assertEquals(25f, instance.getSkeletonInstance().getWorldRootPosition().y, 1e-4f);
         assertEquals(new Vector3d(10f, 21.5f, 30f), target.worldLightPosition());
+    }
+
+    @Test
+    void interleavedSamplesKeepPublishedRootsAndLightPointsIndependent() {
+        ModelGroupFrameState state = new ModelGroupFrameState();
+        RigidPartBinding first = new RigidPartBinding(
+                0, new PartMotionSampler(null), () -> null, state,
+                new Transform().translate(2f, 0f, 0f), new Vector3f(0f, 1f, 0f));
+        RigidPartBinding second = new RigidPartBinding(
+                1, new PartMotionSampler(null), () -> null, state,
+                new Transform().translate(-3f, 0f, 0f), new Vector3f(0f, 4f, 0f));
+        ModelInstance left = ModelInstanceFixture.minimal();
+        ModelInstance right = ModelInstanceFixture.minimal();
+        first.attachTo(left);
+        second.attachTo(right);
+        try (ModelGroupScope scope = new ModelGroupScope(
+                state, new Transform(), java.util.List.of(first, second))) {
+            scope.tick(0.05f, new Transform().translate(10f, 0f, 0f));
+            scope.tick(0.05f, new Transform().translate(18f, 0f, 0f));
+            first.sampleRoot(0.25f);
+            Transform previous = left.getSkeletonInstance().getTransform();
+            Vector3dc previousLight = first.worldLightPosition();
+            second.sampleRoot(0.75f);
+            first.sampleRoot(1f);
+
+            assertEquals(new Vector3f(14f, 0f, 0f), previous.getPosition());
+            assertEquals(new Vector3d(12, 1, 0), previousLight);
+            assertEquals(new Vector3f(13f, 0f, 0f), right.getSkeletonInstance().getTransform().getPosition());
+            assertEquals(new Vector3d(16, 4, 0), second.worldLightPosition());
+            assertEquals(new Vector3f(20f, 0f, 0f), left.getSkeletonInstance().getTransform().getPosition());
+            assertEquals(new Vector3d(18, 1, 0), first.worldLightPosition());
+        }
     }
 
     @Test

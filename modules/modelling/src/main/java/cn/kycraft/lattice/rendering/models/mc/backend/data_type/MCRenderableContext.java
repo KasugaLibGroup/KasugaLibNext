@@ -87,7 +87,8 @@ public class MCRenderableContext extends BackendContext<MCBridge, BackendInstanc
         return toBackendTransform(transform, worldOrigin, null);
     }
 
-    static MCBackend.BackendTransform toBackendTransform(
+    /** Extracts baked-root metadata without retaining the supplied root, origin or light point. */
+    public static MCBackend.BackendTransform toBackendTransform(
             @Nullable Transform transform,
             org.joml.Vector3dc worldOrigin,
             @Nullable Vector3dc worldLightPosition

@@ -93,6 +93,35 @@ class ManagedAnimationScopeTest {
     }
 
     @Test
+    void revisionOnlyReadMatchesTheFullViewAcrossPlaybackAndControlSteps() {
+        ManagedAnimationScope scope = ManagedAnimationScope.builder(
+                        SCOPE_ID, LogicalStepPolicy.fixed(0.05, 4))
+                .rootPlayback("door", new PlaybackBinding(
+                        0.0, 10.0, 0.0, 0.25, 1.0, PlaybackBoundaryPolicy.HOLD_LAST))
+                .build();
+
+        assertEquals(0L, scope.currentRevision());
+        ScopeAdvanceResult tick = scope.advance(new ScopeAdvance(0.05, ScopeAdvanceCause.GAME_TICK));
+        assertEquals(tick.lastRevision(), scope.currentRevision());
+        assertEquals(scope.view().revision(), scope.currentRevision());
+
+        ScopeAdvanceResult pause = scope.pause();
+        ScopeAdvanceResult frozen = scope.advance(new ScopeAdvance(0.5, ScopeAdvanceCause.GAME_TICK));
+        assertEquals(pause.lastRevision(), frozen.lastRevision());
+        assertEquals(pause.lastRevision(), scope.currentRevision());
+
+        ScopeAdvanceResult seek = scope.seek(1.0);
+        assertEquals(seek.lastRevision(), scope.currentRevision());
+        ScopeAdvanceResult resume = scope.resume();
+        assertEquals(resume.lastRevision(), scope.currentRevision());
+        assertEquals(scope.view().revision(), scope.currentRevision());
+
+        scope.close();
+        assertEquals(resume.lastRevision(), scope.currentRevision());
+        assertEquals(scope.view().revision(), scope.currentRevision());
+    }
+
+    @Test
     void playbackViewDistinguishesCompletionFromExplicitPause() {
         ManagedAnimationScope scope = ManagedAnimationScope.builder(
                         SCOPE_ID, LogicalStepPolicy.fixed(0.05, 4))

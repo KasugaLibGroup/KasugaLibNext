@@ -13,6 +13,20 @@ class ScopeInputStoreTest {
     private static final InputTriggerKey START = new InputTriggerKey("machine/start");
 
     @Test
+    void committingAnEmptySnapshotPreservesLaterTriggersAndValues() {
+        ScopeInputStore store = new ScopeInputStore();
+        ScopeInputSnapshot empty = store.freeze();
+        store.inputPort().trigger(START);
+        store.inputPort().write(POWERED, true);
+        store.commit(empty);
+        ScopeInputSnapshot next = store.freeze();
+        assertFalse(empty.triggered(START));
+        assertTrue(empty.value(POWERED).isEmpty());
+        assertTrue(next.triggered(START));
+        assertTrue(next.value(POWERED).orElseThrow());
+    }
+
+    @Test
     void aFrozenSnapshotDoesNotObserveLaterWrites() {
         ScopeInputStore store = new ScopeInputStore();
         AnimationInputPort input = store.inputPort();

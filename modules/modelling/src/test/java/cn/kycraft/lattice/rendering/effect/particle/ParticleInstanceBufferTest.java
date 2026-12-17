@@ -6,6 +6,10 @@ import org.joml.Vector3f;
 import org.joml.Vector4f;
 import org.junit.jupiter.api.Test;
 
+import java.nio.ByteBuffer;
+import java.util.Arrays;
+import java.util.Random;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -105,6 +109,118 @@ class ParticleInstanceBufferTest {
         assertEquals(3, buffer.id(sorter.indexAt(1)));
         assertEquals(2, buffer.id(sorter.indexAt(2)));
         assertEquals(capacity, sorter.capacity());
+    }
+
+    @Test
+    void alreadySortedAndTiedParticlesBypassTheScratchBufferUntilTheViewChanges() {
+        ParticleDepthSorter sorter = new ParticleDepthSorter();
+        ParticleInstanceBuffer source = new ParticleInstanceBuffer(3);
+        ParticleInstanceBuffer scratch = new ParticleInstanceBuffer(1);
+        assertSame(source, sorter.sortedInstances(source, scratch, 0, 0, 0));
+        putAt(source, 1, 8);
+        assertSame(source, sorter.sortedInstances(source, scratch, 0, 0, 0));
+        putAt(source, 2, 8);
+        putAt(source, 3, 2);
+        assertSame(source, sorter.sortedInstances(source, scratch, 0, 0, 0));
+        assertTrue(scratch.isEmpty());
+        assertEquals(1, scratch.capacity());
+        assertSame(scratch, sorter.sortedInstances(source, scratch, 10, 0, 0));
+        assertEquals(3, scratch.id(0));
+        assertEquals(1, scratch.id(1));
+        assertEquals(2, scratch.id(2));
+        assertSame(source, sorter.sortedInstances(source, scratch, 0, 0, 0));
+        for (int i = 0; i < 3; i++) {
+            assertEquals(i, sorter.indexAt(i));
+            assertEquals(i + 1, source.id(i));
+        }
+    }
+
+    @Test
+    void depthKeysMatchStableFloatOrderingAcrossTiesGrowthAndReuse() {
+        ParticleDepthSorter sorter = new ParticleDepthSorter();
+        ParticleInstanceBuffer source = new ParticleInstanceBuffer(1);
+        ParticleInstanceBuffer scratch = new ParticleInstanceBuffer(1);
+        Random random = new Random(912);
+        for (int count : new int[]{0, 1, 13, 14, 257, 511, 512, 513, 4096, 769, 31, 1, 0}) {
+            source.beginWrite();
+            Integer[] expected = new Integer[count];
+            float[] distances = new float[count];
+            for (int i = 0; i < count; i++) {
+                float x = switch (i % 16) {
+                    case 0 -> Float.NaN;
+                    case 1 -> Float.POSITIVE_INFINITY;
+                    case 2 -> Float.NEGATIVE_INFINITY;
+                    case 3 -> Float.MAX_VALUE;
+                    case 4 -> -0f;
+                    case 5 -> Float.intBitsToFloat(0xffc00042);
+                    case 6 -> 1f;
+                    case 7 -> Math.nextUp(1f);
+                    case 8, 9, 10 -> random.nextFloat(-16, 17);
+                    default -> random.nextInt(-16, 17);
+                };
+                putAt(source, i, x);
+                distances[i] = x * x;
+                expected[i] = i;
+            }
+            Arrays.sort(expected, (a, b) -> Float.compare(distances[b], distances[a]));
+            ParticleInstanceBuffer sorted = sorter.sortedInstances(source, scratch, 0, 0, 0);
+            assertEquals(count, sorter.size());
+            for (int i = 0; i < count; i++) {
+                assertEquals(expected[i].longValue(), sorted.id(i));
+                assertEquals(expected[i].intValue(), sorter.indexAt(i));
+                assertEquals(expected[i] * ParticleInstanceBuffer.STRIDE_BYTES, sorter.byteOffsetAt(i));
+            }
+            assertThrows(IndexOutOfBoundsException.class, () -> sorter.byteOffsetAt(-1));
+            assertThrows(IndexOutOfBoundsException.class, () -> sorter.indexAt(count));
+        }
+    }
+
+    @Test
+    void largeGroupsSwitchBetweenZeroCopyNearOrderAndReversedViews() {
+        int count = 4096;
+        ParticleDepthSorter sorter = new ParticleDepthSorter();
+        ParticleInstanceBuffer source = new ParticleInstanceBuffer(count);
+        ParticleInstanceBuffer scratch = new ParticleInstanceBuffer(1);
+        for (int i = 0; i < count; i++) putAt(source, i, count - i);
+
+        assertSame(source, sorter.sortedInstances(source, scratch, 0, 0, 0));
+        assertTrue(scratch.isEmpty());
+        assertSame(scratch, sorter.sortedInstances(source, scratch, count + 1, 0, 0));
+        for (int i = 0; i < count; i++) assertEquals(count - 1 - i, scratch.id(i));
+
+        // A single out-of-order pair still requires a copy, not a zero-copy approximation.
+        source.setMatrix(0, new Matrix4f().translation(count - 1.5f, 0, 0));
+        assertSame(scratch, sorter.sortedInstances(source, scratch, 0, 0, 0));
+        assertEquals(1, scratch.id(0));
+        assertEquals(0, scratch.id(1));
+        for (int i = 2; i < count; i++) assertEquals(i, scratch.id(i));
+        assertSame(scratch, sorter.sortedInstances(scratch, source, 0, 0, 0));
+    }
+
+    @Test
+    void sortedCopyPreservesAllPackedFieldsAcrossGrowthAndReuse() {
+        ParticleInstanceBuffer source = new ParticleInstanceBuffer(3);
+        ParticleInstanceBuffer output = new ParticleInstanceBuffer(1);
+        ParticleDepthSorter sorter = new ParticleDepthSorter();
+        for (int count = 3; count >= 0; count--) {
+            source.beginWrite();
+            for (int i = 0; i < count; i++) {
+                source.put(i + 1L, new Transform().translate(i, 2, 3), new Vector3f(i, 1, -1),
+                        new Vector4f(.5f, i, 1, .75f), new float[]{i, count}, i != 1);
+            }
+            if (count > 1) source.remove(1);
+            sorter.sortBackToFront(source, 0, 0, 0);
+            ByteBuffer input = source.uploadBytes();
+            input.position(input.limit());
+            output.copyFrom(source, sorter);
+            assertEquals(input.limit(), input.position());
+            ByteBuffer result = output.uploadBytes();
+            int stride = ParticleInstanceBuffer.STRIDE_BYTES;
+            assertEquals(count * stride, result.remaining());
+            for (int i = 0; i < count; i++) {
+                assertEquals(input.slice((count - 1 - i) * stride, stride), result.slice(i * stride, stride));
+            }
+        }
     }
 
     private static void putIdentity(ParticleInstanceBuffer buffer, long id) {

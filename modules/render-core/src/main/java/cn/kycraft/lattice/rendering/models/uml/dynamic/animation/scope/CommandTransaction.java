@@ -38,6 +38,9 @@ public final class CommandTransaction {
     ) {
         Objects.requireNonNull(envelopes, "envelopes");
         Objects.requireNonNull(applier, "applier");
+        if (resultsByRequestId.isEmpty() && envelopes.isEmpty()) {
+            return commitEmpty(applier);
+        }
 
         List<CommandResult> applied = new ArrayList<>();
         List<CommandResult> rejected = new ArrayList<>();
@@ -89,15 +92,32 @@ public final class CommandTransaction {
             resultsByRequestId.putAll(stagedResults);
             return new CommandCommit(applied, rejected, duplicates, idempotentReuses, discarded, false, null);
         } catch (RuntimeException internalFailure) {
-            if (stage != null) {
-                try {
-                    stage.discard();
-                } catch (RuntimeException discardFailure) {
-                    internalFailure.addSuppressed(discardFailure);
-                }
-            }
-            return CommandCommit.aborted(internalFailure);
+            return abort(stage, internalFailure);
         }
+    }
+
+    private CommandCommit commitEmpty(PlaybackCommandApplier applier) {
+        PlaybackCommandApplier.Stage stage = null;
+        try {
+            stage = applier.begin();
+            stage.commit();
+            // Successful outer commits publish the history captured at entry, even after reentry.
+            resultsByRequestId.clear();
+            return new CommandCommit(List.of(), List.of(), List.of(), 0, List.of(), false, null);
+        } catch (RuntimeException failure) {
+            return abort(stage, failure);
+        }
+    }
+
+    private static CommandCommit abort(PlaybackCommandApplier.Stage stage, RuntimeException failure) {
+        if (stage != null) {
+            try {
+                stage.discard();
+            } catch (RuntimeException discardFailure) {
+                failure.addSuppressed(discardFailure);
+            }
+        }
+        return CommandCommit.aborted(failure);
     }
 
     private static Set<String> scalarWinners(List<CommandEnvelope> envelopes) {

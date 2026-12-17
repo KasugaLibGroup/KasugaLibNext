@@ -4,7 +4,9 @@ import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL30;
 import org.lwjgl.opengl.GL31;
 
+import java.nio.ByteBuffer;
 import java.nio.FloatBuffer;
+import java.util.BitSet;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Locale;
@@ -33,7 +35,22 @@ public final class TextureUploadRing implements AutoCloseable {
     public int upload(FloatBuffer data) {
         if (closed) throw new IllegalStateException("Texture upload ring is closed");
         if (data.remaining() % 4 != 0) throw new IllegalArgumentException("Incomplete RGBA texel");
-        int buffer = buffers.upload(data);
+        return textureFor(buffers.upload(data));
+    }
+
+    /**
+     * Complete RGBA32F snapshot, with dirty bits indexing whole elements (one or more texels).
+     * Null forces a full refresh. Each fenced slot catches up from its own last use;
+     * orphaned storage always receives the complete snapshot.
+     */
+    public int upload(ByteBuffer snapshot, BitSet dirty, int elementBytes) {
+        if (closed) throw new IllegalStateException("Texture upload ring is closed");
+        if (elementBytes <= 0 || elementBytes % (4 * Float.BYTES) != 0)
+            throw new IllegalArgumentException("Elements must contain whole RGBA32F texels");
+        return textureFor(buffers.upload(snapshot, dirty, elementBytes, 0, false));
+    }
+
+    private int textureFor(int buffer) {
         View view = views.get(buffer);
         int capacity = buffers.capacityBytes();
         if (view == null || view.capacity != capacity) {

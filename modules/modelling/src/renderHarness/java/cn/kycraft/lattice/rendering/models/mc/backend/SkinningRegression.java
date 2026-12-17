@@ -127,6 +127,7 @@ final class SkinningRegression {
                     dispatch(result, sourceRing, boneRing);
                     verifyFacing(result, yaw, degrees);
                 }
+                verifyScaledBdef(vertices, bones, result, sourceRing, boneRing);
                 verifyIrisDraw(output, result);
                 noError("production transform feedback");
             } finally {
@@ -140,6 +141,44 @@ final class SkinningRegression {
             }
         }
     }
+
+    private static void verifyScaledBdef(ByteBuffer vertices, FloatBuffer bones, FloatBuffer result,
+                                         GpuUploadRing source, TextureUploadRing palette) {
+        // A diagonal normal and a tangent with a third component distinguish a forward
+        // transform from merely projecting an inverse-transposed tangent onto the plane.
+        for (int vertex : new int[]{0, 2}) {
+            int offset = vertex * 104;
+            vertices.put(offset + 12, (byte) 127).put(offset + 13, (byte) 127).put(offset + 14, (byte) 0);
+            vertices.putFloat(offset + 16, 1).putFloat(offset + 20, -1).putFloat(offset + 24, 1);
+            vertices.putFloat(offset + 28, -1);
+        }
+        // Vertex 1 has a missing tangent. Its +Z normal should yield a finite +X fallback.
+        vertices.putFloat(104 + 16, 0).putFloat(104 + 28, -1);
+        bindVertices(source, vertices);
+        bones.clear();
+        BonePalettePacker.put(bones, new Matrix4f().translation(7, 8, 9).scale(2, 1, 2),
+                new Matrix4f().scaling(2, 1, 1), new Matrix3f());
+        BonePalettePacker.put(bones, new Matrix4f().scaling(1, 2, 1), new Matrix4f(), new Matrix3f());
+        bones.flip();
+        bindBones(palette, bones);
+        dispatch(result, source, palette);
+        verifyBasis(result, 0, new Vector3f(1, 4, 0), new Vector3f(4, -1, 2));
+        verifyBasis(result, 1, new Vector3f(0, 0, 1), new Vector3f(1, 0, 0));
+        // 1:3 blend gives N=(13,10,0)/16 and T=(7,-7,5)/4 before projection.
+        verifyBasis(result, 2, new Vector3f(13, 10, 0), new Vector3f(1610, -2093, 1345));
+    }
+
+    private static void verifyBasis(FloatBuffer result, int vertex, Vector3f normal, Vector3f tangent) {
+        int offset = vertex * FLOATS_PER_VERTEX;
+        Vector3f actualNormal = new Vector3f(offset + 3, result);
+        Vector3f actualTangent = new Vector3f(offset + 6, result);
+        String label = "scaled BDEF vertex=" + vertex;
+        expect(actualNormal.distance(normal.normalize()), 0, 1e-5, label + " normal");
+        expect(actualTangent.distance(tangent.normalize()), 0, 1e-5, label + " tangent");
+        expect(actualNormal.dot(actualTangent), 0, 1e-5, label + " N dot T");
+        expect(result.get(offset + 9), -1, 0, label + " handedness");
+    }
+
     private static void bindVertices(GpuUploadRing ring, ByteBuffer data) {
         GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, ring.upload(data));
         SkinningAttributes.configure(104,0,12,16,32,36,52,68,80,92);

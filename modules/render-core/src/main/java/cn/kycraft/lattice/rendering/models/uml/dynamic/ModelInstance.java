@@ -426,11 +426,16 @@ public class ModelInstance implements AutoCloseable {
         updateAllMaterials();
     }
 
+    /** Whether preparing this frame again would make no changes. */
+    public final boolean isPreparedForRenderFrame(Object frameToken) {
+        java.util.Objects.requireNonNull(frameToken, "frameToken");
+        return preparedRenderFrame == frameToken && !morph.isDirty() && !skeletonInstance.checkShouldUpdate()
+                && skeletonInstance.getVersion() == flushedSkeletonVersion;
+    }
+
     /** One procedural evaluation per frame; explicit mutations can request another result. */
     public void prepareRenderFrame(Object frameToken) {
-        java.util.Objects.requireNonNull(frameToken, "frameToken");
-        if (preparedRenderFrame != frameToken || morph.isDirty() || skeletonInstance.checkShouldUpdate()
-                || skeletonInstance.getVersion() != flushedSkeletonVersion) {
+        if (!isPreparedForRenderFrame(frameToken)) {
             if (checkForUpdate()) update();
             preparedRenderFrame = frameToken;
         }

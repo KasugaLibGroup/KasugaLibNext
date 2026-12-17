@@ -9,6 +9,7 @@ import com.mojang.blaze3d.vertex.VertexFormatElement;
 import cn.kycraft.lattice.Lattice;
 import cn.kycraft.lattice.core.rendering.BufferBuilderSupplier;
 import cn.kycraft.lattice.rendering.models.mc.Constants;
+import cn.kycraft.lattice.rendering.models.mc.backend.data_type.LatticeShaderInstance;
 import cn.kycraft.lattice.rendering.models.mc.backend.data_type.LatticeTextureStateShard;
 import cn.kycraft.lattice.rendering.models.mc.source.texture.CombinedTextureManager;
 import net.minecraft.client.renderer.RenderStateShard;
@@ -280,6 +281,14 @@ public class RenderState {
             case MASK -> CUTOUT_RENDER_TYPE;
             case TRANSLUCENT -> TRANSLUCENT_RENDER_TYPE;
         };
+    }
+
+    /** Only known native passes can skip UV1/UV2. Custom render types may read either attribute. */
+    static boolean usesUniformLighting(RenderType type) {
+        if (type == null || !(UML_SHADER_INSTANCE instanceof LatticeShaderInstance shader)
+                || !shader.isUniformLighting()) return false;
+        return type == OPAQUE_RENDER_TYPE || type == CUTOUT_RENDER_TYPE || type == TRANSLUCENT_RENDER_TYPE
+                || type == OIT_ACCUMULATION_RENDER_TYPE || type == OIT_REVEALAGE_RENDER_TYPE;
     }
 
     public static RenderType getGlobalBatchRenderType(ModelRenderPass pass) {

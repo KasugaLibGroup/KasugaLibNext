@@ -32,6 +32,7 @@ public class FlatModelBenchmark {
     private final Transform even = new Transform().translate(-.125f, 0, 0);
     private ModelInstance instance;
     private FlatModelData data;
+    private FlatModelData gpu;
     private BoneTransformTBO palette;
     private int step;
 
@@ -78,6 +79,9 @@ public class FlatModelBenchmark {
         data = createData(true);
         data.updateModel(false);
         data.getDirtyVertices().clear();
+        gpu = createData(false);
+        gpu.updateModel(false);
+        gpu.getDirtyVertices().clear();
     }
 
     private FlatModelData createData(boolean cpu) {
@@ -95,6 +99,29 @@ public class FlatModelBenchmark {
         try (FlatModelData fresh = createData(false)) {
             return fresh.getBuffer().getInt(fresh.getPosOffset());
         }
+    }
+
+    // A packed consumer needs UVs. Instancing and uniform-only draws can leave them pending.
+    @Benchmark public int packedLight() { return lighting(true, false); }
+    @Benchmark public int lightAndAlpha() { return lighting(true, true); }
+    @Benchmark public int deferredLight() { return lighting(false, false); }
+
+    @Benchmark public int uniformLight() {
+        gpu.setLight((++step & 1) != 0 ? 0x00f000f0 : 0x00400020);
+        gpu.updateForDraw(true);
+        gpu.getDirtyVertices().clear();
+        return gpu.getLightmap();
+    }
+
+    private int lighting(boolean writePacked, boolean changeAlpha) {
+        boolean oddFrame = (++step & 1) != 0;
+        gpu.setLight(oddFrame ? 0x00f000f0 : 0x00400020);
+        if (changeAlpha) gpu.setReadAlpha(!oddFrame);
+        gpu.updateModel(false, writePacked);
+        gpu.getDirtyVertices().clear();
+        if (!writePacked) return gpu.getLightmap();
+        int last = (gpu.getVertexCount() - 1) * gpu.getVertexSize();
+        return gpu.getBuffer().getInt(last + gpu.getLightmapOffset());
     }
 
     @Benchmark public float stageLeaf() { return stage(63); }
@@ -124,6 +151,7 @@ public class FlatModelBenchmark {
 
     @TearDown public void close() throws Exception {
         palette.close();
+        gpu.close();
         data.close();
         instance.close();
     }

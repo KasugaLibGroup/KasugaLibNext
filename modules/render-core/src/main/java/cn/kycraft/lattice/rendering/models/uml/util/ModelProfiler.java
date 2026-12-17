@@ -10,13 +10,18 @@ public final class ModelProfiler {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("LatticeModelProfiler");
     private static final Map<String, Summary> SUMMARIES = new LinkedHashMap<>();
+    private static final Boolean ENV_ENABLED = readEnvironmentFlag();
     private static long nextReportNanos = System.nanoTime() + reportIntervalNanos();
     private static boolean loggedEnabled;
 
     private ModelProfiler() {}
 
     public static boolean enabled() {
-        return readBoolean("LATTICE_PROFILE_MODEL", "lattice.profileModel", false);
+        // getenv is process-stable and may allocate while looking up a string. Keep the JVM
+        // property dynamic for callers that enable profiling after startup.
+        return ENV_ENABLED == null
+                ? Boolean.parseBoolean(System.getProperty("lattice.profileModel"))
+                : ENV_ENABLED;
     }
 
     public static long start() {
@@ -71,16 +76,9 @@ public final class ModelProfiler {
         }
     }
 
-    private static boolean readBoolean(String envName, String propertyName, boolean fallback) {
-        String env = System.getenv(envName);
-        if (env != null && !env.isBlank()) {
-            return Boolean.parseBoolean(env);
-        }
-        String property = System.getProperty(propertyName);
-        if (property != null && !property.isBlank()) {
-            return Boolean.parseBoolean(property);
-        }
-        return fallback;
+    private static Boolean readEnvironmentFlag() {
+        String value = System.getenv("LATTICE_PROFILE_MODEL");
+        return value == null || value.isBlank() ? null : Boolean.valueOf(value);
     }
 
     private static void reportLocked() {

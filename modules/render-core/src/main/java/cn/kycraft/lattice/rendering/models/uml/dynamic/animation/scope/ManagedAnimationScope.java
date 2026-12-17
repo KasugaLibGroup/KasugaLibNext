@@ -97,6 +97,11 @@ public final class ManagedAnimationScope implements AnimationScope {
         return targets;
     }
 
+    /** Reads the last committed revision without resolving playback state for a full view. */
+    public synchronized long currentRevision() {
+        return publisher.currentRevision();
+    }
+
     @Override
     public synchronized ScopeView view() {
         RootTimelineSnapshot timeline = rootTimeline.snapshot();
@@ -183,7 +188,8 @@ public final class ManagedAnimationScope implements AnimationScope {
                 return result(
                         publishedSteps, firstRevision, lastRevision, plan, true, failure);
             }
-            if (controllerRound.commands().size() > 0 && commandApplier == null) {
+            List<PlaybackCommand> commands = controllerRound.commands();
+            if (!commands.isEmpty() && commandApplier == null) {
                 controllerRound.discard();
                 return result(
                         publishedSteps,
@@ -194,7 +200,7 @@ public final class ManagedAnimationScope implements AnimationScope {
                         new IllegalStateException("playback command applier is not configured"));
             }
 
-            List<CommandEnvelope> envelopes = envelopes(controllerRound.commands(), index);
+            List<CommandEnvelope> envelopes = envelopes(commands, index);
             CommandCommit commandCommit = commandTransaction.commit(envelopes, commandApplier);
             if (commandCommit.aborted()) {
                 controllerRound.discard();
@@ -265,6 +271,7 @@ public final class ManagedAnimationScope implements AnimationScope {
     }
 
     private List<CommandEnvelope> envelopes(List<PlaybackCommand> commands, int stepIndex) {
+        if (commands.isEmpty()) return List.of();
         List<CommandEnvelope> envelopes = new ArrayList<>(commands.size());
         long candidateRevision = publisher.currentRevision() + 1;
         for (int index = 0; index < commands.size(); index++) {
@@ -279,6 +286,7 @@ public final class ManagedAnimationScope implements AnimationScope {
     }
 
     private List<PlaybackView> views(List<PlaybackTimeResolution> times) {
+        if (times.isEmpty()) return List.of();
         List<PlaybackView> views = new ArrayList<>(times.size());
         for (PlaybackTimeResolution time : times) {
             PlaybackInstanceState state = playbacks.state(time.instanceId());

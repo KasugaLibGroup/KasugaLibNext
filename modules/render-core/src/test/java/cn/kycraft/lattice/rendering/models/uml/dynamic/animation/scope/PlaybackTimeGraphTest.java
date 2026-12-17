@@ -34,6 +34,22 @@ class PlaybackTimeGraphTest {
     }
 
     @Test
+    void emptyGraphStillChecksBothTimesAndReflectsSubsequentChanges() {
+        PlaybackRegistry registry = new PlaybackRegistry(SCOPE_ID);
+        PlaybackTimeGraph graph = new PlaybackTimeGraph();
+        PlaybackRegistrySnapshot empty = registry.snapshot();
+        assertTrue(graph.resolve(registry, 0.0, 0.05).isEmpty());
+        assertThrows(IllegalArgumentException.class, () -> graph.resolve(registry, Double.NaN, 0.0));
+        assertThrows(IllegalArgumentException.class, () -> graph.resolve(empty, 0.0, Double.POSITIVE_INFINITY));
+        PlaybackInstanceId id = registry.addRoot("door", new PlaybackBinding(
+                0.0, 1.0, 0.0, 1.0, 1.0, PlaybackBoundaryPolicy.STOP));
+        assertEquals(1, graph.resolve(registry, 0.0, 0.05).size());
+        assertTrue(empty.instances().isEmpty());
+        registry.stopSubtree(id);
+        assertTrue(graph.resolve(registry, 0.05, 0.1).isEmpty());
+    }
+
+    @Test
     void retroactivePingPongWindowResumesAtMidpointAndMovesBackward() {
         double duration = 6.5;
         double currentRootTime = 10.0;
