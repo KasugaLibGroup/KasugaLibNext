@@ -24,6 +24,8 @@ public final class ParticleState {
     private final boolean visible;
     private final boolean removed;
 
+    // Only privately owned copies reach this constructor. Derived states share unchanged
+    // fields; no API returns them directly or mutates them in place.
     private ParticleState(
             Transform transform,
             Vector3f velocity,
@@ -34,10 +36,10 @@ public final class ParticleState {
             boolean visible,
             boolean removed
     ) {
-        this.transform = Objects.requireNonNull(transform, "transform").copy();
-        this.velocity = new Vector3f(Objects.requireNonNull(velocity, "velocity"));
-        this.color = new Vector4f(Objects.requireNonNull(color, "color"));
-        this.attributes = Objects.requireNonNull(attributes, "attributes").clone();
+        this.transform = transform;
+        this.velocity = velocity;
+        this.color = color;
+        this.attributes = attributes;
         this.ageTicks = ageTicks;
         this.lifetimeTicks = lifetimeTicks;
         this.visible = visible;
@@ -45,16 +47,17 @@ public final class ParticleState {
     }
 
     static ParticleState from(ParticleSnapshot snapshot, int ageTicks, int lifetimeTicks) {
-        Objects.requireNonNull(snapshot, "snapshot");
+        return Objects.requireNonNull(snapshot, "snapshot").copyToState(ageTicks, lifetimeTicks);
+    }
+
+    static ParticleState copySnapshotValues(Transform transform, Vector3f velocity, Vector4f color,
+                                            float[] attributes, int ageTicks, int lifetimeTicks, boolean visible) {
         return new ParticleState(
-                snapshot.transform(),
-                snapshot.velocity(),
-                snapshot.color(),
-                snapshot.attributes(),
-                ageTicks,
-                lifetimeTicks,
-                snapshot.visible(),
-                false
+                Objects.requireNonNull(transform, "transform").copy(),
+                new Vector3f(Objects.requireNonNull(velocity, "velocity")),
+                new Vector4f(Objects.requireNonNull(color, "color")),
+                Objects.requireNonNull(attributes, "attributes").clone(),
+                ageTicks, lifetimeTicks, visible, false
         );
     }
 
@@ -99,40 +102,40 @@ public final class ParticleState {
     }
 
     public ParticleState withTransform(Transform value) {
-        return copy(value, velocity, color, attributes, visible, removed);
+        return derive(Objects.requireNonNull(value, "transform").copy(),
+                velocity, color, attributes, visible, removed);
     }
 
     public ParticleState withVelocity(Vector3f value) {
-        return copy(transform, value, color, attributes, visible, removed);
+        return derive(transform, new Vector3f(Objects.requireNonNull(value, "velocity")),
+                color, attributes, visible, removed);
     }
 
     public ParticleState withColor(Vector4f value) {
-        return copy(transform, velocity, value, attributes, visible, removed);
+        return derive(transform, velocity, new Vector4f(Objects.requireNonNull(value, "color")),
+                attributes, visible, removed);
     }
 
     public ParticleState withAttributes(float... values) {
-        return copy(transform, velocity, color, values, visible, removed);
+        return derive(transform, velocity, color, Objects.requireNonNull(values, "attributes").clone(),
+                visible, removed);
     }
 
     public ParticleState withVisible(boolean value) {
-        return copy(transform, velocity, color, attributes, value, removed);
+        return derive(transform, velocity, color, attributes, value, removed);
     }
 
     public ParticleState remove() {
-        return copy(transform, velocity, color, attributes, visible, true);
+        return derive(transform, velocity, color, attributes, visible, true);
     }
 
     ParticleUpdate toUpdate(ParticleSnapshot snapshot) {
         if (removed) return ParticleUpdate.remove(snapshot);
-        return ParticleUpdate.keep(snapshot)
-                .withTransform(transform)
-                .withVelocity(velocity)
-                .withColor(color)
-                .withAttributes(attributes)
-                .withVisible(visible);
+        Objects.requireNonNull(snapshot, "snapshot");
+        return ParticleUpdate.fromState(transform, velocity, color, attributes, visible);
     }
 
-    private ParticleState copy(
+    private ParticleState derive(
             Transform transform,
             Vector3f velocity,
             Vector4f color,

@@ -167,4 +167,50 @@ class ParameterStoreTest {
     }
 
     //endregion
+
+    @Test
+    void triggerCleanupFollowsTheLastDeclarationForEachId() {
+        StateVar<Boolean> pulse = StateVar.trigger(Id.parse("test:pulse"));
+        StateVar<Boolean> level = StateVar.of(pulse.id(), Boolean.class, Codec.BOOL, false);
+        MutableStateMap values = MutableStateMap.create();
+        values.set(pulse, true);
+        values.set(pulse, true);
+        values.set(level, false);
+        values.removeEphemeral();
+        assertTrue(values.has(level));
+
+        values.set(pulse, true);
+        assertTrue(values.remove(level));
+        values.set(level, true);
+        values.removeEphemeral();
+        assertTrue(values.get(level));
+
+        values.set(pulse, false);
+        values.removeEphemeral();
+        assertFalse(values.has(pulse));
+    }
+
+    @Test
+    void checkpointRestoresPendingTriggersIndependentlyOfCurrentValues() {
+        StateMachine<Object> machine = StateMachine.builder(new Object())
+                .layer("main", layer -> layer.initial(layer.state("idle"))).build();
+        StateVar<Boolean> first = StateVar.trigger(Id.parse("test:first"));
+        StateVar<Boolean> second = StateVar.trigger(Id.parse("test:second"));
+        machine.trigger(first);
+        machine.trigger(second);
+        machine.set(DOOR_OPEN, 0.75f);
+        StateMachineCheckpoint checkpoint = machine.checkpoint();
+        machine.mutableVars().clear();
+        machine.trigger(StateVar.trigger(Id.parse("test:other")));
+
+        for (int i = 0; i < 2; i++) {
+            machine.restore(checkpoint);
+            assertTrue(machine.isTriggered(first));
+            assertTrue(machine.isTriggered(second));
+            machine.tick();
+            assertFalse(machine.vars().has(first));
+            assertFalse(machine.vars().has(second));
+            assertEquals(0.75f, machine.get(DOOR_OPEN));
+        }
+    }
 }

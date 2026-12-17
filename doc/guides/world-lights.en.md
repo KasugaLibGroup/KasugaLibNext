@@ -103,7 +103,7 @@ These lights do not change vanilla block lighting values and do not affect mob s
 
 By default, volumetric lights integrate across 48 steps through a spherical medium with smooth radial density, extinction, and the Henyey–Greenstein phase function; the integration range is clamped to the visible scene depth along each ray and supports the camera being inside the medium. It is not a billboard.
 Multiple volumes add their scattered light and optical depths without solving multi-scattering between overlapping media.
-Area lights use 16 samples. With at least eight visible lights or any volume with positive density, the renderer tries 64×64 pixel tiles, preserving light order within each tile. Lights crossing the eye plane cover every tile. Dense lists or lists exceeding texture buffer capacity fall back to direct iteration.
+Area lights use 16 samples. With at least eight visible lights or any volume with positive density, the renderer tries 64×64 pixel tiles, preserving light order within each tile. Point and volumetric lights use the projected sphere silhouette. Area lights project both transformed half axes and include the light range on each clip axis. Lights crossing the eye plane cover every tile. Dense lists or lists exceeding texture buffer capacity fall back to direct iteration.
 
 ### Adjusting volumetric quality
 

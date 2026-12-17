@@ -24,6 +24,9 @@ public final class MutableStateMap implements StateMap {
     private record Entry(StateVar<?> var, Object value) {}
 
     private final Map<Id, Entry> values = new HashMap<>();
+    // Keep the common zero/one-trigger tick independent of the number of persistent parameters.
+    private Id firstEphemeral;
+    private boolean multipleEphemerals;
 
     public MutableStateMap() {}
 
@@ -84,6 +87,10 @@ public final class MutableStateMap implements StateMap {
                     + ": already registered as " + existing.var().type().getSimpleName()
                     + ", now set as " + var.type().getSimpleName());
         }
+        if (var.ephemeral()) {
+            if (firstEphemeral == null) firstEphemeral = var.id();
+            else if (!firstEphemeral.equals(var.id())) multipleEphemerals = true;
+        }
         values.put(var.id(), new Entry(var, value));
         return value;
     }
@@ -97,23 +104,36 @@ public final class MutableStateMap implements StateMap {
 
     /** Remove every explicitly-set value whose var is {@link StateVar#ephemeral()} (tick-scoped). */
     public void removeEphemeral() {
-        values.values().removeIf(entry -> entry.var().ephemeral());
+        if (firstEphemeral == null) return;
+        if (multipleEphemerals) {
+            values.values().removeIf(entry -> entry.var().ephemeral());
+        } else {
+            // A later declaration of the same id may have replaced the trigger with a persistent value.
+            values.computeIfPresent(firstEphemeral, (id, entry) -> entry.var().ephemeral() ? null : entry);
+        }
+        firstEphemeral = null;
+        multipleEphemerals = false;
     }
 
     public void clear() {
         values.clear();
+        firstEphemeral = null;
+        multipleEphemerals = false;
     }
 
     public MutableStateMap copy() {
         MutableStateMap clone = new MutableStateMap();
-        clone.values.putAll(this.values);
+        clone.copyFrom(this);
         return clone;
     }
 
     /** Replaces all explicit values with a previously captured checkpoint. */
     public void copyFrom(MutableStateMap source) {
+        if (this == source) return;
         values.clear();
         values.putAll(source.values);
+        firstEphemeral = source.firstEphemeral;
+        multipleEphemerals = source.multipleEphemerals;
     }
 
     private static void checkType(StateVar<?> requested, Entry entry) {

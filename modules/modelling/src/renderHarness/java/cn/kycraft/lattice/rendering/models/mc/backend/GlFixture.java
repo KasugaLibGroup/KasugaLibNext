@@ -9,10 +9,12 @@ import org.lwjgl.system.MemoryUtil;
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.nio.FloatBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
@@ -122,6 +124,49 @@ final class GlFixture implements AutoCloseable {
 
     static void draw() {
         GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, 3);
+    }
+
+    /** Time a bound fullscreen pass, keeping several draws in flight before reading results. */
+    static double[] measureDraws(int warmup, int frames) {
+        if (!GL.getCapabilities().OpenGL33 && !GL.getCapabilities().GL_ARB_timer_query) {
+            throw new IllegalStateException("GPU benchmark requires timer queries");
+        }
+        for (int i = 0; i < warmup; i++) draw();
+        GL11.glFinish();
+        double[] times = new double[frames];
+        int[] queries = new int[Math.min(8, frames)];
+        GL15.glGenQueries(queries);
+        try {
+            for (int i = 0; i < frames; i++) {
+                int query = queries[i % queries.length];
+                if (i >= queries.length) {
+                    times[i - queries.length] = ARBTimerQuery.glGetQueryObjectui64(query, GL15.GL_QUERY_RESULT) / 1e6;
+                }
+                GL15.glBeginQuery(GL33.GL_TIME_ELAPSED, query);
+                draw();
+                GL15.glEndQuery(GL33.GL_TIME_ELAPSED);
+            }
+            for (int i = frames - queries.length; i < frames; i++) {
+                int query = queries[i % queries.length];
+                times[i] = ARBTimerQuery.glGetQueryObjectui64(query, GL15.GL_QUERY_RESULT) / 1e6;
+            }
+            return times;
+        } finally {
+            GL15.glDeleteQueries(queries);
+        }
+    }
+
+    /** Compare equal workloads on one GPU without including readback in the timed draw. */
+    static String frameHash(int width, int height) throws NoSuchAlgorithmException {
+        ByteBuffer pixels = MemoryUtil.memAlloc(Math.multiplyExact(Math.multiplyExact(width, height), 4 * Float.BYTES));
+        try {
+            GL11.glReadPixels(0, 0, width, height, GL11.GL_RGBA, GL11.GL_FLOAT, pixels);
+            MessageDigest sha = MessageDigest.getInstance("SHA-256");
+            sha.update(pixels);
+            return HexFormat.of().formatHex(sha.digest());
+        } finally {
+            MemoryUtil.memFree(pixels);
+        }
     }
 
     static float[] read(int width, int height, int format, int channels) {

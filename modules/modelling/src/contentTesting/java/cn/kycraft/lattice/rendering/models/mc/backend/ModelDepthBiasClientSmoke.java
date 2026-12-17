@@ -191,9 +191,11 @@ public final class ModelDepthBiasClientSmoke {
             same(biased, CENTER, background, CENTER, "Transparent decal pierced foreground");
             check(biased.depth(LEFT) == background.depth(LEFT), "Sorted transparency wrote depth");
             // Capture production prepared records, then mutate the source policy before ALL replays.
-            check(overlay.backend.prepareDraw(overlay.pass), "No prepared translucent geometry");
+            check(overlay.backend.prepareDraw(overlay.pass, RenderState.getRenderType(false, overlay.pass)),
+                    "No prepared translucent geometry");
             coverage.instance.setDepthBias(DepthBias.DECAL);
-            check(coverage.backend.prepareDraw(coverage.pass), "No prepared coverage geometry");
+            check(coverage.backend.prepareDraw(coverage.pass, RenderState.getRenderType(false, coverage.pass)),
+                    "No prepared coverage geometry");
             var prepared = new MCBackend.PreparedModelDraw(overlay.backend, pose.last(), 0, 4, overlay.instance.getDepthBias());
             var solid = new MCBackend.PreparedModelDraw(coverage.backend, pose.last(), 0, 4, coverage.instance.getDepthBias());
             overlay.instance.setDepthBias(DepthBias.NONE); coverage.instance.setDepthBias(DepthBias.NONE);
@@ -220,12 +222,20 @@ public final class ModelDepthBiasClientSmoke {
              GlobalModelBatcher batcher = new GlobalModelBatcher()) {
             right.instance.getSkeletonInstance().transformRoot(new Transform().translate(0, 0, .25f));
             left.backend.updateLightData(LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, 1f);
+            clear();
+            draw(right);
+            FlatModelData geometry = right.backend.getData(pass);
+            long beforeLight = geometry.getContentVersion();
+            boolean uniformLighting = RenderState.usesUniformLighting(RenderState.getRenderType(false, pass));
             right.backend.updateLightData(LightTexture.pack(8, 4), OverlayTexture.pack(0, true), 1f);
             clear();
             movePose(-.41f);
             draw(left);
             movePose(.41f);
             draw(right);
+            check(geometry.getContentVersion() == beforeLight + (uniformLighting ? 0 : 1),
+                    "Unexpected geometry update after light and overlay change");
+            REPORT.put(name + "-uniformLighting", uniformLighting);
             Pixels direct = capture(name + "-direct");
             check(direct.depth(LEFT) < 1f && direct.depth(RIGHT) < direct.depth(LEFT), "Missing independent bone poses");
             check(direct.channel(LEFT, 1) != direct.channel(RIGHT, 1)

@@ -22,16 +22,60 @@
 modelling JVM 测试、contentTesting 编译及 jar/source/javadoc 产物，以及 library assemble。
 该任务不等于运行真实 Minecraft 世界或执行全部独立 GL 回归。
 
+## 动画逻辑基准
+
+```sh
+./gradlew :modules:modelling:modelBench '-PlatticeBenchmark=.*(ClipTick|StateMachine)Benchmark.*'
+```
+
+`ClipTickBenchmark` 使用同一段 64 骨骼循环动画，分别测量纯逻辑更新、直接输出姿态和求值器输出。
+`StateMachineBenchmark` 比较 0 个与 32 个持久参数下的逐 tick 更新和事件处理。
+耗时和每次操作的分配量见 `modules/modelling/build/reports/jmh/results.json`。
+
+## ByteBuffer 与上传前的准备工作
+
+```sh
+./gradlew :modules:modelling:modelBench '-PlatticeBenchmark=.*(ByteBuffer|ParticleBuffer)Benchmark.*|.*FlatModelBenchmark\.(packedLight|lightAndAlpha|deferredLight|uniformLight)$'
+./gradlew :modules:modelling:modelBench '-PlatticeBenchmark=.*NativeAllocationBenchmark.*'
+```
+
+`ByteBufferBenchmark` 固定底层内存，比较临时视图、保留切片、按位置复制和浮点数组批量写入。
+复制和骨骼合批按单条记录计时，浮点写入按整个数组计时。每轮试验结束时检查输出内容。
+`ParticleBufferBenchmark` 按整组粒子计时，分别覆盖打包、复制、深度排序、重排、可见性遍历和含排序的整组提交准备。
+`sortedInput` 使用按相机距离排好序的数据，测量检查顺序和直接复用输入的成本。
+`FlatModelBenchmark` 在 6,144 个顶点上比较只改光照、同时切换 alpha 读取、实例化和使用 uniform 的直接绘制。
+
+`NativeAllocationBenchmark` 将申请释放与完整写入分开，直接内存上限设为 128 MiB，Java 堆固定为 256 MiB。
+`gc.alloc.rate.norm` 只统计 Java 堆分配。以上测试都在 OpenGL 提交前结束，每次运行会覆盖 `modules/modelling/build/reports/jmh/results.json`。
+本机有 Box3D 原生库时，还可以用 `'-PlatticeBenchmark=.*ContactQueryBenchmark.*'` 单独测接触查询。
+
 ## 独立 OpenGL harness
 
 ```sh
 ./gradlew :modules:modelling:renderGlTest
 ./gradlew :modules:modelling:renderPreview
 ./gradlew :modules:modelling:renderBench
+./gradlew :modules:modelling:renderBench -PlatticeRenderScene=model-lighting \
+  -PlatticeRenderWarmup=36 -PlatticeRenderFrames=128
+./gradlew :modules:modelling:renderBench -PlatticeRenderScene=lights \
+  -PlatticeRenderWidth=1920 -PlatticeRenderHeight=1080 \
+  -PlatticeRenderWarmup=45 -PlatticeRenderFrames=200
 ```
 
 这些任务启动独立 OpenGL 上下文。shader、上传、framebuffer、GPU 读回与时间查询在当前平台执行，
 不自动证明 Minecraft、Sodium/Iris 或其他平台的相同结果。云场场景选择见 [体积云 API](../reference/volumetric-clouds.md)。
+
+`model-lighting` 使用 GPU 蒙皮，在 128 × 128 浮点帧缓冲区中绘制 96 和 6,144 个顶点。
+两组使用同一生产 shader。`packed` 额外把光照和覆盖层写入顶点，`uniforms` 延后这些写入。
+`mixed` 每八次更新切换一次 alpha，`fallback` 以同样的间隔要求补齐顶点数据，保持 shader 不变。
+`replay` 每次更新绘制三次。`static` 保持光照不变，`alpha` 每次更新都切换 alpha。
+每个样本取 17 次更新的平均耗时。报告给出完成提交和等待 `glFinish` 后的 P50/P95，单位为微秒，两者都包含 CPU 耗时。
+读回在计时区间外。测试校验像素值、两组画面哈希、顶点上传次数和字节数。
+
+`lights` 用 `GL_TIME_ELAPSED` 测量全分辨率点光源、面光源、体积光和混合光照的绘制耗时。
+上传和读回放在计时区间外。`modules/modelling/build/reports/renderHarness/bench/report.json`
+按场景记录 GPU P50/P95、分块数据字节数（直接遍历为 0）以及最后一帧浮点 RGBA 的 SHA-256。
+请在同一 GPU 和驱动上比较哈希值。
 
 ## 开发客户端
 

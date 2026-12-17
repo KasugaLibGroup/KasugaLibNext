@@ -19,16 +19,24 @@ uniform vec3 LayerDetailOrigin[4];
 out vec4 fragColor;
 out vec2 cloudMetadata;
 
-bool slab(vec3 o, vec3 d, vec3 low, vec3 high, out vec2 hit) {
-    hit = vec2(-1e20, 1e20);
-    for (int axis = 0; axis < 3; axis++) {
-        if (abs(d[axis]) < 1e-8) { if (o[axis] < low[axis] || o[axis] > high[axis]) return false; }
-        else {
-            vec2 t = vec2(low[axis] - o[axis], high[axis] - o[axis]) / d[axis];
-            hit.x = max(hit.x, min(t.x, t.y)); hit.y = min(hit.y, max(t.x, t.y));
-        }
-    }
+// All layers have the same horizontal footprint. Clip it once per view or shadow ray.
+bool clipAxis(float origin, float direction, float low, float high, inout vec2 hit) {
+    if (abs(direction) < 1e-8) return origin >= low && origin <= high;
+    vec2 t = vec2(low - origin, high - origin) / direction;
+    hit.x = max(hit.x, min(t.x, t.y));
+    hit.y = min(hit.y, max(t.x, t.y));
     return hit.y > max(0.0, hit.x);
+}
+bool gridHit(vec3 o, vec3 d, out vec2 hit) {
+    hit = vec2(-1e20, 1e20);
+    vec2 edge = GridOrigin.xz + CellSize * float(GridSize);
+    if (!clipAxis(o.x, d.x, GridOrigin.x, edge.x, hit)) return false;
+    return clipAxis(o.z, d.z, GridOrigin.z, edge.y, hit);
+}
+bool layerHit(float origin, float direction, int layer, inout vec2 hit) {
+    float bottom = Layers[layer].x, top = bottom + Layers[layer].y * 1.16;
+    if (layer == StormLayer) top = max(top, bottom + MaxHeight);
+    return clipAxis(origin, direction, bottom, top, hit);
 }
 float remap(float v, float threshold) { return clamp((v - threshold) / max(.001, 1.0 - threshold), 0.0, 1.0); }
 vec3 rotate(vec3 v, vec2 yaw) { return vec3(yaw.x*v.x + yaw.y*v.z, v.y, -yaw.y*v.x + yaw.x*v.z); }
@@ -37,7 +45,7 @@ vec4 weatherAt(vec3 p, int layer) {
     vec2 cell = (p.xz - GridOrigin.xz) / CellSize;
     return texture(WeatherLayers, vec2(cell.x, cell.y + float(layer * GridSize)) / vec2(float(GridSize), float(GridSize * 4)));
 }
-float layerDensity(vec3 p, int layer, bool cheap) {
+float layerDensity(vec3 p, int layer, bool cheap, inout bool occupied) {
     if (LayerDensity[layer] <= 0.0) return 0.0;
     vec4 config = Layers[layer];
     float height = (p.y - config.x) / config.y;
@@ -56,12 +64,13 @@ float layerDensity(vec3 p, int layer, bool cheap) {
     float body = config.w > 1.5 ? mix(low.r, low.a, .7) : remap(low.r, -(1.0 - low.g));
     float rho = remap(body * vertical, 1.0 - cover);
     if (cheap || rho <= 0.0) return rho * LayerDensity[layer];
+    occupied = true;
     vec3 detailQ = q * DetailFrequency * (config.w > 1.5 ? vec3(.5, 1, 2) : vec3(1)) + LayerDetailOrigin[layer];
     float detail = textureLod(NoiseVolume, detailQ, 0.0).b;
     return max(0.0, rho - (1.0 - detail) * Erosion * (1.0 - rho)) * LayerDensity[layer];
 }
 // Rare authored storms are embedded in the low field, rather than repeating the tower shape everywhere.
-float stormDensity(vec3 p, bool cheap) {
+float stormDensity(vec3 p, bool cheap, inout bool occupied) {
     if (StormLayer < 0) return 0.0;
     float base = Layers[StormLayer].x;
     if (LayerDensity[StormLayer] <= 0.0 || p.y < base || p.y > base + MaxHeight) return 0.0;
@@ -80,20 +89,32 @@ float stormDensity(vec3 p, bool cheap) {
     vec2 envelope = textureLod(ShapeVolume, local * vec3(.5, 1, .5) + vec3(.5, 0, .5), 0.0).rg;
     float body = smoothstep(0.0, .23, max(envelope.r, envelope.g));
     if (cheap || body <= 0.0) return body * weight;
+    occupied = true;
     vec4 low = textureLod(NoiseVolume, local * size / 700.0 + NoiseOffset, 0.0);
     return max(0.0, body - (1.0 - low.r) * .20) * weight;
 }
-float densityAt(vec3 p, bool cheap, out int dominant) {
-    float rho = 0.0, strongest = 0.0; dominant = 0;
-    for (int layer = 0; layer < 4; layer++) {
-        if (layer >= LayerCount) break;
-        float value = layerDensity(p, layer, cheap);
-        rho += value;
-        if (value > strongest) { strongest = value; dominant = layer; }
-    }
-    float storm = stormDensity(p, cheap);
-    if (storm > strongest && StormLayer >= 0) dominant = StormLayer;
-    return min(4.0, rho + storm);
+float densityAt(vec3 p, bool cheap, out int dominant, out bool occupied) {
+    // Constant indices let the compiler specialize the four supported layers, even inside light rays.
+    occupied = false;
+    vec4 rho = vec4(0.0);
+    rho.x = layerDensity(p, 0, cheap, occupied);
+    if (LayerCount > 1) rho.y = layerDensity(p, 1, cheap, occupied);
+    if (LayerCount > 2) rho.z = layerDensity(p, 2, cheap, occupied);
+    if (LayerCount > 3) rho.w = layerDensity(p, 3, cheap, occupied);
+    float storm = stormDensity(p, cheap, occupied);
+    float strongest = max(max(rho.x, rho.y), max(rho.z, rho.w));
+    // Preserve the first layer on ties, as in the layer list.
+    if (storm > strongest) dominant = StormLayer;
+    else if (rho.x == strongest) dominant = 0;
+    else if (rho.y == strongest) dominant = 1;
+    else if (rho.z == strongest) dominant = 2;
+    else dominant = 3;
+    return min(4.0, rho.x + rho.y + rho.z + rho.w + storm);
+}
+float coarseDensity(vec3 p) {
+    int ignoredLayer;
+    bool ignoredOccupied;
+    return densityAt(p, true, ignoredLayer, ignoredOccupied);
 }
 float phase(float mu, float g) { return (1.0 - g*g) / (12.56637 * pow(max(.001, 1.0 + g*g - 2.0*g*mu), 1.5)); }
 vec3 linearColor(vec3 color) {
@@ -106,14 +127,13 @@ float dualPhase(float mu, float scale) {
 float lightOpticalDepth(vec3 p) {
     // Quadratically spaced intervals concentrate samples near the receiver,
     // but integrate the entire exit path instead of a fixed short shadow ray.
+    vec2 grid;
+    if (!gridHit(p, SunDirection, grid)) return 0.0;
     float reach = 0.0;
     for (int layer = 0; layer < 4; layer++) {
         if (layer >= LayerCount) break;
-        float bottom = Layers[layer].x, top = bottom + Layers[layer].y * 1.16;
-        if (layer == StormLayer) top = max(top, bottom + MaxHeight);
-        vec2 hit;
-        if (slab(p, SunDirection, vec3(GridOrigin.x, bottom, GridOrigin.z),
-                vec3(GridOrigin.x + CellSize*float(GridSize), top, GridOrigin.z + CellSize*float(GridSize)), hit))
+        vec2 hit = grid;
+        if (layerHit(p.y, SunDirection.y, layer, hit))
             reach = max(reach, min(hit.y, MaxDistance));
     }
     float optical = 0.0;
@@ -121,8 +141,7 @@ float lightOpticalDepth(vec3 p) {
         if (light >= LightSteps || optical > 24.0) break;
         float a = float(light) / float(LightSteps), b = float(light + 1) / float(LightSteps);
         float start = a*a*reach, end = b*b*reach;
-        int ignored;
-        optical += densityAt(p + SunDirection * (start + end) * .5, true, ignored) * (end - start) * Extinction;
+        optical += coarseDensity(p + SunDirection * (start + end) * .5) * (end - start) * Extinction;
     }
     return optical;
 }
@@ -148,15 +167,14 @@ void main() {
         vec4 opaque = InverseViewProjection * vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1);
         end = min(end, length(opaque.xyz / opaque.w - o));
     }
+    vec2 grid;
+    if (!gridHit(o, d, grid)) return;
     vec2 intervals[4];
     for (int layer = 0; layer < 4; layer++) {
         intervals[layer] = vec2(1e20);
         if (layer >= LayerCount || LayerDensity[layer] <= 0.0) continue;
-        float bottom = Layers[layer].x, top = bottom + Layers[layer].y * 1.16;
-        if (layer == StormLayer) top = max(top, bottom + MaxHeight);
-        vec2 hit;
-        if (slab(o, d, vec3(GridOrigin.x, bottom, GridOrigin.z),
-            vec3(GridOrigin.x + CellSize * float(GridSize), top, GridOrigin.z + CellSize * float(GridSize)), hit)) {
+        vec2 hit = grid;
+        if (layerHit(o.y, d.y, layer, hit)) {
             intervals[layer] = vec2(max(0.0, hit.x), min(end, hit.y));
             if (intervals[layer].y <= intervals[layer].x) intervals[layer] = vec2(1e20);
         }
@@ -187,6 +205,8 @@ void main() {
     // reconstruction works without history and cannot leave reprojection trails.
     float jitter = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711056, .00583715))) + JitterPhase);
     float t = segments[0].x, transmittance = 1.0;
+    // The host sets direct sunlight to zero at night. Ambient and atmospheric light still apply.
+    bool sunlit = any(greaterThan(SunColor, vec3(0.0)));
     float mu = dot(d, SunDirection);
     vec3 phaseOrders = vec3(dualPhase(mu, 1.0), dualPhase(mu, .5), dualPhase(mu, .25));
     vec3 sunLinear = linearColor(SunColor), ambientLinear = linearColor(AmbientColor) * AmbientStrength;
@@ -205,19 +225,19 @@ void main() {
         float length = min(stepSize, intervalEnd - t);
         vec3 p = o + d * (t + jitter * length);
         int dominant;
-        float envelope = densityAt(p, true, dominant);
-        if (AdaptiveMarching != 0 && envelope <= 0.0 && t + stepSize < intervalEnd) {
-            int ignored;
-            if (densityAt(o + d * min(intervalEnd, t + (1.0 + jitter)*stepSize), true, ignored) <= 0.0) {
+        // Test occupancy before detail erosion so a thin edge cannot cause a two-step skip.
+        bool occupied;
+        float rho = densityAt(p, false, dominant, occupied);
+        if (AdaptiveMarching != 0 && !occupied && t + stepSize < intervalEnd) {
+            if (coarseDensity(o + d * min(intervalEnd, t + (1.0 + jitter)*stepSize)) <= 0.0) {
                 t += min(stepSize * 2.0, intervalEnd - t); executedSteps += 1.0; continue;
             }
         }
-        float rho = envelope <= 0.0 ? 0.0 : densityAt(p, false, dominant);
         rho *= 1.0 - smoothstep(MaxDistance * .75, MaxDistance, t);
         maximumDensity = max(maximumDensity, rho); executedSteps += 1.0;
         if (rho > .001) {
             vec4 config = Layers[dominant];
-            float optical = lightOpticalDepth(p);
+            float optical = sunlit ? lightOpticalDepth(p) : 0.0;
             // Three scattering orders with halved extinction and anisotropy.
             // Energy decays geometrically; normalizing bounds the white-furnace
             // response while retaining soft light in optically thick interiors.

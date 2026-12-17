@@ -21,15 +21,59 @@ Local PMX/glTF asset tests also depend on a local fixture, so a skipped result f
 `renderingReleaseCheck` covers Gradle plugin tests, shader tests/assemble, shader-graal check/assemble, render-core/render-opengl assemble, the modelling JVM tests, contentTesting compilation and the jar/source/javadoc artifacts, plus library assemble.
 That task is not the same as running a real Minecraft world or running every standalone GL regression.
 
+## Animation logic benchmarks
+
+```sh
+./gradlew :modules:modelling:modelBench '-PlatticeBenchmark=.*(ClipTick|StateMachine)Benchmark.*'
+```
+
+`ClipTickBenchmark` measures the same 64-bone loop with no pose consumer, a direct pose sink, and a pose evaluator.
+`StateMachineBenchmark` runs ticks and events with 0 or 32 persistent variables.
+Compare time and allocation per operation in `modules/modelling/build/reports/jmh/results.json`.
+
+## ByteBuffer and upload preparation
+
+```sh
+./gradlew :modules:modelling:modelBench '-PlatticeBenchmark=.*(ByteBuffer|ParticleBuffer)Benchmark.*|.*FlatModelBenchmark\.(packedLight|lightAndAlpha|deferredLight|uniformLight)$'
+./gradlew :modules:modelling:modelBench '-PlatticeBenchmark=.*NativeAllocationBenchmark.*'
+```
+
+`ByteBufferBenchmark` uses fixed storage to compare temporary views, retained slices, indexed copies and bulk float writes.
+Copy and palette merge scores cover one record. Float write scores cover one array. Each trial checks the output after timing.
+`ParticleBufferBenchmark` measures whole groups, including packing, copying, sorting, reordering, visibility traversal and full sorted preparation.
+`sortedInput` measures detecting and reusing an input buffer already in camera order.
+`FlatModelBenchmark` uses 6,144 vertices to compare light changes, simultaneous alpha mode changes, instancing and direct draws using light uniforms.
+
+`NativeAllocationBenchmark` separates allocation and release from writing the full payload. It uses a 128 MiB JVM direct memory limit and a fixed 256 MiB Java heap.
+`gc.alloc.rate.norm` measures Java heap allocation only. All these benchmarks stop before OpenGL submission. Each run replaces `modules/modelling/build/reports/jmh/results.json`.
+With a native Box3D library for the host, use `'-PlatticeBenchmark=.*ContactQueryBenchmark.*'` to measure contact queries separately.
+
 ## Standalone OpenGL Harness
 
 ```sh
 ./gradlew :modules:modelling:renderGlTest
 ./gradlew :modules:modelling:renderPreview
 ./gradlew :modules:modelling:renderBench
+./gradlew :modules:modelling:renderBench -PlatticeRenderScene=model-lighting \
+  -PlatticeRenderWarmup=36 -PlatticeRenderFrames=128
+./gradlew :modules:modelling:renderBench -PlatticeRenderScene=lights \
+  -PlatticeRenderWidth=1920 -PlatticeRenderHeight=1080 \
+  -PlatticeRenderWarmup=45 -PlatticeRenderFrames=200
 ```
 
 These tasks start a standalone OpenGL context. Shaders, upload, framebuffer, GPU readback and timer queries run on the current platform; they do not by themselves prove the same results on Minecraft, Sodium/Iris or another platform. For cloud-field scene selection see [Volumetric clouds API](../reference/volumetric-clouds.md).
+
+The `model-lighting` scene renders 96 and 6,144 vertices into a 128 × 128 floating-point framebuffer with GPU skinning.
+Both paths use the production shader. `packed` also writes light and overlay into the vertices. `uniforms` defers those writes.
+`mixed` toggles alpha every eighth update. `fallback` requests packed vertices at the same interval without switching shaders.
+`replay` draws each update three times. `static` and `alpha` cover unchanged lighting and an alpha toggle on every update.
+Each sample averages 17 updates. The report gives P50/P95 in microseconds at submission and after `glFinish`, including CPU work.
+Readback is outside the timer. The harness checks pixel values, matching image hashes, upload counts and vertex bytes.
+
+The `lights` benchmark times full-resolution point, area, volume and mixed lighting draws with `GL_TIME_ELAPSED`.
+Uploads and readback run outside the timer. Each case records GPU P50/P95, the size of the tile data in bytes
+(zero for direct iteration) and a SHA-256 of the last floating-point RGBA frame in
+`modules/modelling/build/reports/renderHarness/bench/report.json`. Compare hashes on the same GPU and driver.
 
 ## Development Client
 

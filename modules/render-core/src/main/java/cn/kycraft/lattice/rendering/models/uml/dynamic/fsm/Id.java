@@ -2,8 +2,6 @@ package cn.kycraft.lattice.rendering.models.uml.dynamic.fsm;
 
 import com.mojang.serialization.Codec;
 
-import java.util.Objects;
-
 /**
  * The FSM identity primitive — a pure-Java {@code namespace:path} identifier mirroring the subset of
  * {@code net.minecraft.resources.ResourceLocation}'s contract that the FSM uses, so the uml.fsm package has
@@ -96,7 +94,8 @@ public final class Id implements Comparable<Id> {
 
     @Override
     public int hashCode() {
-        return Objects.hash(namespace, path);
+        // Match Objects.hash(namespace, path) without a varargs array or a serialized cache.
+        return 31 * (31 + namespace.hashCode()) + path.hashCode();
     }
 
     @Override

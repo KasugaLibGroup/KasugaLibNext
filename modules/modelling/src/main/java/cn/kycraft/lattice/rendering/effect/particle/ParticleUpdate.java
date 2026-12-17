@@ -25,6 +25,12 @@ public final class ParticleUpdate {
         this.remove = remove;
     }
 
+    /** Creates the complete next update with one defensive copy of each mutable field. */
+    static ParticleUpdate fromState(Transform transform, Vector3f velocity, Vector4f color,
+                                    float[] attributes, boolean visible) {
+        return new ParticleUpdate(transform, velocity, color, attributes, visible, false);
+    }
+
     public static ParticleUpdate keep(ParticleSnapshot snapshot) {
         Objects.requireNonNull(snapshot, "snapshot");
         return new ParticleUpdate(

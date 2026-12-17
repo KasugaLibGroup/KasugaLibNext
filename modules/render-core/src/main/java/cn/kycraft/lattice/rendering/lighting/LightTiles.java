@@ -79,49 +79,72 @@ public final class LightTiles {
     }
 
     private void project(ByteBuffer data, int base, Matrix4fc m, int width, int height, int b) {
-        float x = data.getFloat(base);
-        float y = data.getFloat(base + 4);
-        float z = data.getFloat(base + 8);
-        float radius = data.getFloat(base + 12);
-        if (data.getFloat(base + 64) == LightSource.Type.AREA.ordinal()) {
-            // Triangle inequality is valid even for sheared or reflected panels.
-            radius += axisLength(data, base + 32) + axisLength(data, base + 48);
-        }
-        float w = m.m03() * x + m.m13() * y + m.m23() * z + m.m33();
-        float dw = radius * length(m.m03(), m.m13(), m.m23());
+        double x = data.getFloat(base);
+        double y = data.getFloat(base + 4);
+        double z = data.getFloat(base + 8);
+        double radius = data.getFloat(base + 12);
+        double radiusSquared = radius * radius;
+        boolean panel = data.getFloat(base + 64) == LightSource.Type.AREA.ordinal();
+        double w = m.m03() * x + m.m13() * y + m.m23() * z + m.m33();
+        double dw = Math.sqrt(radiusSquared * lengthSquared(m.m03(), m.m13(), m.m23()));
+        if (panel) dw += panelExtent(data, base, m.m03(), m.m13(), m.m23());
         if (!(w > dw)) {
-            // The sphere reaches the eye plane. Never divide across w = 0.
+            // Never divide across the eye plane, including panels tilted toward the camera.
             bounds[b] = bounds[b + 1] = 0;
             bounds[b + 2] = columns;
             bounds[b + 3] = tiles / columns;
             return;
         }
-        float cx = m.m00() * x + m.m10() * y + m.m20() * z + m.m30();
-        float cy = m.m01() * x + m.m11() * y + m.m21() * z + m.m31();
-        float dx = radius * length(m.m00(), m.m10(), m.m20());
-        float dy = radius * length(m.m01(), m.m11(), m.m21());
-        // Independent homogeneous intervals enclose all perspective extrema.
-        bounds[b] = lower(cx - dx, w, dw, width);
-        bounds[b + 1] = lower(cy - dy, w, dw, height);
-        bounds[b + 2] = upper(cx + dx, w, dw, width);
-        bounds[b + 3] = upper(cy + dy, w, dw, height);
+        double cx = m.m00() * x + m.m10() * y + m.m20() * z + m.m30();
+        double cy = m.m01() * x + m.m11() * y + m.m21() * z + m.m31();
+        double dxSquared = radiusSquared * lengthSquared(m.m00(), m.m10(), m.m20());
+        double dySquared = radiusSquared * lengthSquared(m.m01(), m.m11(), m.m21());
+        if (panel) {
+            // Project both half axes onto each clip row. A wide panel need not be tall,
+            // and the sum of absolute projections also covers reflection and shear.
+            double dx = Math.sqrt(dxSquared) + panelExtent(data, base, m.m00(), m.m10(), m.m20());
+            double dy = Math.sqrt(dySquared) + panelExtent(data, base, m.m01(), m.m11(), m.m21());
+            panelBounds(b, width, cx, dx, w, dw);
+            panelBounds(b + 1, height, cy, dy, w, dw);
+            return;
+        }
+        double xw = (double) m.m00() * m.m03() + (double) m.m10() * m.m13() + (double) m.m20() * m.m23();
+        double yw = (double) m.m01() * m.m03() + (double) m.m11() * m.m13() + (double) m.m21() * m.m23();
+        double a = (w - dw) * (w + dw);
+        sphereBounds(b, width, a, cx * w - radiusSquared * xw, cx * cx - dxSquared);
+        sphereBounds(b + 1, height, a, cy * w - radiusSquared * yw, cy * cy - dySquared);
     }
 
-    private static int lower(float value, float w, float dw, int pixels) {
-        float ndc = value / (value < 0 ? w - dw : w + dw);
-        return Math.clamp((int) ((ndc + 1) * .5f * pixels - 1), 0, pixels) / TILE_SIZE;
+    private void panelBounds(int slot, int pixels, double center, double extent, double w, double dw) {
+        double low = center - extent;
+        double high = center + extent;
+        storeBounds(slot, pixels, low / (low < 0 ? w - dw : w + dw), high / (high > 0 ? w - dw : w + dw));
     }
 
-    private static int upper(float value, float w, float dw, int pixels) {
-        float ndc = value / (value > 0 ? w - dw : w + dw);
-        return Math.ceilDiv(Math.clamp((int) ((ndc + 1) * .5f * pixels + 2), 0, pixels), TILE_SIZE);
+    // At either screen extremum t, the plane X - tW is tangent to the sphere.
+    // (cx - t*w)^2 = radius^2 * |rowX - t*rowW|^2 gives a*t^2 - 2*b*t + c = 0.
+    private void sphereBounds(int slot, int pixels, double a, double b, double c) {
+        double root = Math.sqrt(Math.max(0, b * b - a * c));
+        storeBounds(slot, pixels, (b - root) / a, (b + root) / a);
     }
 
-    private static float axisLength(ByteBuffer data, int base) {
-        return data.getFloat(base + 12) * length(data.getFloat(base), data.getFloat(base + 4), data.getFloat(base + 8));
+    private void storeBounds(int slot, int pixels, double low, double high) {
+        int first = Math.clamp((int) ((low + 1) * .5 * pixels - 1), 0, pixels);
+        int end = Math.clamp((int) ((high + 1) * .5 * pixels + 2), 0, pixels);
+        bounds[slot] = first / TILE_SIZE;
+        bounds[slot + 2] = Math.ceilDiv(end, TILE_SIZE);
     }
 
-    private static float length(float x, float y, float z) {
-        return (float) Math.sqrt(x * x + y * y + z * z);
+    private static double panelExtent(ByteBuffer data, int base, double x, double y, double z) {
+        return axisExtent(data, base + 32, x, y, z) + axisExtent(data, base + 48, x, y, z);
+    }
+
+    private static double axisExtent(ByteBuffer data, int base, double x, double y, double z) {
+        double projection = data.getFloat(base) * x + data.getFloat(base + 4) * y + data.getFloat(base + 8) * z;
+        return Math.abs(projection) * data.getFloat(base + 12);
+    }
+
+    private static double lengthSquared(double x, double y, double z) {
+        return x * x + y * y + z * z;
     }
 }

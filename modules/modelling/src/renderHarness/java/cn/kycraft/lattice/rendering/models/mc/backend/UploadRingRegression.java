@@ -1,5 +1,6 @@
 package cn.kycraft.lattice.rendering.models.mc.backend;
 
+import cn.kycraft.lattice.rendering.models.uml.backend.BonePalettePacker;
 import cn.kycraft.lattice.rendering.models.uml.backend.gpu.GlslProgram;
 import cn.kycraft.lattice.rendering.models.uml.backend.gpu.GpuUploadRing;
 import cn.kycraft.lattice.rendering.models.uml.backend.gpu.TextureUploadRing;
@@ -24,6 +25,50 @@ final class UploadRingRegression {
         sparseReuseAndResize();
         textureViewsResize(false);
         textureViewsResize(true);
+        sparseBoneTextures(false);
+        sparseBoneTextures(true);
+    }
+
+    private static void sparseBoneTextures(boolean common) {
+        try (var fixture = new GlFixture(); var ring = common
+                ? new TextureUploadRing(new GpuUploadRing()) : new TextureUploadRing()) {
+            int bones = 8, stride = BonePalettePacker.FLOATS_PER_BONE * Float.BYTES;
+            int width = bones * stride / (4 * Float.BYTES);
+            fixture.framebuffer(fixture.texture(GL30.GL_RGBA32F, GL11.GL_RGBA, width, 1, null), 0);
+            GL11.glViewport(0, 0, width, 1);
+            int program = fixture.program("""
+                    #version 150
+                    uniform samplerBuffer Source;
+                    out vec4 fragColor;
+                    void main() { fragColor = texelFetch(Source, int(gl_FragCoord.x)); }
+                    """);
+            ByteBuffer data = MemoryUtil.memAlloc(bones * stride), result = MemoryUtil.memAlloc(data.capacity());
+            try {
+                GL20.glUseProgram(program); integer(program, "Source", 0);
+                BitSet dirty = new BitSet();
+                for (int frame = 0; frame < 16; frame++) {
+                    dirty.clear();
+                    if (frame == 0) dirty.set(0, bones);
+                    else dirty.set(frame * 3 % bones);
+                    for (int i = dirty.nextSetBit(0); i >= 0; i = dirty.nextSetBit(i + 1)) {
+                        for (int j = i * stride; j < (i + 1) * stride; j += Float.BYTES)
+                            data.putFloat(j, frame * 2048f + j);
+                    }
+                    GL11.glBindTexture(GL31.GL_TEXTURE_BUFFER, ring.upload(data, dirty, stride));
+                    draw(); ring.markSubmitted();
+                    GL11.glReadPixels(0, 0, width, 1, GL11.GL_RGBA, GL11.GL_FLOAT, result);
+                    if (result.mismatch(data) != -1) throw new AssertionError("Stale bone texel in frame " + frame);
+                    GL11.glFinish(); // Exercise ready-slot reuse, not the busy fallback.
+                }
+                long expectedBones = ring.stats().policyOrphans() == 0 ? 3 * bones + 13 * 3 : 16 * bones;
+                if (ring.stats().bytesUploaded() != expectedBones * stride)
+                    throw new AssertionError("Unexpected bone texture uploads: " + ring.stats());
+                noError("sparse bone texture reads");
+            } finally {
+                GL11.glBindTexture(GL31.GL_TEXTURE_BUFFER, 0); GL20.glUseProgram(0);
+                MemoryUtil.memFree(data); MemoryUtil.memFree(result);
+            }
+        }
     }
 
     private static void textureViewsResize(boolean common) throws Exception {

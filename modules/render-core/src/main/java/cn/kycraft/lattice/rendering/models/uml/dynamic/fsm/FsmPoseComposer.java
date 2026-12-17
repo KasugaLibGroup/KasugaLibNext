@@ -101,11 +101,8 @@ public final class FsmPoseComposer {
             return Pose.empty();
         }
         if (state.hasClip()) {
-            return new Pose.Builder()
-                    .merge(state.buildPose())
-                    .merge(PoseTarget.ClipTarget.sample(
-                            state.clipSampler(), state.clipData(), time, namespace))
-                    .build();
+            return state.buildPose().withOverrides(
+                    PoseTarget.ClipTarget.sample(state.clipSampler(), state.clipData(), time, namespace));
         }
         return state.buildPose();
     }

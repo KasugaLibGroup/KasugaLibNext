@@ -10,6 +10,7 @@ import cn.kycraft.lattice.rendering.models.uml.math.Transform;
 import cn.kycraft.lattice.rendering.output.mc.CameraRenderContext;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.List;
 import java.util.Objects;
@@ -160,12 +161,9 @@ public final class ParticleRenderPipeline implements PipelineRegistration {
         try {
             ParticleInstanceBuffer renderInstances = instances;
             if (sortBackToFront && instances.size() > 1) {
-                var camera = context.camera().getPosition();
-                depthSorter.sortBackToFront(
-                        instances, (float) camera.x, (float) camera.y, (float) camera.z
-                );
-                depthSortedInstances.copyFrom(instances, depthSorter);
-                renderInstances = depthSortedInstances;
+                Vec3 camera = context.camera().getPosition();
+                renderInstances = depthSorter.sortedInstances(instances, depthSortedInstances,
+                        (float) camera.x, (float) camera.y, (float) camera.z);
             }
             renderer.render(renderInstances, context);
         } finally {

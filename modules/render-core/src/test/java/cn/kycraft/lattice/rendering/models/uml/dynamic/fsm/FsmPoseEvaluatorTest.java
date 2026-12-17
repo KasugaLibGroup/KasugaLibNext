@@ -37,6 +37,63 @@ class FsmPoseEvaluatorTest {
     private static final float DT = 1f / 20f;
 
     @Test
+    void onlyConsumersSampleClipsWhileAllHostsAdvanceTheClock() {
+        List<Float> samples = new ArrayList<>();
+        AnimationSampler<String> sampler = new AnimationSampler<>() {
+            @Override
+            public float duration(String data) {
+                return 1f;
+            }
+
+            @Override
+            public Pose sample(String data, float time) {
+                samples.add(time);
+                return Pose.morph(data, time);
+            }
+        };
+        StateMachine<Object> machine = StateMachine.builder(new Object())
+                .layer("base", layer -> layer.initial(layer.state("idle")
+                        .morph("static", 0.4f).morph("animated", 0f).clip(sampler, "animated", true)))
+                .build();
+
+        machine.tick(0.25f);
+        machine.setLogicEnabled(false);
+        machine.tick(0.25f);
+        assertTrue(samples.isEmpty());
+        assertEquals(0.5f, machine.layer("base").clipTarget().time());
+        assertEquals(1, machine.layerElapsedTicks("base"));
+
+        FsmPoseEvaluator evaluator = new FsmPoseEvaluator(machine);
+        samples.clear(); // Constructor warms up formula tracks.
+        evaluator.advanceTick(0.25f);
+        assertEquals(List.of(0.75f), samples);
+        Pose output = evaluator.currentOutput().pose();
+        assertEquals(0.4f, output.morphs().get("static").value());
+        assertEquals(0.75f, output.morphs().get("animated").value());
+
+        List<Float> flushed = new ArrayList<>();
+        machine.setSink(blender -> flushed.add(blender.morphs().get("animated").value()));
+        machine.tick(0.25f);
+        machine.setSink(null);
+        machine.tick(0.25f);
+        assertEquals(List.of(0.75f, 0f), samples);
+        assertEquals(List.of(0f), flushed);
+    }
+
+    @Test
+    void sinkAttachedByAnUpdateReceivesEarlierLayersOnTheSameTick() {
+        List<Float> values = new ArrayList<>();
+        StateMachine<Object> machine = StateMachine.builder(new Object())
+                .layer("base", layer -> layer.initial(layer.state("idle").morph("first", 0.25f)))
+                .layer("control", layer -> layer.initial(layer.state("bind").onUpdate(context ->
+                        context.machine().setSink(blender -> values.add(blender.morphs().get("first").value())))))
+                .build();
+
+        machine.tick();
+        assertEquals(List.of(0.25f), values);
+    }
+
+    @Test
     void synchronousTickKeepsTheCommittedPoseAndMachineStateOnFailure() {
         StateMachine<Object> machine = StateMachine.<Object>builder(new Object())
                 .layer("loco", layer -> {
