@@ -1,7 +1,7 @@
 # Offscreen Output and Multi-Camera Rendering
 
 This page maintains the interface, startup and operation reference; for isolation, data flow and synchronization principles see [the explanation page](../explanation/offline-rendering-and-multi-cam.md).
-The Player, Free and Fixed categories and their creation entry points are in [the camera API](../reference/cameras.md). The configuration of the standalone-world camera views below applies to Free/Fixed;
+The Player, Free and Fixed categories and their creation entry points are in [the camera API](https://lib.kycraft.cn/en/docs/reference/README?type=cn.kycraft.lattice.rendering.output.mc.MinecraftCameras). The configuration of the standalone-world camera views below applies to Free/Fixed;
 Player shares the vanilla final main frame and the player's current configuration.
 The performance and client acceptance sections below keep the historical records from that time; they do not mean this documentation migration re-ran the corresponding tests.
 
@@ -62,25 +62,27 @@ After entering a world, first and third person each get their own window and the
 restores the previous setting afterwards; an ordinary API caller can set `mc.options.pauseOnLostFocus` itself.
 
 ```java
+import cn.kycraft.lattice.rendering.output.WorldCameraView;
 import cn.kycraft.lattice.rendering.output.gl.FramePreviewWindow;
+import cn.kycraft.lattice.rendering.output.mc.MinecraftFrameOutputs;
 import cn.kycraft.lattice.rendering.output.mc.MinecraftFrameWindows;
+import cn.kycraft.lattice.rendering.output.mc.MinecraftFrameWindows.WindowCamera;
+import cn.kycraft.lattice.rendering.output.mc.MinecraftFrameWindows.WindowOutput;
 
-// Owns both the camera and the window: closing either this view's native window releases the camera.
-var windowCamera = MinecraftFrameWindows.createCamera("monitor:wide", () ->
-        new WorldCameraView(100, 80, 100, 0, 20, 0, 70, 640, 360), settings,
+WindowCamera camera = MinecraftFrameWindows.createCamera(
+        "monitor:wide", () -> new WorldCameraView(100, 80, 100, 0, 20, 0, 70, 640, 360), settings,
         new FramePreviewWindow.Options("Wide camera", 640, 360));
-windowCamera.pause();
-windowCamera.resume();
-windowCamera.resize(1280, 720);
-windowCamera.close();
+camera.pause();
+camera.resume();
+camera.resize(1280, 720);
+camera.close();
 
-// Owns only the window and a subscription: closing this window does not close the existing camera.
-var mirror = MinecraftFrameWindows.open("capture:wide",
+WindowOutput mirror = MinecraftFrameWindows.open("capture:wide",
         new FramePreviewWindow.Options("Existing camera", 640, 360));
-var mainMonitor = MinecraftFrameWindows.open(MinecraftFrameOutputs.MAIN_VIEW,
+WindowOutput main = MinecraftFrameWindows.open(MinecraftFrameOutputs.MAIN_VIEW,
         new FramePreviewWindow.Options("Final MC + GUI", 640, 360));
 mirror.close();
-mainMonitor.close();
+main.close();
 ```
 
 All operations are called on the MC render thread. The camera size follows the window framebuffer/DPI; while minimized the
@@ -337,4 +339,4 @@ durations cannot be applied directly to multi-window or software EGL deployments
 
 
 
-> This is the hands-on page for the offscreen and multi-camera topic. For the output and camera contracts see [multi-camera output contracts](../reference/multi-camera-output.md), and for the principles see [offscreen output and multi-camera principles](../explanation/offline-rendering-and-multi-cam.md).
+> This is the hands-on page for the offscreen and multi-camera topic. For the output and camera contracts see [multi-camera output contracts](https://lib.kycraft.cn/en/docs/reference/README), and for the principles see [offscreen output and multi-camera principles](../explanation/offline-rendering-and-multi-cam.md).

@@ -1,0 +1,37 @@
+// Use the TOML parser shipped with the pinned Gradle wrapper, without downloads.
+buildscript {
+    dependencies {
+        classpath fileTree(new File(gradle.gradleHomeDir, 'lib')) {
+            include 'tomlj-*.jar', 'antlr4-runtime-*.jar'
+        }
+    }
+}
+import org.tomlj.Toml
+
+// Validate an explicitly supplied final JAR without rebuilding its Shadow output.
+def externalLibraryArtifact = providers.gradleProperty('latticeLibraryArtifact')
+if (externalLibraryArtifact.isPresent()) {
+    def supplied = rootProject.file(externalLibraryArtifact.get())
+    def expectedVersion = rootProject.latticePublicationVersion.toString()
+    tasks.withType(org.gradle.api.publish.maven.tasks.AbstractPublishToMaven).configureEach {
+        doFirst {
+            if (!supplied.isFile()) throw new GradleException("Missing assembled library JAR: ${supplied}")
+            new java.util.zip.ZipFile(supplied).withCloseable { zip ->
+                def metadata = zip.getEntry('META-INF/neoforge.mods.toml')
+                if (zip.getEntry('cn/kycraft/lattice/Lattice.class') == null || metadata == null) {
+                    throw new GradleException('The supplied library artifact must contain the aggregate implementation and mod metadata.')
+                }
+                def text = zip.getInputStream(metadata).getText('UTF-8')
+                def parsed = Toml.parse(text)
+                if (parsed.hasErrors()) throw new GradleException('The supplied library JAR has invalid TOML mod metadata.')
+                def mods = parsed.getArray('mods')
+                def latticeTables = mods == null ? [] : (0..<mods.size()).collect { mods.getTable(it) }
+                        .findAll { it.getString('modId') == 'lattice' }
+                def versions = latticeTables.size() == 1 ? [latticeTables.first().getString('version')] : []
+                if (versions != [expectedVersion]) {
+                    throw new GradleException("The supplied library JAR's lattice mod does not have publication version ${expectedVersion}.")
+                }
+            }
+        }
+    }
+}

@@ -7,6 +7,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.Objects;
 
+/** Provides script menu registration and access to player menu state. */
 public final class ScriptMenus implements ReusableScriptHandle {
     private static volatile ScriptMenuProvider provider;
 

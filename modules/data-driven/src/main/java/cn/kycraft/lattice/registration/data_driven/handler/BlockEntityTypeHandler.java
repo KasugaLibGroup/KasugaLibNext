@@ -21,6 +21,13 @@ import org.slf4j.Logger;
 import java.util.List;
 import java.util.Set;
 
+/**
+ * Built-in handler for embedded {@code block_entity} definitions inside block entries.
+ *
+ * <p>The handler validates block ownership, wires valid block suppliers and registers the
+ * resulting block-entity type through {@code FactoryRegistry}. It participates in strict
+ * preflight and registry-claim reporting.</p>
+ */
 public class BlockEntityTypeHandler implements TypeHandler<BlockEntityDef> {
 
     private static final Logger LOGGER = LogUtils.getLogger();

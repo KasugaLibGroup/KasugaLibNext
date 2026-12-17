@@ -48,4 +48,4 @@ shaderpack 仍可能需要 pack 专用集成。
 MASK 的材质 `alphaCutoff` 与 BLEND 的 `1/255` 近零工作 cutoff 是两个独立概念：前者
 决定是否写入深度，后者只移除几乎不可见的 OIT 工作项。
 
-调试命令、快捷键和验收入口见 [API reference](../reference/render-alpha-passes.md)。
+调试命令、快捷键和验收入口见 [Javadoc](https://lib.kycraft.cn/docs/reference/README)。

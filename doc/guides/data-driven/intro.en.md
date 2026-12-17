@@ -3,7 +3,7 @@
 > Type: Tutorial (learning-oriented, follow along once).
 > Applies to: Minecraft 1.21.1 · NeoForge 21.1.203 · Parchment 2024.11.17 · Java 21. The paths and behavior on this page hold only within this set of versions.
 > Code baseline: `Lattice` branch `model-loader` (2026-10-04, baseline commit `ec864a1`). Line numbers in this page refer to the current working tree (the uncommitted data-driven reimplementation).
-> This page only gets you started. For the complete list of fields see [schema.md](../../reference/data-driven/schema.md); for Java class and method signatures see [the data-driven API reference](../../reference/data-driven/README.md); for specific tasks (adding a block, wiring a creative tab, inheritance) see [guide-content.md](guide-content.md); for writing a custom TypeHandler see [guide-extension.md](guide-extension.md).
+> This page only gets you started. For the complete list of fields see [schema.md](schema.md); for Java class and method signatures see [the data-driven API reference](https://lib.kycraft.cn/en/docs/reference/README?type=cn.kycraft.lattice.registration.data_driven.TypeHandler); for specific tasks (adding a block, wiring a creative tab, inheritance) see [guide-content.md](guide-content.md); for writing a custom TypeHandler see [guide-extension.md](guide-extension.md).
 
 ## 1. What data-driven solves
 
@@ -53,7 +53,7 @@ There can be more than one index. Every `.json` under the same mod's `data_drive
 
 `type` in JSON is a **factory registration key**. Before copying the example below, confirm this key exists in your environment:
 
-- The library provides `data_driven_block` (supporting [JSON block-state properties](../../reference/data-driven/block-state-properties.md)); modelling also supplies the `fsm_block` factory;
+- The library provides `data_driven_block` (supporting [JSON block-state properties](block-state-properties.md)); modelling also supplies the `fsm_block` factory;
 - Keys such as `simple_block` and `simple_item` used in the examples here are registered by this repository's `contentTesting` source set, and are **test fixtures that are not published with the library**.
 
 Without `state_properties`, an unknown factory logs a WARN and skips the entry without entering the error bucket. A declared state-property set with an unsupported factory is a loading error. For how to write a factory for your own mod see [guide-extension.md](guide-extension.md).
@@ -102,7 +102,7 @@ Only `on_register`, because both files below are consumed in the registration ph
 }
 ```
 
-A group is a container for properties shared by a set of blocks. Which creative tab a block item goes into is attached here as well, through `item_properties.tab`; `tab` must be a creative tab id you have already registered. For the full table of `registry_groups` fields see section 2.2 `registry_groups` entries in [schema.md](../../reference/data-driven/schema.md).
+A group is a container for properties shared by a set of blocks. Which creative tab a block item goes into is attached here as well, through `item_properties.tab`; `tab` must be a creative tab id you have already registered. For the full table of `registry_groups` fields see section 2.2 `registry_groups` entries in [schema.md](schema.md).
 
 ### 4.5 Write the block
 
@@ -123,7 +123,7 @@ A group is a container for properties shared by a set of blocks. Which creative 
 }
 ```
 
-`registry_group` points at the group from 4.4. Without it the block is still registered, it just does not inherit the group's properties and the item does not go into a creative tab. For the full table of `blocks` fields see section 2.3 `blocks` entries in [schema.md](../../reference/data-driven/schema.md).
+`registry_group` points at the group from 4.4. Without it the block is still registered, it just does not inherit the group's properties and the item does not go into a creative tab. For the full table of `blocks` fields see section 2.3 `blocks` entries in [schema.md](schema.md).
 
 The field names and shapes in the examples are copied from this repository's fixture `contentTesting/resources/data/lattice/lattice_content/`, with only the namespace changed; such shapes parse and load without errors, which `JsonTreeBuilderIndexPathTest.contentTestingIndexLoadsWithoutErrors` covers.
 
@@ -223,7 +223,7 @@ This block has no `registry_group`, so the item does not automatically go into a
 }
 ```
 
-The top level is the `state_machines` key, and its value is an array of definitions (extra top-level keys no longer cause the file to be rejected, see [fsm.md](../../reference/fsm.md) section 2.4). What goes inside a definition (`state_vars`, `layers`, ...) belongs to the state machine specification, see [fsm.md](../../reference/fsm.md) and section 4.2 `state_machines` wrapper in [schema.md](../../reference/data-driven/schema.md).
+The top level is the `state_machines` key, and its value is an array of definitions (extra top-level keys no longer cause the file to be rejected, see [fsm.md](fsm.md) section 2.4). What goes inside a definition (`state_vars`, `layers`, ...) belongs to the state machine specification, see [fsm.md](fsm.md) and section 4.2 `state_machines` wrapper in [schema.md](schema.md).
 
 ### 5.4 Reload phase: the animation clip (index only)
 
@@ -254,7 +254,7 @@ The top level is the `state_machines` key, and its value is an array of definiti
 }
 ```
 
-This file **must** appear in `on_reload` (5.1 already lists it), because `animation_clips/` has no glob. The `lattice:fan_fsm_data_driven` referenced by `states[].clip` in the state machine is the id from here. For the element format see section 4.3 `animation_clips` wrapper in [schema.md](../../reference/data-driven/schema.md).
+This file **must** appear in `on_reload` (5.1 already lists it), because `animation_clips/` has no glob. The `lattice:fan_fsm_data_driven` referenced by `states[].clip` in the state machine is the id from here. For the element format see section 4.3 `animation_clips` wrapper in [schema.md](schema.md).
 
 ### 5.5 Hot reload
 
@@ -324,8 +324,8 @@ Listing a state machine file (with `state_machines` at the top level) under `on_
 
 ## 8. What to read next
 
-- [schema.md](../../reference/data-driven/schema.md): the complete specification of JSON fields, types, requiredness, defaults, and rule sources. Use it as a dictionary while writing content.
-- [the data-driven API reference](../../reference/data-driven/README.md): signatures and behavior contracts for `JsonTreeBuilder`, `Diagnostics`, `ReloadOrchestrator`, `ReloadHandler`, and similar classes.
+- [schema.md](schema.md): the complete specification of JSON fields, types, requiredness, defaults, and rule sources. Use it as a dictionary while writing content.
+- [the data-driven API reference](https://lib.kycraft.cn/en/docs/reference/README?type=cn.kycraft.lattice.registration.data_driven.TypeHandler): signatures and behavior contracts for `JsonTreeBuilder`, `Diagnostics`, `ReloadOrchestrator`, `ReloadHandler`, and similar classes.
 - [guide-content.md](guide-content.md): step-by-step procedures for specific tasks (adding a block, wiring a creative tab, property inheritance, ...).
 - [guide-extension.md](guide-extension.md): extensions on the Java side. Register your own factories and TypeHandlers to bring a team's private content into data-driven.
-- [fsm.md](../../reference/fsm.md): the format of state machine definitions and animation clip elements.
+- [fsm.md](fsm.md): the format of state machine definitions and animation clip elements.

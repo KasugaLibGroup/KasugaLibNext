@@ -1,6 +1,7 @@
 package builder.lattice
 
 import org.gradle.api.Project
+import org.gradle.api.GradleException
 import org.gradle.api.file.FileSystemLocation
 import org.gradle.api.tasks.JavaExec
 
@@ -8,6 +9,19 @@ import org.gradle.api.provider.Provider
 
 public class LatticeGenerator {
     public static void useGenerator(Project project) {
+        def generatorProject = project.findProject(':modules:generator') ?:
+                project.findProject(':Lattice:modules:generator')
+        if (generatorProject == null) {
+            // Older consumers call useGenerator even when they have no templates.
+            // The generator is internal and must never be resolved from Maven.
+            def hasTemplates = project.providers.of(LatticeGeneratorTemplatePresence) {
+                parameters.templateDirectory.set(project.layout.projectDirectory.dir('src/codeTemplate/java'))
+            }
+            if (hasTemplates.get()) {
+                throw new GradleException('Lattice generator is an internal tool; code templates require the generator project in the same Gradle build.')
+            }
+            return
+        }
         project.configurations {
             codeGenDependency
         }
@@ -53,7 +67,6 @@ public class LatticeGenerator {
             classpath = project.configurations.codeGenDependency
             mainClass = 'cn.kycraft.lattice.internal.generator.LatticeCodeGen'
             Provider<Set<FileSystemLocation>> provider = project.sourceSets.main.runtimeClasspath.getElements()
-            Provider<Set<FileSystemLocation>> mainSource = project.sourceSets.main.output.getElements()
             def codeTemplateSrcDir = project.sourceSets.codeTemplate.java.srcDirs.first().absolutePath
             def generatedDir = "$project.buildDir/generated/sources/codegen/java/main"
             def buildDirPath = project.buildDir.absolutePath
@@ -84,15 +97,6 @@ public class LatticeGenerator {
         }
         project.compileJava.dependsOn(runGenerator)
 
-        project.dependencies {
-            if (project.findProject(":modules:generator")) {
-                codeGenDependency project.findProject(':modules:generator');
-            } else if(project.findProject(":Lattice:modules:generator")) {
-                codeGenDependency project.findProject(':Lattice:modules:generator');
-            } else {
-                //@TODO:FIXME{
-                codeGenDependency 'cn.kycraft.lattice:generator:1.0.0';
-            }
-        }
+        project.dependencies.add('codeGenDependency', generatorProject)
     }
 }

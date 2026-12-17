@@ -84,7 +84,7 @@ OpenGL module; other APIs should provide their own output carrier and target.
 
 A new backend implements its own resource representation, shaders, synchronization, and submission; windows,
 host events, and interop stay in the host adaptation layer.
-For the extension steps see the [API reference](../reference/rendering-backends.md).
+For the extension steps see the [Javadoc](https://lib.kycraft.cn/en/docs/reference/README).
 
 The existing public class names are kept for call-site and serialized-name compatibility. Some GL classes
 therefore still use the historical `uml.backend.gpu` package name, and the pure-math `Direction` keeps its

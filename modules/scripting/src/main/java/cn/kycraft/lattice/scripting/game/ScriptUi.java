@@ -14,6 +14,7 @@ import net.minecraft.resources.ResourceLocation;
 import java.util.HashMap;
 import java.util.Map;
 
+/** Provides script access to screens, overlays, HUD elements, and world panels. */
 public final class ScriptUi implements ReusableScriptHandle {
     private final ScriptGame game;
     private final Map<ResourceLocation, ScriptPanel> panels = new HashMap<>();

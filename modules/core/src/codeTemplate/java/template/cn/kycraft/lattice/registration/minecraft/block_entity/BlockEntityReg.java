@@ -27,6 +27,15 @@ import java.util.function.BiPredicate;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
+/**
+ * Declarative registration for a {@link BlockEntityType}.
+ *
+ * <p>Valid blocks and capability providers are accumulated through modifiers before the
+ * registry event fires. Because block and block-entity registries may dispatch in either
+ * order, bind suppliers rather than resolved block instances.</p>
+ *
+ * @param <T> the block-entity type created by this registration
+ */
 @CodeTemplate(generator = "Reg")
 @RegGenerator(modifiers = {
     @RegGenerator.Modifier(
@@ -47,15 +56,30 @@ import java.util.function.Supplier;
 })
 public class BlockEntityReg<T extends BlockEntity> extends MinecraftDeferRegistryReg<BlockEntityReg<T>, BlockEntityType<?>, BlockEntityType<T>>{
 
+    /** Self-reference scope used by attached child registrations. */
     public static final ModifierType<BlockEntityType<? extends BlockEntity>> SCOPE = new ModifierType<>(true);
 
     private final Function<BlockEntityReg<T>, BlockEntityType.BlockEntitySupplier<T>> supplier;
     private BlockEntityType<T> value;
 
+    /**
+     * Creates a block-entity registration with a simple supplier.
+     *
+     * @param name the registry path name
+     * @param supplier creates the block-entity instance
+     * @param <T> the block-entity type
+     * @return the new registration
+     */
     public static <T extends BlockEntity> BlockEntityReg<T> of(String name, BlockEntityType.BlockEntitySupplier<T> supplier) {
         return new BlockEntityReg<T>(name, i -> supplier);
     }
 
+    /**
+     * Creates a block-entity registration with access to the registration.
+     *
+     * @param name the registry path name
+     * @param supplier a self-referencing supplier
+     */
     public BlockEntityReg(String name, Function<BlockEntityReg<T>, BlockEntityType.BlockEntitySupplier<T>> supplier) {
         super(name, Registries.BLOCK_ENTITY_TYPE);
         this.supplier = supplier;
@@ -104,6 +128,7 @@ public class BlockEntityReg<T extends BlockEntity> extends MinecraftDeferRegistr
     }
 
 
+    /** Registers the block entity and attaches registered capability providers. */
     @SuppressWarnings("unchecked")
     @Override
     public void register(RegisterContext<?> context) {

@@ -26,7 +26,13 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
-/** One script package's game API. Live game objects are resolved on the host thread. */
+/**
+ * One script package's game API and callback owner.
+ *
+ * <p>Each package receives its own facades and completion queue. Script callbacks run on the
+ * package's {@link ScriptThread}; operations that touch live Minecraft objects are dispatched to
+ * the owning host thread. Closing the package retires its callbacks and resources.
+ */
 public final class ScriptGame implements ReusableScriptHandle {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final int MAX_CALLBACKS = 512;
@@ -107,31 +113,57 @@ public final class ScriptGame implements ReusableScriptHandle {
         thread.onTermination(this::close);
     }
 
+    /** Returns {@code "server"} or {@code "client"} for this runtime. */
     @Api public String side() { return runtime.isServer() ? "server" : "client"; }
+    /** Returns the block content and world-block facade. */
     @Api public ScriptBlocks blocks() { return blocks; }
+    /** Returns the fluid lookup and interaction facade. */
     @Api public ScriptFluids fluids() { return fluids; }
+    /** Returns dimension and world access. */
     @Api public ScriptWorlds worlds() { return worlds; }
+    /** Returns entity lookup and interaction. */
     @Api public ScriptEntities entities() { return entities; }
+    /** Returns status-effect access. */
     @Api public ScriptEffects effects() { return effects; }
+    /** Returns item lookup, inventory, and slot access. */
     @Api public ScriptItems items() { return items; }
+    /** Returns menu registration and player-menu access. */
     @Api public ScriptMenus menus() { return menus; }
+    /** Returns package event registration and dispatch. */
     @Api public ScriptEvents events() { return events; }
+    /** Returns command registration and command context access. */
     @Api public ScriptCommands commands() { return commands; }
+    /** Returns persistent world data access. */
     @Api public ScriptWorldData data() { return data; }
+    /** Returns client/server package messaging. */
     @Api public ScriptNetwork network() { return network; }
+    /** Returns player forms and form-response handling. */
     @Api public ScriptForms forms() { return forms; }
+    /** Returns sound playback and scene audio access. */
     @Api public ScriptAudio audio() { return audio; }
+    /** Returns scene creation and scene-node access. */
     @Api public ScriptScenes scenes() { return scenes; }
+    /** Returns rigid-body and physics-world access. */
     @Api public ScriptPhysics physics() { return physics; }
+    /** Returns camera and viewport controls. */
     @Api public ScriptCameras cameras() { return cameras; }
+    /** Returns render effects and client rendering controls. */
     @Api public ScriptRendering rendering() { return rendering; }
+    /** Returns screen, HUD, and world-panel access. */
     @Api public ScriptUi ui() { return ui; }
+    /** Returns package resource access and virtual-resource registration. */
     @Api public ScriptResources resources() { return resources; }
+    /** Returns host metadata and host configuration access. */
     @Api public ScriptHost host() { return host; }
+    /** Returns delayed and scheduled task controls. */
     @Api public ScriptTasks tasks() { return tasks; }
+    /** Returns gameplay data queries and callback helpers. */
     @Api public ScriptGameplayData gameplay() { return gameplay; }
+    /** Returns structure and block-pattern operations. */
     @Api public ScriptStructures structures() { return structures; }
+    /** Returns device and train-device registration and access. */
     @Api public ScriptDevices devices() { return devices; }
+    /** Returns optional Create integration. */
     @Api public ScriptCreate create() { return create; }
 
     boolean isActive() { return !closed && runtime.isActive(); }

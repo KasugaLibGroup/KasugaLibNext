@@ -16,7 +16,27 @@ import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import org.joml.Matrix4f;
 import cn.kycraft.lattice.rendering.output.mc.MinecraftWorldViews;
 
-/** Immutable view of the state exposed to one world render pipeline invocation. */
+/**
+ * Immutable view of the state exposed to one world render pipeline invocation.
+ *
+ * @param descriptor the pipeline registration that triggered this invocation
+ * @param pipeline the compiled pipeline
+ * @param stage the NeoForge render-level stage
+ * @param minecraft the client instance
+ * @param level the client level being rendered
+ * @param levelRenderer the active level renderer
+ * @param poseStack the current pose stack
+ * @param modelViewMatrix the camera model-view matrix
+ * @param projectionMatrix the projection matrix
+ * @param renderTick the interpolation tick
+ * @param partialTick partial tick accessor
+ * @param camera the active camera
+ * @param frustum the current view frustum
+ * @param renderBuffers the client render buffers
+ * @param bufferSource the shared buffer source
+ * @param mainRenderTarget the current main render target
+ * @param viewId identifier of the logical world view producing this context
+ */
 public record WorldRenderPipelineContext(
         RenderPipelineDescriptor descriptor,
         CompiledRenderPipeline pipeline,

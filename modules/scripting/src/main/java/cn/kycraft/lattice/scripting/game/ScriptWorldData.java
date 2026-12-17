@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+/** Provides persistent, package-scoped data storage associated with game worlds. */
 public final class ScriptWorldData implements ReusableScriptHandle {
     static final int MAX_VALUE_LENGTH = 16_384;
     private static final int MAX_TRANSACTION_LENGTH = 1_048_576;

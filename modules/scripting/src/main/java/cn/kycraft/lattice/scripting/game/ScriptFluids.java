@@ -7,6 +7,7 @@ import net.minecraft.resources.ResourceLocation;
 
 import java.util.List;
 
+/** Provides script lookup and interaction for registered fluids. */
 public final class ScriptFluids implements ReusableScriptHandle {
     private final ScriptGame game;
     private final GameHandles<ResourceLocation, ScriptFluid> handles = new GameHandles<>();

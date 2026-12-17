@@ -1,7 +1,7 @@
 # How model visibility and render scheduling work
 
 For model handles, scheduling methods, and Entity/BlockEntity integration examples see the
-[API reference](../reference/render-scheduling.md).
+[Javadoc](https://lib.kycraft.cn/en/docs/reference/README?type=cn.kycraft.lattice.rendering.models.mc.api.McModelHandle).
 
 ## Division between logic and drawing
 

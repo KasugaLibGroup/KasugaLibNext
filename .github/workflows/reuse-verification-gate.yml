@@ -1,0 +1,69 @@
+name: Verify all distribution evidence
+on:
+  workflow_call:
+    inputs:
+      source-sha:
+        type: string
+        required: true
+      bundle-artifact-id:
+        type: string
+        required: true
+      consumer-artifact-id:
+        type: string
+        required: true
+      jni-evidence-artifact-pattern:
+        type: string
+        required: true
+      client-combinations:
+        type: string
+        required: true
+    outputs:
+      artifact-id:
+        value: ${{ jobs.node.outputs.artifact-id }}
+permissions:
+  contents: read
+  actions: read
+jobs:
+  node:
+    name: Verify all distribution evidence
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      GRADLE_OPTS: '-Dorg.gradle.jvmargs=-Xmx3g'
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source-sha }}
+      - uses: ./.github/actions/setup-lattice
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ inputs.bundle-artifact-id }}
+          path: build/ci-bundle
+          merge-multiple: true
+      - name: Download consumer evidence
+        uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ inputs.consumer-artifact-id }}
+          path: build/ci-evidence
+          merge-multiple: true
+      - name: Download JNI matrix evidence
+        uses: actions/download-artifact@v4
+        with:
+          pattern: ${{ inputs.jni-evidence-artifact-pattern }}
+          path: build/ci-evidence/native
+          # Keep attempt directories; pipeline.py validates and selects each platform.
+          merge-multiple: false
+      - shell: bash
+        env:
+          CLIENT_COMBINATIONS: ${{ inputs.client-combinations }}
+        run: python .github/ci/pipeline.py gate --evidence build/ci-evidence --client-combinations "$CLIENT_COMBINATIONS" --destination build/verification.json
+      - id: upload
+        name: Upload node result
+        uses: actions/upload-artifact@v4
+        with:
+          name: verification-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/verification.json
+          if-no-files-found: error
+          retention-days: 14

@@ -2,7 +2,7 @@
 
 目标是在世界 UI 前打开透明输入 Screen，使玩家可以自由移动系统光标。
 默认准心模式与自由光标模式共用后续平面命中和事件路由。
-接口、单位、接入示例与验收命令见 [API](../reference/world-ui-input.md)。
+接口、单位、接入示例与验收命令见 [Javadoc](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.rendering.models.mc.backend.ui.WorldUiInputRouter)。
 
 ```mermaid
 flowchart LR

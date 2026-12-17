@@ -1,9 +1,12 @@
 # Getting Started
 
-This section is for mod authors integrating for the first time: declare dependencies and the runtime environment first, then run through a minimal example, and finally deploy to a server or modpack.
+For a first integration, prepare the development environment, add the dependency, run a minimal mod, then configure and package it as needed.
 
-| Page | Content |
+| Step | What it covers |
 | --- | --- |
-| [Dependencies and Runtime Environment](dependencies.md) | Gradle coordinates, repository URLs, supported loaders, and the required JDK |
-| [Minimal Example Project](minimal-example.md) | The smallest example project that runs as-is |
-| [Installation and Deployment](installation.md) | Installation and deployment for server owners / modpack authors |
+| [Dependencies and runtime environment](dependencies.md) | Composite builds, Maven repositories and channels, loaders, and JDK |
+| [Installation and deployment](installation.md) | Installing Lattice in a development environment, server, or modpack |
+| [Minimal example project](minimal-example.md) | Create and run a minimal mod |
+| [Configuration](configuration.md) | Configure Lattice at runtime |
+| [Build and code generation](build-and-codegen.md) | Gradle plugins, generated sources, and resource compilation |
+| [Library packaging](library-packaging.md) | Packaging, dependency relocation, and multiversion modules |

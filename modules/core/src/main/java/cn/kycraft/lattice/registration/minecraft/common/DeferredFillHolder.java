@@ -13,9 +13,24 @@ import java.util.Optional;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 
+/**
+ * Mutable holder placeholder used between registration-tree construction and the registry event.
+ *
+ * <p>The placeholder forwards {@link Holder} queries to the real deferred holder once
+ * {@link #setValue(Holder)} is called. Before that point, queries fail fast with
+ * {@link IllegalStateException} instead of exposing a half-initialized value.</p>
+ *
+ * @param <R> the registry entry type
+ */
 public class DeferredFillHolder<R> implements Holder<R> {
     Holder<R> originalHolder;
 
+    /**
+     * Binds the real holder. May be called only once.
+     *
+     * @param originalHolder the deferred holder created during registration
+     * @throws IllegalStateException if a holder was already bound
+     */
     public void setValue(Holder<R> originalHolder) {
         if(this.originalHolder != null) {
             throw new IllegalStateException("Value already set");

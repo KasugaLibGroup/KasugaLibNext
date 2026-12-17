@@ -86,7 +86,7 @@ python3 scripts/prepare-wardrobe-example.py \
 RibbonDress 与该素体的同名骨骼绑定位置不同，示例明确保留衣服的独立绑定骨架，
 不启用物理，也不执行全身动画；这不是自动体型拟合或骨骼重定向。
 `ayuchan` 对照使用配套长裙与严格兼容的共享骨骼。详见
-[组装边界](../reference/model-assembly.md)和 [Anchor 与刚性装备](../reference/anchors.md)。
+[组装边界](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.rendering.models.uml.loaders.assembly.ModelAssemblyBuilder)和 [Anchor 与刚性装备](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.rendering.models.uml.structure.skeleton.Anchor)。
 
 
 > 本文是配方篇。本次实现与验证记录、本机性能基线见 [换装示例验证记录与性能基线](../meta/wardrobe-benchmarks.md)。

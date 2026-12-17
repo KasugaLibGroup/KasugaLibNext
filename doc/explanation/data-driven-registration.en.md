@@ -1,6 +1,6 @@
 # How data-driven registration works
 
-For file structure, fields, factories, and property extensions see the [API reference](../reference/data-driven/README.md).
+For file structure, fields, factories, and property extensions see the [Javadoc](https://lib.kycraft.cn/en/docs/reference/README?type=cn.kycraft.lattice.registration.data_driven.TypeHandler).
 
 ## From content descriptions to the registration tree
 

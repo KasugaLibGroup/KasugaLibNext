@@ -7,10 +7,18 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 
+/**
+ * Immutable glob-pattern matcher over path segment lists.
+ *
+ * <p>Patterns are compiled into a prefix tree once and then matched against either a stream of
+ * already-known file paths or a lazy directory provider. A {@code **} segment matches across
+ * path boundaries, while ordinary segments match a single segment.</p>
+ */
 public class GlobMatcher {
 
     protected GlobTreeNode root = new GlobTreeNode();
 
+    /** Creates a matcher from a list of segment-pattern lists. */
     public GlobMatcher(List<List<String>> patterns){
         for (List<String> pattern : patterns) {
             GlobTreeNode current = root;
@@ -21,6 +29,16 @@ public class GlobMatcher {
         }
     }
 
+    /**
+     * Recursively discovers matching paths through lazy directory callbacks.
+     *
+     * @param listProvider returns child names for the current path
+     * @param willNext controls whether traversal may descend further
+     * @param next initial traversal flag
+     * @param currentNode current pattern-tree node
+     * @param currentPath path accumulated so far
+     * @return all matching paths
+     */
     public List<List<String>> match(
             Function<List<String>, List<String>> listProvider,
             Predicate<List<String>> willNext,
@@ -52,14 +70,17 @@ public class GlobMatcher {
         return result;
     }
 
+    /** Runs lazy traversal from the root. */
     public List<List<String>> match(Function<List<String>, List<String>> listProvider, Predicate<List<String>> willNext){
         return match(listProvider, willNext, true, root, new LinkedList<>());
     }
 
+    /** Filters a stream of existing paths to those matching this matcher. */
     public List<List<String>> collect(Stream<List<String>> fileEntries) {
         return fileEntries.filter((path)->validate(path, root)).toList();
     }
 
+    /** Validates one path against the prefix tree rooted at {@code node}. */
     public boolean validate(List<String> entry, GlobTreeNode node){
         String currentEntry = entry.get(0);
         List<GlobTreeNode> children = node.test(currentEntry);

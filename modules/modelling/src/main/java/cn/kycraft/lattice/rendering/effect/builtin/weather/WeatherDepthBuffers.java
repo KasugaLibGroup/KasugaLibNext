@@ -1,6 +1,7 @@
 package cn.kycraft.lattice.rendering.effect.builtin.weather;
 
 import com.mojang.blaze3d.platform.GlStateManager;
+import cn.kycraft.lattice.rendering.models.mc.scene.DiscardedVertices;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -27,7 +28,6 @@ import java.util.Set;
  * Translucent roofs (such as train skylight glass) are forced to write depth without writing color.
  */
 public final class WeatherDepthBuffers implements CachedBlockGeometry.Sink, MultiBufferSource, AutoCloseable {
-    private static final VertexConsumer NO_OP_CONSUMER = new NoOpVertexConsumer();
 
     private final ByteBufferBuilder shared = new ByteBufferBuilder(256);
     private final LinkedHashMap<RenderType, ByteBufferBuilder> buffers = new LinkedHashMap<>();
@@ -63,7 +63,7 @@ public final class WeatherDepthBuffers implements CachedBlockGeometry.Sink, Mult
     @Override
     public VertexConsumer getBuffer(RenderType original) {
         if (isLineMode(original.mode())) {
-            return NO_OP_CONSUMER;
+            return DiscardedVertices.INSTANCE;
         }
         RenderType local = wrap(original);
         buffers.computeIfAbsent(local, type -> new ByteBufferBuilder(Math.min(65536, Math.max(256, type.bufferSize()))));
@@ -151,14 +151,5 @@ public final class WeatherDepthBuffers implements CachedBlockGeometry.Sink, Mult
                         original.clearRenderState();
                     });
         }
-    }
-
-    private static final class NoOpVertexConsumer implements VertexConsumer {
-        @Override public VertexConsumer addVertex(float x, float y, float z) { return this; }
-        @Override public VertexConsumer setColor(int red, int green, int blue, int alpha) { return this; }
-        @Override public VertexConsumer setUv(float u, float v) { return this; }
-        @Override public VertexConsumer setUv1(int u, int v) { return this; }
-        @Override public VertexConsumer setUv2(int u, int v) { return this; }
-        @Override public VertexConsumer setNormal(float normalX, float normalY, float normalZ) { return this; }
     }
 }

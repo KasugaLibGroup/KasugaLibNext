@@ -2,7 +2,7 @@
 
 > 面向**内容作者**：不写 Java，只用 JSON 往项目里加方块、物品、分组、状态机与动画剪辑。
 > 适用版本：Minecraft 1.21.1 · NeoForge 21.1.203 · Parchment 2024.11.17 · Java 21。文中行号对应当前工作树（未提交的 data-driven 重实现），基准 commit `ec864a1`。
-> 本文回答「怎么组织文件」和「为什么这么组织」，字段的完整清单不在这里 —— 见 [schema.md](../../reference/data-driven/schema.md)。
+> 本文回答「怎么组织文件」和「为什么这么组织」，字段的完整清单不在这里 —— 见 [schema.md](schema.md)。
 
 本文写给「手上有一个具体目标」的人：要加一节车厢的方块，要接一块风扇，要配一个创造栏。
 每一步给可照抄的 JSON 片段，并说明代价。凡是要写 Java 才能做到的事（注册 `type` 对应的工厂、注册
@@ -32,7 +32,7 @@ flowchart LR
 这个图里有一处**不对称**，是全文最容易踩的坑：`state_machines/` 有一个额外的目录 glob 入口，
 而 `animation_clips/` 没有 —— 后者的文件**只能**靠索引清单列出（详见第 6 节）。
 
-字段名、类型、必填、默认与规则编号 D1–D6 的权威表在 [schema.md](../../reference/data-driven/schema.md)，本文的示例都从真实夹具抄来，可以照着改。
+字段名、类型、必填、默认与规则编号 D1–D6 的权威表在 [schema.md](schema.md)，本文的示例都从真实夹具抄来，可以照着改。
 
 ---
 
@@ -537,7 +537,7 @@ reload 域有两类内容，顶层字段名就是它们各自唯一的合法键�
 
 ### 7.1 数据驱动不生成资源与本地化
 
-数据驱动只注册 **block / item / block entity** 本身（`blocks` 条目没有 `model` / `textures` 字段，见 [schema.md](../../reference/data-driven/schema.md) §2.3）。方块要显示正常，模型、纹理与语言仍按原版约定在资源包里提供，系统不替你生成：
+数据驱动只注册 **block / item / block entity** 本身（`blocks` 条目没有 `model` / `textures` 字段，见 [schema.md](schema.md) §2.3）。方块要显示正常，模型、纹理与语言仍按原版约定在资源包里提供，系统不替你生成：
 
 - **模型 / 纹理**：按 Minecraft 约定查找 `assets/<namespace>/blockstates/<path>.json` 与 `assets/<namespace>/models/block/<path>.json`，需手动补全；缺了就是紫黑块。
 - **翻译键**：约定推导为 `block.<namespace>.<path>`（物品为 `item.<namespace>.<path>`），需在 `lang/*.json` 里手动添加；缺了显示原始键名。
@@ -682,8 +682,8 @@ carriages/22/
 
 | 你想要 | 去哪 |
 |--------|------|
-| 全部字段、类型、必填、默认、D1–D6 规则 | [schema.md](../../reference/data-driven/schema.md) |
-| Java 类与方法的完整签名、加载时序、纯函数测试面 | [数据驱动 API 参考](../../reference/data-driven/README.md) |
+| 全部字段、类型、必填、默认、D1–D6 规则 | [schema.md](schema.md) |
+| Java 类与方法的完整签名、加载时序、纯函数测试面 | [数据驱动 API 参考](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.registration.data_driven.TypeHandler) |
 | 从零跑通第一条路径的入门 | [intro.md](intro.md) |
 | 注册自己的 `type` 工厂、属性编译器、TypeHandler | [guide-extension.md](guide-extension.md) |
-| Fsm 状态机的专门说明 | [`../../reference/fsm.md`](../../reference/fsm.md) |
+| FSM 状态机的专门说明 | [状态机格式与运行原理](fsm.md) |

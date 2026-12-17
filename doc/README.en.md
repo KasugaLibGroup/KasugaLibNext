@@ -1,21 +1,19 @@
 # Lattice Documentation
 
-This site is the development documentation for Lattice and its downstream mods, aimed at mod authors who want to integrate core registration, dependency injection, scripting, rendering, modelling, data-driven content, and Create integration.
+This site explains how to use Lattice in a Minecraft mod, from environment setup and dependency wiring to models, rendering, data-driven content, and Create integration.
 
-## Site Structure
+## Start here
 
-| Section | Intended reader | Content |
-| --- | --- | --- |
-| [getting-started/](getting-started/) | First-time integration | Dependencies and runtime environment, minimal example project, and installation/deployment |
-| [guides/](guides/) | Arriving with a concrete task | Data-driven walkthroughs, content and Proxy integration, world display and lights, model collision, recipes, and verification |
-| [reference/](reference/) | Looking up signatures | APIs, configuration schemas, commands, and failure behavior across Core/Inject/Utils, scripting, Gradle/packaging, data-driven, models, rendering, and Create |
-| [explanation/](explanation/) | Wanting to understand the mechanics | Threading model, data-driven v2, Proxy, animation scope/targets, render pipelines, physics, and module boundaries |
-| [meta/](meta/) | Project and versions | Compatibility matrix, migration guides, changelog, licenses, contributor docs, known limitations, consumers, glossary, and benchmark records |
+| Topic | What it covers |
+| --- | --- |
+| [Getting started](getting-started/README.md) | Dependencies, environment, installation, configuration, builds, and packaging |
+| [Guides](guides/README.md) | Integration steps, examples, and content formats |
+| [Javadoc](https://lib.kycraft.cn/en/docs/reference/README) | Java types, constructors, fields, methods, and source documentation |
+| [Explanations and design](explanation/README.md) | Lifecycle, threading, rendering, animation, and data flow |
+| [Project and version information](meta/README.md) | Compatibility, migration, licensing, limitations, and contribution |
 
-## Documentation Maintenance
+## Documentation boundaries
 
-When adding a callable API, complete its package name, signature, units, default values, error conditions, and lifecycle in `reference/`, and link to the corresponding explanation;
-when changing an API, update the call examples and configuration tables in step; when migrating or renaming, update the index, the root README, relative links, and anchors.
-Explanation docs use type names, mathematical expressions, and diagrams to explain the mechanics; method references, configuration tables, and operating steps belong in `reference/`.
+Java API signatures, parameters, return values, exceptions, and usage constraints live in source Javadoc and can be browsed by module, package, and type. Markdown is reserved for setup steps, feature introductions, data formats, system behavior, and design topics that span multiple types.
 
-The full conventions are in the "Documentation Maintenance" section of [reference/README.md](reference/README.md).
+Chinese and English pages use matching filenames. If an English page is missing, the website falls back to the Chinese page.

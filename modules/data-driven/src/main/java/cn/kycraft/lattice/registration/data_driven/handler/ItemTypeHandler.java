@@ -13,6 +13,12 @@ import net.minecraft.world.item.Item;
 import java.util.List;
 import java.util.function.Function;
 
+/**
+ * Built-in handler for {@code "items"} entries.
+ *
+ * <p>Creates item registrations through {@code FactoryRegistry} and applies inherited registry
+ * group, creative-tab and item property configuration.</p>
+ */
 public class ItemTypeHandler extends RegTypeHandler<ItemDef> {
 
     @Override

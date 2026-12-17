@@ -68,6 +68,23 @@ public final class SnapshotContentSource implements ContentSource {
                 .toList();
     }
 
+    /**
+     * Creates a registration view over a captured snapshot and takes ownership of that snapshot.
+     *
+     * <p>{@code declaredIndexes} limits the manifest paths visible through {@link #indexes()}.
+     * Passing {@code null} uses the default index discovery; an empty collection exposes no
+     * manifests. Paths are matched against the snapshot's logical paths.</p>
+     *
+     * @param snapshot captured resource snapshot; ownership transfers to this source
+     * @param resource identity and rank of the provider root represented by the snapshot
+     * @param namespaces namespaces whose resources are visible to this source
+     * @param diagnosticLabel human-readable label included in diagnostics
+     * @param declaredIndexes explicit manifest paths, {@code null} for default discovery, or empty
+     *                        to expose no manifests
+     * @return an owning view of the snapshot root
+     * @throws IllegalArgumentException if the snapshot contains duplicate paths or a file from a
+     *                                  different provider root
+     */
     public static SnapshotContentSource open(
             ResourceSnapshot snapshot,
             ResourceSourceDescriptor resource,
@@ -84,6 +101,15 @@ public final class SnapshotContentSource implements ContentSource {
         );
     }
 
+    /**
+     * Creates a registration view using the snapshot's default manifest discovery.
+     *
+     * @param snapshot captured resource snapshot; ownership transfers to this source
+     * @param resource identity and rank of the provider root represented by the snapshot
+     * @param namespaces namespaces whose resources are visible to this source
+     * @param diagnosticLabel human-readable label included in diagnostics
+     * @return an owning view of the snapshot root
+     */
     public static SnapshotContentSource open(
             ResourceSnapshot snapshot,
             ResourceSourceDescriptor resource,
@@ -128,6 +154,7 @@ public final class SnapshotContentSource implements ContentSource {
                 .toList();
     }
 
+    /** Closes this view and its owned snapshot; repeated calls have no effect. */
     @Override
     public void close() throws IOException {
         if (!closed) {

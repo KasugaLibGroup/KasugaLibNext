@@ -9,6 +9,7 @@ import cn.kycraft.lattice.registration.data_driven.builder.JsonTreeBuilder;
 import cn.kycraft.lattice.registration.data_driven.context.JsonRegistryGroup;
 import org.slf4j.Logger;
 
+/** Adds each mod's JSON registration tree to its common registration context. */
 @Context
 public class JsonTreeIntegration {
 
@@ -17,6 +18,7 @@ public class JsonTreeIntegration {
     @Inject
     private RegisterContextRegistry registry;
 
+    /** Installs lazy JSON-tree loading after application-context handlers are registered. */
     @PostConstruct
     public void init() {
         // Build the per-mod JSON tree lazily on first registry dispatch, after all

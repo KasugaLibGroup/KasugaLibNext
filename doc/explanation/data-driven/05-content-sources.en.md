@@ -9,27 +9,12 @@ Production wiring should follow `ResourceSource -> ResourceSnapshot -> ContentSo
 
 ```java
 ResourceSourceDescriptor descriptor = new ResourceSourceDescriptor(
-        "example",
-        "example-pack",
-        "main",
-        17,
-        ResourceSourceDescriptor.Origin.EXTERNAL
-);
-
+        "example", "example-pack", "main", 17, ResourceSourceDescriptor.Origin.EXTERNAL);
 try (ResourceSource fixed = ResourceSources.fixed(
-             descriptor,
-             ResourceSources.mod(descriptor, modRoot, InputPolicy.DEFAULT),
-             InputPolicy.DEFAULT);
+             descriptor, ResourceSources.mod(descriptor, modRoot, InputPolicy.DEFAULT), InputPolicy.DEFAULT);
      ContentSource source = ContentSourceFactory.snapshot(
-             fixed.capture(),
-             descriptor,
-             Set.of("example"),
-             "example pack root main"
-     )) {
-    PreparedContent prepared = pipeline.prepare(
-            List.of(source),
-            BuildOptions.STRICT
-    );
+             fixed.capture(), descriptor, Set.of("example"), "example pack root main")) {
+    PreparedContent prepared = pipeline.prepare(List.of(source), BuildOptions.STRICT);
 }
 ```
 

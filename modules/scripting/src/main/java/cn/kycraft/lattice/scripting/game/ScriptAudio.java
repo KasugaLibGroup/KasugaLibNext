@@ -4,6 +4,7 @@ import cn.kycraft.lattice.scripting.security.Api;
 import cn.kycraft.lattice.scripting.value.ReusableScriptHandle;
 import net.minecraft.resources.ResourceLocation;
 
+/** Provides sound playback and audio controls for script-created scenes. */
 public final class ScriptAudio implements ReusableScriptHandle {
     private final ScriptGame game;
     private final GameHandles<ResourceLocation, ScriptSound> sounds = new GameHandles<>();

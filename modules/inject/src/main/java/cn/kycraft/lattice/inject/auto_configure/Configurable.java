@@ -7,7 +7,16 @@ import net.neoforged.fml.config.IConfigSpec;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.neoforge.common.ModConfigSpec;
 
+/**
+ * Opt-in interface for Micronaut beans that contribute NeoForge configuration entries.
+ *
+ * <p>During {@link #configure(ApplicationContext, IEventBus, ModContainer)}, every
+ * {@code Configurable} bean receives one builder per {@link ModConfig.Type}. Empty builders
+ * are discarded, so a bean only needs to override the categories it uses. Because the bean is
+ * created at context startup, its configuration values are ready before registries dispatch.</p>
+ */
 public interface Configurable {
+    /** Collects configuration from all beans and registers every non-empty config category. */
     public static void configure(ApplicationContext context, IEventBus modEventBus, ModContainer modContainer) {
         ModConfigSpec.Builder specClient = new ModConfigSpec.Builder();
         ModConfigSpec.Builder specServer = new ModConfigSpec.Builder();
@@ -33,6 +42,12 @@ public interface Configurable {
         modContainer.registerConfig(type, spec);
     }
 
+    /**
+     * Dispatches to the category-specific callback for {@code type}.
+     *
+     * @param type the configuration category being built
+     * @param builder the shared builder for that category
+     */
     public default void onConfigure(ModConfig.Type type, ModConfigSpec.Builder builder) {
         if(type == ModConfig.Type.CLIENT)
             configureClient(builder);
@@ -44,8 +59,12 @@ public interface Configurable {
             configureStartup(builder);
     }
 
+    /** Adds client-only settings to the client configuration. */
     public default void configureClient(ModConfigSpec.Builder builder){}
+    /** Adds server-authoritative settings to the server configuration. */
     public default void configureServer(ModConfigSpec.Builder builder){}
+    /** Adds settings shared by client and server. */
     public default void configureCommon(ModConfigSpec.Builder builder){}
+    /** Adds startup settings that must be available before world loading. */
     public default void configureStartup(ModConfigSpec.Builder builder){}
 }

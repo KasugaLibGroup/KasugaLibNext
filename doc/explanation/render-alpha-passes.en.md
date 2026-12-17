@@ -50,4 +50,4 @@ The material `alphaCutoff` of MASK and the near-zero `1/255` working cutoff of B
 the first decides whether depth is written, and the second only removes nearly invisible OIT work items.
 
 For debug commands, keybinds, and the acceptance entry see the
-[API reference](../reference/render-alpha-passes.md).
+[Javadoc](https://lib.kycraft.cn/en/docs/reference/README).

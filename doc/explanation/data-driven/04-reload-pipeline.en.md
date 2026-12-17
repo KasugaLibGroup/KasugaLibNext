@@ -6,19 +6,7 @@ Reload data comes from the active Minecraft `ResourceManager` pack stack rather 
 
 ## `ReloadHandler`
 
-```java
-public interface ReloadHandler<T> {
-    String typeName();
-    default String describeFile() { return "reload-domain file"; }
-    default Set<String> globDirectories() { return Set.of(); }
-    void clearBucket();
-    Decoded<T> decode(JsonObject root);
-    void register(T payload);
-    default void afterReload(List<Reloaded<T>> registered) {}
-}
-```
-
-Source: [ReloadHandler.java](../../../modules/data-driven/src/main/java/cn/kycraft/lattice/registration/data_driven/reload/ReloadHandler.java).
+See [ReloadHandler Javadoc](https://lib.kycraft.cn/en/docs/reference/README?type=cn.kycraft.lattice.registration.data_driven.reload.ReloadHandler) for the method signatures, lifecycle, and failure contracts.
 
 ### Callback Responsibilities
 
@@ -221,83 +209,17 @@ Preflight queries the process-wide `ReloadHandlerRegistry` rather than the `Type
 ## Custom `ReloadHandler` Example
 
 ```java
-public record DisplayRule(ResourceLocation id, String template) {}
-
-public final class DisplayRulesReloadHandler
-        implements ReloadHandler<DisplayRule> {
-
+final class DisplayRulesReloadHandler implements ReloadHandler<DisplayRule> {
     private final DisplayRuleBucket bucket;
 
-    public DisplayRulesReloadHandler(DisplayRuleBucket bucket) {
-        this.bucket = bucket;
+    @Override public String typeName() { return "display_rules"; }
+    @Override public Set<String> globDirectories() { return Set.of("display_rules"); }
+    @Override public void clearBucket() { bucket.clearResource(); }
+    @Override public Decoded<DisplayRule> decode(JsonObject root) {
+        return DisplayRuleCodec.decode(root); // validate entries and return diagnostics
     }
-
-    @Override
-    public String typeName() {
-        return "display_rules";
-    }
-
-    @Override
-    public String describeFile() {
-        return "display rule file";
-    }
-
-    @Override
-    public Set<String> globDirectories() {
-        return Set.of("display_rules");
-    }
-
-    @Override
-    public void clearBucket() {
-        bucket.clearResource();
-    }
-
-    @Override
-    public Decoded<DisplayRule> decode(JsonObject root) {
-        JsonElement value = root.get(typeName());
-        if (value == null || !value.isJsonArray()) {
-            return new Decoded<>(
-                    List.of(),
-                    List.of("display_rules must be an array")
-            );
-        }
-
-        List<Decoded.Entry<DisplayRule>> entries = new ArrayList<>();
-        List<String> errors = new ArrayList<>();
-        for (JsonElement element : value.getAsJsonArray()) {
-            if (!element.isJsonObject()) {
-                errors.add("each display rule must be an object");
-                continue;
-            }
-            JsonObject object = element.getAsJsonObject();
-            JsonElement idValue = object.get("id");
-            if (idValue == null || !idValue.isJsonPrimitive()
-                    || !idValue.getAsJsonPrimitive().isString()) {
-                errors.add("display rule id must be a string");
-                continue;
-            }
-            ResourceLocation id = ResourceLocation.tryParse(idValue.getAsString());
-            if (id == null) {
-                errors.add("display rule id is invalid");
-                continue;
-            }
-            JsonElement templateValue = object.get("template");
-            if (templateValue == null || !templateValue.isJsonPrimitive()
-                    || !templateValue.getAsJsonPrimitive().isString()) {
-                errors.add("display rule template must be a string");
-                continue;
-            }
-            entries.add(new Decoded.Entry<>(
-                    id.toString(),
-                    new DisplayRule(id, templateValue.getAsString())
-            ));
-        }
-        return new Decoded<>(entries, errors);
-    }
-
-    @Override
-    public void register(DisplayRule payload) {
-        bucket.registerResource(payload.id(), payload);
+    @Override public void register(DisplayRule rule) {
+        bucket.registerResource(rule.id(), rule);
     }
 }
 ```

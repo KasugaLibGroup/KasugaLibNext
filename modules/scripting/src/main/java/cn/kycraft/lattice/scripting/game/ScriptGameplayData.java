@@ -43,6 +43,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentSkipListMap;
 
+/** Provides common gameplay queries and reusable script callback helpers. */
 public final class ScriptGameplayData implements ReusableScriptHandle {
     private final ScriptGame game;
     private final GameHandles<ResourceLocation, ScriptRegistry> registries = new GameHandles<>();

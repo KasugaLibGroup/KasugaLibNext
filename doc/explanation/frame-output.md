@@ -1,6 +1,6 @@
 # 最终画面输出原理
 
-注册、消费者、生命周期和读回方式见 [API reference](../reference/frame-output.md)。
+注册、消费者、生命周期和读回方式见 [Javadoc](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.rendering.output.mc.MinecraftFrameOutputs)。
 
 ## 捕获位置
 

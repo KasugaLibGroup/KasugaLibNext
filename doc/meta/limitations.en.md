@@ -20,7 +20,7 @@ This page summarizes verified limitations, platform-specific constraints, and co
   - Runs at `AFTER_TRANSLUCENT_BLOCKS` and composites Lattice `BLEND` layers over the already rendered scene; it does **not** merge vanilla water or shader-pack translucent fragments into the same OIT equation.
   - With an active Iris shader pack, Lattice cannot inject its depth weight into unmodified shader-pack fragment shaders, so it uses unit-weight WBOIT (subject to Iris's `entities_translucent` ~`0.1` alpha test), resolves only the main color buffer, and falls back to far-to-near sorted translucency when float targets or Iris world framebuffers are unavailable. Shader packs relying on extra custom gbuffer channels for translucent surfaces may require pack-specific integration.
 - **Sequential multi-camera rendering**: Multi-camera world views render sequentially on a single OpenGL context (concurrent multi-threaded camera drawing is unsupported). Extra camera views omit HUD/GUI, first-person hand, and glowing outlines.
-- **Weather filters and shader packs**: `WeatherFilters` automatically falls back from GPU top-down depth filtering to CPU column-height filtering when an Iris shader pack is active ([Managed Effects and Post-Processing](../reference/effects-and-postfx.md)). [Sky Volumetric Clouds](../reference/volumetric-clouds.md) and [World-Space Lights](../guides/world-lights.md) are not validated across arbitrary third-party shader-pack custom gbuffers.
+- **Weather filters and shader packs**: `WeatherFilters` automatically falls back from GPU top-down depth filtering to CPU column-height filtering when an Iris shader pack is active ([Managed Effects and Post-Processing](https://lib.kycraft.cn/en/docs/reference/README?type=cn.kycraft.lattice.rendering.effect.post.PostProcessPass)). [Sky Volumetric Clouds](https://lib.kycraft.cn/en/docs/reference/README?type=cn.kycraft.lattice.rendering.cloud.SkyCloudSettings) and [World-Space Lights](../guides/world-lights.md) are not validated across arbitrary third-party shader-pack custom gbuffers.
 
 ## World-Space Lights, Volumetric Clouds, and Particle Fluids
 
@@ -28,12 +28,12 @@ This page summarizes verified limitations, platform-specific constraints, and co
   - Runs at `POST_PROCESS` priority `700`/`701`, reconstructing normals from adjacent scene depth and approximating albedo from scene color. **No shadow maps, offscreen occlusion queries, indirect bounce, or separate lighting on transparent geometry without depth/normals**; walls do not cast dynamic shadows behind them.
   - Does not alter Minecraft block light levels or mob spawning.
   - Volumetric scattering integrates 48 steps per spherical volume and sums overlapping optical depth/scattering without full inter-volume multiple scattering.
-- **Volumetric clouds** ([Sky Volumetric Clouds](../reference/volumetric-clouds.md)): No long-range inter-cloud shadowing, ground cloud shadows, or full weather simulation; dimensions without vanilla cloud layers render no sky clouds. `HIGH` quality is substantially heavier inside cloud layers than the default `BALANCED` preset.
-- **Particle fluid grids** ([Managed Effects and Post-Processing](../reference/effects-and-postfx.md)): `StableFluidGrid3D` (`GasSmokePreset` / `LiquidFlowPreset`) is a real-time visual approximation without free surfaces, surface tension, droplet merging, conservative FLIP/PIC, or two-way forces back onto entities, pistons, or vanilla fluid blocks.
+- **Volumetric clouds** ([Sky Volumetric Clouds](https://lib.kycraft.cn/en/docs/reference/README?type=cn.kycraft.lattice.rendering.cloud.SkyCloudSettings)): No long-range inter-cloud shadowing, ground cloud shadows, or full weather simulation; dimensions without vanilla cloud layers render no sky clouds. `HIGH` quality is substantially heavier inside cloud layers than the default `BALANCED` preset.
+- **Particle fluid grids** ([Managed Effects and Post-Processing](https://lib.kycraft.cn/en/docs/reference/README?type=cn.kycraft.lattice.rendering.effect.post.PostProcessPass)): `StableFluidGrid3D` (`GasSmokePreset` / `LiquidFlowPreset`) is a real-time visual approximation without free surfaces, surface tension, droplet merging, conservative FLIP/PIC, or two-way forces back onto entities, pistons, or vanilla fluid blocks.
 
 ## Physics, Ragdolls, Model Formats, and Collisions
 
-- **Box3D native build and feature boundaries** ([PMX and glTF Ragdoll Configuration](../reference/mmd-ragdoll.md)):
+- **Box3D native build and feature boundaries** ([PMX and glTF Ragdoll Configuration](../guides/mmd-ragdoll.md)):
   - When `cmake` is absent from `PATH`, Gradle skips building `lattice_box3d` and excludes `box3d`-tagged tests.
   - Box3D provides no fluid-volume/buoyancy API; legacy JSON fields (`simulation.solver_iterations`, `max_angular_speed`, `limit_stiffness`, `sleeping.delay_seconds`) are accepted for compatibility only and do not alter Box3D solving. PMX 6-DOF joints tighten 3-axis translation to fixed anchors.
   - PMX 2.1 per-vertex soft-body data is parsed only and not wired into Box3D solving or vertex writeback.
@@ -44,15 +44,15 @@ This page summarizes verified limitations, platform-specific constraints, and co
 
 ## Offscreen Output, Headless Client, and World UI
 
-- **No built-in fixed-timestep offline video encoder**: `MinecraftFrameOutputs` delivers in-process OpenGL `OutputFrame` / FBO textures on the render thread while game ticks keep running; consumers handle readback, encoding, or IPC ([Offscreen Output and Multi-Camera Rendering](../guides/offline-rendering.md), [MC Final Frame Offscreen Output](../reference/frame-output.md)).
+- **No built-in fixed-timestep offline video encoder**: `MinecraftFrameOutputs` delivers in-process OpenGL `OutputFrame` / FBO textures on the render thread while game ticks keep running; consumers handle readback, encoding, or IPC ([Offscreen Output and Multi-Camera Rendering](../guides/offline-rendering.md), [MC Final Frame Offscreen Output](https://lib.kycraft.cn/en/docs/reference/README?type=cn.kycraft.lattice.rendering.output.mc.MinecraftFrameOutputs)).
 - **Linux EGL and multi-window restriction**: Linux `egl` mode requires the patched GLFW 3.4 Null-platform library (`scripts/build-headless-glfw.sh`) and a desktop-GL-capable EGL driver; stock GLFW is not equivalent. Multi-window (`MinecraftFrameWindows`) is unsupported in Linux Null/EGL mode and fails explicitly.
-- **World-space UI raycasting and IME** ([World UI and Free-Cursor Input](../reference/world-ui-input.md)): Plane intersection neither checks block occlusion nor runs texture alpha tests; default max hit distance is 5 blocks. Automated headless smokes do not cover OS IME candidate windows.
+- **World-space UI raycasting and IME** ([World UI and Free-Cursor Input](https://lib.kycraft.cn/en/docs/reference/README?type=cn.kycraft.lattice.rendering.models.mc.backend.ui.WorldUiInputRouter)): Plane intersection neither checks block occlusion nor runs texture alpha tests; default max hit distance is 5 blocks. Automated headless smokes do not cover OS IME candidate windows.
 - **Blueprint display bounds** ([Blueprint and Nestable World Display](../guides/world-display.md)): `BlueprintImporters` caps inputs at 64 MiB NBT, 131,072 blocks, and 4096 blocks per axis; built-in decoders cover vanilla/Create structures, Litematic v5–v7, and Sponge `.schem` v2–v3 (not legacy numeric-ID `.schematic` files).
 
 ## Scripting and Java Shader DSL
 
 - **Javet native download requirement** (`JavetDownloader.java`): `lattice_javet` throws on Android; if the host platform V8 library is not pre-staged in `<gameDir>/native-libraries/javet/`, first launch requires network access to Maven mirrors or manual placement of the native file.
-- **Java Shader DSL typed IR gaps** ([Java Shader DSL Reference](../reference/shader-dsl.md)): The typed API omits user-defined functions, struct uniforms, struct stage inputs/outputs, non-float uniform arrays, arbitrary swizzles, `discard`, derivatives, and advanced texture sampling; those currently require `@DelicateShaderApi` raw GLSL escape hatches or resource shaders.
+- **Java Shader DSL typed IR gaps** ([Java Shader DSL Reference](../guides/shader-dsl.md)): The typed API omits user-defined functions, struct uniforms, struct stage inputs/outputs, non-float uniform arrays, arbitrary swizzles, `discard`, derivatives, and advanced texture sampling; those currently require `@DelicateShaderApi` raw GLSL escape hatches or resource shaders.
 
 ## Data-Driven v2 and Packaging Boundaries
 

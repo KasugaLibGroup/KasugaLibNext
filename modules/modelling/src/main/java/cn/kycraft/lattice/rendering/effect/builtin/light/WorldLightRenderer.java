@@ -36,11 +36,13 @@ final class WorldLightRenderer implements EffectRenderer<WorldLight> {
     private static final PostProcessTargetDescriptor VOLUME = PostProcessTargetDescriptor
             .builder(WorldLights.id("half_volume")).screenScale(.5f)
             .colorAttachments(PostProcessTargetDescriptor.ColorFormat.RGBA16F).build();
+    final SpotShadows shadows;
     private final LightTiles tiles = new LightTiles();
     private boolean hasVolume;
     private boolean pointsOnly;
     private int maxTexels;
     private final List<LightFrame> lights = new ArrayList<>();
+    private final LightBuffer.Layout layout = new LightBuffer.Layout();
     private final RenderShaderHandle shader;
     private final Matrix4f inverse = new Matrix4f();
     private WorldRenderPipelineContext collected;
@@ -49,6 +51,7 @@ final class WorldLightRenderer implements EffectRenderer<WorldLight> {
     private ByteBuffer data;
 
     WorldLightRenderer(RenderPipelineRegistrar registrar) {
+        shadows = new SpotShadows(registrar);
         shader = registrar.shader(RenderShaderDescriptor.builder(WorldLights.id("world_lights"), DefaultVertexFormat.BLIT_SCREEN)
                 .resource().build()).handle();
     }
@@ -71,6 +74,7 @@ final class WorldLightRenderer implements EffectRenderer<WorldLight> {
     boolean ready() { return shader.isReady(); }
 
     @Override public void begin(WorldRenderPipelineContext context) {
+        shadows.endCapture(context);
         lights.clear();
         collected = context;
         hasVolume = false;
@@ -82,26 +86,29 @@ final class WorldLightRenderer implements EffectRenderer<WorldLight> {
         lights.add(frame);
         LightSource source = frame.source();
         if (source.type() != LightSource.Type.POINT) pointsOnly = false;
-        if (source.type() == LightSource.Type.VOLUMETRIC && source.density() > 0) hasVolume = true;
+        if (source.hasVolume()) hasVolume = true;
     }
 
     private void draw(PostProcessGraphContext context) {
         WorldRenderPipelineContext world = context.world();
         Vec3 eye = world.camera().getPosition();
-        int bytes = Math.multiplyExact(lights.size(), LightBuffer.BYTES_PER_LIGHT);
+        if (maxTexels == 0) maxTexels = GL11.glGetInteger(GL31.GL_MAX_TEXTURE_BUFFER_SIZE);
+        // The fixed records precede shared mask grids, followed by optional tile headers and indices.
+        int bytes = layout.prepare(lights, maxTexels);
+        if (bytes == 0) return;
         if (data == null || data.capacity() < bytes) resizeData(bytes);
         data.clear();
-        for (LightFrame light : lights) LightBuffer.write(data, light, eye.x, eye.y, eye.z);
+        layout.write(data, lights, eye.x, eye.y, eye.z);
         RenderTarget scene = context.read(SCENE);
         inverse.set(world.projectionMatrix()).mul(world.modelViewMatrix());
-        if (maxTexels == 0) maxTexels = GL11.glGetInteger(GL31.GL_MAX_TEXTURE_BUFFER_SIZE);
-        int suffix = tiles.prepare(data, lights.size(), inverse, scene.width, scene.height, maxTexels);
+        int suffix = tiles.prepare(data, layout.count(), inverse, scene.width, scene.height, maxTexels - layout.maskTexels());
         if (suffix > 0) {
             bytes = Math.addExact(bytes, suffix);
             if (data.capacity() < bytes) resizeData(bytes);
-            tiles.append(data, lights.size());
+            tiles.append(data, layout.count());
         }
         data.flip();
+        shadows.render(context.raw(), lights, layout.count(), data);
         if (buffer == null) buffer = new TBOBuffer(() -> 8, bytes, GL15.GL_DYNAMIC_DRAW);
         else if (buffer.getSize() < bytes) buffer.resize(bytes, false);
         buffer.updateAll(data);
@@ -132,10 +139,15 @@ final class WorldLightRenderer implements EffectRenderer<WorldLight> {
                 .colorSampler("SceneSampler", scene)
                 .depthSampler("DepthSampler", scene)
                 .colorSampler("VolumeSampler", fog)
+                .colorSampler("SolidShadow", shadows.target(0, scene))
+                .colorSampler("FirstShadow", shadows.target(1, scene))
+                .colorSampler("SecondShadow", shadows.target(2, scene))
                 .bufferSampler("LightSampler", buffer)
                 .uniforms(instance -> {
+                    shadows.setIndices(instance);
                     instance.safeGetUniform("InverseViewProjection").set(inverse);
-                    instance.safeGetUniform("LightCount").set(lights.size());
+                    instance.safeGetUniform("LightCount").set(layout.count());
+                    instance.safeGetUniform("MaskTexels").set(layout.maskTexels());
                     instance.safeGetUniform("TileSize").set(tileSize);
                     instance.safeGetUniform("PointLightsOnly").set(pointsOnly ? 1 : 0);
                     instance.safeGetUniform("VolumeSteps").set(steps);
@@ -145,6 +157,8 @@ final class WorldLightRenderer implements EffectRenderer<WorldLight> {
 
     void release() {
         lights.clear();
+        layout.prepare(lights, 0);
+        shadows.release();
         collected = null;
         if (data != null) {
             MemoryUtil.memFree(data);

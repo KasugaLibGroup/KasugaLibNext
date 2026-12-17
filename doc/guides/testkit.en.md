@@ -6,6 +6,8 @@ Testkit runs tests inside real Minecraft and writes strict reports. The single-i
 
 Applying the `builder.lattice.testkit` plugin to a module creates the `inGameTest` source set and the `runInGameTests` task. Test sources live under `src/inGameTest/java`, fixture saves under `src/inGameTest/fixtures/<fixtureId>/`. The in-repo wiring is in `modules/library/build.gradle`:
 
+See the Javadoc for member signatures on [LatticeTestCase](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.testkit.LatticeTestCase), [TestContext](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.testkit.TestContext), [TestWorld](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.testkit.TestWorld), and [TestPlayer](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.testkit.TestPlayer).
+
 ```groovy
 plugins { id 'builder.lattice.testkit' /* plus NeoForge / java and so on */ }
 dependencies {
@@ -18,66 +20,26 @@ A standalone composite consumer must substitute `cn.kycraft.lattice:testkit` to 
 A test class extends `LatticeTestCase` and carries `@LatticeTest`:
 
 ```java
-package test.lattice.modelling.testkit;
-
-import cn.kycraft.lattice.testkit.*;
-
 @LatticeTest(
-        id = "my-shovel-on-grass",
-        tags = {"vanilla", "interaction"},
-        fixtureId = "vanilla-flat-v1",
-        backends = {ExecutionEnvironment.HEADLESS_CLIENT, ExecutionEnvironment.WINDOWED_CLIENT},
-        requires = {
-                TestCapability.SAVE_LOADING, TestCapability.WORLD_TICK, TestCapability.PLAYER_MOVEMENT,
-                TestCapability.PLAYER_STATE, TestCapability.CLIENT_INPUT, TestCapability.SERVER_INTERACTION,
-                TestCapability.SERVER_READ, TestCapability.CLIENT_RENDERING
-        })
-public final class MyShovelTest extends LatticeTestCase {
-    private static final BlockPos GRASS = new BlockPos(0, -61, 0);
-    private static final Vec3 ABOVE_GRASS = new Vec3(0.5, -60.0, 0.5);
-
-    @Override
-    protected void execute(TestContext context) throws Exception {
-        SaveRef save = context.fixtureRef().orElseThrow(() -> new IllegalStateException("fixture was not supplied"));
-        step("load-fixture", 40, () -> world().loadFromSave(save));
-        step("move-with-input", 100, () -> {
-            Vec3 before = player().selfPos();
-            player().moveToward(new Vec3(1.0, 0.0, 0.0));
-            try {
-                for (int tick = 0; tick < 16; tick++) world().tick();
-            } finally {
-                player().stopMoving();
-            }
-            Vec3 after = player().selfPos();
-            assertTrue("input-moved-player", after.x() - before.x() > 0.01);
-            return after;
-        });
-        step("teleport-and-give-item", 40, () -> {
-            player().teleportTo(ABOVE_GRASS);
+        id = "shovel-on-grass", fixtureId = "vanilla-flat-v1",
+        backends = {ExecutionEnvironment.HEADLESS_CLIENT},
+        requires = {TestCapability.SAVE_LOADING, TestCapability.PLAYER_STATE,
+                TestCapability.SERVER_INTERACTION, TestCapability.SERVER_READ})
+final class ShovelTest extends LatticeTestCase {
+    @Override protected void execute(TestContext context) throws Exception {
+        SaveRef save = context.fixtureRef().orElseThrow();
+        step("load", 40, () -> world().loadFromSave(save));
+        step("use-and-check", 40, () -> {
             int slot = player().getItem(ItemId.of("minecraft:iron_shovel"), 1);
             player().selectSlot(slot);
-            return player().selfPos();
+            player().useItemOn(new BlockPos(0, -61, 0));
+            assertEquals("minecraft:dirt_path", world().getBlockData(new BlockPos(0, -61, 0)).blockId());
         });
-        step("use-on-grass", 40, () -> {
-            player().useItemOn(GRASS);
-            return null;
-        });
-        step("assert-block-data", 40, () -> {
-            BlockDataSnapshot after = world().getBlockData(GRASS);
-            assertEquals("shovel-changed-grass-to-path", "minecraft:dirt_path", after.blockId());
-            return after;
-        });
-        step("record-coverage-gap", 20, () -> {
-            context.reportHandle().note("coverageGap",
-                    "server-direct useItemOn does not cover client prediction or rollback");
-            return null;
-        });
-        step("capture", 40, () -> capture("after-dirt-path"));
     }
 }
 ```
 
-A new id must be added to the fixture `fixture.json`'s `allowedTestIds`, and every test tag must be in `allowedTags`. The existing passing analogue in this repository is `vanilla-shovel-on-grass` (`VanillaShovelOnGrassTest`).
+The snippet keeps only the declaration, fixture load, one action, and an assertion. Add each new id to the fixture `fixture.json`'s `allowedTestIds` and every test tag to `allowedTags`. The existing passing analogue in this repository is `vanilla-shovel-on-grass` (`VanillaShovelOnGrassTest`).
 
 ```bash
 ./gradlew :modules:library:compileInGameTestJava
@@ -124,7 +86,7 @@ Practical pitfall: the repository's `vanilla-flat-v1` flat world surface is **y 
 
 ### Single instance: load save → input movement / give item → use on block → assert → screenshot
 
-`MyShovelTest` above is the complete example. The facade methods live on `TestWorld` / `TestPlayer`; their capability guards are:
+The snippet above shows the single-instance flow. See the Javadoc for `TestWorld` / `TestPlayer` method signatures and capability annotations; this page keeps the capability-selection rules and behavior that affects how test evidence should be interpreted:
 
 - `world().loadFromSave(save)`: `SAVE_LOADING`; verifies and loads the preloaded world copy in its isolated directory.
 - `player().moveToward(direction)` / `player().stopMoving()` / `world().tick()`: the matching combinations of `CLIENT_INPUT`, `PLAYER_STATE`, `WORLD_TICK`, and `PLAYER_MOVEMENT`. `moveToward` only holds movement keys in the current facing direction; it does not pathfind, so tick yourself and always stop input in `finally`. `player().teleportTo(pos)` is position correction, not the input path.
@@ -137,101 +99,21 @@ Practical pitfall: the repository's `vanilla-flat-v1` flat world surface is **y 
 
 Multiplayer tests extend `LatticeMultiplayerTestCase` and use `@LatticeMultiplayerTest` to declare a fixed roster (one dedicated server plus exactly `clients` clients), explicit capabilities per participant, and barrier names. `ParticipantId` values are `server:0`, `client:0`, `client:1`, and so on.
 
+See the Javadoc for topology, participant context, and local-world reads on [LatticeMultiplayerTestCase](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.testkit.LatticeMultiplayerTestCase), [ParticipantContext](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.testkit.ParticipantContext), and [ParticipantId](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.testkit.ParticipantId).
+
 ```java
-package test.lattice.modelling;
-
-import cn.kycraft.lattice.testkit.*;
-import java.time.Duration;
-import static cn.kycraft.lattice.testkit.ParticipantRole.*;
-import static cn.kycraft.lattice.testkit.ParticipantCapability.*;
-
 @LatticeMultiplayerTest(
-        id = "my-mp-block-and-sneak",
-        fixtureId = "vanilla-flat-v1",
-        clients = 2,
-        tags = {"vanilla", "multiplayer-sync"},
+        id = "block-sync", fixtureId = "vanilla-flat-v1", clients = 1,
         participants = {
-                @Participant(role = SERVER, index = 0,
-                        requires = {WORLD_TICK, SAVE_LOADING, SERVER_FIXTURE_CONTROL, NETWORK_BARRIER}),
-                @Participant(role = CLIENT, index = 0,
-                        requires = {WORLD_TICK, PLAYER_STATE, CLIENT_INPUT, CLIENT_WORLD_READ, NETWORK_BARRIER}),
-                @Participant(role = CLIENT, index = 1,
-                        requires = {WORLD_TICK, CLIENT_WORLD_READ, NETWORK_BARRIER})
+                @Participant(role = SERVER, index = 0, requires = {WORLD_TICK, SERVER_READ}),
+                @Participant(role = CLIENT, index = 0, requires = {WORLD_TICK, CLIENT_WORLD_READ})
         },
-        barriers = {"setup", "baseline", "block-observed", "crouched", "restored"})
-public final class MyMultiplayerSyncTest extends LatticeMultiplayerTestCase {
-    private static final ParticipantId S = ParticipantId.server(0);
-    private static final ParticipantId A = ParticipantId.client(0);
-    private static final ParticipantId B = ParticipantId.client(1);
-    private static final BlockPos Q = new BlockPos(0, -61, 0);   // grass
-    private static final BlockPos P = new BlockPos(0, -60, 0);   // becomes stone
-    private static final Vec3 POS_A = new Vec3(0.5, -60.0, 2.5);
-    private static final Vec3 POS_B = new Vec3(2.5, -60.0, 0.5);
-
-    @Override
-    protected void execute(ParticipantContext ctx) throws Exception {
-        if (ctx.participant().equals(S)) {
-            ctx.player(A).teleportTo(POS_A);
-            ctx.player(B).teleportTo(POS_B);
-            int slot = ctx.player(A).getItem(ItemId.of("minecraft:stone"), 1);
-            ctx.player(A).selectSlot(slot);
-        }
-        ctx.session().barrier("setup", Duration.ofSeconds(60));
-
-        if (!ctx.participant().equals(S)) {
-            ctx.clientWorld().awaitBlock(Q, b -> b.blockId().equals("minecraft:grass_block"), 80, 3);
-            var before = ctx.clientWorld().awaitBlock(P, b -> b.blockId().equals("minecraft:air"), 80, 3);
-            requireLocal(before.sourceParticipant(), before.worldKind(), ctx.participant());
-            if (ctx.participant().equals(A)) {
-                ctx.clientWorld().player(A).await(p -> near(p.position(), POS_A)
-                        && p.mainHandItemId().equals("minecraft:stone") && p.mainHandCount() > 0, 80, 3);
-            }
-        }
-        ctx.session().barrier("baseline", Duration.ofSeconds(60));
-
-        if (ctx.participant().equals(S)) {
-            ctx.player(A).useItemOn(Q); // server places stone at P
-        } else {
-            var after = ctx.clientWorld().awaitBlock(P, b -> b.blockId().equals("minecraft:stone"), 80, 3);
-            requireLocal(after.sourceParticipant(), after.worldKind(), ctx.participant());
-        }
-        ctx.session().barrier("block-observed", Duration.ofSeconds(60));
-
-        if (ctx.participant().equals(A)) {
-            ctx.player().sneak(true);
-            ctx.clientWorld().player(A).await(MyMultiplayerSyncTest::crouched, 80, 3);
-        } else if (ctx.participant().equals(B)) {
-            var crouched = ctx.clientWorld().player(A).await(MyMultiplayerSyncTest::crouched, 80, 3);
-            requireLocal(crouched.sourceParticipant(), crouched.worldKind(), B);
-        }
-        ctx.session().barrier("crouched", Duration.ofSeconds(60));
-
-        if (ctx.participant().equals(A)) ctx.player().sneak(false);
-        if (!ctx.participant().equals(S)) {
-            ctx.clientWorld().player(A).await(MyMultiplayerSyncTest::standing, 80, 3);
-        }
-        ctx.session().barrier("restored", Duration.ofSeconds(60));
-    }
-
-    @Override
-    protected void cleanup(ParticipantContext ctx) throws Exception {
-        if (ctx.participant().equals(A)) ctx.player().sneak(false);
-    }
-
-    private static boolean standing(ClientPlayerSnapshot p) {
-        return !p.shiftKeyDown() && p.pose().equals("STANDING");
-    }
-    private static boolean crouched(ClientPlayerSnapshot p) {
-        return p.shiftKeyDown() && p.pose().equals("CROUCHING");
-    }
-    private static boolean near(Vec3 actual, Vec3 expected) {
-        return Math.abs(actual.x() - expected.x()) < 0.05
-                && Math.abs(actual.y() - expected.y()) < 0.05
-                && Math.abs(actual.z() - expected.z()) < 0.05;
-    }
-    private static void requireLocal(ParticipantId actual, String worldKind, ParticipantId expected) {
-        if (!actual.equals(expected) || !worldKind.equals("client"))
-            throw new AssertionError("CLIENT_LOCAL_OBSERVATION_REQUIRED");
+        barriers = {"ready", "observed"})
+final class BlockSyncTest extends LatticeMultiplayerTestCase {
+    @Override protected void execute(ParticipantContext context) throws Exception {
+        // Server changes the world; the client observes its own ClientLevel.
+        context.session().barrier("ready", Duration.ofSeconds(60));
+        context.session().barrier("observed", Duration.ofSeconds(60));
     }
 }
 ```

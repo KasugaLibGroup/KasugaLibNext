@@ -1,6 +1,6 @@
 # How the layered animation state machine works
 
-For the data schema, action / guard references, and binding see the [API reference](../reference/fsm.md).
+For the data schema, action / guard references, and binding see the [API reference](../guides/data-driven/fsm.md).
 
 At the business level, the state machine answers why a character or device is in an action; it does not decide how a model reaches the GPU. The runtime wraps it as an `AnimationScope` Controller. The Scope supplies fixed logical steps and input snapshots, the FSM selects states and composes a pose, and the resulting `PoseOutput` reaches rendering through a result-based Target.
 

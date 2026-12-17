@@ -8,6 +8,7 @@ import cn.kycraft.lattice.scripting.value.ScriptFunction;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
+/** Schedules package-owned delayed and repeating script callbacks. */
 public final class ScriptTasks implements ReusableScriptHandle {
     private final ScriptGame game;
     private final Map<Integer, Task> tasks = new ConcurrentHashMap<>();

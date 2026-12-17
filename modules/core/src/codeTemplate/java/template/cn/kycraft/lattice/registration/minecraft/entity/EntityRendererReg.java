@@ -22,6 +22,7 @@ import java.util.Map;
 import java.util.function.BiPredicate;
 import java.util.function.Supplier;
 
+/** Registers an entity renderer builder for selected entity types on the client. */
 @CodeTemplate(generator = "Reg")
 @RegGenerator(
         modifiers = {
@@ -36,6 +37,11 @@ public class EntityRendererReg<E extends Entity> extends Reg<EntityRendererReg<E
 
     private final Supplier<EntityRendererBuilder<E>> provider;
 
+    /**
+     * Creates a renderer registration.
+     *
+     * @param provider supplies the renderer builder when the client registration stage runs
+     */
     public EntityRendererReg(Supplier<EntityRendererBuilder<E>> provider) {
         super();
         this.provider = provider;

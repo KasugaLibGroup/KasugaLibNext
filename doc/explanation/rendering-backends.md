@@ -79,7 +79,7 @@ OpenGL 模块；其他 API 应提供自己的输出载体和 target。
 ## 适配边界
 
 新后端实现自己的资源表示、shader、同步与提交；窗口、宿主事件和互操作留在宿主适配层。
-扩展步骤见 [API reference](../reference/rendering-backends.md)。
+扩展步骤见 [Javadoc](https://lib.kycraft.cn/docs/reference/README)。
 
 现有公共类名保留，以维持调用和序列化名称兼容。因此部分 GL 类仍使用历史上的
 `uml.backend.gpu` 包名，纯数学 `Direction` 也保留历史 `models.mc.util` 包名。

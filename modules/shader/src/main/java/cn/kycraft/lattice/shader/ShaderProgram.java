@@ -6,7 +6,20 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
 
-/** One resource-identified fullscreen or vertex/fragment graphics shader program. */
+/**
+ * One resource-identified fullscreen or vertex/fragment graphics shader program.
+ *
+ * <p>Programs are immutable shader IR containers. Construction links the stage interface, shared
+ * uniforms and samplers, and all explicitly exposed parameters before a backend emits resources.
+ * Use {@link #fullscreen(String, Consumer)} for a built-in fullscreen vertex stage, or
+ * {@link #graphics(String, Consumer, Consumer)} when the vertex stage is custom.
+ *
+ * @param id lowercase {@code namespace:path} resource identifier
+ * @param kind whether the program uses the built-in fullscreen stage or a custom graphics pair
+ * @param vertexModule custom vertex module, or {@code null} for fullscreen programs
+ * @param fragmentModule fragment module that produces the program output
+ * @param parameterSchema immutable declarations for uniforms exposed to runtime controls
+ */
 public record ShaderProgram(
         String id,
         Kind kind,
@@ -33,15 +46,40 @@ public record ShaderProgram(
         validateExposedParameters(vertexModule, fragmentModule, parameterSchema);
     }
 
+    /**
+     * Creates a program without exposed runtime parameters.
+     *
+     * @param id lowercase {@code namespace:path} resource identifier
+     * @param kind program stage configuration
+     * @param vertexModule custom vertex module, or {@code null} for fullscreen programs
+     * @param fragmentModule fragment module
+     */
     public ShaderProgram(String id, Kind kind, ShaderModule vertexModule, ShaderModule fragmentModule) {
         this(id, kind, vertexModule, fragmentModule, ShaderParameterSchema.empty());
     }
 
-    /** Source-compatible constructor for the original fullscreen-only program representation. */
+    /**
+     * Creates a program using the original fullscreen-only record shape.
+     *
+     * @param id lowercase {@code namespace:path} resource identifier
+     * @param kind program kind; {@link Kind#FULLSCREEN} is required when the vertex module is absent
+     * @param fragmentModule fragment module
+     */
     public ShaderProgram(String id, Kind kind, ShaderModule fragmentModule) {
         this(id, kind, null, fragmentModule, ShaderParameterSchema.empty());
     }
 
+    /**
+     * Builds a fullscreen program with the built-in vertex stage.
+     *
+     * <p>The definition runs immediately and records typed shader operations in a fragment module.
+     *
+     * @param id lowercase {@code namespace:path} resource identifier
+     * @param definition callback that declares fragment inputs, resources, and output statements
+     * @return the validated fullscreen program
+     * @throws NullPointerException if the definition is {@code null}
+     * @throws IllegalArgumentException if the ID, resources, or exposed parameters are invalid
+     */
     public static ShaderProgram fullscreen(String id, Consumer<FragmentShaderBuilder> definition) {
         Objects.requireNonNull(definition, "definition");
         FragmentShaderBuilder builder = new FragmentShaderBuilder(true);
@@ -53,6 +91,19 @@ public record ShaderProgram(
         );
     }
 
+    /**
+     * Builds a program from a custom vertex stage and a fragment stage.
+     *
+     * <p>Every fragment input must match a vertex output by name and type. Resources with the same
+     * name across stages must have identical declarations.
+     *
+     * @param id lowercase {@code namespace:path} resource identifier
+     * @param vertexDefinition callback that declares vertex inputs, outputs, and statements
+     * @param fragmentDefinition callback that declares fragment inputs, resources, and output
+     * @return the validated graphics program
+     * @throws NullPointerException if either stage definition is {@code null}
+     * @throws IllegalArgumentException if the stage interface or linked resources conflict
+     */
     public static ShaderProgram graphics(
             String id,
             Consumer<VertexShaderBuilder> vertexDefinition,
@@ -132,16 +183,20 @@ public record ShaderProgram(
         }
     }
 
+    /** Returns the namespace portion of this program's resource identifier. */
     public String namespace() {
         return id.substring(0, id.indexOf(':'));
     }
 
+    /** Returns the path portion of this program's resource identifier. */
     public String path() {
         return id.substring(id.indexOf(':') + 1);
     }
 
     public enum Kind {
+        /** Uses Minecraft's built-in fullscreen vertex stage and a custom fragment stage. */
         FULLSCREEN,
+        /** Uses custom vertex and fragment stages linked by matching inputs and outputs. */
         GRAPHICS
     }
 }

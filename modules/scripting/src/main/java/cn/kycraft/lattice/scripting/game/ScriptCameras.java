@@ -16,6 +16,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 
+/** Creates and controls script cameras and their viewports. */
 public final class ScriptCameras implements ReusableScriptHandle {
     private final ScriptGame game;
     private final Set<ScriptCamera> active = new HashSet<>();

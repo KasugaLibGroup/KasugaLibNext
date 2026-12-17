@@ -28,6 +28,24 @@ import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
+/**
+ * Declarative registration for a {@link Block}.
+ *
+ * <p>Inherited {@code BlockBehaviour.Properties} modifiers are evaluated root-first. The
+ * generated {@code BlockRegConfigurations} interface exposes fluent methods such as
+ * {@code strength}, {@code noOcclusion} and {@code lightLevel}; each delegates to a modifier
+ * on {@link BlockBehaviour.Properties}.</p>
+ *
+ * <pre>{@code
+ * public static final BlockReg<Block> SIGNAL_LAMP = BlockReg.of("signal_lamp", Block::new)
+ *         .strength(2.0f, 3.0f)
+ *         .noOcclusion()
+ *         .withDefaultBlockItem("signal_lamp")
+ *         .setParent(REGISTRY);
+ * }</pre>
+ *
+ * @param <T> the block type created by this registration
+ */
 @CodeTemplate(generator = "Reg")
 @RegGenerator(
         modifiers = {
@@ -73,11 +91,21 @@ import java.util.function.Supplier;
         }
 )
 public class BlockReg<T extends Block> extends MinecraftDeferRegistryReg<BlockReg<T>, Block, T> {
+    /**
+     * Self-reference scope used by child block items to resolve the block produced by this
+     * registration without depending on registration order.
+     */
     public static final ModifierType<Block> SCOPE = new ModifierType<>(true);
 
     private final Function<BlockReg<T>, Function<BlockBehaviour.Properties, T>> supplier;
 
 
+    /**
+     * Creates a block registration.
+     *
+     * @param name the registry path name, resolved through inherited namespace modifiers
+     * @param supplier a self-referencing factory receiving the configured properties
+     */
     public BlockReg(String name, @RegGenerator.SelfReference() Function<BlockReg<T>, Function<BlockBehaviour.Properties, T>> supplier) {
         super(name, Registries.BLOCK);
         this.supplier = supplier;
@@ -117,11 +145,28 @@ public class BlockReg<T extends Block> extends MinecraftDeferRegistryReg<BlockRe
 //        return blockEntityReg;
 //    }
 
+    /**
+     * Creates a child {@link BlockItem} registration with the same path name.
+     *
+     * <p>The item is attached to this block through {@link #SCOPE}; call
+     * {@link ItemReg#tabTo(CreativeTabReg)} or the generated configuration methods if the item
+     * should also appear in a creative tab.</p>
+     *
+     * @param name the item registry path name
+     * @return the child item registration
+     */
     @RegGenerator.ChildrenConfiguration()
     public ItemReg<BlockItem> withDefaultBlockItem(String name) {
         return new ItemReg<>(name, i-> p->new BlockItem(i.transform(BlockReg.SCOPE, null), p));
     }
 
+    /**
+     * Creates a custom block-item registration bound to this block.
+     *
+     * @param name the item registry path name
+     * @param supplier factory for the block-item type, evaluated after the block exists
+     * @return the child item registration
+     */
     @RegGenerator.ChildrenConfiguration()
     public ItemReg<BlockItem> withBlockItem(String name, Supplier<BiFunction<Block, Item.Properties, BlockItem>> supplier) {
         return new ItemReg<>(name, i->p->supplier.get().apply(i.transform(BlockReg.SCOPE, null), p));

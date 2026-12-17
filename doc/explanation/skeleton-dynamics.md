@@ -1,6 +1,6 @@
 # 通用骨骼物理、IK 与闭环约束原理
 
-构造方法、字段、校验、Reader/Builder 和运行时接口见 [API reference](../reference/skeleton-dynamics.md)。
+构造方法、字段、校验、Reader/Builder 和运行时接口见 [Javadoc](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.rendering.models.uml.structure.skeleton.SkeletonDynamics)。
 
 ## 格式读取与共享定义
 

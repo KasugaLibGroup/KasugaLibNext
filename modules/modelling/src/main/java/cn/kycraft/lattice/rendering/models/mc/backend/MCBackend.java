@@ -3,6 +3,8 @@ package cn.kycraft.lattice.rendering.models.mc.backend;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import cn.kycraft.lattice.rendering.effect.WorldRenderPipelineContext;
+import cn.kycraft.lattice.rendering.models.mc.scene.DiscardedVertices;
 import cn.kycraft.lattice.rendering.models.mc.backend.data_type.LatticeShaderInstance;
 import cn.kycraft.lattice.rendering.models.mc.backend.data_type.MCRenderableContext;
 import cn.kycraft.lattice.rendering.models.mc.compat.iris.IrisCompat;
@@ -52,6 +54,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Vector;
+import java.util.function.Predicate;
 import java.util.concurrent.ExecutorService;
 
 import static java.util.concurrent.Executors.newFixedThreadPool;
@@ -301,6 +304,46 @@ public class MCBackend extends Backend<MCBridge, BackendInstance, MCBackendConte
             }
 
         } finally { poseStack.popPose(); }
+    }
+
+    /** Capture mounts intersecting the light volumes, including casters outside the eye frustum. */
+    public void collectShadows(WorldRenderPipelineContext world, ModelShadowBatch batch, Predicate<AABB> intersects) {
+        if (getRenderingObjects().isEmpty()) return;
+        PoseStack pose = new PoseStack();
+        MCBackendContext context = new MCBackendContext(DiscardedVertices.INSTANCE, pose, world.renderBuffers(),
+                world.bufferSource(), world.camera(), null, world.modelViewMatrix(), world.projectionMatrix(),
+                world.renderTick(), world.partialTick(), world.level());
+        for (BackendContext<MCBridge, BackendInstance, MCBackendContext, BackendTransform> mounted
+                : new ArrayList<>(getRenderingObjects().values())) {
+            ModelInstance model = mounted.getModelInstance();
+            if (!mounted.isRender() || model.isClosed() || !getScheduler().shouldRender(model)) continue;
+            if (model.getRootTransformDriver() != null && sampleOnce(model, context)) {
+                model.prepareRenderFrame(renderFrameToken);
+            }
+            PoseBounds bounds = boundsCache.computeIfAbsent(model, PoseBounds::new);
+            boolean stock = mounted.getClass() == MCRenderableContext.class && model.getClass() == ModelInstance.class;
+            BackendTransform transform = stock ? bounds.rootMetadata.resolve(model) : mounted.beforeRender(context);
+            AABB box = bounds.resolve(model, transform == null ? null : transform.getPosition());
+            if (box != null && !intersects.test(box)) continue;
+            if (sampleOnce(model, context)) {
+                transform = stock ? bounds.rootMetadata.resolve(model) : mounted.beforeRender(context);
+            }
+            Vector3f origin = cameraRelativeOrigin(model.getSkeletonInstance().getWorldOrigin(), world.camera().getPosition());
+            pose.pushPose();
+            try {
+                pose.translate(origin.x, origin.y, origin.z);
+                if (transform != null && transform.isAppliesTransform()) transform.applyTransform(pose);
+                BackendInstance instance = mounted.apply();
+                instance.renderInFrame(renderFrameToken);
+                for (ModelRenderPass pass : ModelRenderPass.values()) {
+                    if (instance.prepareDraw(pass, RenderState.getRenderType(false, pass))) {
+                        batch.record(instance, pose.last(), pass);
+                    }
+                }
+            } finally {
+                pose.popPose();
+            }
+        }
     }
 
     /** Frame-local capture: callbacks, culling, lighting, morphs and uploads run once. */

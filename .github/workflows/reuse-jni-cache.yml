@@ -1,0 +1,108 @@
+name: Restore reusable Lattice JNI verification evidence
+on:
+  workflow_call:
+    inputs:
+      source-sha:
+        type: string
+        required: true
+      channel:
+        type: string
+        default: nightly
+      trusted:
+        type: boolean
+        default: false
+      bundle-artifact-id:
+        type: string
+        required: true
+    outputs:
+      missed-platforms:
+        value: ${{ jobs.node.outputs.missed-platforms }}
+permissions:
+  contents: read
+  actions: read
+jobs:
+  node:
+    name: Restore cached JNI verification evidence and choose dynamic check matrix
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GRADLE_OPTS: '-Dorg.gradle.jvmargs=-Xmx3g'
+    outputs:
+      missed-platforms: ${{ steps.collect.outputs.missed_platforms }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source-sha }}
+      - uses: ./.github/actions/setup-lattice
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ inputs.bundle-artifact-id }}
+          path: build/ci-bundle
+          merge-multiple: true
+      - id: evidence-keys
+        name: Compute JNI verification evidence fingerprints and cache keys
+        shell: bash
+        run: python .github/ci/pipeline.py evidence-keys --bundle build/ci-bundle --destination build/ci-evidence-keys.json
+      - id: restore-linux
+        name: Restore linux-x86_64 evidence cache
+        if: ${{ inputs.trusted && github.event_name != 'pull_request' && inputs.channel == 'nightly' || inputs.trusted && github.event_name != 'pull_request' && inputs.channel == 'internal' }}
+        uses: actions/cache/restore@v4
+        with:
+          path: build/ci-evidence-cache/linux-x86_64
+          key: ${{ steps.evidence-keys.outputs.key_linux_x86_64 }}
+          fail-on-cache-miss: false
+      - id: restore-windows
+        name: Restore windows-x86_64 evidence cache
+        if: ${{ inputs.trusted && github.event_name != 'pull_request' && inputs.channel == 'nightly' || inputs.trusted && github.event_name != 'pull_request' && inputs.channel == 'internal' }}
+        uses: actions/cache/restore@v4
+        with:
+          path: build/ci-evidence-cache/windows-x86_64
+          key: ${{ steps.evidence-keys.outputs.key_windows_x86_64 }}
+          fail-on-cache-miss: false
+          enableCrossOsArchive: true
+      - id: restore-macos
+        name: Restore macos-aarch64 evidence cache
+        if: ${{ inputs.trusted && github.event_name != 'pull_request' && inputs.channel == 'nightly' || inputs.trusted && github.event_name != 'pull_request' && inputs.channel == 'internal' }}
+        uses: actions/cache/restore@v4
+        with:
+          path: build/ci-evidence-cache/macos-aarch64
+          key: ${{ steps.evidence-keys.outputs.key_macos_aarch64 }}
+          fail-on-cache-miss: false
+      - id: collect
+        name: Validate reused evidence and emit reused evidence artifacts
+        shell: bash
+        env:
+          TRUSTED: ${{ inputs.trusted && github.event_name != 'pull_request' && inputs.channel == 'nightly' || inputs.trusted && github.event_name != 'pull_request' && inputs.channel == 'internal' }}
+          HIT_LINUX: ${{ steps.restore-linux.outputs.cache-hit }}
+          HIT_WINDOWS: ${{ steps.restore-windows.outputs.cache-hit }}
+          HIT_MACOS: ${{ steps.restore-macos.outputs.cache-hit }}
+        run: >-
+          python .github/ci/pipeline.py evidence-restore --bundle build/ci-bundle
+          --cache-root build/ci-evidence-cache
+          --hits "linux-x86_64=${HIT_LINUX},windows-x86_64=${HIT_WINDOWS},macos-aarch64=${HIT_MACOS}"
+          --trusted "$TRUSTED" --destination build/ci-reused-evidence
+      - name: Upload reused linux-x86_64 evidence
+        # Keep the original verification timestamp, but stamp the current artifact attempt.
+        if: ${{ steps.collect.outputs.hit_linux_x86_64 == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: jni-evidence-${{ github.run_id }}-${{ github.run_attempt }}-linux-x86_64
+          path: build/ci-reused-evidence/linux-x86_64
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload reused windows-x86_64 evidence
+        if: ${{ steps.collect.outputs.hit_windows_x86_64 == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: jni-evidence-${{ github.run_id }}-${{ github.run_attempt }}-windows-x86_64
+          path: build/ci-reused-evidence/windows-x86_64
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload reused macos-aarch64 evidence
+        if: ${{ steps.collect.outputs.hit_macos_aarch64 == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: jni-evidence-${{ github.run_id }}-${{ github.run_attempt }}-macos-aarch64
+          path: build/ci-reused-evidence/macos-aarch64
+          if-no-files-found: error
+          retention-days: 14

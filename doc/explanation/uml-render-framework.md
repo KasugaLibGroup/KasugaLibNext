@@ -1,6 +1,6 @@
 # UML 渲染框架与资源所有权原理
 
-公共接口、泛型、生命周期规约和 buffer 接入见 [API reference](../reference/uml-render-framework.md)。
+公共接口、泛型、生命周期规约和 buffer 接入见 [Javadoc](https://lib.kycraft.cn/docs/reference/README)。
 
 ## 层级职责
 

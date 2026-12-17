@@ -120,7 +120,7 @@ FactoryRegistry.register(
 2. 用 `StatePropertyContext.applyDefaults` 设置默认状态；
 3. 需要同步/监听时接入 `StateProperty` 钩子。
 
-完整 API 见 [方块状态属性参考](../../reference/data-driven/block-state-properties.md)。
+完整 API 见 [方块状态属性参考](../../guides/data-driven/block-state-properties.md)。
 
 ## 内建工厂
 

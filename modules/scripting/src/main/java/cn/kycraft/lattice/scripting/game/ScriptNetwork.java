@@ -20,6 +20,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import static cn.kycraft.lattice.scripting.game.ScriptGamePackets.Rpc;
 import static cn.kycraft.lattice.scripting.game.ScriptGamePackets.RpcKind;
 
+/** Provides package messaging between logical sides and connected players. */
 public final class ScriptNetwork implements ReusableScriptHandle {
     static final int MAX_PAYLOAD = 8192;
     private static final int MAX_PENDING = 64;

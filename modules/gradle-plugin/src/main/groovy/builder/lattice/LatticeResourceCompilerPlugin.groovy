@@ -42,7 +42,7 @@ class LatticeResourceCompilerPlugin implements Plugin<Project> {
             } else if(project.findProject(":Lattice:modules:resource-compiler")) {
                 resourceCompilerDependency project.findProject(':Lattice:modules:resource-compiler');
             } else {
-                resourceCompilerDependency 'cn.kycraft.lattice:resource-compiler:1.0.0';
+                resourceCompilerDependency "cn.kycraft.lattice:resource-compiler:${project.findProperty('latticeVersion') ?: '1.0.0'}";
             }
         }
     }

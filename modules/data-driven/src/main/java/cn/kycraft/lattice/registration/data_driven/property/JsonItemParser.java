@@ -12,6 +12,12 @@ import org.slf4j.Logger;
 import java.util.*;
 import java.util.function.Function;
 
+/**
+ * Parses and validates JSON properties applied to item settings.
+ *
+ * <p>This shared parser is configured before content loading. Registered item parsers persist
+ * across resource reloads, and property keys are matched exactly.</p>
+ */
 public class JsonItemParser {
 
     public static final JsonItemParser INSTANCE = new JsonItemParser();
@@ -39,6 +45,7 @@ public class JsonItemParser {
         parsers.put("no_repair", (k, v) -> GsonBindings.GSON.fromJson(v, Boolean.class) ? props -> { props.setNoRepair(); return props; } : null);
     }
 
+    /** Parses recognized item properties into modifiers; unknown or invalid legacy values are skipped. */
     public List<Function<Item.Properties, Item.Properties>> parseItemProperties(JsonObject json) {
         if (json == null) return List.of();
         List<Function<Item.Properties, Item.Properties>> result = new ArrayList<>();
@@ -53,6 +60,9 @@ public class JsonItemParser {
 
     /**
      * Validates item properties without invoking legacy modifiers or discarding failures as WARN.
+     *
+     * @param json object containing item property values, or {@code null}
+     * @return strict validation issues; an empty list means every property passed validation
      */
     public List<StrictPropertyIssue> validateStrict(JsonObject json) {
         if (json == null) return List.of();
@@ -148,10 +158,27 @@ public class JsonItemParser {
         return null;
     }
 
+    /**
+     * Registers or replaces the parser for one exact item-property key.
+     *
+     * <p>Keys are matched case-sensitively. The reserved {@code tab} key is consumed by the
+     * registration handler and is never passed to this parser.</p>
+     *
+     * @param key exact property key
+     * @param parser converts the key and JSON value into an item modifier
+     */
     public void registerParser(String key, ItemPropertyParser parser) {
         parsers.put(key, parser);
     }
 
+    /**
+     * Registers or replaces a validator for one exact item-property key used by strict preflight.
+     *
+     * <p>This validator does not create a legacy modifier.</p>
+     *
+     * @param key exact property key
+     * @param validator returns {@code true} when the JSON value is valid
+     */
     public void registerStrictParser(String key, java.util.function.Predicate<JsonElement> validator) {
         strictExtensions.put(
                 Objects.requireNonNull(key, "key"),
@@ -160,7 +187,15 @@ public class JsonItemParser {
     }
 
     @FunctionalInterface
+    /** Converts one JSON property value into a modifier for item properties. */
     public interface ItemPropertyParser {
+        /**
+         * Parses a property value and returns the modifier to apply.
+         *
+         * @param key property name
+         * @param value property value from the content JSON
+         * @return a modifier, or {@code null} when the value is unsupported
+         */
         Function<Item.Properties, Item.Properties> parse(String key, JsonElement value);
     }
 }

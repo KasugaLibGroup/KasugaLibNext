@@ -30,6 +30,15 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+/**
+ * Process-wide owner of Minecraft resource managers, scoped resource coordinators and the
+ * unified {@link MountTableVfs}.
+ *
+ * <p>The system tracks one client resource manager and one manager per running server. It
+ * notifies {@link ScopedResourceManagerConsumer} listeners when a manager appears or reloads,
+ * and closes VFS mounts and coordinators when the corresponding side shuts down. All
+ * closeables registered here are closed exactly once with their owning side.</p>
+ */
 @Context()
 public class ResourceSystem implements AutoCloseable {
     private static final Logger LOGGER = LoggerFactory.getLogger(ResourceSystem.class);
@@ -44,6 +53,7 @@ public class ResourceSystem implements AutoCloseable {
     private final ConcurrentHashMap<String, cn.kycraft.lattice.core.resource.lifecycle.ResourceCoordinator> resourceScopes = new ConcurrentHashMap<>();
     private boolean closed;
 
+    /** Reloads the scoped resource manager associated with {@code server}. */
     public void onServerReloading(MinecraftServer server) {
         ScopedResourceManager scopedResourceManager = managers.get(server);
         if(scopedResourceManager != null) {
@@ -57,6 +67,7 @@ public class ResourceSystem implements AutoCloseable {
     @Inject @Named("modEventBus")
     IEventBus modEventBus;
 
+    /** Subscribes to server, client, pack and shutdown events. */
     @PostConstruct()
     public void init() {
         eventBus.addListener(this::onServerStarting);
@@ -102,21 +113,46 @@ public class ResourceSystem implements AutoCloseable {
         } finally { closeManagedResources(event.getServer()); }
     }
 
+    /**
+     * Returns the unified overlay VFS shared by library subsystems.
+     *
+     * @return the process-wide mount table
+     */
     public MountTableVfs getUnifiedVfs() {
         return unifiedVfs;
     }
 
+    /** Returns the approved pack registry used by the resource-pack extension. */
     public cn.kycraft.lattice.core.resource.pack.ApprovedResourcePacks getApprovedPacks() { return approvedPacks; }
 
+    /**
+     * Creates a resource coordinator owned by a running server.
+     *
+     * @param server the owning server
+     * @param id the unique coordinator id
+     * @return the new coordinator
+     */
     public cn.kycraft.lattice.core.resource.lifecycle.ResourceCoordinator createServerResourceScope(MinecraftServer server, String id) {
         java.util.Objects.requireNonNull(server, "server");
         return createResourceScope(id, closeable -> registerManagedCloseable(server, closeable));
     }
 
+    /**
+     * Creates a client-owned resource coordinator closed when the client shuts down.
+     *
+     * @param id the unique coordinator id
+     * @return the new coordinator
+     */
     public cn.kycraft.lattice.core.resource.lifecycle.ResourceCoordinator createClientResourceScope(String id) {
         return createResourceScope(id, this::registerClientManagedCloseable);
     }
 
+    /**
+     * Creates a coordinator with process lifetime.
+     *
+     * @param id the unique coordinator id
+     * @return the new coordinator
+     */
     public cn.kycraft.lattice.core.resource.lifecycle.ResourceCoordinator createProcessResourceScope(String id) {
         return createResourceScope(id, this::registerManagedCloseable);
     }
@@ -142,6 +178,7 @@ public class ResourceSystem implements AutoCloseable {
         registerManagedCloseable(null, closeable);
     }
 
+    /** Registers a closeable tied to {@code server}, or process lifetime when {@code null}. */
     public void registerManagedCloseable(@Nullable MinecraftServer server, AutoCloseable closeable) {
         if (closeable == null) {
             return;
@@ -155,10 +192,12 @@ public class ResourceSystem implements AutoCloseable {
         }
     }
 
+    /** Removes a process-lifetime closeable without closing it. */
     public void unregisterManagedCloseable(AutoCloseable closeable) {
         unregisterManagedCloseable(null, closeable);
     }
 
+    /** Removes a server-owned closeable without closing it. */
     public void unregisterManagedCloseable(@Nullable MinecraftServer server, AutoCloseable closeable) {
         if (closeable == null) {
             return;
@@ -173,6 +212,7 @@ public class ResourceSystem implements AutoCloseable {
         }
     }
 
+    /** Registers a closeable that is closed when the client shuts down. */
     public void registerClientManagedCloseable(AutoCloseable closeable) {
         if (closeable != null) {
             clientManagedCloseables.addIfAbsent(closeable);

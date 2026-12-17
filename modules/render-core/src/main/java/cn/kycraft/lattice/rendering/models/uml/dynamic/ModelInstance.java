@@ -36,6 +36,21 @@ import java.util.BitSet;
 import java.util.Map;
 import java.util.Objects;
 
+/**
+ * Mutable runtime instance of an immutable {@link Model}.
+ *
+ * <p>A {@code ModelInstance} owns per-instance skeleton pose, material state, morph weights,
+ * physics/IK scheduling and animation drivers. The source {@link Model} is shared and read-only;
+ * everything that changes per entity, block entity, item or display belongs here. Logical ticks
+ * advance state, while render sampling interpolates without advancing time.</p>
+ *
+ * <pre>{@code
+ * ModelInstance instance = new ModelInstance(model, rootTransform, null, null,
+ *         new MaterialSetInstance(model.getMaterialSet()), null);
+ * instance.getPosing().play("idle", true);
+ * instance.tick(deltaSeconds);
+ * }</pre>
+ */
 @Getter
 public class ModelInstance implements AutoCloseable {
 
@@ -45,6 +60,7 @@ public class ModelInstance implements AutoCloseable {
     private final Model model;
     private AnimationLod animationLod = AnimationLod.EVERY_FRAME;
 
+    /** Selects how often animation sampling may be skipped for this instance. */
     public void setAnimationLod(AnimationLod policy) {
         animationLod = Objects.requireNonNull(policy);
     }
@@ -126,6 +142,16 @@ public class ModelInstance implements AutoCloseable {
     private Object preparedRenderFrame;
     private final BitSet materialMorphChanges = new BitSet();
 
+    /**
+     * Creates a runtime instance and its skeleton, material and morph state.
+     *
+     * @param model the immutable model definition
+     * @param initTransform initial root transform, or {@code null} for identity
+     * @param data optional instance data
+     * @param skeletonInstanceData optional skeleton instance state
+     * @param materialInstance optional material state initialized by the caller
+     * @param morph optional morph state initialized by the caller
+     */
     public ModelInstance(Model model, @Nullable Transform initTransform,
                          @Nullable ModelInstanceData data,
                          @Nullable SkeletonInstanceData skeletonInstanceData,
@@ -285,6 +311,7 @@ public class ModelInstance implements AutoCloseable {
 
     public void detachPhysics() { skeletonInstance.detachRelaxation(); }
 
+    /** Clears cached render-frame preparation so the next sample evaluates from scratch. */
     public void invalidatePreparedFrame() {
         frameSamplePrepared = false;
         framePipelinePrepared = false;
@@ -335,6 +362,7 @@ public class ModelInstance implements AutoCloseable {
         markFrameEvaluated();
     }
 
+    /** Marks the current render frame as prepared for the current skeleton version. */
     public void markFrameEvaluated() {
         framePipelinePrepared = true;
         framePipelineVersion = skeletonInstance.getVersion();
@@ -357,6 +385,7 @@ public class ModelInstance implements AutoCloseable {
         prepareFrameSample(partialTick);
     }
 
+    /** Samples render drivers once for the current frame if not already prepared. */
     public void prepareFrameSample(float partialTick) {
         requireOpen();
         if (!Float.isFinite(partialTick)) throw new IllegalArgumentException("partialTick must be finite");
@@ -409,6 +438,7 @@ public class ModelInstance implements AutoCloseable {
         sampleDrivers((float) context.interpolationAlpha());
     }
 
+    /** Flushes the current morph and skeleton state for GPU consumption. */
     public void update() {
         morph.update();
         // A physics step evaluates the hierarchy itself and advances the
@@ -522,6 +552,7 @@ public class ModelInstance implements AutoCloseable {
         return true;
     }
 
+    /** Detaches a callback previously installed by {@link #attachToAnchor}. */
     public boolean detachFromAnchor(String anchorName, AnchorModule.Attachment attachment) {
         AnchorModule anchors = tickLoop.module(ModelTickLoop.SLOT_ANCHOR, AnchorModule.class);
         return anchors != null && anchors.detach(anchorName, attachment);
@@ -533,6 +564,7 @@ public class ModelInstance implements AutoCloseable {
         return skeletonInstance.anchorTransform(anchorName);
     }
 
+    /** Releases drivers, physics state, cached geometry and tick-loop resources. */
     @Override
     public void close() {
         if (closed) return;

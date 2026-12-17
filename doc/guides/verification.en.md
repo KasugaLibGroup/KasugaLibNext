@@ -3,6 +3,14 @@
 Run from the repository root. The tasks below are listed with the evidence they provide; this does not mean the current documentation pass re-ran client or GPU acceptance.
 Model selection, configuration and output paths for a specific topic are in the matching API reference.
 
+## Optional Create Loading Regression
+
+```bash
+./gradlew :modules:create:createCompatTest
+```
+
+A standalone JVM checks missing-Create Mixin skipping, curve API selection and automatic subscriber method-type isolation without bootstrapping the full FML test environment. `renderingReleaseCheck` includes this task. It does not replace game or in-world acceptance. macOS ARM64 startup was checked without Create/Iris and with Create but no Iris, through texture loading and continued execution; other combinations/platforms remain separate records.
+
 ## JVM And Release Checks
 
 ```sh
@@ -62,7 +70,7 @@ With a native Box3D library for the host, use `'-PlatticeBenchmark=.*ContactQuer
   -PlatticeRenderWarmup=45 -PlatticeRenderFrames=200
 ```
 
-These tasks start a standalone OpenGL context. Shaders, upload, framebuffer, GPU readback and timer queries run on the current platform; they do not by themselves prove the same results on Minecraft, Sodium/Iris or another platform. For cloud-field scene selection see [Volumetric clouds API](../reference/volumetric-clouds.md).
+These tasks start a standalone OpenGL context. Shaders, upload, framebuffer, GPU readback and timer queries run on the current platform; they do not by themselves prove the same results on Minecraft, Sodium/Iris or another platform. For cloud-field scene selection see [Volumetric clouds API](https://lib.kycraft.cn/en/docs/reference/README?type=cn.kycraft.lattice.rendering.cloud.SkyCloudSettings).
 
 The `model-lighting` scene renders 96 and 6,144 vertices into a 128 × 128 floating-point framebuffer with GPU skinning.
 Both paths use the production shader. `packed` also writes light and overlay into the vertices. `uniforms` defers those writes.
@@ -87,17 +95,17 @@ Uploads and readback run outside the timer. Each case records GPU P50/P95, the s
 
 A Quick Play save must already exist under `saves/` in the isolated directory; use a dedicated test world or a copy.
 `runClientHeadless` is still a full client: hidden by default on desktop platforms, EGL by default on Linux; for driver requirements see
-[headless API](offline-rendering.md#headless-mc-launcher).
+[headless API](offline-rendering.md).
 
 | Content | Reference |
 | --- | --- |
-| MMD/glTF models, native ragdoll | [model runtime entry points](../reference/modelling/README.md), [configuration/deployment](../reference/mmd-ragdoll.md) |
-| Full GUI and pixel-by-pixel checks of the final output | [Frame Output](../reference/frame-output.md#verification-entry) |
-| Cameras, shared timeline and windows | [Camera Animation](../reference/camera-animation.md), [multi-camera](../reference/multi-camera-output.md) |
-| Alpha/OIT submit order and debug buffers | [Alpha/OIT](../reference/render-alpha-passes.md#visual-acceptance-scene-contenttesting) |
-| World UI free cursor, text, scrolling, and dragging | [World UI Input](../reference/world-ui-input.md#development-acceptance) |
-| GraalJS shader generation, world pixels, and parameter editor | [Shader DSL](../reference/shader-dsl.md#graaljs-scripting), `-PlatticeTestGraalShader=true`; check `debug/graal-shader/report.json` |
-| Multi-layer sky and a single cloud | [Volumetric clouds](../reference/volumetric-clouds.md#examples-and-verification) |
+| MMD/glTF models, native ragdoll | [model runtime entry points](modelling.md), [configuration/deployment](mmd-ragdoll.md) |
+| Full GUI and pixel-by-pixel checks of the final output | [Frame Output](https://lib.kycraft.cn/en/docs/reference/README?type=cn.kycraft.lattice.rendering.output.mc.MinecraftFrameOutputs) |
+| Cameras, shared timeline and windows | [Camera Animation](https://lib.kycraft.cn/en/docs/reference/README?type=cn.kycraft.lattice.rendering.output.camera.CameraAnimationPlayer), [multi-camera](https://lib.kycraft.cn/en/docs/reference/README) |
+| Alpha/OIT submit order and debug buffers | [Alpha/OIT](https://lib.kycraft.cn/en/docs/reference/README) |
+| World UI free cursor, text, scrolling, and dragging | [World UI Input](https://lib.kycraft.cn/en/docs/reference/README?type=cn.kycraft.lattice.rendering.models.mc.backend.ui.WorldUiInputRouter) |
+| GraalJS shader generation, world pixels, and parameter editor | [Shader DSL](shader-dsl.md), `-PlatticeTestGraalShader=true`; check `debug/graal-shader/report.json` |
+| Multi-layer sky and a single cloud | [Volumetric clouds](https://lib.kycraft.cn/en/docs/reference/README?type=cn.kycraft.lattice.rendering.cloud.SkyCloudSettings) |
 
 ## Recording The Verification Scope
 

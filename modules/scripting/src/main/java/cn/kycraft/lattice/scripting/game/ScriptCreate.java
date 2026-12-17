@@ -9,6 +9,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import java.util.UUID;
 
+/** Provides optional script integration with Create tracks, stations, and trains. */
 public final class ScriptCreate implements ReusableScriptHandle {
     private record Address(UUID train, ResourceLocation type) {}
     private record BlockAddress(ResourceLocation dimension, BlockPos pos) {}
