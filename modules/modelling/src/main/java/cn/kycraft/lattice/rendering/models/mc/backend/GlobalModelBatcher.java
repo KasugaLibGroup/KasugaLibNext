@@ -36,6 +36,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.IntUnaryOperator;
+import java.util.function.ToIntFunction;
 
 final class GlobalModelBatcher implements AutoCloseable {
 
@@ -354,6 +355,70 @@ final class GlobalModelBatcher implements AutoCloseable {
         long geometryVertices;
     }
 
+    /** The last complete instance texture for this chunk. No retained actor or matrix references. */
+    static final class InstanceTable implements AutoCloseable {
+        private final ToIntFunction<FloatBuffer> upload;
+        private final float[] row = new float[FLOATS_PER_OBJECT];
+        private final float[] normal = new float[9];
+        private FloatBuffer data;
+        private int texture;
+        private int uploadedFloats = -1;
+
+        InstanceTable(ToIntFunction<FloatBuffer> upload) {
+            this.upload = upload;
+        }
+
+        int update(List<BatchItem> items, BatchBonePalette bones) {
+            int length = Math.multiplyExact(items.size(), FLOATS_PER_OBJECT);
+            boolean changed = length != uploadedFloats;
+            // A failed pack or upload must never validate a partially overwritten table.
+            uploadedFloats = -1;
+            if (data == null || data.capacity() < length) {
+                FloatBuffer next = MemoryUtil.memAllocFloat(length);
+                if (data != null) MemoryUtil.memFree(data);
+                data = next;
+            }
+            data.clear().limit(length);
+            for (int i = 0; i < items.size(); i++) {
+                pack(items.get(i), bones.offset(i), bones.hasPalette(i));
+                int start = i * FLOATS_PER_OBJECT;
+                if (!changed && matches(start)) continue;
+                changed = true;
+                data.put(start, row);
+            }
+            if (changed) texture = upload.applyAsInt(data);
+            uploadedFloats = length;
+            return texture;
+        }
+
+        private boolean matches(int start) {
+            for (int j = 0; j < row.length; j++) {
+                if (Float.floatToRawIntBits(data.get(start + j)) != Float.floatToRawIntBits(row[j])) return false;
+            }
+            return true;
+        }
+
+        private void pack(BatchItem item, int offset, boolean hasPalette) {
+            item.pose().get(row);
+            item.normal().get(normal);
+            // Three padded columns. The four padding entries in row remain zero.
+            for (int i = 0; i < 3; i++) System.arraycopy(normal, i * 3, row, 16 + i * 4, 3);
+            row[28] = item.brightness();
+            row[29] = offset;
+            row[30] = hasPalette ? 1f : 0f;
+            row[32] = item.light() & 0xffff;
+            row[33] = item.light() >>> 16;
+            row[34] = item.overlay() & 0xffff;
+            row[35] = item.overlay() >>> 16;
+        }
+
+        @Override public void close() {
+            if (data != null) MemoryUtil.memFree(data);
+            data = null;
+            uploadedFloats = -1;
+        }
+    }
+
     private static final class BatchBuffer implements AutoCloseable {
 
         private final List<FlatModelData> layout = new ArrayList<>();
@@ -370,9 +435,7 @@ final class GlobalModelBatcher implements AutoCloseable {
         private final TextureUploadRing boneBuffers = new TextureUploadRing();
         private final BatchBonePalette bones = new BatchBonePalette(boneBuffers::upload);
         private int boneTextureId;
-        private FloatBuffer instanceUpload;
-        private final float[] matrix4 = new float[16];
-        private final float[] matrix3 = new float[9];
+        private final InstanceTable instances = new InstanceTable(instanceBuffers::upload);
         private final BitSet mergedDirty = new BitSet();
 
         FencedVertexBuffer uploadSharedGeometry(FlatModelData data, VertexFormat.Mode mode) {
@@ -403,7 +466,7 @@ final class GlobalModelBatcher implements AutoCloseable {
             }
 
             boneTextureId = bones.update(items, rebuilt);
-            updateInstances(items);
+            instanceTextureId = instances.update(items, bones);
             FencedVertexBuffer geometry = shared == null ? vertexBuffer : shared;
             drawBuffer(key, geometry, shared == null ? 0 : items.size(), modelViewMatrix, projectionMatrix);
         }
@@ -507,36 +570,6 @@ final class GlobalModelBatcher implements AutoCloseable {
             vertexBuffer.upload(mergedVertices.duplicate().clear(), dirty, false);
         }
 
-        private void updateInstances(List<BatchItem> items) {
-            int requiredFloats = items.size() * FLOATS_PER_OBJECT;
-            if (instanceUpload == null || instanceUpload.capacity() < requiredFloats) {
-                if (instanceUpload != null) MemoryUtil.memFree(instanceUpload);
-                instanceUpload = MemoryUtil.memAllocFloat(requiredFloats);
-            }
-            FloatBuffer data = instanceUpload;
-            data.clear();
-            for (int itemIndex = 0; itemIndex < items.size(); itemIndex++) {
-                BatchItem item = items.get(itemIndex);
-                item.pose().get(matrix4);
-                item.normal().get(matrix3);
-                data.put(matrix4);
-                for (int column = 0; column < 3; column++) {
-                    int offset = column * 3;
-                    data.put(matrix3[offset]).put(matrix3[offset + 1]).put(matrix3[offset + 2]).put(0f);
-                }
-                data.put(item.brightness())
-                        .put(bones.offset(itemIndex))
-                        .put(bones.hasPalette(itemIndex) ? 1f : 0f)
-                        .put(0f);
-                int light = item.light();
-                int overlay = item.overlay();
-                data.put(light & 0xffff).put((light >>> 16) & 0xffff)
-                        .put(overlay & 0xffff).put((overlay >>> 16) & 0xffff);
-            }
-            data.flip();
-            instanceTextureId = instanceBuffers.upload(data);
-        }
-
         private void drawBuffer(BatchKey key, FencedVertexBuffer geometry, int instanceCount,
                                 Matrix4f modelViewMatrix, Matrix4f projectionMatrix) {
             if (geometry == null || vertexCount == 0) return;
@@ -588,13 +621,12 @@ final class GlobalModelBatcher implements AutoCloseable {
         public void close() {
             if (vertexBuffer != null) vertexBuffer.close();
             if (mergedVertices != null) MemoryUtil.memFree(mergedVertices);
-            if (instanceUpload != null) MemoryUtil.memFree(instanceUpload);
+            instances.close();
             bones.close();
             instanceBuffers.close();
             boneBuffers.close();
             vertexBuffer = null;
             mergedVertices = null;
-            instanceUpload = null;
             instanceTextureId = boneTextureId = 0;
         }
     }

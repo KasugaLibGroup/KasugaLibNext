@@ -8,6 +8,8 @@ import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.junit.jupiter.api.Test;
 
+import java.nio.FloatBuffer;
+import java.util.List;
 import java.util.concurrent.ForkJoinPool;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -34,6 +36,56 @@ class GlobalModelBatcherTest {
                 0, 0, DepthBias.NONE, ModelLighting.world(ModelLightingMode.BLOCK, null)));
     }
 
+
+    @Test
+    void identicalTablesStayResidentButPackingChangesAndFailedWritesRetry() throws Exception {
+        int[] uploads = {0};
+        float[] last = new float[72];
+        try (DummyModelInstance model = new DummyModelInstance();
+             BackendInstance backend = new BackendInstance(model, ForkJoinPool.commonPool(), true);
+             BatchBonePalette bones = new BatchBonePalette((bytes, dirty, stride) -> 1);
+             GlobalModelBatcher.InstanceTable table = new GlobalModelBatcher.InstanceTable((FloatBuffer data) -> {
+                 if (++uploads[0] == 4) throw new IllegalStateException("upload failed");
+                 data.get(0, last, 0, data.remaining());
+                 return uploads[0];
+             })) {
+            GlobalModelBatcher.SubmissionSnapshots storage = new GlobalModelBatcher.SubmissionSnapshots();
+            Matrix4f pose = new Matrix4f().translation(1, 2, 3);
+            Matrix3f normal = new Matrix3f().scaling(2, 3, 4);
+            GlobalModelBatcher.BatchItem a = storage.capture(backend, pose, normal, 0xfee10002, 0xdead0003, .5f);
+            GlobalModelBatcher.BatchItem b = storage.capture(backend, pose, normal, 0, 0, 1f);
+            List<GlobalModelBatcher.BatchItem> pair = List.of(a, b);
+            bones.update(pair, false);
+            assertEquals(1, table.update(pair, bones));
+            assertEquals(1, table.update(pair, bones));
+            assertEquals(1f, last[12]);
+            assertEquals(3f, last[21]);
+            assertEquals(4f, last[26]);
+            assertEquals(0f, last[27]);
+            assertEquals(.5f, last[28]);
+            assertEquals(0f, last[30]);
+            assertEquals(2f, last[32]);
+            assertEquals(0xfee1, last[33]);
+            assertEquals(3f, last[34]);
+            assertEquals(0xdead, last[35]);
+            b.pose().m01(-0f);
+            assertEquals(2, table.update(pair, bones));
+            assertEquals(-0f, last[37]);
+            b.normal().m00(5);
+            assertEquals(3, table.update(pair, bones));
+            assertEquals(5f, last[52]);
+            assertThrows(IllegalStateException.class, () -> table.update(List.of(b, a), bones));
+            assertEquals(5, table.update(List.of(b, a), bones));
+            assertEquals(5, table.update(List.of(b, a), bones));
+            assertEquals(6, table.update(List.of(b), bones));
+            assertEquals(7, table.update(List.of(b, a), bones));
+            storage.reset();
+            storage.capture(backend, pose, normal, 0xfee10002, 0xdead0004, .5f);
+            assertEquals(8, table.update(List.of(b, a), bones));
+            assertEquals(4f, last[70]);
+            storage.close();
+        }
+    }
 
     @Test
     void submissionMatricesAndLightingAreCopiedUntilThePassEnds() throws Exception {

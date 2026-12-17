@@ -30,6 +30,33 @@ class BatchBonePaletteTest {
     private static final int STRIDE = BonePalettePacker.FLOATS_PER_BONE * Float.BYTES;
     private static final BatchBonePalette.Item CPU = () -> null;
 
+    @Test void identicalReevaluationsAdvanceVersionsWithoutRewritingTheTexture() throws Exception {
+        try (Actor a = new Actor(1); Actor b = new Actor(1); Draw draw = new Draw()) {
+            List<Actor> items = List.of(a, b, a);
+            a.pose(2);
+            draw.check(items, false);
+            a.pose(2);
+            a.data().position(2).limit(7);
+            draw.check(items, false);
+            assertEquals(1, draw.ring.stats().uploads());
+            draw.check(items, false);
+            assertEquals(4, a.reads, "do not re-read an acknowledged version");
+            assertEquals(2, a.data().position());
+            assertEquals(7, a.data().limit());
+            a.pose(2);
+            b.pose(3);
+            draw.check(items, false);
+            assertEquals(BitSet.valueOf(new long[]{2}), draw.dirty);
+            a.pose(2);
+            a.data().put(1, -0f);
+            draw.check(items, false);
+            assertEquals(BitSet.valueOf(new long[]{5}), draw.dirty);
+            assertEquals(3, draw.ring.stats().uploads());
+            draw.check(items, true);
+            assertEquals(4, draw.ring.stats().uploads());
+        }
+    }
+
     @Test void repeatedActorsPatchEveryOccurrenceWithoutTouchingNeighbours() throws Exception {
         try (var a = new Actor(2); var b = new Actor(3); var draw = new Draw()) {
             var items = List.of(a, CPU, b, a);

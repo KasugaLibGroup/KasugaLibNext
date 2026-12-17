@@ -54,8 +54,7 @@ final class BatchBonePalette implements AutoCloseable {
                     break;
                 }
                 if (source != null && source.getSkeletonVersion() != versions[i]) {
-                    copy(i, source);
-                    dirty.set(offsets[i], offsets[i + 1]);
+                    if (copy(i, source, true)) dirty.set(offsets[i], offsets[i + 1]);
                 }
             }
         }
@@ -93,16 +92,28 @@ final class BatchBonePalette implements AutoCloseable {
         }
         snapshot.limit(bytes);
         for (int i = 0; i < count; i++) {
-            if (sources[i] != null) copy(i, sources[i]);
+            if (sources[i] != null) copy(i, sources[i], false);
         }
     }
 
-    private void copy(int item, BoneTransformTBO source) {
+    private boolean copy(int item, BoneTransformTBO source, boolean compare) {
         int length = (offsets[item + 1] - offsets[item]) * FLOATS;
         FloatBuffer data = source.getUploadCache();
         if (data.limit() < length) data = data.duplicate().clear();
-        floats.put(offsets[item] * FLOATS, data, 0, length);
         versions[item] = source.getSkeletonVersion();
+        int start = offsets[item] * FLOATS;
+        // A new evaluation can publish the same rigid pose. FloatBuffer.equals
+        // would conflate signed zeros and distinct NaN payloads in the shader ABI.
+        if (compare && matches(data, start, length)) return false;
+        floats.put(start, data, 0, length);
+        return true;
+    }
+
+    private boolean matches(FloatBuffer data, int start, int length) {
+        for (int i = 0; i < length; i++) {
+            if (Float.floatToRawIntBits(data.get(i)) != Float.floatToRawIntBits(floats.get(start + i))) return false;
+        }
+        return true;
     }
 
     @Override public void close() {
