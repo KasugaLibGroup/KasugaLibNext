@@ -3,6 +3,12 @@ import org.gradle.api.artifacts.repositories.MavenArtifactRepository
 import org.gradle.api.internal.artifacts.repositories.AbstractArtifactRepository
 import org.gradle.api.internal.artifacts.repositories.RepositoryContentDescriptorInternal
 
+// CI init.d and TestKit --init-script may load identical copies at different
+// paths. Gradle owns this marker, so only one copy installs callbacks per build.
+def installationMarker = 'latticeCiMavenCentralMirrorInstalled'
+if (gradle.ext.has(installationMarker)) return
+gradle.ext.set(installationMarker, true)
+
 // Gradle 8.14.3 has no public API for reading/copying repository filters. Use
 // its descriptor copy API, preserving later exclusiveContent changes as well.
 class LatticeMirrorContent implements RepositoryContentDescriptorInternal {

@@ -6,6 +6,8 @@ import org.junit.jupiter.api.io.TempDir
 
 import java.nio.file.Path
 
+import static org.junit.jupiter.api.Assertions.assertEquals
+import static org.junit.jupiter.api.Assertions.assertNotEquals
 import static org.junit.jupiter.api.Assertions.assertTrue
 
 class CiMirrorIntegrationTest {
@@ -20,11 +22,29 @@ class CiMirrorIntegrationTest {
     }
 
     private def run(File directory, List<String> tasks) {
-        GradleRunner.create().withProjectDir(directory)
+        def source = mirror()
+        def copy = temporary.resolve('init.d/lattice-ci-mirror.gradle').toFile()
+        copy.parentFile.mkdirs()
+        copy.bytes = source.bytes
+        assertNotEquals(source.canonicalFile, copy.canonicalFile)
+        // Load both copies explicitly even when the helper deduplicates CI's
+        // environment copy: the script itself must tolerate repeated loading.
+        def arguments = tasks + ['--init-script', source.path, '--init-script', copy.path,
+                '--offline', '--no-configuration-cache', '--max-workers=2', '--console=plain']
+        assertEquals(arguments, CiMirror.argumentsWithInitScript(arguments, copy.path))
+        for (def option : [['-I', source.path], ['--init-script=' + source.path], ['-I' + source.path]]) {
+            assertEquals(option, CiMirror.argumentsWithInitScript(option, copy.path))
+        }
+        def different = temporary.resolve('distinct-init.gradle').toFile()
+        different.text = "gradle.beforeSettings { println('DISTINCT_INIT_SCRIPT_LOADED') }\n"
+        def withDifferent = CiMirror.argumentsWithInitScript(arguments, different.path)
+        assertEquals(arguments + ['--init-script', different.path], withDifferent)
+        def result = GradleRunner.create().withProjectDir(directory)
                 .withTestKitDir(temporary.resolve('testkit').toFile())
-                .withArguments(CiMirror.argumentsWithInitScript(tasks + ['--init-script', mirror().path,
-                        '--offline', '--no-configuration-cache', '--max-workers=2', '--console=plain']))
+                .withArguments(CiMirror.argumentsWithInitScript(withDifferent))
                 .build()
+        assertTrue(result.output.contains('DISTINCT_INIT_SCRIPT_LOADED'), result.output)
+        result
     }
 
     @Test
