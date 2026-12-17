@@ -8,6 +8,7 @@ import cn.kycraft.lattice.create.CreateConfig;
 import cn.kycraft.lattice.create.client.model.CreateSceneHosts;
 import cn.kycraft.lattice.create.client.model.SableSceneHosts;
 import cn.kycraft.lattice.rendering.effect.RegisterRenderPipelinesEvent;
+import cn.kycraft.lattice.rendering.effect.builtin.light.WorldLights;
 import cn.kycraft.lattice.rendering.effect.builtin.weather.WeatherDepthPassContext;
 import cn.kycraft.lattice.rendering.effect.builtin.weather.WeatherFilters;
 import cn.kycraft.lattice.rendering.effect.builtin.weather.WeatherOccluder;
@@ -71,6 +72,20 @@ public final class CreateWeatherOccluders {
         registered = true;
         WeatherFilters.markAdapterEntityClass(AbstractContraptionEntity.class);
         WeatherFilters.registerOccluder(new ContraptionWeatherOccluder());
+        WorldLights.registerShadowProvider((level, intersects, partialTick, submit) -> {
+            // Use the actual block atlas. Weather's solid glass roof and entity filter do not apply to light.
+            for (Entity candidate : level.entitiesForRendering()) {
+                if (!(candidate instanceof AbstractContraptionEntity entity)) continue;
+                if (!intersects.test(entity.getBoundingBox().inflate(CONTRAPTION_QUERY_MARGIN))) continue;
+                if (entity.isRemoved() || entity.getContraption() == null || entity.getContraption().getBlocks().isEmpty()) continue;
+                ScenePose pose = resolvePose(entity, partialTick);
+                if (pose == null) continue;
+                BlockModelSource source = resolveEntry(level, entity).modelSource;
+                if (source == null) continue;
+                MinecraftModelSource.Snapshot snapshot = source.snapshot(LayerLayout.ASSEMBLED, partialTick);
+                if (snapshot != null) submit.accept(pose, snapshot);
+            }
+        });
         if (SableSceneHosts.isAvailable()) {
             SableWeatherBridge.register();
         }

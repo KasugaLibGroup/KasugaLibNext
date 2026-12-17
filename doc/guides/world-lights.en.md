@@ -47,12 +47,38 @@ EffectHandle<WorldLight> halo = WorldLights.spawn(level,
 
 - `projected` applies to spots. The outer cone maps to the unit disk. A square grid of 2–256 samples per side uses bilinear interpolation.
 - `volume` applies to volumetric lights. Local coordinates divided by `range` map to the unit sphere. A grid of 2–64 samples per axis uses trilinear interpolation.
-- The callback runs at creation across the entire `[-1, 1]` square or cube and must return values in `[0, 1]`. The mask modulates direct lighting, scattering and extinction. Reuse one instance across lights to share its upload. Each mask needs a header and one RGBA32F texel per four samples. All visible masks and light records must fit the GPU texture buffer.
+- The callback runs at creation across the entire `[-1, 1]` square or cube and must return values in `[0, 1]`. The mask modulates direct lighting, scattering and extinction. Reuse one instance across lights to share its upload. Each mask needs a header and one RGBA32F texel per four samples.
 - Scene and bone transforms rotate both the axis and the pattern. Nonuniform scale and shear preserve the transformed aim, handedness and original cone angles while scaling range by a bounding sphere.
 
 Scene scripts accept `type: "spot"`, `innerAngle` and `outerAngle`. Blockbench `lattice.lights` uses `type: "spot"`, `inner_angle` and `outer_angle` with orientation from the Locator and bone. Define custom masks in Java.
 
 Run `scripts/run-headless-client.sh -PlatticeFilm=spotlight -PlatticeRendererMods=false -PlatticeClientDirectory=run/spotlight` to [record the demo](film-capture.en.md).
+
+![Two tracking beams, a projected flower and a ring of scattering medium](images/world-lights/aperture.jpg)
+
+### When masks exceed buffer capacity
+
+The renderer reserves five texels per visible light first, then packs complete masks in collection order. It skips a mask that does not fit for that view. The light retains its intensity, direction, cone and scattering settings. Smaller masks later in the list can still use the remaining space. If the records alone exceed capacity, the renderer keeps as many complete records as fit, starting with the first.
+
+A 64³ volume mask takes 65,537 texels including its header. With one light, a 65,536-texel buffer yields the original spherical volume. A 65,542-texel buffer fits the entire mask and light. Spots revert to their original cones. Multiple carriages can share storage by reusing one `LightMask` instance.
+
+### Model and train window shadows
+
+Spots cast shadows by default. Disable them with `.shadows(false)` in Java or `"shadows": false` in scripts and model JSON. Each view assigns 512×512 shadow maps to the first four visible spots that request shadows and have positive intensity. Additional spots still illuminate surfaces and scatter light.
+
+A single model face casts from either side. The renderer samples both texture and vertex alpha at each hit. Clear pixels transmit light, opaque pixels block it, and translucent pixels transmit `1 − alpha`. Masked materials use their alpha cutoff. The nearest two translucent layers multiply their transmittances. The nearest opaque hit is stored separately so a wall behind glass still blocks light. Shadows affect both direct light and volumetric scattering.
+
+The image below uses an unmasked spot behind one rotating `.bbmodel` face. Record it with `scripts/run-headless-client.sh -PlatticeFilm=rose -PlatticeRendererMods=false -PlatticeClientDirectory=run/rose`.
+
+![Opaque frame with alternating clear and translucent petals](images/world-lights/rose.jpg)
+
+The Create adapter uses the interpolated pose and cached block geometry of assembled contraptions. Windows transmit light according to their block textures independently of weather filtering. Both captures below use the same carriage, camera and lamp.
+
+| Shadows enabled | Shadows disabled |
+| --- | --- |
+| ![Window shadows across the aisle](images/world-lights/train-on.jpg) | ![Same view without shadows](images/world-lights/train-off.jpg) |
+
+![Skylight panes and beams projected onto the aisle](images/world-lights/train-sky.jpg)
 
 ## Parameters and Updates
 
@@ -119,8 +145,8 @@ Each camera view uses its own matrices, world, position, and output dimensions; 
 The shader files are at `assets/lattice/shaders/core/lighting/world_lights.{json,vsh,fsh}`, loaded from resources and compatible with the standard resource reload flow. No new GLSL is embedded in Java code.
 
 This is screen-depth dynamic lighting: it illuminates vanilla blocks and Lattice models that write to scene depth, reconstructing surface normals from neighboring depth samples.
-Scene color approximates surface albedo; there are no separate PBR material channels, shadow maps, offscreen occlusion queries, or indirect light bounces.
-Consequently, walls do not cast shadows from these lights onto surfaces behind them, and translucent materials without separate depth/normals are not shaded independently.
+Scene color approximates surface albedo without separate PBR channels or indirect bounces. Translucent surfaces without separate depth and normals cannot receive independent shading.
+Spotlight casters include Lattice models and cached block meshes submitted to the shadow pass. Static vanilla chunks can receive shadows but do not cast them. An active Iris shader pack disables this shadow pass.
 These lights do not change vanilla block lighting values and do not affect mob spawning or game logic. When a shader pack is enabled, its depth and color conventions must be verified separately.
 
 By default, volumetric lights integrate across 48 steps through a spherical medium with smooth radial density, extinction, and the Henyey–Greenstein phase function; the integration range is clamped to the visible scene depth along each ray and supports the camera being inside the medium. It is not a billboard.

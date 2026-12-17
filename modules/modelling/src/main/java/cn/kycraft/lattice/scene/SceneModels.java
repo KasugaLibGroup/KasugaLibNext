@@ -240,6 +240,7 @@ public final class SceneModels implements AutoCloseable {
 
     private void renderEntries(WorldRenderPipelineContext context, float partial, boolean mainView) {
         Vec3 camera = context.camera().getPosition();
+        buffers.captureShadows(WorldLights.shadowBatch());
         try {
             for (Entry entry : List.copyOf(models)) {
                 Frame frame;
@@ -262,7 +263,10 @@ public final class SceneModels implements AutoCloseable {
                             partial, lightAt(pose.origin(), mainView && renderDistance > 0), context.modelViewMatrix()));
                 } finally { context.poseStack().popPose(); }
             }
-        } finally { buffers.flush(); }
+        } finally {
+            buffers.captureShadows(null);
+            buffers.flush();
+        }
     }
 
     private int lightAt(Vec3 position, boolean distant) {

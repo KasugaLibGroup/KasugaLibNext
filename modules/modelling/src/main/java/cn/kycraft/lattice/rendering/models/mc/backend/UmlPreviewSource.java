@@ -1,6 +1,8 @@
 package cn.kycraft.lattice.rendering.models.mc.backend;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import cn.kycraft.lattice.rendering.effect.builtin.light.WorldLights;
+import cn.kycraft.lattice.rendering.models.mc.backend.ui.PreviewRenderBuffers;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import cn.kycraft.lattice.rendering.models.mc.scene.*;
 import cn.kycraft.lattice.rendering.models.uml.dynamic.ModelInstance;
@@ -92,10 +94,14 @@ public final class UmlPreviewSource implements MinecraftModelSource {
             instance.sample(context.partialTick());
             gpu.updateLightData(context.packedLight(), OverlayTexture.NO_OVERLAY, 1);
             boolean iris = world && BackendInstance.isIrisEnabled();
+            ModelShadowBatch shadows = context.buffers() instanceof PreviewRenderBuffers preview
+                    ? preview.capture() : world ? WorldLights.shadowBatch() : null;
             for (ModelRenderPass pass : ModelRenderPass.values()) {
                 RenderType type = iris ? RenderState.getRenderType(true, pass) : Types.TYPES[pass.ordinal()];
-                gpu.drawBuffer(pass, context.pose().last(), type,
-                        context.modelView(), context.projection(), 0, instance.getAmbientLightEnhancement());
+                if (!gpu.prepareDraw(pass, type)) continue;
+                gpu.drawPreparedBuffer(pass, context.pose().last(), type, context.modelView(), context.projection(),
+                        0, instance.getAmbientLightEnhancement(), OitRenderer.NORMAL);
+                if (shadows != null && !iris) shadows.record(gpu, context.pose().last(), pass);
             }
         })));
     }

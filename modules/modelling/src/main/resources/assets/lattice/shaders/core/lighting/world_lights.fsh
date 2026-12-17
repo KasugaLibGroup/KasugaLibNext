@@ -12,6 +12,10 @@ uniform int VolumeSteps;
 // 0 full resolution, 1 integrate half-resolution fog, 2 composite with full-resolution lighting.
 uniform int VolumeMode;
 uniform sampler2D VolumeSampler;
+uniform sampler2D SolidShadow;
+uniform sampler2D FirstShadow;
+uniform sampler2D SecondShadow;
+uniform ivec4 ShadowLights;
 in vec2 texCoord;
 out vec4 fragColor;
 
@@ -85,12 +89,18 @@ vec3 areaIrradiance(vec3 position, vec3 normal, vec4 center, vec4 radiance, vec4
 struct LightShape {
     mat3 basis;
     vec2 slopes;
+    int shadow;
     int grid;
     int size;
 };
 
 LightShape readShape(int base, bool spot, int address) {
-    LightShape shape = LightShape(mat3(1.0), vec2(0.0), 0, 0);
+    LightShape shape = LightShape(mat3(1.0), vec2(0.0), -1, 0, 0);
+    if (spot) {
+        for (int i = 0; i < 4; ++i) {
+            if (ShadowLights[i] == base / 5) shape.shadow = i;
+        }
+    }
     if (!spot && address == 0) return shape;
     vec4 u = texelFetch(LightSampler, base + 2);
     vec4 v = texelFetch(LightSampler, base + 3);
@@ -139,6 +149,33 @@ float shapeWeight(LightShape shape, vec3 local, float range) {
     return weight;
 }
 
+// Each tap compares actual light-space distance. The nearest opaque hit is
+// independent of the peel budget, so glass cannot hide an opaque wall.
+float shadowTap(ivec2 pixel, float z) {
+    float solid = texelFetch(SolidShadow, pixel, 0).r;
+    if (solid > 0.0 && z > solid) return 0.0;
+    vec2 first = texelFetch(FirstShadow, pixel, 0).rg;
+    if (first.y == 0.0 || z <= first.x) return 1.0;
+    vec2 second = texelFetch(SecondShadow, pixel, 0).rg;
+    return (1.0 - first.y) * (z > second.x ? 1.0 - second.y : 1.0);
+}
+
+float visibility(LightShape shape, vec3 local, bool filterSurface) {
+    if (shape.shadow < 0) return 1.0;
+    int side = textureSize(SolidShadow, 0).x / 2;
+    ivec2 origin = ivec2(shape.shadow % 2, shape.shadow / 2) * side;
+    vec2 uv = 0.5 + 0.5 * local.xy / (local.z * shape.slopes.y);
+    vec2 point = clamp(uv * float(side) - 0.5, vec2(0.0), vec2(float(side - 1)));
+    // Half-float quantization and the projected footprint of one texel.
+    float z = local.z - max(0.002, local.z * (0.001 + 2.0 * shape.slopes.y / float(side)));
+    if (!filterSurface) return shadowTap(origin + ivec2(point + 0.5), z);
+    ivec2 a = min(ivec2(point), ivec2(side - 2));
+    vec2 f = point - vec2(a);
+    a += origin;
+    return mix(mix(shadowTap(a, z), shadowTap(a + ivec2(1, 0), z), f.x),
+               mix(shadowTap(a + ivec2(0, 1), z), shadowTap(a + ivec2(1, 1), z), f.x), f.y);
+}
+
 // Intersect the ray with the square pyramid enclosing the cone. Even a narrow shaft
 // gets the full sample budget and rays entirely outside it skip the march.
 bool clipPlane(float distanceToPlane, float slope, inout float start, inout float finish) {
@@ -177,7 +214,8 @@ vec4 volume(vec3 origin, vec3 ray, float sceneDistance, vec4 center, vec4 radian
     float opticalDepth = 0.0;
     for (int step = 0; step < steps; step++) {
         float distanceAlongRay = start + (float(step) + 0.5) * stepLength;
-        float weight = shapeWeight(shape, localOrigin + localRay * distanceAlongRay, center.w);
+        vec3 local = localOrigin + localRay * distanceAlongRay;
+        float weight = shapeWeight(shape, local, center.w);
         if (weight <= 0.0) continue;
         vec3 toLight = -offset - ray * distanceAlongRay;
         float d2 = dot(toLight, toLight);
@@ -187,7 +225,7 @@ vec4 volume(vec3 origin, vec3 ray, float sceneDistance, vec4 center, vec4 radian
         float segmentTransmittance = exp(-extinction);
         float cosine = dot(toLight, ray) * inversesqrt(max(d2, 1e-8));
         float phaseBase = max(0.01, 1.0 + g2 - 2.0 * anisotropy * cosine);
-        scattered += transmittance * (1.0 - segmentTransmittance) * falloff
+        scattered += visibility(shape, local, false) * transmittance * (1.0 - segmentTransmittance) * falloff
                 * inversesqrt(phaseBase) / (phaseBase * (1.0 + d2));
         transmittance *= segmentTransmittance;
         opticalDepth += extinction;
@@ -293,7 +331,9 @@ void main() {
         LightShape shape = readShape(base, type == 3, int(settings.y));
         if (surface) {
             vec3 delta = position - center.xyz;
-            float weight = shapeWeight(shape, delta * shape.basis, center.w);
+            vec3 local = delta * shape.basis;
+            float weight = shapeWeight(shape, local, center.w);
+            if (weight > 0.0) weight *= visibility(shape, local, true);
             irradiance += radiance.rgb * radiance.a * weight * diffuse(-delta, normal, center.w);
         }
         if (integrate && settings.z > 0.0) {

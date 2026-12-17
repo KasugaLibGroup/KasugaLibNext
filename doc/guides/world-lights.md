@@ -47,12 +47,38 @@ EffectHandle<WorldLight> halo = WorldLights.spawn(level,
 
 - `projected` 仅用于聚光灯。外锥截面映射到单位圆盘，正方形网格每边 2–256 个采样点，使用双线性插值。
 - `volume` 仅用于 `volumetric`。局部坐标除以 `range` 后在单位球内采样，每轴 2–64 个点，使用三线性插值。
-- 函数在创建遮罩时对整个 `[-1, 1]` 方形或立方体采样，返回值须在 `[0, 1]` 内。遮罩同时作用于直接照明、散射和消光。复用同一实例可让多盏灯共享一次上传。每个遮罩占一个头部和每四个采样点一个 RGBA32F 纹素，总量受 GPU 纹理缓冲区容量限制。
+- 函数在创建遮罩时对整个 `[-1, 1]` 方形或立方体采样，返回值须在 `[0, 1]` 内。遮罩同时作用于直接照明、散射和消光。复用同一实例可让多盏灯共享一次上传。每个遮罩占一个头部和每四个采样点一个 RGBA32F 纹素。
 - scene 与骨骼会带动灯轴和图案旋转。非均匀缩放或剪切时保留变换后的朝向、镜像和原始锥角，范围按包围球缩放。
 
 脚本场景使用 `type: "spot"`、`innerAngle` 和 `outerAngle`。Blockbench 的 `lattice.lights` 使用 `type: "spot"`、`inner_angle` 和 `outer_angle`，朝向由 Locator 和骨骼提供。函数遮罩通过 Java API 设置。
 
 用 `scripts/run-headless-client.sh -PlatticeFilm=spotlight -PlatticeRendererMods=false -PlatticeClientDirectory=run/spotlight` 录制[演示影片](film-capture.md)。
+
+![两盏追光灯、花形投影和环形体积光](images/world-lights/aperture.jpg)
+
+### 遮罩超出容量时
+
+渲染器先按收集顺序为每盏可见灯预留 5 个纹素，再按同样的顺序写入能完整装下的遮罩。放不下的遮罩只在当前视图中跳过，灯的强度、方向、锥角和散射参数仍然有效。后面的小遮罩仍可利用剩余空间。若连灯记录都放不下，则只保留前面能写完整的记录。
+
+例如，64³ 体积遮罩连同头部占 65,537 个纹素。只有一盏灯时，容量为 65,536 的设备显示原始球形体积光，容量达到 65,542 时可完整显示遮罩。聚光灯丢失遮罩时恢复原始光锥。多辆车可以复用同一个 `LightMask` 实例来共享存储。
+
+### 模型和车窗投影
+
+聚光灯默认开启阴影。Java 使用 `.shadows(false)` 关闭，脚本和模型 JSON 使用 `"shadows": false`。每个视图按收集顺序为前四盏开启阴影且强度大于零的可见聚光灯分配 512×512 的阴影图。其余聚光灯照常照明和散射。
+
+模型从两侧投影，零厚度的单面也能挡光。每个采样点使用贴图和顶点的 alpha。透明区域透光，不透明区域遮光，半透明区域按 `1 − alpha` 透光。裁剪材质使用自己的 alpha 阈值。同一条光路最多计算最近两层半透明表面的透射率乘积，另存最近的不透明表面，所以玻璃后面的实墙仍能挡光。阴影会同时影响表面直射光和雾中的散射。
+
+下图的聚光灯没有设置遮罩。图案来自一张旋转的 `.bbmodel` 单面，灯从背面照射。用 `scripts/run-headless-client.sh -PlatticeFilm=rose -PlatticeRendererMods=false -PlatticeClientDirectory=run/rose` 录制。
+
+![玫瑰窗的实心边框和两种透光率的花瓣](images/world-lights/rose.jpg)
+
+Create 适配器使用装配结构的插值姿态和缓存方块网格。车窗按方块贴图透光，与挡雨设置无关。下图对比了同一车厢、相同机位和灯光下的侧窗投影。
+
+| 开启阴影 | 关闭阴影 |
+| --- | --- |
+| ![侧窗投影](images/world-lights/train-on.jpg) | ![同机位关闭阴影](images/world-lights/train-off.jpg) |
+
+![天窗玻璃及横梁在过道上的投影](images/world-lights/train-sky.jpg)
 
 ## 参数和更新
 
@@ -123,8 +149,8 @@ shader 文件位于 `assets/lattice/shaders/core/lighting/world_lights.{json,vsh
 通过 resources 加载，支持现有资源重载流程。程序中没有内嵌新增 GLSL。
 
 这是基于场景深度的动态光照：能影响写入该深度的原版方块和 Lattice 模型，并从相邻深度重建法线。
-表面颜色作为材质反照率的近似，不提供独立 PBR 材质通道、阴影贴图、离屏遮挡查询或间接光反弹。
-因此墙体不会向背后的接收面投射该光源的阴影；透明材质没有独立深度/法线时也无法单独受光。
+表面颜色近似材质反照率，没有独立 PBR 材质通道或间接反弹。缺少独立深度和法线的透明表面不能单独受光。
+聚光灯的投影源包括 Lattice 模型和接入阴影管线的缓存方块网格。原版静态区块可以接收投影，暂不作为投影源。启用 Iris 光影包时跳过这套阴影图。
 这些光源不修改原版方块光照值，不影响刷怪或游戏逻辑。开启 shader pack 时，其深度及色彩约定需要单独验证。
 
 体积光默认在球形介质内进行 48 步积分，包含平滑密度、消光和 Henyey–Greenstein 相函数；

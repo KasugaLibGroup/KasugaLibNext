@@ -8,6 +8,14 @@ import cn.kycraft.lattice.rendering.effect.RenderPipelineRegistrar;
 import cn.kycraft.lattice.rendering.effect.pipeline.RenderPhase;
 import cn.kycraft.lattice.rendering.effect.pipeline.RenderPipelineDescriptor;
 import cn.kycraft.lattice.rendering.lighting.LightSource;
+import cn.kycraft.lattice.rendering.models.mc.backend.ModelShadowBatch;
+import cn.kycraft.lattice.rendering.models.mc.scene.MinecraftModelSource;
+import cn.kycraft.lattice.scene.ScenePose;
+import net.minecraft.world.phys.AABB;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.BiConsumer;
+import java.util.function.Predicate;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.api.distmarker.Dist;
@@ -18,6 +26,26 @@ import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 /** Built-in dynamic lights using the shared effect lifecycle and resource-backed post-process graph. */
 @EventBusSubscriber(modid = Lattice.MODID, value = Dist.CLIENT)
 public final class WorldLights {
+    /** Supplies moving baked block geometry using the interpolated pose of the current view. */
+    @FunctionalInterface
+    public interface ShadowProvider {
+        void collect(ClientLevel level, Predicate<AABB> intersects, float partialTick,
+                     BiConsumer<ScenePose, MinecraftModelSource.Snapshot> submit);
+    }
+
+    static final List<ShadowProvider> SHADOW_PROVIDERS = new CopyOnWriteArrayList<>();
+
+    /** Register a moving-structure adapter. Close the returned handle to detach it. */
+    public static AutoCloseable registerShadowProvider(ShadowProvider provider) {
+        SHADOW_PROVIDERS.add(java.util.Objects.requireNonNull(provider));
+        return () -> SHADOW_PROVIDERS.remove(provider);
+    }
+
+    /** Borrowed world-view capture, or null outside active world draws. Never retain across frames. */
+    public static ModelShadowBatch shadowBatch() {
+        return renderer == null ? null : renderer.shadows.capture();
+    }
+
     private static EffectRenderPipeline<WorldLight> pipeline;
     private static WorldLightRenderer renderer;
     private static volatile VolumeQuality volumeQuality = new VolumeQuality(48, false);

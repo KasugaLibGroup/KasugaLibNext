@@ -36,11 +36,12 @@ import java.util.Objects;
  * @param innerAngle half-angle of the fully lit spot in degrees
  * @param outerAngle half-angle of the spot cutoff in degrees
  * @param mask optional projected spot mask or volumetric density field
+ * @param shadows whether the spot requests model shadows
  */
 public record LightSource(Type type, double x, double y, double z, float range,
                           LightColor color, float intensity, float width, float height,
                           float yaw, float pitch, boolean twoSided, float density, float anisotropy,
-                          float innerAngle, float outerAngle, LightMask mask) {
+                          float innerAngle, float outerAngle, LightMask mask, boolean shadows) {
     /** Supported light shapes. */
     public enum Type {
         /** Omnidirectional emitter located at one point. */
@@ -51,6 +52,15 @@ public record LightSource(Type type, double x, double y, double z, float range,
         VOLUMETRIC,
         /** Directional cone with optional scattering and a projected mask. */
         SPOT
+    }
+
+    /** Creates a shaped light with model shadows enabled for spotlights. */
+    public LightSource(Type type, double x, double y, double z, float range, LightColor color,
+                       float intensity, float width, float height, float yaw, float pitch,
+                       boolean twoSided, float density, float anisotropy, float innerAngle, float outerAngle,
+                       LightMask mask) {
+        this(type, x, y, z, range, color, intensity, width, height, yaw, pitch, twoSided,
+                density, anisotropy, innerAngle, outerAngle, mask, type == Type.SPOT);
     }
 
     /** Creates an unmasked light with the default spot half-angles of 15 and 25 degrees. */
@@ -150,7 +160,7 @@ public record LightSource(Type type, double x, double y, double z, float range,
     public Builder toBuilder() {
         return new Builder(type, x, y, z).range(range).color(color).intensity(intensity)
                 .size(width, height).rotation(yaw, pitch).twoSided(twoSided).medium(density, anisotropy)
-                .cone(innerAngle, outerAngle).mask(mask);
+                .cone(innerAngle, outerAngle).mask(mask).shadows(shadows);
     }
 
     /** @return whether this source uses the volume integration pass */
@@ -195,9 +205,11 @@ public record LightSource(Type type, double x, double y, double z, float range,
         private float innerAngle = 15;
         private float outerAngle = 25;
         private LightMask mask;
+        private boolean shadows;
 
         private Builder(Type type, double x, double y, double z) {
             this.type = type;
+            shadows = type == Type.SPOT;
             this.x = x;
             this.y = y;
             this.z = z;
@@ -287,6 +299,15 @@ public record LightSource(Type type, double x, double y, double z, float range,
          * @return this builder
          */
         public Builder mask(LightMask value) { mask = value; return this; }
+
+        /**
+         * Requests two-sided model shadows on a spotlight. Enabled by default on spots.
+         *
+         * @param value whether to render model occlusion for this spot
+         * @return this builder
+         */
+        public Builder shadows(boolean value) { shadows = value; return this; }
+
         /**
          * Sets whether an area light emits from both faces.
          *
@@ -316,7 +337,7 @@ public record LightSource(Type type, double x, double y, double z, float range,
          */
         public LightSource build() {
             return new LightSource(type, x, y, z, range, color, intensity, width, height,
-                    yaw, pitch, twoSided, density, anisotropy, innerAngle, outerAngle, mask);
+                    yaw, pitch, twoSided, density, anisotropy, innerAngle, outerAngle, mask, shadows);
         }
     }
 }

@@ -113,6 +113,7 @@ public final class ModelComponents {
             if (light.has("temperature")) builder.temperature(number(light, "temperature", 6500, 1000, 40000));
             builder.range(number(light, "range", 256, .001f, 1e6f) / 16)
                     .intensity(number(light, "intensity", 4, 0, 1e6f))
+                    .shadows(!light.has("shadows") || light.get("shadows").getAsBoolean())
                     .twoSided(light.has("two_sided") && light.get("two_sided").getAsBoolean())
                     .medium(number(light, "density", .08f, 0, 100), number(light, "anisotropy", 0, -.9f, .9f));
             lights.add(new LightDefinition(id, bone, vector(light, "position", new Vector3f()),
