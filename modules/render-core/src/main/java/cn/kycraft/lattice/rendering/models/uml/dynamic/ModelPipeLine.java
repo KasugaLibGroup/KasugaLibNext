@@ -40,6 +40,7 @@ public class ModelPipeLine<K, I> {
     private final ModelPublicationCoordinator coordinator;
     public ModelPublicationCoordinator publicationCoordinator() { return coordinator; }
     private final ModelPreparation<K> preparation;
+    private final Runnable resourceReload;
     private final Set<String> bridgeNames;
     private final Map<String, Renderer> backends;
 
@@ -79,6 +80,7 @@ public class ModelPipeLine<K, I> {
         this.coordinator = coordinator;
         this.preparation = sourceManager == null || loader == null ? null
                 : new LoadingBinding<>(sourceManager, loader, sidedSources)::prepare;
+        this.resourceReload = loader == null ? () -> {} : loader::beginResourceReload;
         this.bridgeNames = Set.copyOf(bridges.keySet());
         Map<String, Bridge<B>> boundBridges = Map.copyOf(bridges);
         var renderers = new HashMap<String, Renderer>();
@@ -92,6 +94,9 @@ public class ModelPipeLine<K, I> {
         this.backends = Map.copyOf(renderers);
         this.modelInstances = new HashMap<>();
     }
+
+    /** Invalidates loader resource caches once before a new resource generation starts preparing. */
+    public void beginResourceReload() { resourceReload.run(); }
 
     /** Loads without publishing. Source and texture types are captured at construction. */
     public Map<K, Model> prepareModel(K source, @Nullable String sourceLoaderName) {

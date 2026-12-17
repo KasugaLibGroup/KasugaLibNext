@@ -41,7 +41,9 @@ public class CombinedTextureManager extends LatticeTextureManager {
     protected final TextureAtlas specularMap;
     private final Map<Object, SpriteUploader<?>[]> spriteUploaders;
     private final Map<Object, SpriteContents[]> caches;
-    private final Map<Object, TextureAtlasSprite[]> loadedSprites;
+    /** Immutable lookup replaced in one write after each successful atlas upload. */
+    private volatile Map<Object, TextureAtlasSprite[]> loadedSprites;
+    private final Set<Object> warnedMissing = ConcurrentHashMap.newKeySet();
     private final Map<Object, BakeRequest> bakeRequests;
     private final Function<ResourceLocation, SpriteContents>[] missingImages;
     private final DefaultSpriteSupplier[] defaultSprites;
@@ -65,7 +67,7 @@ public class CombinedTextureManager extends LatticeTextureManager {
         this.specularMap = new TextureAtlas(specularMapLocation);
         this.spriteUploaders = new ConcurrentHashMap<>();
         this.caches = new ConcurrentHashMap<>();
-        this.loadedSprites = new ConcurrentHashMap<>();
+        this.loadedSprites = Map.of();
         this.bakeRequests = new ConcurrentHashMap<>();
         this.missingImages = new Function[]{missingImage, missingNormalMapImage, missingSpecularMapImage};
         this.defaultSprites = new DefaultSpriteSupplier[]{defaultNormalSprite, defaultSpecularSprite};
@@ -91,26 +93,71 @@ public class CombinedTextureManager extends LatticeTextureManager {
         }).thenCompose(preparationBarrier::wait)
                 .thenAcceptAsync(param -> {
                     this.apply(param, reloadProfiler);
-                    loadedSprites.clear();
-                    caches.forEach((identifier, contents) -> {
-                        TextureAtlasSprite[] sprites = new TextureAtlasSprite[contents.length];
-                        for (int i = 0; i < contents.length; i++) {
-                            SpriteContents content = contents[i];
-                            TextureAtlas atlas = getAtlas(i);
-                            sprites[i] = atlas.getTextures().get(content.name());
-                            if (sprites[i] == null) {
-                                LOGGER.warn("Combined texture atlas {} has no sprite for content {}",
-                                        atlas.location(), content.name());
-                                sprites[i] = atlas.getTextures().get(MissingTextureAtlasSprite.getLocation());
-                            }
-                        }
-                        loadedSprites.put(identifier, sprites);
-                    });
+                    publishLoadedSprites();
                     caches.clear();
                     spriteUploaders.clear();
                     bakeRequests.clear();
                     PbrBakeCoordinator.getInstance().releaseMemoryResults();
                 }, gameExecutor);
+    }
+
+    /**
+     * Builds the complete next lookup from this generation's uploaded atlases and swaps it in
+     * with a single volatile write. Every identifier registered this round that did not yield
+     * sprite content maps to the current atlas missing sprite instead of disappearing.
+     */
+    private void publishLoadedSprites() {
+        TextureAtlasSprite[] missing = currentMissingSprites();
+        Map<Object, SpriteContents[]> ready = new HashMap<>(caches);
+        Set<Object> registered = new HashSet<>(spriteUploaders.keySet());
+        Map<Object, TextureAtlasSprite[]> resolved = new HashMap<>();
+        if (missing != null) resolved.put(MissingTextureAtlasSprite.getLocation(), missing);
+        ready.forEach((identifier, contents) -> {
+            TextureAtlasSprite[] sprites = new TextureAtlasSprite[contents.length];
+            for (int i = 0; i < contents.length; i++) {
+                SpriteContents content = contents[i];
+                TextureAtlas atlas = getAtlas(i);
+                sprites[i] = atlas.getTextures().get(content.name());
+                if (sprites[i] == null) {
+                    LOGGER.warn("Combined texture atlas {} has no sprite for content {}",
+                            atlas.location(), content.name());
+                    sprites[i] = missing != null && i < missing.length ? missing[i] : null;
+                }
+            }
+            resolved.put(identifier, sprites);
+        });
+        Map<Object, TextureAtlasSprite[]> next = withMissingFallback(resolved, registered, missing, identifier -> {
+            if (warnedMissing.add(identifier)) {
+                LOGGER.warn("Combined texture atlas {} has no sprite content for registered identifier {}; using the current missing sprite",
+                        textureAtlas.location(), identifier);
+            }
+        });
+        warnedMissing.removeIf(identifier -> !registered.contains(identifier));
+        loadedSprites = Map.copyOf(next);
+    }
+
+    /** Adds the current missing entry for every registered identifier that resolved no sprite. */
+    static <K, V> Map<K, V> withMissingFallback(Map<K, V> resolved, Set<K> registered, V missing,
+                                               java.util.function.Consumer<K> onMissing) {
+        Map<K, V> next = new HashMap<>(resolved);
+        if (missing == null) return next;
+        for (K identifier : registered) {
+            if (next.containsKey(identifier)) continue;
+            next.put(identifier, missing);
+            if (onMissing != null) onMissing.accept(identifier);
+        }
+        return next;
+    }
+
+    /** Current Lattice atlas missing sprites (texture, normal, specular), or null before first upload. */
+    private TextureAtlasSprite[] currentMissingSprites() {
+        TextureAtlasSprite[] sprites = new TextureAtlasSprite[3];
+        boolean any = false;
+        for (int i = 0; i < 3; i++) {
+            sprites[i] = getAtlas(i).getTextures().get(MissingTextureAtlasSprite.getLocation());
+            any |= sprites[i] != null;
+        }
+        return any ? sprites : null;
     }
 
     @Override
@@ -364,8 +411,16 @@ public class CombinedTextureManager extends LatticeTextureManager {
     @Override
     public TextureAtlasSprite get(Object identifier) {
         TextureAtlasSprite[] sprites = loadedSprites.get(identifier);
-        if (sprites == null) return null;
-        return sprites[0];
+        if (sprites != null) return sprites[0];
+        // After the first upload the atlas is initialized: unknown/unregistered IDs still get
+        // the current atlas missing sprite rather than a null that would NPE in backend UV setup.
+        TextureAtlasSprite missing = getAtlas(0).getTextures().get(MissingTextureAtlasSprite.getLocation());
+        if (missing == null) return null;
+        if (warnedMissing.add(identifier)) {
+            LOGGER.warn("Combined texture atlas {} has no entry for identifier {}; using the current missing sprite",
+                    textureAtlas.location(), identifier);
+        }
+        return missing;
     }
 
     @Override

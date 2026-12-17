@@ -37,6 +37,13 @@ public interface ModelLoader<InputType, OutputIdentifier, TextureIdentifier> {
 
     default void setSourceManager(SourceManager<?> sourceManager) {}
 
+    /**
+     * Called once before a serial batch of {@link #load} calls starts on a new resource
+     * generation. Loaders may invalidate caches derived from resource contents here. Implementations
+     * must not close published models, GPU resources, or change source/processor registrations.
+     */
+    default void beginResourceReload() {}
+
     @Nullable
     default <T> T getSource(String type, String sourceManagerName, String sourceName) {
         HashMap<SourceType, HashMap<String, SourceManager<?>>> map = getSidedSources();
