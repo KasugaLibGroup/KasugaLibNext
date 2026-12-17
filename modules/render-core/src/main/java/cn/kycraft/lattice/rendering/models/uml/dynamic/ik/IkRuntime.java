@@ -523,7 +523,7 @@ public final class IkRuntime implements AutoCloseable {
             IkPoseWriter output, Freeze freeze, IkTargetInput groupTarget) {
         if (!freeze.enabled.getOrDefault(state.chain.id(),true))
             return IkSolveResult.noTask(IkSolveStatus.DISABLED,IkPoseDisposition.UNCHANGED,List.of());
-        IkTargetInput target = groupTarget == null ? resolve(state.chain,freeze).input() : groupTarget;
+        IkTargetInput target = groupTarget == null ? resolve(state.chain,freeze,working).input() : groupTarget;
         if (target == null) return IkSolveResult.noTask(IkSolveStatus.NO_TARGET,IkPoseDisposition.UNCHANGED,List.of());
         IkPoseScratch candidate = new IkPoseScratch(rig.skeleton(),working);
         candidate.beginAttempt();
@@ -562,7 +562,7 @@ public final class IkRuntime implements AutoCloseable {
             results.put(first.chain.id(),disabled); results.put(second.chain.id(),disabled); results.put(diamond.id(),disabled);
             return;
         }
-        IkTargetInput aTarget = resolve(first.chain,freeze).input(), bTarget = resolve(second.chain,freeze).input();
+        IkTargetInput aTarget = resolve(first.chain,freeze,working).input(), bTarget = resolve(second.chain,freeze,working).input();
         if (aTarget == null || bTarget == null) {
             results.put(diamond.id(),IkSolveResult.noTask(IkSolveStatus.NO_TARGET,IkPoseDisposition.UNCHANGED,List.of()));
             return;
@@ -617,7 +617,7 @@ public final class IkRuntime implements AutoCloseable {
                     OptionalDouble.empty(), OptionalDouble.empty(), true), null);
         }
 
-        IkDiagnostic frameViolation = rotationFrameViolation(state, freeze, candidate);
+        IkDiagnostic frameViolation = rotationFrameViolation(state, candidate);
         if (frameViolation != null) {
             return IkSolveResult.noTask(IkSolveStatus.INVALID_INPUT, IkPoseDisposition.UNCHANGED,
                     List.of(frameViolation));
@@ -625,7 +625,9 @@ public final class IkRuntime implements AutoCloseable {
 
         ResolvedTarget resolved;
         try {
-            resolved = resolve(chain, freeze);
+            // BONE sources and their parent frames are read from the live working pose so chains
+            // committed earlier in this batch are visible to downstream targets immediately.
+            resolved = resolve(chain, freeze, working);
         } catch (RuntimeException exception) {
             return invalidChain(state, exception);
         }
@@ -766,6 +768,9 @@ public final class IkRuntime implements AutoCloseable {
             IkPoseAccess pose, IkPoseWriter output, CommitPlan plan, IkTargetInput target) {
         CommitOutcome outcome = commitWithRollback(state, chosen, pose, output, plan, target);
         if (outcome.appliedToHost()) {
+            // Publish the committed chain into the live working pose so later chains in the same
+            // batch resolve BONE targets and parent frames against what was actually committed.
+            // Failed/rolled-back/uncertain commits leave working untouched.
             for (Bone bone : state.allBones) {
                 working.setCorrection(bone, chosen.correctionCopy(bone));
             }
@@ -894,7 +899,7 @@ public final class IkRuntime implements AutoCloseable {
                 rootParentFrame);
     }
 
-    private ResolvedTarget resolve(BoundIkChain chain, Freeze freeze) {
+    private ResolvedTarget resolve(BoundIkChain chain, Freeze freeze, IkPoseScratch working) {
         String chainId = chain.id();
         String targetId = chain.definition().targetId();
         IkTargetInput input = freeze.frameChainTargets.get(chainId);
@@ -914,10 +919,11 @@ public final class IkRuntime implements AutoCloseable {
         if (definition == null) {
             return new ResolvedTarget(null);
         }
-        return new ResolvedTarget(definitionTarget(chain, definition, freeze));
+        return new ResolvedTarget(definitionTarget(chain, definition, freeze, working));
     }
 
-    private IkTargetInput definitionTarget(BoundIkChain chain, TargetDefinition definition, Freeze freeze) {
+    private IkTargetInput definitionTarget(BoundIkChain chain, TargetDefinition definition, Freeze freeze,
+            IkPoseScratch working) {
         switch (definition.sourceKind()) {
             case BONE -> {
                 Bone source = chain.targetSource().orElse(null);
@@ -927,28 +933,30 @@ public final class IkRuntime implements AutoCloseable {
                 if (definition.mode() == TargetMode.LEGACY_DIRECTION) {
                     Vector3f direction = rig.skeleton().getBindingAbsolute(chain.effector()).getPosition()
                             .sub(rig.skeleton().getBindingAbsolute(chain.root()).getPosition());
-                    Quaternionf rotation = freeze.preAbsolute.get(source).getRotation()
+                    Transform sourceAbsolute = working.readAbsolute(source, new Transform());
+                    Quaternionf rotation = sourceAbsolute.getRotation()
                             .mul(rig.skeleton().getBindingAbsolute(source).getRotation().invert());
                     rotation.transform(direction);
-                    float length = freeze.preAbsolute.get(chain.effector()).getPosition()
-                            .distance(freeze.preAbsolute.get(chain.root()).getPosition());
+                    float length = working.readAbsolute(chain.effector(), new Transform()).getPosition()
+                            .distance(working.readAbsolute(chain.root(), new Transform()).getPosition());
                     if (direction.lengthSquared() > 1e-12f) direction.normalize().mul(length);
-                    return new IkTargetInput(new IkPose(freeze.preAbsolute.get(chain.root()).getPosition().add(direction),
+                    return new IkTargetInput(new IkPose(
+                            working.readAbsolute(chain.root(), new Transform()).getPosition().add(direction),
                             new Quaternionf()),definition.mask(),definition.weights());
                 }
-                Transform pose = freeze.preAbsolute.get(source).copy();
+                Transform pose = working.readAbsolute(source, new Transform());
                 pose.mul(poseMatrix(definition.sourceOffset()));
                 IkTaskMask constant = definition.constantChannels();
                 if (constant == null) {
                     return new IkTargetInput(toPose(pose), definition.mask(), definition.weights());
                 }
                 // constant_pose shares the target bone's parent frame: the frame in which the goal bone's
-                // own position/rotation are defined (absolute preAbsolute[parent], or the reconstructed
-                // skeleton-root parent frame when the goal bone is the root).
+                // own position/rotation are defined (current committed absolute[parent], or the
+                // reconstructed skeleton-root parent frame when the goal bone is the root).
                 Bone parent = source.getParent();
                 Transform goalParentFrame = parent == null
-                        ? freeze.rootParentFrame
-                        : freeze.preAbsolute.get(parent);
+                        ? working.readRootParentFrame(new Transform())
+                        : working.readAbsolute(parent, new Transform());
                 Transform constPose = goalParentFrame.copy().mul(poseMatrix(definition.constantPose()));
                 Vector3f bonePosition = pose.getPosition();
                 Vector3f constPosition = constPose.getPosition();
@@ -1180,7 +1188,7 @@ public final class IkRuntime implements AutoCloseable {
      * BIND-reference 旋转/平移关节的冻结绝对帧与完整 base 祖先链必须有限、仿射、
      * 正统一 scale 且无 shear/reflection；否则返回 INVALID_INPUT 且不写宿主。
      */
-    private IkDiagnostic rotationFrameViolation(ChainState state, Freeze freeze, IkPoseAccess currentBase) {
+    private IkDiagnostic rotationFrameViolation(ChainState state, IkPoseAccess currentBase) {
         Set<Bone> checked = Collections.newSetFromMap(new IdentityHashMap<>());
         for (Bone bone : state.allBones) {
             JointDefinition joint = state.joints.get(bone);
@@ -1191,10 +1199,12 @@ public final class IkRuntime implements AutoCloseable {
                 if (!checked.add(current)) {
                     continue;
                 }
-                Transform absolute = freeze.preAbsolute.get(current);
-                if (absolute == null || !HingeJointModel.supportsLocalTransform(absolute)) {
+                // Validate the live committed working frame (which already includes earlier chains in
+                // this batch) instead of the batch-start snapshot.
+                Transform absolute = currentBase.readAbsolute(current, new Transform());
+                if (!HingeJointModel.supportsLocalTransform(absolute)) {
                     return diagnostic(IkDiagnostic.Code.INVALID_VALUE, state.chain.id(),
-                            "IK chain frozen absolute frame for '" + current.getName()
+                            "IK chain absolute frame for '" + current.getName()
                                     + "' is not finite affine positive-uniform-scale geometry");
                 }
                 Transform baseLocal;

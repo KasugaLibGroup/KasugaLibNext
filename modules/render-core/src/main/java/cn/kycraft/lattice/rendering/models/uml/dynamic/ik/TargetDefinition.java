@@ -18,8 +18,8 @@ public record TargetDefinition(
         /**
          * 单位：position block、orientation 单位 quaternion。CONSTANT 来源必填，位于 IK 骨架根骨骼的父级
          * 静止坐标系（求值时乘 rigToSolve）；BONE 的 constant_channels 使用它时与目标骨使用同一坐标系，
-         * 即目标骨父骨的当前求解空间帧（preAbsolute[parent]；目标骨为骨架根时用骨架根父级帧，由
-         * preAbsolute[root] 与当前局部姿态还原），仅当 constant_channels 至少一个通道为 true 时必填。
+         * 即目标骨父骨的当前已提交求解空间帧（同批次先提交的上游链变化同帧可见；目标骨为骨架根时用
+         * 由当前根骨绝对帧与根骨当前局部姿态还原出的骨架根父级帧），仅当 constant_channels 至少一个通道为 true 时必填。
          */
         IkPose constantPose,
         /** 单位：position block、orientation 单位 quaternion；仅 EXTERNAL 可选 fallback。 */
@@ -33,8 +33,8 @@ public record TargetDefinition(
          * {@link IkTaskMask} 的六通道形状：px/py/pz 为 true 表示该平移轴取值来自
          * {@link #constantPose}() 而非目标骨；rx/ry/rz 必须三者全等（全 true 表示整个朝向来自
          * constantPose，全 false 表示跟随目标骨）。{@link #constantPose}() 在此处按目标骨的父级坐标系
-         * 解释（与目标骨自身 position/rotation 的坐标系一致，换算到求解空间时乘目标骨父骨帧
-         * preAbsolute[parent]），不套用 rigToSolve。全 false 归一化为 null；与 {@link #mask}()
+         * 解释（与目标骨自身 position/rotation 的坐标系一致，换算到求解空间时乘目标骨父骨的当前
+         * 已提交工作姿态帧），不套用 rigToSolve。全 false 归一化为 null；与 {@link #mask}()
          * 的“是否参与求解”语义相互独立。
          */
         IkTaskMask constantChannels) {

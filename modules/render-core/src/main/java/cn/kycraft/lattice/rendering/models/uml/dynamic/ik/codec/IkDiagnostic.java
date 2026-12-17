@@ -65,7 +65,7 @@ public record IkDiagnostic(
         INVALID_HIERARCHY,
         /** 链的相邻 bind 段（含末 link→effector）长度为零或非有限。 */
         ZERO_LENGTH_SEGMENT,
-        /** BONE 目标来源是驱动骨骼或驱动骨骼的后代，会依赖本次 IK 写入。 */
+        /** 链间 BONE 目标依赖成环（含自环），或依赖链未按拓扑序声明。 */
         TARGET_DEPENDENCY,
         /** 不同链共享同一被驱动 Bone（含 terminal 写集合），拥有关系冲突。 */
         DRIVER_CONFLICT,

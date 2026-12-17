@@ -74,7 +74,7 @@ IK 作为根级 `lattice.ik` 保存：`asset` 是与骨骼无关的 IK 定义，
 }
 ```
 
-`links` 从根到末梢排列，是末端骨骼的连续祖先，不包含末端本身；目标必须在驱动链外，可以是没有几何的控制骨骼。`asset` 的格式版本、单位、角色、链、目标和求解设置由游戏端严格校验；长度与误差使用像素，角度使用度，加载时转换一次到方块与弧度。求值顺序沿用动画 → IK → 物理 → 附着点。编辑器使用 CCD，游戏使用其求解后端，因此接近奇异姿态时不保证姿态逐项一致。旧的每骨骼 `components.ik` 与顶层 `diamonds` 仍由加载器兼容读取，新内容应直接使用 `lattice.ik`。
+`links` 从根到末梢排列，是末端骨骼的连续祖先，不包含末端本身；BONE 目标可以位于驱动骨自身或其子树内（也可以是挂在驱动骨下的空控制组），只要链间依赖图不成环且链声明顺序为拓扑序：若链 X 的 BONE 目标来源骨落在链 Y 的驱动骨自身或其任意后代内，则 X 依赖 Y，Y 必须在 `asset.chains` 中排在 X 之前；自环与任意长度的跨链环都会被拒绝，未被任何链引用的 BONE 目标不产生依赖边。同一批次按 `asset.chains` 顺序逐链求解，每条链提交后的姿态对后续链的目标解析同帧可见（包括 BONE 目标来源骨、`constant_channels` 的目标骨父级帧以及根目标的骨架根父级帧）。此前目标位于所有驱动骨子树之外的合法资产行为完全不变。`asset` 的格式版本、单位、角色、链、目标和求解设置由游戏端严格校验；长度与误差使用像素，角度使用度，加载时转换一次到方块与弧度。求值顺序沿用动画 → IK → 物理 → 附着点。编辑器使用 CCD，游戏使用其求解后端，因此接近奇异姿态时不保证姿态逐项一致。旧的每骨骼 `components.ik` 与顶层 `diamonds` 仍由加载器兼容读取，新内容应直接使用 `lattice.ik`。
 
 ### 目标的每通道常值来源
 
@@ -97,7 +97,7 @@ IK 作为根级 `lattice.ik` 保存：`asset` 是与骨骼无关的 IK 定义，
 - 至少一个通道为 `true` 时必须提供 `constant_pose`；否则 `constant_pose` 必须省略。全 `false` 的 `constant_channels` 等价于省略。
 - 与 `source_offset` 的关系：跟随目标骨的通道仍叠加 `source_offset`；常值通道完全取自 `constant_pose`。
 - `mask`/`weights` 仍只表示“该通道是否参与求解”，不改变取常值还是跟随目标骨的选择。
-- 单位与所有 JSON 姿态一致：位置为像素、朝向为单位四元数。BONE 的 `constant_channels` 所用的 `constant_pose` 与目标骨（`source_role` 绑定的那根骨）自身的 position/rotation 使用同一坐标系，即目标骨的父级坐标系（换算到求解空间时乘目标骨父骨的当前绝对帧 `preAbsolute[parent]`；若目标骨就是骨架根，则乘由 `preAbsolute[root]` 与根骨当前局部姿态还原出的骨架根父级帧，而不是静态 `rigToSolve`）。因此目标点随目标骨父骨移动/旋转（常见导出中目标骨挂在合成根下，即随模型放置帧 `preAbsolute[__lattice_root]` 变换），不随目标骨自身在其父级内的局部位移/旋转移动；既有 `source_kind: "CONSTANT"` 仍保持旧约定，即 IK 骨架根骨骼的父级静止坐标系（求解空间姿态 = `rigToSolve * constant_pose`，其中 `rigToSolve = preAbsolute[skeletonRoot] * inverse(bindLocal[skeletonRoot])`）。
+- 单位与所有 JSON 姿态一致：位置为像素、朝向为单位四元数。BONE 的 `constant_channels` 所用的 `constant_pose` 与目标骨（`source_role` 绑定的那根骨）自身的 position/rotation 使用同一坐标系，即目标骨的父级坐标系（换算到求解空间时乘目标骨父骨的当前已提交工作姿态绝对帧；若目标骨就是骨架根，则乘由当前根骨绝对帧与根骨当前局部姿态还原出的骨架根父级帧，而不是静态 `rigToSolve`）。同批次中先提交的上游链对该父级帧的写入同帧可见。因此目标点随目标骨父骨移动/旋转（常见导出中目标骨挂在合成根下，即随模型放置帧变换），不随目标骨自身在其父级内的局部位移/旋转移动；既有 `source_kind: "CONSTANT"` 仍保持旧约定，即 IK 骨架根骨骼的父级静止坐标系（求解空间姿态 = `rigToSolve * constant_pose`，其中 `rigToSolve = preAbsolute[skeletonRoot] * inverse(bindLocal[skeletonRoot])`）。
 
 ## 菱形闭环与主动输入
 
