@@ -35,7 +35,7 @@ import java.util.stream.Stream;
 public class RegCodeGen implements CodeGenerator {
     @Override
     public CompilationUnit generate(CompilationUnit source, SourceCodeWriter writer) {
-        HashMap<String, CompilationUnit> units = new HashMap<>();
+        Map<String, CompilationUnit> units = new TreeMap<>();
         source.walk(AnnotationExpr.class, annotationExpr -> {
             try{
                 ResolvedAnnotationDeclaration annotationDeclaration = annotationExpr.resolve();
@@ -94,7 +94,7 @@ public class RegCodeGen implements CodeGenerator {
         return source;
     }
 
-    private CompilationUnit getConf(CompilationUnit source, String n, HashMap<String, CompilationUnit> units) {
+    private CompilationUnit getConf(CompilationUnit source, String n, Map<String, CompilationUnit> units) {
         if(units.containsKey(n)) {
             return units.get(n);
         }
@@ -102,7 +102,7 @@ public class RegCodeGen implements CodeGenerator {
         return units.get(n);
     }
 
-    private CompilationUnit generateConf(CompilationUnit source, String n, HashMap<String, CompilationUnit> units) {
+    private CompilationUnit generateConf(CompilationUnit source, String n, Map<String, CompilationUnit> units) {
         String name = source.getPrimaryTypeName().orElseThrow() + n;
         boolean isConfiguration = Objects.equals(n, "ChildrenConfigurations") || Objects.equals(n, "Configurations");
         ClassOrInterfaceDeclaration declaration = new ClassOrInterfaceDeclaration(
@@ -149,7 +149,7 @@ public class RegCodeGen implements CodeGenerator {
         return new NodeList<T>((List<T>)imports.stream().map(T::clone).toList());
     }
 
-    private NodeList<ClassOrInterfaceType> getNodeExtend(CompilationUnit source, String n, CompilationUnit unit, HashMap<String, CompilationUnit> units) {
+    private NodeList<ClassOrInterfaceType> getNodeExtend(CompilationUnit source, String n, CompilationUnit unit, Map<String, CompilationUnit> units) {
         NodeList<ClassOrInterfaceType> nodes = new NodeList<>();
         switch (n) {
             case "ChildrenConfigurations":
@@ -355,8 +355,6 @@ public class RegCodeGen implements CodeGenerator {
 
         ResolvedType resolvedType = target.getType().resolve();
 
-        List<ResolvedMethodDeclaration> methods = resolvedType.asReferenceType().getAllMethods();
-
         List<String> enumerationStr = new ArrayList<>();
 
         if(enumration == null)
@@ -366,11 +364,23 @@ public class RegCodeGen implements CodeGenerator {
             enumerationStr.add(value.asStringLiteralExpr().getValue());
         }
 
+        // JavaParser's ResolvedReferenceType.getAllMethods() iterates identity-hash Sets
+        // (declared methods and ancestors), so its order changes between JVM runs.
+        List<ResolvedMethodDeclaration> methods = new ArrayList<>();
+        for (ResolvedMethodDeclaration method : resolvedType.asReferenceType().getAllMethods()) {
+            if (enumerationStr.contains(method.getName())) {
+                methods.add(method);
+            }
+        }
+        methods.sort(Comparator.comparing(ResolvedMethodDeclaration::getName)
+                .thenComparing(ResolvedMethodDeclaration::getSignature)
+                .thenComparing(method -> method.declaringType().getQualifiedName()));
+
         for (ResolvedMethodDeclaration method : methods) {
             if(enumerationStr.contains(method.getName())) {
 
                 NodeList<Parameter> virtualListParameter = new NodeList<>();
-                Set<String> addImports = new HashSet<>();
+                Set<String> addImports = new TreeSet<>();
 
                 NodeList<Expression> callExprParam = new NodeList<>();
 

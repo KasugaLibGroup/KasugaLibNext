@@ -1,0 +1,73 @@
+name: Build one Lattice native platform
+on:
+  workflow_call:
+    inputs:
+      source-sha:
+        type: string
+        required: true
+      plan-artifact-id:
+        type: string
+        required: true
+      platform:
+        type: string
+        required: true
+      channel:
+        type: string
+        default: nightly
+      trusted:
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  actions: read
+jobs:
+  node:
+    name: Build native Box3D (${{ inputs.platform }})
+    runs-on: ${{ inputs.platform == 'windows-x86_64' && 'windows-2022' || inputs.platform == 'macos-aarch64' && 'macos-15' || 'ubuntu-24.04' }}
+    timeout-minutes: 90
+    env:
+      GRADLE_OPTS: '-Dorg.gradle.jvmargs=-Xmx3g'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source-sha }}
+      - uses: ./.github/actions/setup-lattice
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ inputs.plan-artifact-id }}
+          path: build/ci-plan
+          merge-multiple: true
+      - shell: bash
+        env:
+          PLATFORM: ${{ inputs.platform }}
+          TRUSTED: ${{ inputs.trusted && github.event_name != 'pull_request' && inputs.channel == 'nightly' || inputs.trusted && github.event_name != 'pull_request' && inputs.channel == 'internal' }}
+        run: python .github/ci/pipeline.py native --platform "$PLATFORM" --destination build/ci-native
+      - id: cache-key
+        name: Compute native cache key
+        shell: bash
+        env:
+          PLATFORM: ${{ inputs.platform }}
+        run: python .github/ci/pipeline.py native-key --platform "$PLATFORM"
+      - name: Stage native library for cache
+        shell: bash
+        env:
+          PLATFORM: ${{ inputs.platform }}
+        run: |
+          mkdir -p "build/ci-native-cache/$PLATFORM"
+          cp -R build/ci-native/. "build/ci-native-cache/$PLATFORM/"
+      - name: Save native library cache
+        if: ${{ inputs.trusted && github.event_name != 'pull_request' && inputs.channel == 'nightly' || inputs.trusted && github.event_name != 'pull_request' && inputs.channel == 'internal' }}
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: build/ci-native-cache/${{ inputs.platform }}
+          key: ${{ steps.cache-key.outputs.key }}
+          enableCrossOsArchive: ${{ inputs.platform == 'windows-x86_64' }}
+      - name: Upload node result
+        # The run/attempt name lets assemble select across selective reruns.
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.platform }}
+          path: build/ci-native
+          if-no-files-found: error
+          retention-days: 14

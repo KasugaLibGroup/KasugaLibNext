@@ -1,6 +1,6 @@
 # Gradle Plugins, Codegen, and Resource Compiler Reference
 
-Lattice ships four Gradle plugins from the included build `./modules/gradle-plugin` (`lattice.build:gradle-plugin:1.0.0`, wired in `settings.gradle`) that work alongside `:modules:generator`, `:modules:resource-compiler`, and `:modules:shader` to handle monorepo module merging, registration code generation, resource compilation, and GLSL shader emission.
+Lattice ships four Gradle plugins from the included build `./modules/gradle-plugin` (`lattice.build:gradle-plugin:<version>`, wired in `settings.gradle`) that work alongside `:modules:generator`, `:modules:resource-compiler`, and `:modules:shader` to handle monorepo module merging, registration code generation, resource compilation, and GLSL shader emission.
 
 > Also see [Java Shader DSL Reference](../guides/shader-dsl.md) for `ShaderProgramProvider` rules and DSL semantics, and [Library Packaging and Multiversion Structure](library-packaging.md) for how these plugins compose across distribution artifacts such as `:modules:library`.
 
@@ -9,11 +9,19 @@ Lattice ships four Gradle plugins from the included build `./modules/gradle-plug
 | Plugin ID | Implementation Class | Backing Dependency | Main Tasks / Extensions |
 | --- | --- | --- | --- |
 | `builder.lattice.monorepo` | `builder.lattice.LatticeMonorepoPlugin` | NeoForge ModDev (`neoForge.mods`), `processResources`, optional `shadowJar` | `useModProject(project, includeContentTesting)`, parallel JSON deep-merge in `processResources` |
-| `builder.lattice.generator` | `builder.lattice.LatticeGeneratorPlugin` | `:modules:generator` (or `cn.kycraft.lattice:generator:1.0.0`) | `useGenerator()` helper, `codeTemplate` source set, `runGenerator` task |
-| `builder.lattice.resource-compiler` | `builder.lattice.LatticeResourceCompilerPlugin` | `:modules:resource-compiler` (or `cn.kycraft.lattice:resource-compiler:1.0.0`) | `compileResources` task (`resources/` -> `src/compiled/resources`) |
-| `builder.lattice.shader` | `builder.lattice.LatticeShaderPlugin` | `:modules:shader` (or `cn.kycraft.lattice:shader:${mod_version}`) | `shader` source set (`src/shader/{java,resources}`), `generateLatticeShaders` task |
+| `builder.lattice.generator` | `builder.lattice.LatticeGeneratorPlugin` | Internal `:modules:generator`, no Maven resolution | `useGenerator()`, `codeTemplate`, `runGenerator`; skips external consumers without templates |
+| `builder.lattice.resource-compiler` | `builder.lattice.LatticeResourceCompilerPlugin` | `:modules:resource-compiler` (or `cn.kycraft.lattice:resource-compiler:<latticeVersion>`) | `compileResources` task (`resources/` -> `src/compiled/resources`) |
+| `builder.lattice.shader` | `builder.lattice.LatticeShaderPlugin` | `:modules:shader` (or `cn.kycraft.lattice:shader:<latticeVersion>`) | `shader` source set (`src/shader/{java,resources}`), `generateLatticeShaders` task |
 
 The plugin module also ships `builder.lattice.MicronautServiceShadowTransformer` for Shadow (`com.gradleup.shadow` `9.0.2`) relocation of `META-INF/micronaut/**` descriptors.
+
+## Plugin Artifacts and Consumption
+
+All plugins share one `lattice.build:gradle-plugin:<full-version>` implementation JAR and publish plugin marker POMs mapping IDs to that implementation. Main publication tasks include the plugin with the same channel, version and repository as library. Plugin code runs in Gradle and is not part of the game aggregate.
+
+Source development uses `pluginManagement { includeBuild('../KasugaLibNext/modules/gradle-plugin') }`. Maven mode adds the matching `https://maven.kycraft.cn/maven/<repository-group>/` to `pluginManagement.repositories`, then resolves markers or uses `resolutionStrategy.useModule`. Full examples for both modes are in [downstream setup](../getting-started/dependencies.en.md#maven-artifact-integration-no-local-sources). KuaYue directly selects the implementation via `useModule`.
+
+The resource and shader plugins configure tasks whose JavaExec tool classpaths come from standalone resource-compiler and shader artifacts. Consumers also attach `src/compiled/resources` to main resources when using the resource compiler. Generator stays internal: the compatibility plugin entry remains, but no generator JAR is published.
 
 ## `builder.lattice.monorepo` and Shadow Transformer
 
@@ -63,7 +71,7 @@ useModProject(project(':modules:data-driven'), false)
 
 Applying `builder.lattice.generator` and calling `useGenerator()` configures:
 
-- Configuration `codeGenDependency`: resolves `:modules:generator` (or `:Lattice:modules:generator`), falling back to `'cn.kycraft.lattice:generator:1.0.0'`.
+- Configuration `codeGenDependency`: resolves `:modules:generator` (or `:Lattice:modules:generator`), with no Maven fallback. External consumers without Java templates are skipped; templates without the internal project fail clearly. A ValueSource tracks template presence for configuration-cache invalidation.
 - Source set `codeTemplate`: `src/codeTemplate/java` and `src/codeTemplate/resources`, inheriting `main.output`, `main`'s compile/runtime classpaths, and `codeGenDependency`.
 - Task `runGenerator` (`JavaExec`, main class `cn.kycraft.lattice.internal.generator.LatticeCodeGen`):
   - Inputs: `sourceSets.codeTemplate.allSource`
@@ -124,7 +132,7 @@ Annotated classes (`@CodeTemplate(generator = "Rpc")`, such as `template.cn.kycr
 
 Applying `builder.lattice.resource-compiler`:
 
-- Adds configuration `resourceCompilerDependency` resolving `:modules:resource-compiler` (or `cn.kycraft.lattice:resource-compiler:1.0.0`).
+- Creates `resourceCompilerDependency`, preferring an internal project. External consumers resolve `cn.kycraft.lattice:resource-compiler` with consumer `latticeVersion`, defaulting to bare `1.0.0` when absent; Maven consumers should explicitly choose a published version.
 - Registers `compileResources` (`JavaExec`, main class `cn.kycraft.lattice.resource.ResourceCompilerMain`):
   - Input: `$projectDir/resources`
   - Output: `$projectDir/src/compiled/resources`
@@ -159,12 +167,12 @@ Unknown category directories fail immediately (`RuntimeException`); files placed
 
 ## `builder.lattice.shader`
 
-`LatticeShaderPlugin` applies `java`, creates the `shader` source set (`src/shader/java`, `src/shader/resources`) depending on `:modules:shader` (or `cn.kycraft.lattice:shader:${mod_version}`), and registers `generateLatticeShaders` (`cn.kycraft.lattice.shader.compiler.ShaderCompilerMain`). It emits `.vsh`, `.fsh`, and `.json` files from `ShaderProgramProvider` implementations into `build/generated/latticeShaders/resources`, adds that directory to `sourceSets.main.resources`, and makes `processResources` depend on `generateLatticeShaders`. See [Java Shader DSL Reference](../guides/shader-dsl.md) for `ShaderProgramProvider` requirements.
+`LatticeShaderPlugin` applies `java`, creates the `shader` source set (`src/shader/java`, `src/shader/resources`) depending on `:modules:shader` (or `cn.kycraft.lattice:shader:<latticeVersion>`), and registers `generateLatticeShaders` (`cn.kycraft.lattice.shader.compiler.ShaderCompilerMain`). It emits `.vsh`, `.fsh`, and `.json` files from `ShaderProgramProvider` implementations into `build/generated/latticeShaders/resources`, adds that directory to `sourceSets.main.resources`, and makes `processResources` depend on `generateLatticeShaders`. See [Java Shader DSL Reference](../guides/shader-dsl.md) for `ShaderProgramProvider` requirements.
 
 ## Verification Commands
 
 ```sh
-# Run gradle-plugin tests (resource compiler & shader plugin)
+# Run plugin, publication and supplied-artifact tests
 ./gradlew -p modules/gradle-plugin test
 
 # Run resource-compiler and shader unit tests

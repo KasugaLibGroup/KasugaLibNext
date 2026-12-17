@@ -4,7 +4,7 @@ For a first integration, prepare the development environment, add the dependency
 
 | Step | What it covers |
 | --- | --- |
-| [Dependencies and runtime environment](dependencies.md) | Gradle coordinates, repositories, supported loaders, and JDK |
+| [Dependencies and runtime environment](dependencies.md) | Composite builds, Maven repositories and channels, loaders, and JDK |
 | [Installation and deployment](installation.md) | Installing Lattice in a development environment, server, or modpack |
 | [Minimal example project](minimal-example.md) | Create and run a minimal mod |
 | [Configuration](configuration.md) | Configure Lattice at runtime |

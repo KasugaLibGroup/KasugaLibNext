@@ -30,10 +30,17 @@ The legacy flat directory layout and single-source registration flow have been s
 
 ## 2. Module Layout, Packaging, and Build Migrations
 
-Recent cleanups on `master` introduced the following structural and classloading rules:
+Recent architecture and build updates introduced the following structural and classloading rules:
 
 - **Unique per-subproject JAR names** (root `build.gradle`):
   - Every subproject uses `base { archivesName = "lattice-${project.name}" }`; do not override subproject archive names to `lattice`, which causes ModDev JPMS module layers to merge unrelated jars and trigger `NoClassDefFoundError`.
+- **Maven publication and version prefixes** (`gradle/publication-channel.gradle`):
+  - The main publication family uses `cn.kycraft.lattice:lattice` (unclassified Shadow aggregate JAR), `cn.kycraft.lattice:inject`, `cn.kycraft.lattice:utils`, `cn.kycraft.lattice:resource-compiler`, `cn.kycraft.lattice:shader`, plus `lattice.build:gradle-plugin` and its plugin markers. Generator remains internal and is not published.
+  - Publication versions derive from the base `mod_version` plus a channel suffix (`nightly`/`internal` use the 12-character source SHA, e.g. `1.0.0-nightly-abcdef123456`; alpha/beta/rc use `snapshot_serial`; release is `1.0.0-release`). Stable source identities remain in the POM's `lattice.buildId` / `lattice.sourceSha` properties; Run ID/Attempt remain in CI receipts.
+  - Destinations are `https://maven.kycraft.cn/maven/{nightly,snapshots,releases,internal}/`, configured through `latticeMaven*Url` and matching credential properties; old per-module `file://.../repo` destinations are removed. New tasks `publishLatticeToMavenLocal` / `publishLatticeChannel` cover local and remote publication, and `-PlatticeLibraryArtifact` publishes an already assembled final JAR.
+- **CI publication and verification pipeline** (`.github/workflows/reuse-*.yml`, `.github/ci/pipeline.py`):
+  - `build.yml` calls the reusable distribution pipeline, and `build-nightly-lattice.yml` handles scheduled and manual nightly runs. The pipeline covers JVM build, three-platform Box3D native builds, assembly, independent Maven consumer, JNI matrix, client startup matrix, public repository read-back verification and Reposilite publication.
+  - Three-platform native libraries and JNI verification evidence use exact-key caches: the ubuntu pre-check computes fingerprints, restores hits and uploads normally named native/evidence artifacts, and only missed platforms enter the matching dynamic matrix. Only trusted `nightly`/`internal` runs reuse caches, `release` forces fresh builds and verification, and evidence reuse has a 30-day TTL.
 - **Single package owner for `cn.kycraft.lattice.utils`**:
   - `modules/library`'s `shadowJar` (`-all`) bundles `modules/utils` and relocates `io.micronaut`, `jakarta.*`, and `cn.kycraft.lattice.inject` under `cn.kycraft.lattice.vendors.*`.
   - Downstream NeoForge mods depending on both `cn.kycraft.lattice:lattice` (`Bundling.SHADOWED`) and `cn.kycraft.lattice:inject` must exclude standalone `cn.kycraft.lattice:utils` from runtime classpaths to avoid JPMS `ResolutionException` at startup (see the `KuaYue` configuration in [Consumers](users.md)).

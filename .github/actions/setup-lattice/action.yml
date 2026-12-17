@@ -1,0 +1,30 @@
+name: Setup Lattice build tools
+description: JDK 21, Python and the repository Gradle wrapper cache
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@v4
+      with:
+        java-version: '21'
+        distribution: temurin
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - uses: gradle/actions/setup-gradle@v4
+      with:
+        cache-read-only: ${{ github.event_name == 'pull_request' }}
+    # CI-only Maven Central mirror. Written to the Gradle user home init.d so
+    # every Gradle invocation (modules, composite builds and fixtures) uses it
+    # without changing repository declarations in the project.
+    - name: Configure Maven Central mirror
+      shell: bash
+      run: |
+        GRADLE_DIR="${GRADLE_USER_HOME:-$HOME/.gradle}"
+        mkdir -p "$GRADLE_DIR/init.d"
+        GRADLE_DIR="$(cd "$GRADLE_DIR" && pwd)"
+        INIT_SCRIPT="$GRADLE_DIR/init.d/lattice-ci-mirror.gradle"
+        cp .github/ci/maven-mirror.gradle "$INIT_SCRIPT"
+        if [ -n "${GITHUB_ENV:-}" ]; then
+          echo "LATTICE_CI_GRADLE_INIT_SCRIPT=$INIT_SCRIPT" >> "$GITHUB_ENV"
+        fi
+        echo "LATTICE_CI_GRADLE_INIT_SCRIPT=$INIT_SCRIPT"

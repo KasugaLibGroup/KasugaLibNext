@@ -14,6 +14,10 @@ on:
       - '.gitignore'
       - 'LICENSE.txt'
 
+permissions:
+  contents: read
+  actions: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   # A manual rerun can target an older commit in the same pull request.
@@ -23,132 +27,13 @@ env:
   GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx3g -XX:+UseParallelGC"
 
 jobs:
-  build:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup JDK 21
-        uses: actions/setup-java@v4
-        with:
-          java-version: '21'
-          distribution: 'temurin'
-
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          # Allow reusing older caches (not just exact key matches) and
-          # let pushes write cache entries so non-default branches don't cold-start.
-          gradle-home-cache-strict-match: false
-          cache-read-only: ${{ github.event_name == 'pull_request' }}
-
-      # This is needed to be able to run ./gradlew below
-      # You can run `git update-index --chmod +x gradlew` then remove this step.
-      - name: Make Gradle wrapper executable
-        if: runner.os != 'Windows'
-        run: chmod +x ./gradlew
-
-      # Linux is the primary reference runner: full multi-project compile, tests, javadoc, release check, and Linux Box3D native
-      - name: Full build with Gradle (Linux)
-        if: runner.os == 'Linux'
-        timeout-minutes: 15
-        run: ./gradlew build renderingReleaseCheck
-
-      # Windows and macOS only build the vendored Box3D C JNI library for the universal jar package.
-      # Full logic and cross-platform render harness tests run in render-harness.yml.
-      - name: Build Box3D native library (Windows)
-        if: runner.os == 'Windows'
-        run: .\gradlew.bat :modules:modelling:buildBox3D
-
-      - name: Build Box3D native library (macOS)
-        if: runner.os == 'macOS'
-        run: ./gradlew :modules:modelling:buildBox3D
-
-      - name: Upload Box3D native library
-        uses: actions/upload-artifact@v4
-        with:
-          name: box3d-native-${{ runner.os }}-${{ runner.arch }}
-          path: modules/modelling/build/native/box3d/resources/native
-          if-no-files-found: error
-
-      - name: Upload modelling jar
-        # One platform's jar is enough as the base for the universal jar -
-        # native libraries for all three platforms are merged in package-universal.
-        if: runner.os == 'Linux'
-        uses: actions/upload-artifact@v4
-        with:
-          name: lattice-modelling-base
-          path: modules/modelling/build/libs/lattice-modelling-*.jar
-          if-no-files-found: error
-
-  # Package a single jar containing the box3d native libraries for all
-  # platforms without re-running the Gradle/NeoForge pipeline.
-  package-universal:
-    needs: build
-    runs-on: ubuntu-latest
-    steps:
-      - name: Setup JDK
-        uses: actions/setup-java@v4
-        with:
-          java-version: '21'
-          distribution: 'temurin'
-
-      - name: Download modelling jar
-        uses: actions/download-artifact@v4
-        with:
-          name: lattice-modelling-base
-          path: build/modelling-base
-
-      - name: Download all Box3D native libraries
-        uses: actions/download-artifact@v4
-        with:
-          pattern: box3d-native-*
-          path: build/box3d-universal/native
-          merge-multiple: true
-
-      - name: Merge native libraries into universal jar
-        shell: bash
-        run: |
-          set -euo pipefail
-          # Only the shaded jar includes the rendering modules. The base artifact
-          # also contains the thin, sources and Javadoc jars.
-          shopt -s nullglob
-          jars=(build/modelling-base/lattice-modelling-*-all.jar)
-          if (( ${#jars[@]} != 1 )); then
-            echo "Expected one shaded modelling jar, found ${#jars[@]}" >&2
-            exit 1
-          fi
-          jar_file=${jars[0]}
-          echo "Merging native libraries into ${jar_file}"
-          # Native artifacts are downloaded under build/box3d-universal/native/<classifier>/,
-          # and the runtime looks them up at /native/<os>-<arch>/<lib>, so the "native"
-          # directory itself must be kept as the top-level entry inside the jar.
-          jar uf "${jar_file}" -C build/box3d-universal .
-          mv "${jar_file}" build/lattice-modelling-universal.jar
-
-      - name: Verify rendering code, shader and native libraries in the universal jar
-        shell: bash
-        run: |
-          set -euo pipefail
-          entries=build/universal-entries.txt
-          jar tf build/lattice-modelling-universal.jar > "$entries"
-          grep -Fx 'META-INF/neoforge.mods.toml' "$entries"
-          grep -Fx 'cn/kycraft/lattice/rendering/effect/builtin/light/WorldLightRenderer.class' "$entries"
-          grep -Fx 'cn/kycraft/lattice/rendering/lighting/LightTiles.class' "$entries"
-          grep -Fx 'cn/kycraft/lattice/rendering/models/uml/backend/gpu/buf/tbo/TBOBuffer.class' "$entries"
-          grep -Fx 'assets/lattice/shaders/core/lighting/world_lights.fsh' "$entries"
-          grep -Ex 'native/linux-[^/]+/liblattice_box3d\.so' "$entries"
-          grep -Ex 'native/macos-[^/]+/liblattice_box3d\.dylib' "$entries"
-          grep -Ex 'native/windows-[^/]+/lattice_box3d\.dll' "$entries"
-
-      - name: Upload universal modelling jar
-        uses: actions/upload-artifact@v4
-        with:
-          name: lattice-modelling-universal
-          path: build/lattice-modelling-universal.jar
-          if-no-files-found: error
+  # A single reusable distribution path replaces the old duplicate PR/push
+  # matrix build and package-universal job. Caches stay disabled for PRs and
+  # ordinary branch pushes; only trusted schedule/dispatch nightly runs use them.
+  distribution:
+    uses: ./.github/workflows/reuse-distribution.yml
+    with:
+      source-sha: ${{ github.sha }}
+      channel: nightly
+      publish: false
+      trusted: false

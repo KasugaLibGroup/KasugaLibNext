@@ -91,7 +91,7 @@ public class LatticeCodeGen {
             }
         }).toList();
 
-        HashMap<String, List<GenerationPair>> toGenerate = new HashMap<>();
+        Map<String, List<GenerationPair>> toGenerate = new TreeMap<>();
 
         System.out.println("Compiling " + parseResults.size() + " files.");
 
@@ -223,6 +223,7 @@ public class LatticeCodeGen {
         File[] files = src.listFiles();
         if(files == null)
             return;
+        Arrays.sort(files, Comparator.comparing(File::getName));
         for (File file : files) {
             if(file.isDirectory()){
                 collectSources(file, fileList);

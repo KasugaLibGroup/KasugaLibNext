@@ -20,18 +20,18 @@ Root `settings.gradle` registers `includeBuild './modules/gradle-plugin'` and 23
 | `neo_version` / `loader_version_range` | `21.1.268` / `[1,)` | NeoForge & FML loader range (ModDevGradle `2.0.107`) |
 | `parchment_minecraft_version` / `parchment_mappings_version` | `1.21.1` / `2024.11.17` | Parchment parameter mappings |
 | `mod_id` / `mod_name` / `mod_version` / `mod_group_id` | `lattice` / `Lattice` / `1.0.0` / `cn.kycraft.lattice` | Shared mod metadata and Maven coordinates |
-| `create_version` / `ponder_version` / `flywheel_version` / `registrate_version` | `6.0.11-346` / `1.0.92` / `1.0.7` / `MC1.21-1.3.0+67` | Create ecosystem dependency versions |
+| `create_version` / `ponder_version` / `flywheel_version` / `registrate_version` | `6.0.10-280` / `1.0.82` / `1.0.6` / `MC1.21-1.3.0+67` | Create ecosystem dependency versions |
 | `cct_version` | `1.116.1` | CC:Tweaked integration version |
 
 ## Packaging Categories
 
 | Category | Modules | Packaging / Manifest | Consumption & JPMS Rationale |
 | --- | --- | --- | --- |
-| Aggregate mod distribution | `:modules:library` | Merges 8 mod source sets via `useModProject` + `shadowJar` (`classifier = 'all'`) | Single distributable JAR carrying the unified `lattice` mod layer |
+| Aggregate mod distribution | `:modules:library` | Merges 9 project source sets via `useModProject` + `shadowJar` (`classifier = 'all'`) | Single distributable JAR carrying the unified `lattice` mod layer |
 | Pure-JVM libraries | `:modules:shader`, `:modules:shader-graal`, `:modules:render-core`, `:modules:render-opengl` | Standard `java-library` JARs (`render-core` embeds `caliko-1.3.8.jar` and enforces `checkGraphicsApiIsolation` / `checkModelFormatIsolation`) | Minecraft-free (`render-opengl` adds LWJGL/OpenGL); pulled into mod layers via `useModProject` or `api` |
 | NeoForge `GAMELIBRARY` | `:modules:utils`, `:modules:inject`, `:modules:formula`, `:modules:data-driven`, `:modules:annotations` | Manifest `'FMLModType': "GAMELIBRARY"` | Embedded via `shadowLibrary` or `useModProject(..., false)` so a package never appears on both a `GAMELIBRARY` module and the `lattice` mod layer simultaneously |
 | Optional companion mod | `:external:slp:javet` | Separate mod ID `lattice_javet`; `runtimeOnly` consumes `:modules:library` with `Bundling.SHADOWED` | Keeps `lattice` as one JPMS module at dev/runtime while shipping Javet `5.0.1` + `httpclient:4.5.13` |
-| Build-time tools | `:modules:gradle-plugin`, `:modules:generator`, `:modules:resource-compiler` | Build/JavaExec tooling only | Not packaged into runtime mod JARs |
+| Build-time tools | `./modules/gradle-plugin`, `:modules:generator`, `:modules:resource-compiler` | Build/JavaExec tooling only | Not packaged into runtime mod JARs |
 | Multiversion scaffold | `:modules:multiversion` | `neoforge` + `shadowJar` (`zip64 = true`) | See below |
 
 ## `:modules:library` Aggregation and Shade Relocation
@@ -40,16 +40,17 @@ Root `settings.gradle` registers `includeBuild './modules/gradle-plugin'` and 23
 
 ### Merged Mod Source Sets (`useModProject`)
 
-`modules/library/build.gradle` merges `main` classes and resources (excluding subproject `META-INF/neoforge.mods.toml` and `META-INF/mods.toml`) and adds `contentTesting` source sets to `neoForge.mods.lattice` from 8 modules:
+`modules/library/build.gradle` merges `main` classes and resources (excluding subproject `META-INF/neoforge.mods.toml` and `META-INF/mods.toml`) and adds `contentTesting` source sets to `neoForge.mods.lattice` from 9 modules:
 
 1. `:modules:scripting`
 2. `:modules:modelling`
 3. `:modules:iris-compat`
-4. `:modules:render-core`
-5. `:modules:render-opengl`
-6. `:modules:core`
-7. `:modules:create`
-8. `:modules:data-driven`
+4. `:modules:geometry`
+5. `:modules:render-core`
+6. `:modules:render-opengl`
+7. `:modules:core`
+8. `:modules:create`
+9. `:modules:data-driven`
 
 `sourcesJar` uses `DuplicatesStrategy.EXCLUDE` and depends on `generateModMetadata` from `:modules:core`, `:modules:scripting`, `:modules:modelling`, and `:modules:create`.
 
@@ -59,7 +60,7 @@ Root `settings.gradle` registers `includeBuild './modules/gradle-plugin'` and 23
 
 Explicit `shadowLibrary` inclusions:
 
-- Internal modules: `:modules:inject`, `:modules:utils`, `:modules:shader`, `:modules:formula`
+- Internal modules: `:modules:inject`, `:modules:utils`, `:modules:shader`, `:modules:geometry`, `:modules:formula`
 - Third-party libraries:
   - `de.javagl:jgltf-model:2.0.4` and `de.javagl:jgltf-impl-v2:2.0.4`
   - `modules/render-core/libs/caliko-1.3.8.jar` (while `processResources` copies `caliko-LICENSE.txt` into `META-INF/licenses/`)
@@ -76,7 +77,7 @@ Shadow configuration details:
   - `cn.kycraft.lattice.inject` -> `cn.kycraft.lattice.vendors.inject`
 - Excludes signature artifacts: `META-INF/*.SF`, `META-INF/*.DSA`, `META-INF/*.RSA`.
 
-For compilation and ModDev runs, `library/build.gradle` also declares `implementation` / `additionalRuntimeClasspath` / `compileOnly` dependencies on Micronaut `4.9.10` (excluding `org.slf4j:slf4j-api`), Create `6.0.11-346` (`transitive = false`), Ponder `1.0.92+mc1.21.1`, Flywheel API/Runtime `1.0.7`, Registrate `MC1.21-1.3.0+67`, and CC:Tweaked `1.116.1`.
+For compilation and ModDev runs, `library/build.gradle` also declares `implementation` / `additionalRuntimeClasspath` / `compileOnly` dependencies on Micronaut `4.9.10` (excluding `org.slf4j:slf4j-api`), Create `6.0.10-280` (`transitive = false`), Ponder `1.0.82+mc1.21.1`, Flywheel API/Runtime `1.0.6`, Registrate `MC1.21-1.3.0+67`, and CC:Tweaked `1.116.1`.
 
 ### `neoforge.mods.toml` and Mixin Aggregation
 
@@ -86,7 +87,7 @@ For compilation and ModDev runs, `library/build.gradle` also declares `implement
 - **Mixin configs**:
   - `lattice.mixins.json` (from `:modules:core`, `required: true`, plugin `cn.kycraft.lattice.mixins.LatticeMixinPlugin`)
   - `lattice_iris.mixins.json` (from `:modules:iris-compat`, `required: false`, gated by `cn.kycraft.lattice.compat.iris.IrisCameraMixinPlugin`)
-  - `lattice_create.mixins.json` (from `:modules:create`, `required: true`, plugin `cn.kycraft.lattice.create.compat.CreateMixinPlugin`)
+  - `lattice_create.mixins.json` (from `:modules:create`, `required: true`, gated by `requiredMods=["create"]`, plugin `cn.kycraft.lattice.create.compat.CreateMixinPlugin`)
 - **Required dependencies**: `neoforge` (`[${neo_version},)`, `side="BOTH"`) and `minecraft` (`${minecraft_version_range}`, `side="BOTH"`).
 
 Verification tests: `modules/library/src/test/java/cn/kycraft/lattice/library/LibraryModMetadataTest.java` asserts that the generated `META-INF/neoforge.mods.toml` contains both `lattice.mixins.json` and `lattice_create.mixins.json`, and that `lattice_create.mixins.json` declares `client.BezierConnectionMixin`. `src/contentTesting/java/test/lattice/TestLatticeApplication.java` provides a `@Context` test entrypoint binding `LatticeRegistry.getRegistryOf(Lattice.MODID)` to `modEventBus`.
@@ -102,8 +103,37 @@ At present `:modules:annotations` contains **no Java source files**; it acts as 
 `modules/multiversion/` is a standalone mod-packaging scaffold:
 
 - `modules/multiversion/build.gradle` applies `java-library`, `maven-publish`, `net.neoforged.moddev` (`2.0.107`), and `com.gradleup.shadow` (`9.0.2`, `shadowJar { zip64 = true }`).
-- `neoForge.mods."${mod_id}"` binds `:modules:core`'s `sourceSets.main` together with local `sourceSets.main`, depending on `:modules:inject`, Micronaut `4.9.10`, Create `6.0.11-346`, Ponder `1.0.92+mc1.21.1`, Flywheel `1.0.7`, and Registrate `MC1.21-1.3.0+67`.
+- `neoForge.mods."${mod_id}"` binds `:modules:core`'s `sourceSets.main` together with local `sourceSets.main`, depending on `:modules:inject`, Micronaut `4.9.10`, Create `6.0.10-280`, Ponder `1.0.82+mc1.21.1`, Flywheel `1.0.6`, and Registrate `MC1.21-1.3.0+67`.
 - On current `HEAD`, only `build.gradle` and `src/main/templates/META-INF/neoforge.mods.toml` (a baseline metadata template with no `[[mixins]]` blocks) are tracked, with no `src/main/java` sources.
+
+## Maven Publication Entry Points and Artifacts
+
+`gradle/publication-channel.gradle` shares the full version, Manifest, POM and target repository between the main build and included plugin build. `mod_version` is the base; a default local build uses `1.0.0-nightly-local`. CI nightly/internal versions use the 12-character source commit SHA, such as `1.0.0-nightly-abcdef123456`; the POM's `lattice.buildId` / `lattice.sourceSha` use stable source identities, while Run ID and Attempt remain in CI verification and publication receipts. See [dependencies](../getting-started/dependencies.en.md#repository-publishing-status) for six channels and four repository paths.
+
+| Main publication coordinate | Attachments / purpose |
+| --- | --- |
+| `cn.kycraft.lattice:lattice` | Unclassified Shadow aggregate JAR + POM, without the thin component's dependency/variant contract |
+| `cn.kycraft.lattice:inject` | Original-package DI JAR + POM / Gradle metadata |
+| `cn.kycraft.lattice:utils` | Utility JAR satisfying standalone inject's declared dependency |
+| `cn.kycraft.lattice:resource-compiler` | Downstream resource build tool |
+| `cn.kycraft.lattice:shader` | DSL / GLSL generator JAR + sources / javadoc |
+| `lattice.build:gradle-plugin` | One implementation JAR and plugin marker POMs |
+
+Generator is internal and unpublished. Other modules may keep publications without joining this main publication family. Library has sources/javadoc tasks, but its current publication attaches only the aggregate JAR.
+
+```bash
+# Publish the complete family to Maven Local with channel suffixes.
+./gradlew :publishLatticeToMavenLocal -Pchannel=beta -Psnapshot_serial=3
+
+# With credentials configured, publish to https://maven.kycraft.cn/maven/releases/.
+./gradlew :publishLatticeChannel -Pchannel=release
+```
+
+Remote credentials follow repository names: `latticeNightlyUsername/Password`, `latticeSnapshotsUsername/Password`, `latticeReleasesUsername/Password`, `latticeInternalUsername/Password`. Supply them through user Gradle properties or `ORG_GRADLE_PROJECT_*` environment variables. Remote nightly/internal requires a non-local `latticeBuildId`. Default URLs live in root properties and accept matching `latticeMaven*Url` overrides; four groups must have distinct URLs. Old per-module `file://.../repo` destinations have been removed.
+
+To publish a final JAR already assembled with three-platform resources, supply `-PlatticeLibraryArtifact=/path/to/final.jar` and matching channel/serial/build ID. Validation checks the core class, metadata and the `lattice` mod's own full version; original bytes are published without rebuilding Shadow. This does not replace game-loading validation.
+
+Create/Iris remain optional. Create config gating and deferred event registration were corrected, with macOS ARM64 startup checked with/without Create, both without Iris, through texture loading and continued execution. Other platforms, dedicated servers and in-world features remain separate validation.
 
 ## Verification Commands
 

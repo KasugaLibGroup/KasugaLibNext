@@ -3,6 +3,14 @@
 Run from the repository root. The tasks below are listed with the evidence they provide; this does not mean the current documentation pass re-ran client or GPU acceptance.
 Model selection, configuration and output paths for a specific topic are in the matching API reference.
 
+## Optional Create Loading Regression
+
+```bash
+./gradlew :modules:create:createCompatTest
+```
+
+A standalone JVM checks missing-Create Mixin skipping, curve API selection and automatic subscriber method-type isolation without bootstrapping the full FML test environment. `renderingReleaseCheck` includes this task. It does not replace game or in-world acceptance. macOS ARM64 startup was checked without Create/Iris and with Create but no Iris, through texture loading and continued execution; other combinations/platforms remain separate records.
+
 ## JVM And Release Checks
 
 ```sh

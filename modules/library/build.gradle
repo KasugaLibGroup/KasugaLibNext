@@ -302,18 +302,18 @@ sourceSets.main.resources.srcDir generateModMetadata
 // To avoid having to run "generateModMetadata" manually, make it run on every project reload
 neoForge.ideSyncTask generateModMetadata
 
-// Example configuration to allow publishing using the maven-publish plugin
+// Publish the aggregate as the primary Maven JAR, including a CI-assembled override.
 publishing {
     publications {
         register('mavenJava', MavenPublication) {
-            // Match the coordinate used by composite consumers, not the internal project name.
-            artifactId = project.mod_id
-            from components.java
-        }
-    }
-    repositories {
-        maven {
-            url "file://${project.projectDir}/repo"
+            def suppliedArtifact = providers.gradleProperty('latticeLibraryArtifact')
+            if (suppliedArtifact.isPresent()) {
+                // CI can publish the final JAR after platform natives were merged,
+                // without re-running Shadow and replacing that assembled output.
+                artifact(rootProject.file(suppliedArtifact.get())) { classifier = null }
+            } else {
+                artifact(tasks.named('shadowJar')) { classifier = null }
+            }
         }
     }
 }
@@ -342,3 +342,5 @@ shadowJar {
 
 
 assemble.dependsOn shadowJar
+
+apply from: rootProject.file('gradle/library-artifact-validation.gradle')

@@ -44,14 +44,11 @@ Run all commands from the `Lattice` root (`./gradlew` on Linux/macOS, `.\gradlew
 `.github/workflows/` defines two active workflows (both skip runs when only `**.md`, `doc/**`, `.gitignore`, or `LICENSE.txt` change):
 
 1. **`build.yml` (Build)**:
-   - `ubuntu-latest`: runs `./gradlew build renderingReleaseCheck`, uploading the base `lattice-modelling` JAR and Linux Box3D native library.
-   - `windows-latest` and `macos-latest`: run `:modules:modelling:buildBox3D` and upload platform `lattice_box3d` natives.
-   - `package-universal`: merges all three platform libraries under `native/<os>-<arch>/` into `lattice-modelling-universal.jar` and verifies at least 3 platform natives are packed.
+   - Keeps only the single `distribution` job calling `reuse-distribution.yml` with `trusted: false` for push and PR; the old Ubuntu/Windows/macOS matrix and `package-universal` job were removed, and aggregate-JAR rendering class, shader, native artifact and version checks moved into the reusable `check_jar`.
+   - Publication and nightly flows are documented in [CI Builds and Maven Publication](../reference/ci-publication.md).
 2. **`render-harness.yml` (Standalone rendering)**:
    - `ubuntu-latest` (`mesa-regression`): installs `xvfb` and Mesa software OpenGL (`LIBGL_ALWAYS_SOFTWARE=1`), runs `xvfb-run -a ./gradlew :modules:modelling:renderGlTest --console=plain`, and uploads reports/failure images.
-   - `windows-latest` and `macos-latest` (`portable-harness-build`): compiles `renderHarnessClasses` / `jmhClasses` and runs `modelUnitTest`.
-
-Submodules configure `maven-publish` (`mavenJava`) targeting per-module local directories (`file://${project.projectDir}/repo`); no automated remote Maven release workflow is configured in `.github/workflows/`.
+   - `ubuntu-latest` (`portable-harness-build`): compiles `renderHarnessClasses` / `jmhClasses` and runs `modelUnitTest`; it is compilation/logic only and no longer uses Windows/macOS runners.
 
 ## Documentation Contributions and Site Builds
 

@@ -2,6 +2,20 @@
 
 本页保留本地 composite 接入、依赖配置和注册入口的关键片段。环境版本见[依赖与运行环境](dependencies.md)；Java API 的完整签名见 [Javadoc](https://lib.kycraft.cn/docs/reference/README)。
 
+## Maven 消费替换方式
+
+下文保留原有 Composite Build 示例。若没有同级 Lattice 源码，按 [Maven 消费配置](dependencies.md#maven-制品接入无需本地源码) 添加仓库；将本示例的 `includeBuild` 移除，并将依赖块里的 `cn.kycraft.lattice:lattice`替换为：
+
+```groovy
+repositories { maven { url = uri('https://maven.kycraft.cn/maven/releases/') } }
+dependencies {
+    // 示例格式；必须选已经发布的版本。
+    implementation('cn.kycraft.lattice:lattice:1.0.0-release') { transitive = false }
+}
+```
+
+其余 Java 注册代码和运行时 `modId="lattice"` 依赖声明不变。若选择预发布版本，同步最低版本范围为 `[1.0.0-alpha.0,)`。
+
 ## 目录
 
 ```text
@@ -45,7 +59,7 @@ dependencies {
 }
 ```
 
-当前聚合包声明了 `lattice_create.mixins.json`；开发运行时还需按项目版本加入 Create、Ponder、Flywheel 和 Registrate。版本与 Maven 仓库放在属性/依赖配置中维护，避免在示例里重复整份构建脚本。
+仅在启用可选的 Create 适配时加入 Create、Ponder、Flywheel 和 Registrate。匹配版本见[依赖与运行环境](dependencies.md)。
 
 `neoforge.mods.toml` 至少声明 NeoForge、Minecraft 和 Lattice 依赖：
 

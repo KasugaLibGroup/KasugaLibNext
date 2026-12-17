@@ -44,14 +44,11 @@
 仓库 `.github/workflows/` 中包含两套主要工作流（修改 `**.md`、`doc/**`、`.gitignore`、`LICENSE.txt` 时自动跳过）：
 
 1. **`build.yml`（Build）**：
-   - `ubuntu-latest`：执行 `./gradlew build renderingReleaseCheck`，上传 `lattice-modelling` 基础 JAR 与 Linux Box3D 原生库。
-   - `windows-latest` 与 `macos-latest`：分别执行 `:modules:modelling:buildBox3D`，上传对应平台的 `lattice_box3d` 原生库。
-   - `package-universal`：在 Ubuntu 上将三平台 `native/<os>-<arch>/` 动态库合并进同一个 `lattice-modelling-universal.jar`，并校验 JAR 内至少存在 3 个平台的原生库文件。
+   - 只保留单一 `distribution` 作业，调用 `reuse-distribution.yml` 并显式传 `trusted: false`，覆盖 push 与 PR；原有的 Ubuntu/Windows/macOS 三平台矩阵和 `package-universal` 已删除，聚合 JAR 的渲染类、shader、原生产物与版本检查已移入可复用流水线的 `check_jar`。
+   - 发布与 nightly 流程见 [CI 构建与 Maven 发布](../reference/ci-publication.md)。
 2. **`render-harness.yml`（Standalone rendering）**：
    - `ubuntu-latest`（`mesa-regression`）：安装 `xvfb` 与 Mesa 软件 OpenGL（`LIBGL_ALWAYS_SOFTWARE=1`），运行 `xvfb-run -a ./gradlew :modules:modelling:renderGlTest --console=plain` 并上传测试报告与失败截图。
-   - `windows-latest` 与 `macos-latest`（`portable-harness-build`）：验证 `renderHarnessClasses`、`jmhClasses` 编译与 `modelUnitTest` 通过。
-
-各主要子模块配置了 `maven-publish`（`mavenJava` publication），默认仓库指向各模块本地目录 `file://${project.projectDir}/repo`；当前仓库未启用自动向远程 Maven 发布的 CI 工作流。
+   - `ubuntu-latest`（`portable-harness-build`）：验证 `renderHarnessClasses`、`jmhClasses` 编译与 `modelUnitTest` 通过；该作业只做编译与逻辑测试，不再占用 Windows/macOS runner。
 
 ## 文档贡献与站点构建
 

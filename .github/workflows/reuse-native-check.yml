@@ -1,0 +1,73 @@
+name: Check JNI from final Lattice JAR
+on:
+  workflow_call:
+    inputs:
+      source-sha:
+        type: string
+        required: true
+      bundle-artifact-id:
+        type: string
+        required: true
+      platform:
+        type: string
+        required: true
+      channel:
+        type: string
+        default: nightly
+      trusted:
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  actions: read
+jobs:
+  node:
+    name: Verify final JAR JNI (${{ inputs.platform }})
+    runs-on: ${{ inputs.platform == 'windows-x86_64' && 'windows-2022' || inputs.platform == 'macos-aarch64' && 'macos-15' || 'ubuntu-24.04' }}
+    timeout-minutes: 90
+    env:
+      GRADLE_OPTS: '-Dorg.gradle.jvmargs=-Xmx3g'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source-sha }}
+      - uses: ./.github/actions/setup-lattice
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ inputs.bundle-artifact-id }}
+          path: build/ci-bundle
+          merge-multiple: true
+      - shell: bash
+        env:
+          PLATFORM: ${{ inputs.platform }}
+          TRUSTED: ${{ inputs.trusted && github.event_name != 'pull_request' && inputs.channel == 'nightly' || inputs.trusted && github.event_name != 'pull_request' && inputs.channel == 'internal' }}
+        run: python .github/ci/pipeline.py native-check --platform "$PLATFORM" --destination "build/evidence-native-$PLATFORM.json"
+      - id: cache-key
+        name: Compute verification evidence cache key
+        shell: bash
+        env:
+          PLATFORM: ${{ inputs.platform }}
+        run: python .github/ci/pipeline.py evidence-key --platform "$PLATFORM" --bundle build/ci-bundle
+      - name: Stage verification evidence for cache
+        shell: bash
+        env:
+          PLATFORM: ${{ inputs.platform }}
+        run: |
+          mkdir -p "build/ci-evidence-cache/$PLATFORM"
+          cp "build/evidence-native-$PLATFORM.json" "build/ci-evidence-cache/$PLATFORM/evidence.json"
+      - name: Save verification evidence cache
+        if: ${{ inputs.trusted && github.event_name != 'pull_request' && inputs.channel == 'nightly' || inputs.trusted && github.event_name != 'pull_request' && inputs.channel == 'internal' }}
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: build/ci-evidence-cache/${{ inputs.platform }}
+          key: ${{ steps.cache-key.outputs.key }}
+          enableCrossOsArchive: ${{ inputs.platform == 'windows-x86_64' }}
+      - name: Upload node result
+        # Gate selects the newest valid proof across this run's attempt directories.
+        uses: actions/upload-artifact@v4
+        with:
+          name: jni-evidence-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.platform }}
+          path: build/evidence-native-*.json
+          if-no-files-found: error
+          retention-days: 14

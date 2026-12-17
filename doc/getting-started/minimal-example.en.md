@@ -2,6 +2,20 @@
 
 This page keeps the key snippets for local composite builds, dependencies, and registration. See [Dependencies and Runtime Environment](dependencies.md) for version setup and the [Javadoc browser](https://lib.kycraft.cn/docs/reference/README) for complete Java API signatures.
 
+## Maven Consumption Alternative
+
+The source composite example remains below. Without sibling Lattice sources, configure the [Maven repository](dependencies.en.md#maven-artifact-integration-no-local-sources), remove `includeBuild`, and replace the `cn.kycraft.lattice:lattice` dependency with:
+
+```groovy
+repositories { maven { url = uri('https://maven.kycraft.cn/maven/releases/') } }
+dependencies {
+    // Example format; choose an already published version.
+    implementation('cn.kycraft.lattice:lattice:1.0.0-release') { transitive = false }
+}
+```
+
+Keep the Java registration code and runtime `modId="lattice"` dependency. For prereleases, use a matching minimum such as `[1.0.0-alpha.0,)`.
+
 ## Layout
 
 ```text
@@ -45,7 +59,7 @@ dependencies {
 }
 ```
 
-The current aggregate artifact declares `lattice_create.mixins.json`; dev runs also need the matching Create, Ponder, Flywheel, and Registrate dependencies. Keep their versions and Maven repositories in your project configuration instead of repeating the full build script here.
+Only the optional Create adapter needs Create, Ponder, Flywheel, and Registrate. See [dependencies](dependencies.en.md) for matching versions.
 
 At minimum, `neoforge.mods.toml` declares NeoForge, Minecraft, and Lattice:
 

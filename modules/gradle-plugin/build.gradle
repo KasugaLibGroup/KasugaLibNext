@@ -1,7 +1,11 @@
 plugins {
     id 'java-gradle-plugin'
     id 'groovy'
+    id 'maven-publish'
 }
+
+ext.latticePublicationPropertiesFile = file('../../gradle.properties')
+apply from: '../../gradle/publication-channel.gradle'
 
 processResources {
     from('../../LICENSE.txt') {
@@ -11,7 +15,7 @@ processResources {
 }
 
 group = 'lattice.build'
-version = '1.0.0'
+version = latticePublicationVersion
 
 // The game host and launcher compile the same Minecraft-free report contract.
 sourceSets.main.java {

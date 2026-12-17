@@ -19,7 +19,7 @@ import net.neoforged.bus.api.IEventBus;
 @Context
 @CreateModBeans
 @BeanOnlyIn.Client
-final class CreateClientEvents {
+public final class CreateClientEvents {
     @Inject @Named("modEventBus") IEventBus modBus;
     @Inject @Named("forgeEventBus") IEventBus gameBus;
 

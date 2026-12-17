@@ -4,7 +4,7 @@
 
 | 步骤 | 内容 |
 | --- | --- |
-| [依赖与运行环境](dependencies.md) | Gradle 坐标、仓库、支持的加载器与 JDK |
+| [依赖与运行环境](dependencies.md) | 源码复合构建、Maven 仓库与发布渠道、加载器和 JDK |
 | [安装与部署](installation.md) | 在开发环境、服务器和整合包中安装 Lattice |
 | [最小示例工程](minimal-example.md) | 创建并运行一个最小模组 |
 | [配置项](configuration.md) | 为运行时配置 Lattice |
