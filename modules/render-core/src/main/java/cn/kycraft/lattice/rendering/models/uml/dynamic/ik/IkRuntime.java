@@ -880,6 +880,9 @@ public final class IkRuntime implements AutoCloseable {
         }
         Transform rigToSolve = preAbsolute.get(root).copy()
                 .mul(pose.readBindLocal(root, new Transform()).invert());
+        Transform rootLocal = pose.readBaseLocal(root, new Transform())
+                .mul(pose.readCorrection(root, new Transform()));
+        Transform rootParentFrame = preAbsolute.get(root).copy().mul(rootLocal.invert());
         return new Freeze(
                 Map.copyOf(enabled),
                 Map.copyOf(frameTargets),
@@ -887,7 +890,8 @@ public final class IkRuntime implements AutoCloseable {
                 Map.copyOf(persistentTargets),
                 Map.copyOf(persistentChainOverrides),
                 preAbsolute,
-                rigToSolve);
+                rigToSolve,
+                rootParentFrame);
     }
 
     private ResolvedTarget resolve(BoundIkChain chain, Freeze freeze) {
@@ -938,8 +942,14 @@ public final class IkRuntime implements AutoCloseable {
                 if (constant == null) {
                     return new IkTargetInput(toPose(pose), definition.mask(), definition.weights());
                 }
-                // BONE constant channels are authored in absolute solve space, not the rig-root frame.
-                Transform constPose = poseMatrix(definition.constantPose());
+                // constant_pose shares the target bone's parent frame: the frame in which the goal bone's
+                // own position/rotation are defined (absolute preAbsolute[parent], or the reconstructed
+                // skeleton-root parent frame when the goal bone is the root).
+                Bone parent = source.getParent();
+                Transform goalParentFrame = parent == null
+                        ? freeze.rootParentFrame
+                        : freeze.preAbsolute.get(parent);
+                Transform constPose = goalParentFrame.copy().mul(poseMatrix(definition.constantPose()));
                 Vector3f bonePosition = pose.getPosition();
                 Vector3f constPosition = constPose.getPosition();
                 Vector3f mixedPosition = new Vector3f(
@@ -1641,10 +1651,12 @@ public final class IkRuntime implements AutoCloseable {
             Map<String, IkTargetInput> persistentTargets,
             Map<String, IkTargetInput> persistentChainTargets,
             Map<Bone, Transform> preAbsolute,
-            Transform rigToSolve) {
+            Transform rigToSolve,
+            Transform rootParentFrame) {
 
         boolean isFinite() {
-            if (!IkCorrectionValidation.isFinite(rigToSolve)) {
+            if (!IkCorrectionValidation.isFinite(rigToSolve)
+                    || !IkCorrectionValidation.isFinite(rootParentFrame)) {
                 return false;
             }
             for (Transform transform : preAbsolute.values()) {
