@@ -9,5 +9,8 @@ public enum TestCapability {
     SAVE_LOADING,
     SERVER_READ,
     CLIENT_RENDERING,
-    CLIENT_INPUT
+    CLIENT_INPUT,
+    CLIENT_SETTINGS,
+    RESOURCE_RELOAD,
+    SHADERS
 }

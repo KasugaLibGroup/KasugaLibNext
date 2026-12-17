@@ -58,7 +58,8 @@ final class TestkitPlan {
             }
             if (declared.contains('GAMETEST')) {
                 Set<String> gametestOnlyUnsupported = ((item.requires as Set).intersect(
-                        ['SAVE_LOADING', 'PLAYER_MOVEMENT', 'CLIENT_RENDERING', 'CLIENT_INPUT'] as Set)) as Set<String>
+                        ['SAVE_LOADING', 'PLAYER_MOVEMENT', 'CLIENT_RENDERING', 'CLIENT_INPUT',
+                         'CLIENT_SETTINGS', 'RESOURCE_RELOAD', 'SHADERS'] as Set)) as Set<String>
                 if (gametestOnlyUnsupported) {
                     preflightErrors << "test ${item.id} declares GAMETEST but requires client-only capabilities ${gametestOnlyUnsupported.sort()}"
                 }

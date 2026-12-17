@@ -95,6 +95,31 @@ modules/<module>/src/inGameTest/fixtures/<fixtureId>/
 - `world().getBlockData(pos)`：`SERVER_READ`，经内置 `testkit.block` 查询在服务端 tick 边界读取 `BlockDataSnapshot`（`blockId`、排序后的 `properties`、可空 `blockEntityData`）。自定义领域读取用 `world().onServerRead(ServerReadQuery.domain(adapterId, query), timeoutTicks)`，需要消费者注册 `TestReadAdapter`。
 - `capture(name)`：`CLIENT_RENDERING`，必须在 step 内调用。它只把 PNG 写到报告目录的 `screenshots/` 并记录元数据（步骤名、UTC 时间、客户端 tick、分辨率、玩家位置与旋转）；不做图像比对，失败只产生 `SCREENSHOT_FAILED` note 且不改变逻辑 PASS/FAIL。一次执行只保留第一张截图；如果失败时还没有截图，执行器会尝试自动截首张失败步骤。
 
+### 客户端设置、资源重载与可选光影
+
+单实例测试还可以通过 `client()` 访问 `TestClient`，再进入 `settings()`、`resources()`、`shaders()` 三个门面；它们只操作托管结果，不把 `Options` / `Minecraft` 暴露给测试作者。对应能力分别是 `CLIENT_SETTINGS`、`RESOURCE_RELOAD`、`SHADERS`，都必须在 `@LatticeTest(requires = ...)` 中声明；`GAMETEST` 不提供这些能力。
+
+```java
+@LatticeTest(id = "mipmap-reload", fixtureId = "vanilla-flat-v1",
+        backends = {ExecutionEnvironment.HEADLESS_CLIENT},
+        requires = {TestCapability.SAVE_LOADING, TestCapability.CLIENT_SETTINGS,
+                TestCapability.RESOURCE_RELOAD, TestCapability.WORLD_TICK})
+final class MipmapReloadTest extends LatticeTestCase {
+    @Override protected void execute(TestContext context) {
+        step("change-mipmap-and-reload", 600, () -> {
+            int before = client().settings().mipmapLevels();
+            client().settings().setMipmapLevelsAndReload(0); // 也拆成 setMipmapLevels + resources().reloadAndWait()
+            assertEquals("mipmap changed", 0, client().settings().mipmapLevels());
+            client().settings().restore();                   // 恢复原值；按需再 reloadAndWait
+        });
+    }
+}
+```
+
+- `client().settings().mipmapLevels()` / `setMipmapLevels(int 0..4)`：读写并保存 `Options.mipmapLevels`。**直接改选项不会自动触发资源重载**，需要显式调用 `setMipmapLevelsAndReload(level)` 或 `client().resources().reloadAndWait()`。`restore()` 把首次读取/修改时记录的原值写回；测试 run 的 `gameDirectory` 本来就是隔离的，所以恢复主要用于同一 run 内后续步骤。
+- `client().resources().reloadAndWait()` / `reloadAndWait(timeoutTicks)`：在客户端线程调用 `Minecraft.reloadResourcePacks()`，等待返回的 future 完成并等 `LoadingOverlay` 淡出（约 2 秒）后返回。预算同时受 step 的 tick 预算（服务端 tick）与墙钟 `max(5s, timeoutTicks × 250ms)` 约束；重载和淡出通常需要几秒，请给 `step` 留足够的 `timeoutTicks`（例如 600）。超时抛 `RESOURCE_RELOAD_TIMEOUT`，重载失败抛 `RESOURCE_RELOAD_FAILED`，线程被中断抛 `RESOURCE_RELOAD_INTERRUPTED`。
+- `client().shaders().state()`：返回 `ShaderState(available, enabled, packName)`。Iris 不在运行时是 `available=false` 的明确结果，不抛异常；`setEnabled(true/false)` 则抛 `SHADERS_UNAVAILABLE` 并提示使用 `-PlatticeRendererMods=true`。`restore()` 恢复首次切换前的 `enabled`。Iris 的 `setShadersEnabledAndApply` 会异步重建渲染管线，切换后按需等待状态稳定。**本地 testkit 运行默认排除 Iris/Sodium**，只有显式 `-PlatticeRendererMods=true` 才会把它们加入 `library` 的 `localRuntime`；不相关测试保持关闭以减少启动失败面。
+
 ### 多人：声明拓扑 → 服务端放方块 → 客户端观察 → 潜行同步
 
 多人测试继承 `LatticeMultiplayerTestCase`，用 `@LatticeMultiplayerTest` 声明固定 roster（1 个 dedicated server + 恰好 `clients` 个客户端）、每个参与者的显式能力和屏障名。`participants` 中的 `ParticipantId` 为 `server:0`、`client:0`、`client:1`……。
@@ -180,7 +205,7 @@ Gradle 任务只有在所有计划项都合法 PASS 时才退出 0；单实例�
 
 - **存档缺失或 hash 不符**：在启动游戏前就失败，`terminalState=preflight_rejected`，`result.failure.phase=fixture_preflight`，`code=fixture_preflight_failed`，`fixture.status=failed`，`processTermination=not_started`，没有 step。`failure.message` 会给出统一模板，例如 `fixture=<id> stage=preflight expected=sha256:<hash> actual=sha256:<actual> cause=SHA-256 mismatch`；目录或 `fixture.json` 缺失、`allowedTestIds`/`allowedTags` 不含当前测试、`minecraftVersion` 不符、ZIP 缺根 `level.dat` 或含非法条目也走这里。改了 `world.zip` 必须同步更新 `sha256`；不要靠改主档绕过。
 - **`BackupConfirmScreen` 没自动确认导致超时**：世界启动时如果出现备份确认页，宿主会自动找唯一的 `selectWorld.backupJoinConfirmButton` 按钮并按下，等待最多 5 秒离开该页；按钮不是恰好一个报 `BACKUP_CONFIRM_BUTTON_INVALID`，按下后 5 秒还在该页报 `BACKUP_CONFIRM_NOT_DISMISSED`，360 秒内没就绪报 `WORLD_READY_TIMEOUT`，这些都属于 `phase=world_ready` 的启动失败（`terminalState=launch_failed`）。长时卡在这里常见原因是窗口/屏幕被锁、游戏还没完成资源加载、或资源包改了该翻译键；先看游戏日志和是否真的停在欢迎/备份界面，再查夹具 `experimentalSettings` 与版本是否触发确认页。夹具世界就绪时还会核对实际世界目录、`level.dat`、`DataVersion` 和维度集合，不符分别报 `FIXTURE_WORLD_PATH_MISMATCH`、`FIXTURE_LEVEL_DAT_MISSING`、`FIXTURE_DATA_VERSION_MISMATCH`、`FIXTURE_DIMENSIONS_MISMATCH`。
-- **提交子构建里 Iris/Sodium 被关闭**：`modules/library/build.gradle` 在存在 `lattice.test.id` 或测试选择器时默认把 `latticeRendererMods` 设为 `false`，所以 `runInGameTests` 启动的子构建默认不加载 Iris/Sodium；显式 `-PlatticeRendererMods=true` 优先并被 `runInGameTests` 转发。报告 `notes` 会写 `RENDERER_MODS_DISABLED` 或 `RENDERER_MODS_ENABLED`，并带 `omittedCoverage: ["Sodium/Iris 渲染链路未覆盖"]`；即使显示 enabled，这条 MVP 链路也没有验证生产 Sodium/Iris 渲染组合。通用 testkit 插件不认识这个属性，它是 consumer（library）自己的开关。做渲染相关验收时不要默认以为它们已加载，需要的话显式打开并准备兼容的 Iris/Sodium JAR；不相关测试保持关闭以减少启动失败面。
+- **提交子构建里 Iris/Sodium 被关闭**：`modules/library/build.gradle` 在存在 `lattice.test.id` 或测试选择器时默认把 `latticeRendererMods` 设为 `false`，所以 `runInGameTests` 启动的子构建默认不加载 Iris/Sodium；显式 `-PlatticeRendererMods=true` 优先并被 `runInGameTests` 转发。报告 `notes` 会写 `RENDERER_MODS_DISABLED` 或 `RENDERER_MODS_ENABLED`，并带 `omittedCoverage: ["Sodium/Iris 渲染链路未覆盖"]`；即使显示 enabled，这条 MVP 链路也没有验证生产 Sodium/Iris 渲染组合。通用 testkit 插件不认识这个属性，它是 consumer（library）自己的开关。做渲染相关验收时不要默认以为它们已加载，需要的话显式打开并准备兼容的 Iris/Sodium JAR；不相关测试保持关闭以减少启动失败面。`client().shaders().state()` 在关闭时返回 `available=false`，这是预期结果而不是启动失败。
 - **`walkTo` 不存在**：`TestPlayer` 没有 `walkTo` 或寻路方法。定位用 `teleportTo(Vec3)`；测试输入移动用 `moveToward(Vec3)` + `world().tick()` 循环 + `finally { player().stopMoving(); }`，需要朝向时用 `lookAt(BlockPos)`。`moveToward` 只按当前朝向驱动移动键，不会绕障碍；玩家位置变化在报告中对应 `movementMode=teleport` 或 `input`。编译报 `walkTo` 不存在是预期行为，不是缺依赖。
 - **客户端与服务端状态不同步**：按这个顺序排查，不要用服务端快照把客户端断言改绿：
   1. 在 `topology-report.json` 找 `failure.originParticipant` 和 `participantReports[]`；先看根因 participant 的 step，别先看被 `peer_aborted` 的其他成员。

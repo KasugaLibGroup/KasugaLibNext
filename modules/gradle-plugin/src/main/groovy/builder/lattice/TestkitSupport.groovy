@@ -25,11 +25,13 @@ final class TestkitSupport {
     static final Set<String> BACKENDS = ['HEADLESS_CLIENT', 'WINDOWED_CLIENT', 'GAMETEST'] as Set
     static final Set<String> CAPABILITIES = [
             'WORLD_TICK', 'SERVER_INTERACTION', 'PLAYER_STATE', 'PLAYER_MOVEMENT',
-            'SAVE_LOADING', 'SERVER_READ', 'CLIENT_RENDERING', 'CLIENT_INPUT'
+            'SAVE_LOADING', 'SERVER_READ', 'CLIENT_RENDERING', 'CLIENT_INPUT',
+            'CLIENT_SETTINGS', 'RESOURCE_RELOAD', 'SHADERS'
     ] as Set
     static final List<String> CAPABILITY_ORDER = [
             'WORLD_TICK', 'SERVER_INTERACTION', 'PLAYER_STATE', 'PLAYER_MOVEMENT',
-            'SAVE_LOADING', 'SERVER_READ', 'CLIENT_RENDERING', 'CLIENT_INPUT'
+            'SAVE_LOADING', 'SERVER_READ', 'CLIENT_RENDERING', 'CLIENT_INPUT',
+            'CLIENT_SETTINGS', 'RESOURCE_RELOAD', 'SHADERS'
     ].asImmutable()
     static final Map<String, Set<String>> BACKEND_CAPABILITIES = [
             HEADLESS_CLIENT: CAPABILITIES,
