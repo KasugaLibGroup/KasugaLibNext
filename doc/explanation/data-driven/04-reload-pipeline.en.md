@@ -6,19 +6,7 @@ Reload data comes from the active Minecraft `ResourceManager` pack stack rather 
 
 ## `ReloadHandler`
 
-```java
-public interface ReloadHandler<T> {
-    String typeName();
-    default String describeFile() { return "reload-domain file"; }
-    default Set<String> globDirectories() { return Set.of(); }
-    void clearBucket();
-    Decoded<T> decode(JsonObject root);
-    void register(T payload);
-    default void afterReload(List<Reloaded<T>> registered) {}
-}
-```
-
-Source: [ReloadHandler.java](../../../modules/data-driven/src/main/java/lib/kasuga/registration/data_driven/reload/ReloadHandler.java).
+See [ReloadHandler Javadoc](https://lib.kycraft.cn/en/docs/reference/README?type=cn.kycraft.lattice.registration.data_driven.reload.ReloadHandler) for the method signatures, lifecycle, and failure contracts.
 
 ### Callback Responsibilities
 
@@ -86,7 +74,7 @@ Cycle rules:
 - `Diagnostics.Domain.RELOAD_DATA` is cleared at the start of every cycle so diagnostics do not accumulate across reloads.
 - `clearBucket()` is called once per registered handler regardless of whether any files exist in that cycle.
 - Namespaces are processed in ascending alphabetical order.
-- For each namespace, manifests under `kasuga_lib/data_driven/` are read first to collect `on_reload` paths; directory globs then scan unlisted files (skipping managed sources covered by `ManagedReloadAllowlist`); finally, index-listed files are read.
+- For each namespace, manifests under `lattice/data_driven/` are read first to collect `on_reload` paths; directory globs then scan unlisted files (skipping managed sources covered by `ManagedReloadAllowlist`); finally, index-listed files are read.
 - Within a handler, glob candidates precede index candidates, so for the same id an index entry wins.
 - A file matched by both glob and index is read once through the index path.
 - `register` begins only after all discovery and `decode` calls across all handlers have completed; each handler deduplicates its candidates first and then registers winners.
@@ -105,7 +93,7 @@ Consequently, state machine reference validation sees animation clips registered
 The actual resource path for reload indexes is:
 
 ```text
-data/<namespace>/kasuga_lib/data_driven/<index>.json
+data/<namespace>/lattice/data_driven/<index>.json
 ```
 
 Content paths remain relative to `data/<namespace>/`. They are resolved via:
@@ -168,7 +156,7 @@ Diagnostics are split across two outlets:
 - File reads, unknown top-level keys, `decode`, `register`, and after-phase failures are written by the orchestrator into `Diagnostics.Domain.RELOAD_DATA`;
 - Runtime manifest parsing delegates to `JsonTreeBuilder.parseIndexManifest` and `resolveIndexManifests` to share the registration-side schema rules, so manifest schema errors land in the legacy per-mod/namespace error bucket, which is not cleared at the start of each reload cycle.
 
-`/kasuga_data errors <namespace>` prints both outlets, so visibility in that command does not imply both entries live in `RELOAD_DATA`.
+`/lattice_data errors <namespace>` prints both outlets, so visibility in that command does not imply both entries live in `RELOAD_DATA`.
 
 ## Built-in FSM Handlers
 
@@ -192,7 +180,7 @@ Dangling clip references:
 - Do not block state machine registration;
 - Degrade affected runtime states to an available static pose.
 
-Because `Diagnostics` source buckets do not store severity, dangling clip references still count toward the error total shown by `/kasuga_data errors` even though they are logged as `WARN`.
+Because `Diagnostics` source buckets do not store severity, dangling clip references still count toward the error total shown by `/lattice_data errors` even though they are logged as `WARN`.
 
 ### `animation_clips`
 
@@ -221,83 +209,17 @@ Preflight queries the process-wide `ReloadHandlerRegistry` rather than the `Type
 ## Custom `ReloadHandler` Example
 
 ```java
-public record DisplayRule(ResourceLocation id, String template) {}
-
-public final class DisplayRulesReloadHandler
-        implements ReloadHandler<DisplayRule> {
-
+final class DisplayRulesReloadHandler implements ReloadHandler<DisplayRule> {
     private final DisplayRuleBucket bucket;
 
-    public DisplayRulesReloadHandler(DisplayRuleBucket bucket) {
-        this.bucket = bucket;
+    @Override public String typeName() { return "display_rules"; }
+    @Override public Set<String> globDirectories() { return Set.of("display_rules"); }
+    @Override public void clearBucket() { bucket.clearResource(); }
+    @Override public Decoded<DisplayRule> decode(JsonObject root) {
+        return DisplayRuleCodec.decode(root); // validate entries and return diagnostics
     }
-
-    @Override
-    public String typeName() {
-        return "display_rules";
-    }
-
-    @Override
-    public String describeFile() {
-        return "display rule file";
-    }
-
-    @Override
-    public Set<String> globDirectories() {
-        return Set.of("display_rules");
-    }
-
-    @Override
-    public void clearBucket() {
-        bucket.clearResource();
-    }
-
-    @Override
-    public Decoded<DisplayRule> decode(JsonObject root) {
-        JsonElement value = root.get(typeName());
-        if (value == null || !value.isJsonArray()) {
-            return new Decoded<>(
-                    List.of(),
-                    List.of("display_rules must be an array")
-            );
-        }
-
-        List<Decoded.Entry<DisplayRule>> entries = new ArrayList<>();
-        List<String> errors = new ArrayList<>();
-        for (JsonElement element : value.getAsJsonArray()) {
-            if (!element.isJsonObject()) {
-                errors.add("each display rule must be an object");
-                continue;
-            }
-            JsonObject object = element.getAsJsonObject();
-            JsonElement idValue = object.get("id");
-            if (idValue == null || !idValue.isJsonPrimitive()
-                    || !idValue.getAsJsonPrimitive().isString()) {
-                errors.add("display rule id must be a string");
-                continue;
-            }
-            ResourceLocation id = ResourceLocation.tryParse(idValue.getAsString());
-            if (id == null) {
-                errors.add("display rule id is invalid");
-                continue;
-            }
-            JsonElement templateValue = object.get("template");
-            if (templateValue == null || !templateValue.isJsonPrimitive()
-                    || !templateValue.getAsJsonPrimitive().isString()) {
-                errors.add("display rule template must be a string");
-                continue;
-            }
-            entries.add(new Decoded.Entry<>(
-                    id.toString(),
-                    new DisplayRule(id, templateValue.getAsString())
-            ));
-        }
-        return new Decoded<>(entries, errors);
-    }
-
-    @Override
-    public void register(DisplayRule payload) {
-        bucket.registerResource(payload.id(), payload);
+    @Override public void register(DisplayRule rule) {
+        bucket.registerResource(rule.id(), rule);
     }
 }
 ```
@@ -315,4 +237,4 @@ This example illustrates responsibility boundaries; `DisplayRuleBucket` is ficti
 - `afterReload`: verify it runs after all `register` calls and can observe other handlers' buckets;
 - Resource overrides: use a `ResourceManager` test fixture to verify higher-priority pack selection.
 
-Existing tests live under [`modules/modelling/src/test/java/lib/kasuga/rendering/models/mc/dynamic/fsm/`](../../../modules/modelling/src/test/java/lib/kasuga/rendering/models/mc/dynamic/fsm/), covering mixed files, file order, exception boundaries, script-wins, and cross-type references.
+Existing tests live under [`modules/modelling/src/test/java/cn/kycraft/lattice/rendering/models/mc/dynamic/fsm/`](../../../modules/modelling/src/test/java/cn/kycraft/lattice/rendering/models/mc/dynamic/fsm/), covering mixed files, file order, exception boundaries, script-wins, and cross-type references.

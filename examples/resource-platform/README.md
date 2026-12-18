@@ -2,7 +2,7 @@
 
 See [the API and lifecycle contract](../../doc/reference/resource-platform.md) for host registration.
 The host approves this directory as source `example`, root `main`, explicitly decodes
-`kasuga.resources.json`, and registers `ManagedScriptEntryPoint` with an engine lookup and
+`lattice.resources.json`, and registers `ManagedScriptEntryPoint` with an engine lookup and
 its own trust/permission policy. Files do not mount or execute themselves.
 
 `script-reference.json` illustrates a value to embed in an opt-in data-driven handler;

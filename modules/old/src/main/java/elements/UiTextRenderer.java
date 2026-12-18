@@ -1,8 +1,8 @@
-package lib.kasuga.widget.renderer.ui.elements;
+package cn.kycraft.lattice.widget.renderer.ui.elements;
 
-import lib.kasuga.rendering.RenderContext;
-import lib.kasuga.widget.renderer.ui.UiElement;
-import lib.kasuga.widget.renderer.ui.UiElementRenderer;
+import cn.kycraft.lattice.rendering.RenderContext;
+import cn.kycraft.lattice.widget.renderer.ui.UiElement;
+import cn.kycraft.lattice.widget.renderer.ui.UiElementRenderer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 

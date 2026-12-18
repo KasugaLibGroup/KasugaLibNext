@@ -1,7 +1,0 @@
-{
-  "required": true,
-  "package": "lib.kasuga.uip.ldlib.compat.mixin",
-  "compatibilityLevel": "JAVA_21",
-  "client": ["SdfRectTextureMixin"],
-  "injectors": { "defaultRequire": 1 }
-}

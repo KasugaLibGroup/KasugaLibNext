@@ -1,6 +1,6 @@
 # Threading Model
 
-KasugaLibNext spans Minecraft logical threads, the OpenGL render thread, background CPU preparation pools, native Box3D physics, and single-threaded script engines (such as V8/Javet). Rather than synchronizing across subsystems with coarse global locks, the architecture relies on **thread confinement**, **bounded/lock-free cross-thread handoffs**, and **generational atomic publication**.
+Lattice spans Minecraft logical threads, the OpenGL render thread, background CPU preparation pools, native Box3D physics, and single-threaded script engines (such as V8/Javet). Rather than synchronizing across subsystems with coarse global locks, the architecture relies on **thread confinement**, **bounded/lock-free cross-thread handoffs**, and **generational atomic publication**.
 
 ---
 
@@ -42,7 +42,7 @@ flowchart LR
 
 All OpenGL resource allocation/deletion, FBO transitions, `ShaderInstance` compilation/validation, and borrowed frame output routing must execute on Minecraft's render thread (`RenderSystem.assertOnRenderThread()`):
 
-- **Render-thread-confined components**: `MinecraftWorldViews`, `MinecraftFrameOutputs`, `FrameOutputRouter`, `CameraIrisSession`, `ShaderParameterBlock.apply/validate`, and `RenderBackend` (see [UML rendering framework](../reference/uml-render-framework.md)).
+- **Render-thread-confined components**: `MinecraftWorldViews`, `MinecraftFrameOutputs`, `FrameOutputRouter`, `CameraIrisSession`, `ShaderParameterBlock.apply/validate`, and `RenderBackend` (see [UML rendering framework](https://lib.kycraft.cn/en/docs/reference/README)).
 - **Off-thread retirement forwarding**: When scopes or registrations close off the render thread (`RenderShaderRegistry.closeShader`, `PostProcessGraphRegistry.releaseWhenUnused`, `WaterEffects`, `WorldLights`, `WeatherFilters`, `SableWeatherBridge`), callers check `RenderSystem.isOnRenderThread()` and defer cleanup via `RenderSystem.recordRenderCall(...)`.
 - **`ShaderPreloadScheduler` (frame-budgeted render-thread compilation)**: Pumps queued `DEFERRED` / late shaders during `RenderFrameEvent.Pre` under default limits of `2_000_000L` ns (`2 ms`) per frame, `4` jobs per frame, and `2` jobs per owner per frame (individual shader compilations are non-preemptible; the budget gates starting the next queued job).
 - **`GpuUploadRing` / `UploadRing` / `TextureUploadRing` (non-blocking upload ring)**:
@@ -60,11 +60,11 @@ All OpenGL resource allocation/deletion, FBO transitions, `ShaderInstance` compi
 
 1. **Drive vs. sample split**: `ModelInstance.animate(dt)` ticks `PoseDriver` on the logical tick; during rendering, `MCBackend` samples once per render frame via `FrameSampleCache` / `sample(partialTick, frameToken)` (`sample(RenderSampleContext)`).
 2. **Canonical slot ordering and non-reentrancy**: `ModelTickLoop` guards against recursive evaluation (`evaluating` flag) and runs stages in fixed order:
-   `[user pre-IK] -> kasuga:apply -> kasuga:ik -> [user post-IK] -> kasuga:physics -> [user post-physics] -> kasuga:anchor`.
+   `[user pre-IK] -> lattice:apply -> lattice:ik -> [user post-IK] -> lattice:physics -> [user post-physics] -> lattice:anchor`.
 3. **Shared multi-model physics barrier (`ModelTickLoop.tickSharedPhysics`)**: Models sharing a native Box3D `ModelPhysicsScene` never step the world individually. `tickSharedPhysics(participants, dt, solveWorld)` runs three synchronized stages:
    1. All participants execute through `SLOT_PHYSICS` to submit kinematic targets and active ragdoll controllers;
    2. `solveWorld.run()` steps the shared Box3D world once;
-   3. `afterSharedPhysics` and `[post-physics] -> kasuga:anchor` commit poses and update downstream post-physics observers (`ModelParticleRuntime`, `ModelLightRuntime`).
+   3. `afterSharedPhysics` and `[post-physics] -> lattice:anchor` commit poses and update downstream post-physics observers (`ModelParticleRuntime`, `ModelLightRuntime`).
 4. **Cull-independent scheduling (`MinecraftModelRuntime`)**: Drives registered `ModelInstance`s and `ModelPhysicsScene`s on `RenderFrameEvent.Pre` (`DummyModelInstance` parent chains first, then shared `ModelPhysicsScene`s, then standalone instances), independent of frustum/distance culling so culled ragdolls do not freeze.
 
 ---
@@ -73,11 +73,11 @@ All OpenGL resource allocation/deletion, FBO transitions, `ShaderInstance` compi
 
 | Component | Thread / Executor | Responsibility & Safety Invariant |
 | --- | --- | --- |
-| `ShaderPreparationScheduler` | `ThreadPoolExecutor` (auto workers `min(max(1, (cpus+1)/2), 4)`, queue capacity `128`, daemon `"Kasuga-Shader-Prepare-<n>"`, `AbortPolicy`) | Pure CPU Java Shader DSL → GLSL translation; **OpenGL calls never run on this pool** |
-| `ShaderParameterPersistence` | Single daemon `ScheduledExecutorService` (`"Kasuga-Shader-Parameter-Writer"`) | Debounces writes by `200ms`, then writes atomically under `WRITE_LOCK` via temporary file replacement |
-| `VfsWatchService` | Single daemon `ScheduledExecutorService` (`"KasugaLib-VfsWatcher"`, minimum interval `10ms`) | Polls `VirtualFileSystem.pollExternalChanges()` uniformly across Windows, macOS, and Linux |
+| `ShaderPreparationScheduler` | `ThreadPoolExecutor` (auto workers `min(max(1, (cpus+1)/2), 4)`, queue capacity `128`, daemon `"Lattice-Shader-Prepare-<n>"`, `AbortPolicy`) | Pure CPU Java Shader DSL → GLSL translation; **OpenGL calls never run on this pool** |
+| `ShaderParameterPersistence` | Single daemon `ScheduledExecutorService` (`"Lattice-Shader-Parameter-Writer"`) | Debounces writes by `200ms`, then writes atomically under `WRITE_LOCK` via temporary file replacement |
+| `VfsWatchService` | Single daemon `ScheduledExecutorService` (`"Lattice-VfsWatcher"`, minimum interval `10ms`) | Polls `VirtualFileSystem.pollExternalChanges()` uniformly across Windows, macOS, and Linux |
 | `ResourceCoordinator` | Caller-supplied `prepareExecutor` + `publishExecutor` | **Prepare-then-publish**: captures `ResourceSnapshot`s and runs `ResourceEntryPoint.prepare(...)` in dependency order on `prepareExecutor`, then atomically swaps `ResourceGeneration` under `publicationLock` on `publishExecutor` and retires the old generation. Monotonic `generation` (`ensureCurrent`) cancels superseded preparations |
-| `KasugaModelManager` | `CompletableFuture.runAsync(..., backgroundExecutor)` + `thenRunAsync(..., gameExecutor)` | Performs `PbrUserConfig.reload`, model scanning, `prepareModel`, and texture/PBR atlas reload off-thread, then publishes atomically on `gameExecutor` |
+| `LatticeModelManager` | `CompletableFuture.runAsync(..., backgroundExecutor)` + `thenRunAsync(..., gameExecutor)` | Performs `PbrUserConfig.reload`, model scanning, `prepareModel`, and texture/PBR atlas reload off-thread, then publishes atomically on `gameExecutor` |
 
 ---
 
@@ -100,12 +100,12 @@ Single-threaded script engines such as Javet (`V8Runtime`) are strictly confined
 
 ## 7. Network RPC Lock Boundaries
 
-`lib.kasuga.core.networking.rpc.RpcSessionManager` guards its `PriorityQueue<Session<T>>` and `HashMap<Long, Session<T>>` under an internal `lock`, and always completes or times out `CompletableFuture`s **outside** the lock (`checkTimeout()`, `accept()`, and `reject()` detach sessions under lock first, then complete futures outside) so future callbacks cannot re-enter the manager and deadlock.
+`cn.kycraft.lattice.core.networking.rpc.RpcSessionManager` guards its `PriorityQueue<Session<T>>` and `HashMap<Long, Session<T>>` under an internal `lock`, and always completes or times out `CompletableFuture`s **outside** the lock (`checkTimeout()`, `accept()`, and `reject()` detach sessions under lock first, then complete futures outside) so future callbacks cannot re-enter the manager and deadlock.
 
 ## Related Pages
 
-- [Lifecycle and Initialization Order](../reference/lifecycle.md)
-- [Sidedness Model](../reference/sidedness.md)
+- [Lifecycle and Initialization Order](lifecycle.md)
+- [Sidedness Model](sidedness.md)
 - [UML rendering framework and resource ownership](uml-render-framework.md)
 - [How Native Physics and the Pose Pipeline Work](physics.md)
-- [Unified Resource Platform and Script Tickets](../reference/resource-platform.md)
+- [Unified Resource Platform and Script Tickets](https://lib.kycraft.cn/en/docs/reference/README?type=cn.kycraft.lattice.core.resource.ResourceSystem)

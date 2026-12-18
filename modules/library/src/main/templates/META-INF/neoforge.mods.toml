@@ -11,7 +11,7 @@ modLoader="javafml" #mandatory
 loaderVersion="${loader_version_range}" #mandatory
 
 # The license for you mod. This is mandatory metadata and allows for easier comprehension of your redistributive properties.
-# Review your options at https://choosealicense.com/. All rights reserved is the default copyright stance, and is thus the default here.
+# Review your options at https://choosealicense.com/.
 license="${mod_license}"
 
 # A URL to refer people to when problems occur with this mod
@@ -19,6 +19,9 @@ license="${mod_license}"
 
 [[mixins]]
 config="${mod_id}.mixins.json"
+
+[[mixins]]
+config="${mod_id}_scripting.mixins.json"
 
 [[mixins]]
 config="${mod_id}_iris.mixins.json"
@@ -46,7 +49,7 @@ displayName="${mod_name}" #mandatory
 #displayURL="https://change.me.to.your.mods.homepage.example.invalid/" #optional
 
 # A file name (in the root of the mod JAR) containing a logo for display
-#logoFile="examplemod.png" #optional
+logoFile="lattice.png"
 
 # A text field displayed in the mod UI
 #credits="" #optional

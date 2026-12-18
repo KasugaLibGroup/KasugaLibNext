@@ -1,8 +1,8 @@
-package lib.kasuga.widget.renderer.ui.box;
+package cn.kycraft.lattice.widget.renderer.ui.box;
 
-import lib.kasuga.rendering.RenderContext;
-import lib.kasuga.widget.renderer.ui.UiElementRenderer;
-import lib.kasuga.widget.renderer.ui.style.enumaration.BoxSizing;
+import cn.kycraft.lattice.rendering.RenderContext;
+import cn.kycraft.lattice.widget.renderer.ui.UiElementRenderer;
+import cn.kycraft.lattice.widget.renderer.ui.style.enumaration.BoxSizing;
 import lombok.Getter;
 import net.minecraft.world.phys.Vec2;
 

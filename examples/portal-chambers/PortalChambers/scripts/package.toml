@@ -1,0 +1,6 @@
+name = "@lattice/portal-chambers"
+engine = "lattice_javet:javet"
+version = "1.0.0"
+
+[entry]
+common = ["chambers"]

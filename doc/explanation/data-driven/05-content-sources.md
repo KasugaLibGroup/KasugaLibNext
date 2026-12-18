@@ -9,27 +9,12 @@ v2 的注册来源有两层：
 
 ```java
 ResourceSourceDescriptor descriptor = new ResourceSourceDescriptor(
-        "example",
-        "example-pack",
-        "main",
-        17,
-        ResourceSourceDescriptor.Origin.EXTERNAL
-);
-
+        "example", "example-pack", "main", 17, ResourceSourceDescriptor.Origin.EXTERNAL);
 try (ResourceSource fixed = ResourceSources.fixed(
-             descriptor,
-             ResourceSources.mod(descriptor, modRoot, InputPolicy.DEFAULT),
-             InputPolicy.DEFAULT);
+             descriptor, ResourceSources.mod(descriptor, modRoot, InputPolicy.DEFAULT), InputPolicy.DEFAULT);
      ContentSource source = ContentSourceFactory.snapshot(
-             fixed.capture(),
-             descriptor,
-             Set.of("example"),
-             "example pack root main"
-     )) {
-    PreparedContent prepared = pipeline.prepare(
-            List.of(source),
-            BuildOptions.STRICT
-    );
+             fixed.capture(), descriptor, Set.of("example"), "example pack root main")) {
+    PreparedContent prepared = pipeline.prepare(List.of(source), BuildOptions.STRICT);
 }
 ```
 
@@ -75,7 +60,7 @@ public interface ContentSource extends AutoCloseable {
 `indexes()` 默认只识别 descriptor namespace 下的：
 
 ```text
-data/<namespace>/kasuga_lib/data_driven/<name>.json
+data/<namespace>/lattice/data_driven/<name>.json
 ```
 
 它是这一层 `data_driven/` 的直接子文件，不递归。`data/<namespace>` 的 namespace 必须出现在 `SourceDescriptor.namespaces` 中。
@@ -96,7 +81,7 @@ pack owner/source
 └─ shared     (宿主定义时的共享根，仍有自己的唯一 rank/index 集)
 ```
 
-`main`、`parcel-*` 和 `shared` 是宿主约定。KasugaLib 只要求：
+`main`、`parcel-*` 和 `shared` 是宿主约定。Lattice 只要求：
 
 - 每个 `(sourceId, rootId)` 在一次 prepare 中唯一；
 - 每个 root 的 `rank` 非负且在本次 prepare 的所有 roots 间唯一；

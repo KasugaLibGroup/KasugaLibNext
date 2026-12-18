@@ -1,6 +1,6 @@
 # 真实素材换装与 MC 装备示例
 
-开发示例类：`test.kasuga.modelling.demo.wardrobe.WardrobeExample`，位于 `contentTesting` source set。
+开发示例类：`test.lattice.modelling.demo.wardrobe.WardrobeExample`，位于 `contentTesting` source set。
 它通过生产 PMX Reader 加载用户提供的素材，随后只使用通用 `Model`、组装缓存、材质实例、
 Skeleton Anchor 和 MC 装备适配器。示例代码不进入发布包。
 
@@ -23,7 +23,7 @@ Skeleton Anchor 和 MC 装备适配器。示例代码不进入发布包。
 ```bash
 python3 scripts/prepare-wardrobe-example.py \
   --fixtures /absolute/path/to/extracted-fixtures \
-  --output /tmp/kasuga-wardrobe-client/resourcepacks/kasuga-wardrobe-local \
+  --output /tmp/lattice-wardrobe-client/resourcepacks/lattice-wardrobe-local \
   --enable
 ```
 
@@ -38,22 +38,22 @@ python3 scripts/prepare-wardrobe-example.py \
 
 ```bash
 ./gradlew :modules:modelling:runClient \
-  -PkasugaClientDirectory=/tmp/kasuga-wardrobe-client \
-  -PkasugaWardrobeDemo=true
+  -PlatticeClientDirectory=/tmp/lattice-wardrobe-client \
+  -PlatticeWardrobeDemo=true
 ```
 
 进入测试世界后示例自动开启独立预览窗口；相机看向玩家上方 40 格处的真实模型。
-同一客户端只允许一个 Wardrobe session。也可不传属性，进入世界后运行 `/ksglib wardrobe start`。
+同一客户端只允许一个 Wardrobe session。也可不传属性，进入世界后运行 `/lattice wardrobe start`。
 
 | 命令 | 行为 |
 | --- | --- |
-| `/ksglib wardrobe start` | 重新创建示例与独立窗口；来源未就绪时报错 |
-| `/ksglib wardrobe texture blue` / `rose` | 在 short 模型上切换材质帧，保留同一网格和实例 |
-| `/ksglib wardrobe model short` / `long` / `ayuchan` | 替换衣服模型，保留同一身体与句柄 |
-| `/ksglib wardrobe item sword` / `pickaxe` / `none` | 更换手持物品，不修改实际玩家的物品栏 |
-| `/ksglib wardrobe capture` | 自动拍摄六个阶段，输出到 `debug/wardrobe-example/` |
-| `/ksglib wardrobe status` | 显示当前模型、纹理、物品和组装缓存计数 |
-| `/ksglib wardrobe stop` | 释放窗口、相机、装备绑定、实例、组装及来源引用 |
+| `/lattice wardrobe start` | 重新创建示例与独立窗口；来源未就绪时报错 |
+| `/lattice wardrobe texture blue` / `rose` | 在 short 模型上切换材质帧，保留同一网格和实例 |
+| `/lattice wardrobe model short` / `long` / `ayuchan` | 替换衣服模型，保留同一身体与句柄 |
+| `/lattice wardrobe item sword` / `pickaxe` / `none` | 更换手持物品，不修改实际玩家的物品栏 |
+| `/lattice wardrobe capture` | 自动拍摄六个阶段，输出到 `debug/wardrobe-example/` |
+| `/lattice wardrobe status` | 显示当前模型、纹理、物品和组装缓存计数 |
+| `/lattice wardrobe stop` | 释放窗口、相机、装备绑定、实例、组装及来源引用 |
 
 资源 reload 或离开当前世界会关闭 session；重新 `start` 会取新发布的素材。
 纹理帧不会自动迁移到另一个衣服模型，本例切回 short 时明确选择 blue。
@@ -64,9 +64,9 @@ python3 scripts/prepare-wardrobe-example.py \
 
 ```bash
 ./gradlew :modules:modelling:runClientHeadless \
-  -PkasugaClientDirectory=/tmp/kasuga-wardrobe-client \
-  -PkasugaQuickPlayWorld=wardrobe \
-  -PkasugaWardrobeDemo=true -PkasugaWardrobeCapture=true
+  -PlatticeClientDirectory=/tmp/lattice-wardrobe-client \
+  -PlatticeQuickPlayWorld=wardrobe \
+  -PlatticeWardrobeDemo=true -PlatticeWardrobeCapture=true
 ```
 
 该模式不创建预览窗口，捕获 960×720 的 Free Camera 输出。依次生成：
@@ -86,7 +86,7 @@ python3 scripts/prepare-wardrobe-example.py \
 RibbonDress 与该素体的同名骨骼绑定位置不同，示例明确保留衣服的独立绑定骨架，
 不启用物理，也不执行全身动画；这不是自动体型拟合或骨骼重定向。
 `ayuchan` 对照使用配套长裙与严格兼容的共享骨骼。详见
-[组装边界](../reference/model-assembly.md)和 [Anchor 与刚性装备](../reference/anchors.md)。
+[组装边界](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.rendering.models.uml.loaders.assembly.ModelAssemblyBuilder)和 [Anchor 与刚性装备](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.rendering.models.uml.structure.skeleton.Anchor)。
 
 
 > 本文是配方篇。本次实现与验证记录、本机性能基线见 [换装示例验证记录与性能基线](../meta/wardrobe-benchmarks.md)。

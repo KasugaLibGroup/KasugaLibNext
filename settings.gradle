@@ -8,10 +8,11 @@ plugins {
     id 'org.gradle.toolchains.foojay-resolver-convention' version '0.9.0'
 }
 
-rootProject.name = 'KasugaLibNext'
+rootProject.name = 'Lattice'
 
 includeBuild './modules/gradle-plugin'
 include ':modules:utils'
+include ':modules:testkit'
 include ':modules:formula'
 include ':modules:geometry'
 include ':modules:core'
@@ -20,7 +21,7 @@ include ':modules:inject'
 include ':modules:create'
 include ':modules:scripting'
 include ':modules:modelling'
-if (providers.gradleProperty('kasugaIncludeOld').map { it.toBoolean() }.getOrElse(false)) {
+if (providers.gradleProperty('latticeIncludeOld').map { it.toBoolean() }.getOrElse(false)) {
     include ':modules:old'
 }
 include ':modules:iris-compat'
@@ -34,6 +35,7 @@ include ':modules:shader-graal'
 include ':modules:render-core'
 include ':modules:render-opengl'
 include ':external:slp:javet'
+include ':external:slp:graalpy'
 include ':external:uip:ldlib'
 include ':external:uip:ldlib-compose'
 include ':external:uip:modernui'

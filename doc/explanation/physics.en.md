@@ -1,6 +1,6 @@
 # How Native Physics and the Pose Pipeline Work
 
-For generic rigid bodies, scenes, controllers, the tick loop, and the Minecraft integration see the [API reference](../reference/physics.md).
+For generic rigid bodies, scenes, controllers, the tick loop, and the Minecraft integration see the [Javadoc](https://lib.kycraft.cn/en/docs/reference/README?type=cn.kycraft.lattice.rendering.models.uml.dynamic.physics.core.RigidBodyWorld).
 
 ## Data Flow and Evaluation Ownership
 

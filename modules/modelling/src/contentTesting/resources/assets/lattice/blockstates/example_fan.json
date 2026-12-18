@@ -1,0 +1,6 @@
+{
+  "variants": {
+    "running=false": {"model": "lattice:block/fsm_test_block"},
+    "running=true": {"model": "lattice:block/fsm_test_block"}
+  }
+}

@@ -1,0 +1,12 @@
+pluginManagement {
+    def version = providers.gradleProperty('latticeVersion').get()
+    repositories {
+        maven { url = uri(providers.gradleProperty('latticeRepository').get()) }
+        gradlePluginPortal()
+    }
+    plugins {
+        id 'builder.lattice.resource-compiler' version version
+        id 'builder.lattice.shader' version version
+    }
+}
+rootProject.name = 'ci-consumer'

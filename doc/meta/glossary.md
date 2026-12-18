@@ -205,14 +205,14 @@
 | --- | --- |
 | 类名 / API 名 | `ModelInstance`、`ModelTickLoop`、`SkeletonDynamicsBuilder`、`CalikoIkSolver`、`ModelAssemblyCache`、`RenderPipelineScope`、`JsonTreeBuilder`、`ReloadOrchestrator`、`Diagnostics`、`McModelHandle` |
 | JSON 键 / 字段名 | `on_register`、`on_reload`、`state_vars`、`bone_mask`、`cross_fade_seconds`、`alphaCutoff`、`include_secondary_bodies`、`model_scale`、`registry_groups`、`state_machines`、`animation_clips`、`ik_enabled` |
-| 命令 | `/reload`、`/kasuga_data errors`、`/kasuga_ragdoll deploy`、`/kasuga_physics block [1-32]`、`/ksglib debug oit`、`/kasuga_pbr status` |
+| 命令 | `/reload`、`/lattice_data errors`、`/lattice_ragdoll deploy`、`/lattice_physics block [1-32]`、`/lattice debug oit`、`/lattice_pbr status` |
 | 模块 / 目录名 | `modules/modelling`、`modules/render-core`、`modules/render-opengl`、`modules/data-driven`、`modules/formula`、`external/slp/javet`、`contentTesting` |
 | 版本串 | `Minecraft 1.21.1`、`NeoForge 21.1.203`、`Parchment 2024.11.17`、`Java 21`、`GLSL 150`、`Iris 1.8.12`、Box3D 提交 `336263320469e5e9febfe18697ab562488f7e97a` |
 | 专有缩写 | FSM、IK、PBR、OIT、WBOIT、MRT、AO、FBO、VBO、TBO、UBO、SSBO、VAO、CCD、AABB、UV、SSS、LabPBR、LRU、LOD、MMD、PMX、PMD、VMD、VPD、glTF、BE（block entity）、D1–D6 |
 | 技术 / 库名 | OpenGL、LWJGL、JOML、Blaze3D、Micronaut、DataFixerUpper、Box3D、Caliko、Iris、Sodium、Blockbench、NeoForge、Fabric、Gradle、JUnit |
 | 模型格式名 | `.bbmodel`、`.geo.json`、`.obj`、`.glb`、`.gltf`、`.mmd.zip`、`.pmx`、`.pmd`、`.vmd`、`.vpd` |
-| 资源路径 / 文件路径 | `data/<namespace>/kasuga_lib/data_driven/`、`assets/<namespace>/models/model_proxy.json`、`modules/modelling/run/client/`、`build/reports/modelAssemblyProbe/report.json` |
-| Gradle 任务与属性 | `:modules:modelling:modelUnitTest`、`:modules:modelling:renderGlTest`、`renderingReleaseCheck`、`-PkasugaTestModel=mmd`、`-PkasugaClientDirectory`、`-Dkasuga.renderTestModels=false` |
+| 资源路径 / 文件路径 | `data/<namespace>/lattice/data_driven/`、`assets/<namespace>/models/model_proxy.json`、`modules/modelling/run/client/`、`build/reports/modelAssemblyProbe/report.json` |
+| Gradle 任务与属性 | `:modules:modelling:modelUnitTest`、`:modules:modelling:renderGlTest`、`renderingReleaseCheck`、`-PlatticeTestModel=mmd`、`-PlatticeClientDirectory`、`-Dlattice.renderTestModels=false` |
 | 日志串 / 成功标识 | `Loaded N JSON entries across M types for mod '<mod id>'`、`ANCHOR_EQUIPMENT_SMOKE_PASS`、`CAMERA_ANIMATION_SMOKE_PASS`、`REAL_OVERLAY_SKINNING_PASS`、`FRAME_WINDOWS_SMOKE_PASS`、`HEADLESS_CLIENT_SMOKE_PASS`、`OITVisualTestScene` |
 | 渲染状态 / 阶段枚举 | `AFTER_ENTITIES`、`AFTER_TRANSLUCENT_BLOCKS`、`OPAQUE`、`MASK`、`BLEND`、`MIRROR`、`OFFSCREEN_ONLY`、`PHASE_GROUPS` / `PHASE_CONTENT` / `PHASE_EMBEDDED`、`READY / PAUSED / FAILED / CLOSED`、`ALWAYS / MANUAL / HOST_RENDERER / VANILLA_RENDERER` |
 | 平台 / 驱动术语 | `F3 + T`、`EGL`、`pbuffer`、`surfaceless`、`DPI`、`read/draw FBO`、`viewport`、`fence`、`storage`、`orphan`、`glReadPixels`、`glFinish`、`glBlitFramebuffer` |

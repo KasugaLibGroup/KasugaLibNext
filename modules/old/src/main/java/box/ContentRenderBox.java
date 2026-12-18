@@ -1,8 +1,8 @@
-package lib.kasuga.widget.renderer.ui.box;
+package cn.kycraft.lattice.widget.renderer.ui.box;
 
-import lib.kasuga.rendering.RenderContext;
-import lib.kasuga.widget.renderer.ui.ICustomDomRenderer;
-import lib.kasuga.widget.renderer.ui.UiElementRenderer;
+import cn.kycraft.lattice.rendering.RenderContext;
+import cn.kycraft.lattice.widget.renderer.ui.ICustomDomRenderer;
+import cn.kycraft.lattice.widget.renderer.ui.UiElementRenderer;
 
 import java.util.HashMap;
 import java.util.TreeMap;

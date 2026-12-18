@@ -1,15 +1,15 @@
-package lib.kasuga.widget.dom;
+package cn.kycraft.lattice.widget.dom;
 
-import lib.kasuga.rendering.RenderContext;
-import lib.kasuga.widget.dom.event.Event;
-import lib.kasuga.widget.dom.event.EventEmitter;
-import lib.kasuga.widget.dom.event.EventTarget;
-import lib.kasuga.widget.dom.event.EventType;
-import lib.kasuga.widget.dom.event.types.AttributeChangeEvent;
-import lib.kasuga.widget.dom.style.StyleStore;
-import lib.kasuga.widget.dom.tree.AttributeType;
-import lib.kasuga.widget.dom.tree.Element;
-import lib.kasuga.widget.renderer.ElementRenderer;
+import cn.kycraft.lattice.rendering.RenderContext;
+import cn.kycraft.lattice.widget.dom.event.Event;
+import cn.kycraft.lattice.widget.dom.event.EventEmitter;
+import cn.kycraft.lattice.widget.dom.event.EventTarget;
+import cn.kycraft.lattice.widget.dom.event.EventType;
+import cn.kycraft.lattice.widget.dom.event.types.AttributeChangeEvent;
+import cn.kycraft.lattice.widget.dom.style.StyleStore;
+import cn.kycraft.lattice.widget.dom.tree.AttributeType;
+import cn.kycraft.lattice.widget.dom.tree.Element;
+import cn.kycraft.lattice.widget.renderer.ElementRenderer;
 import lombok.Getter;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;

@@ -1,0 +1,39 @@
+{
+  "required": true,
+  "package": "cn.kycraft.lattice.mixins",
+  "plugin": "cn.kycraft.lattice.mixins.LatticeMixinPlugin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "BlockPropertiesAccess",
+    "BlockStateCacheShapeMixin",
+    "BlockStateShapeMixin",
+    "CompositePackResourcesAccess",
+    "FilePackResourcesMixin",
+    "MinecraftServerAccess",
+    "MinecraftServerMixin",
+    "MixinNbtUtils",
+    "PathPackResourcesMixin",
+    "SharedZipFileAccessAccess"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  },
+  "overwrites": {
+    "requireAnnotations": true
+  },
+  "client": [
+    "ItemInHandRendererAccess",
+    "MinecraftMixin",
+    "MixinItemInHandRenderer",
+    "client.AccessorBufferBuilder",
+    "client.AccessorByteBufferBuilder",
+    "client.AccessorOnRegisterRenderTypesEvent",
+    "client.AccessorTextureAtlas",
+    "client.AccessorVertexBuffer",
+    "client.MixinBlockModelShaper",
+    "client.MixinClientLevel",
+    "client.MixinGlslPreprocessor",
+    "client.MixinLoadingOverlay",
+    "client.MixinScreen"
+  ]
+}

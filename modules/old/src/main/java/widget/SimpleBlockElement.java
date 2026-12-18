@@ -1,9 +1,9 @@
-package lib.kasuga.testing.element;
+package cn.kycraft.lattice.testing.element;
 
-import lib.kasuga.rendering.RenderContext;
-import lib.kasuga.widget.dom.DomAttributeType;
-import lib.kasuga.widget.dom.DomSchema;
-import lib.kasuga.widget.renderer.model.Element3D;
+import cn.kycraft.lattice.rendering.RenderContext;
+import cn.kycraft.lattice.widget.dom.DomAttributeType;
+import cn.kycraft.lattice.widget.dom.DomSchema;
+import cn.kycraft.lattice.widget.renderer.model.Element3D;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.world.level.block.Blocks;

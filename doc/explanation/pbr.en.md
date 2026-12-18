@@ -1,10 +1,10 @@
 # How PMX stylized PBR baking works
 
-For configuration, rule registration, context, and diagnostic commands see the [API reference](../reference/pbr.md).
+For configuration, rule registration, context, and diagnostic commands see the [API reference](../guides/pbr.md).
 
 ## 1. How it works
 
-PMX source materials mainly provide a base texture, a diffuse color, a specular color, and a specular strength, and do not directly contain full PBR textures. KasugaLib performs one pre-bake during client resource loading:
+PMX source materials mainly provide a base texture, a diffuse color, a specular color, and a specular strength, and do not directly contain full PBR textures. Lattice performs one pre-bake during client resource loading:
 
 1. Read the numeric properties of the PMX material and derive automatic conversion parameters.
 2. Apply the Java registration rules and then the player JSON rules.
@@ -57,7 +57,7 @@ The atlas identity is decided by the source texture plus the final PBR parameter
 
 - The preferred path generates the normal and specular outputs together on the render thread through an offscreen framebuffer and MRT.
 - When the GPU shader is unavailable, the session switches automatically to the deterministic CPU reference baker.
-- The GLSL of the GPU baker lives in `assets/kasuga_lib/shaders/pbr/stylized_bake.vsh` and `stylized_bake.fsh`.
+- The GLSL of the GPU baker lives in `assets/lattice/shaders/pbr/stylized_bake.vsh` and `stylized_bake.fsh`.
 - The GPU baker explicitly saves, zeroes, and restores `GL_PIXEL_PACK_BUFFER`, `GL_PIXEL_UNPACK_BUFFER`, and the pack/unpack row-length and skip state.
 
 ### Loading performance
@@ -68,6 +68,6 @@ The atlas identity is decided by the source texture plus the final PBR parameter
 - The content hash of the same source image and profile is reused within one load.
 - `BufferedImage` is converted to `NativeImage` directly, without first encoding to an in-memory PNG and decoding it again.
 - The CPU fallback runs at most two bakes at once, so it does not occupy every resource loading thread.
-- An in-world resource reload uses generation-based publishing: the new model is built in the background first, and the atlas and sprite mappings are swapped atomically on the game thread once they are all ready; Kasuga model drawing is suspended during the reload, and the old backend instance of a replaced model is cleaned up.
+- An in-world resource reload uses generation-based publishing: the new model is built in the background first, and the atlas and sprite mappings are swapped atomically on the game thread once they are all ready; Lattice model drawing is suspended during the reload, and the old backend instance of a replaced model is cleaned up.
 
 Baking happens during loading and reloading, not every frame. The actual visual effect of the channels depends on the host and the shader pack; many parameter variants increase atlas area. A change to the algorithm or the channel semantics must invalidate the old cache.

@@ -1,6 +1,6 @@
 # How Multi-Bogey Carriages Work
 
-KasugaLibNext extends Create's station assembly path so a single carriage can use more than two bogeys. Create's methods are not replaced; the assembly path makes three minimal interventions. The rest of the feature covers the interior bogeys' motion and orientation, curve tracking, and the derailment guard. For usage and the config switches see the [guide](../../guides/create/multi-bogey-carriage.md). The carriage body's vertical posture relative to the bogeys is a separate system; see [How Carriage Posture Works](carriage-posture.md).
+Lattice extends Create's station assembly path so a single carriage can use more than two bogeys. Create's methods are not replaced; the assembly path makes three minimal interventions. The rest of the feature covers the interior bogeys' motion and orientation, curve tracking, and the derailment guard. For usage and the config switches see the [guide](../../guides/create/multi-bogey-carriage.md). The carriage body's vertical posture relative to the bogeys is a separate system; see [How Carriage Posture Works](carriage-posture.md).
 
 ## Vanilla constraints
 
@@ -47,7 +47,7 @@ Any failed validation returns the original `secondBogeyPos`, writes no state, an
 `CarriageMixin` appends a list when `Carriage#write` returns:
 
 ```text
-KasugaRedundantBogeys: [
+LatticeRedundantBogeys: [
   { BogeyData: { Type, Points, UpsideDown, BogeyData }, Position: [x, y, z] },
   ...
 ]
@@ -118,4 +118,4 @@ With `enable_multi_bogey_carriage` off:
 - NBT is neither written nor read;
 - the client drops incoming payloads and skips rendering and angle updates.
 
-Defaults are evaluated lazily via `ModConfigSpec.Builder#define(path, Supplier<Boolean>)`. Other mods can override them before configs are loaded with `KasugaLibCreateApi.setMultiBogeyCarriageDefault` and `setDerailedOnBogeyOffsetDefault`; an explicit value in the config file always wins.
+Defaults are evaluated lazily via `ModConfigSpec.Builder#define(path, Supplier<Boolean>)`. Other mods can override them before configs are loaded with `LatticeCreateApi.setMultiBogeyCarriageDefault` and `setDerailedOnBogeyOffsetDefault`; an explicit value in the config file always wins.

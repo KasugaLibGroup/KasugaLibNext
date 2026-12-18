@@ -94,21 +94,21 @@ BSL 路径只验证能跑通，不将此解释为新的画质验收或性能测�
 
 ```bash
 ./gradlew :modules:modelling:runClientHeadless \
-  -PkasugaClientDirectory=/tmp/kasuga-wardrobe-client \
-  -PkasugaQuickPlayWorld=wardrobe \
-  -PkasugaWardrobeShaderSmoke=true \
-  -PkasugaWardrobeShaderPack=/absolute/path/to/BSL_v8.2.04.zip
+  -PlatticeClientDirectory=/tmp/lattice-wardrobe-client \
+  -PlatticeQuickPlayWorld=wardrobe \
+  -PlatticeWardrobeShaderSmoke=true \
+  -PlatticeWardrobeShaderPack=/absolute/path/to/BSL_v8.2.04.zip
 ```
 
-`kasugaWardrobeShaderSmoke=true` 自动启动同一套带头发的六阶段示例，不需要再开启
-`kasugaWardrobeDemo`。在真实模型与物品渲染阶段检查当前 Iris pack 非空、shader pack 正在使用，
+`latticeWardrobeShaderSmoke=true` 自动启动同一套带头发的六阶段示例，不需要再开启
+`latticeWardrobeDemo`。在真实模型与物品渲染阶段检查当前 Iris pack 非空、shader pack 正在使用，
 且实际 pipeline 为 `IrisRenderingPipeline`；只有阶段全部完成并通过 GL 检查才记录
 `WARDROBE_SHADER_SMOKE_PASS`。失败记录 `WARDROBE_SHADER_SMOKE_FAIL`，不把 Gradle
 退出成功当作 shader 验收成功。
 
-该模式默认不读取像素、不保存图片/JSON、不记录操作耗时；不能同时打开 `kasugaWardrobeCapture`。
+该模式默认不读取像素、不保存图片/JSON、不记录操作耗时；不能同时打开 `latticeWardrobeCapture`。
 仅使用相机自己的 shader session，不将 BSL 设为主视角 shader pack。
-如需查看实际结果，追加 `-PkasugaWardrobeShaderPreview=true`，只在持剑阶段保存一张
+如需查看实际结果，追加 `-PlatticeWardrobeShaderPreview=true`，只在持剑阶段保存一张
 `debug/wardrobe-example/shader-preview.png`，仍不采样性能。图片为本地查看用，不纳入提交。
 
 本机 BSL 8.2.04 路径已完成六阶段，Iris OIT 正常启用，无模型上传失败、矩阵栈异常或
@@ -117,14 +117,14 @@ BSL 路径只验证能跑通，不将此解释为新的画质验收或性能测�
 
 ## 性能展示
 
-用 [modelAssemblyProbe](../reference/model-assembly.md#本地真实素材探针与缓存基准) 连续运行三次独立 JavaExec JVM，
+用 [modelAssemblyProbe](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.rendering.models.uml.loaders.assembly.ModelAssemblyBuilder) 连续运行三次独立 JavaExec JVM，
 顺序交替为 `uncached-first`、`cached-first`、`uncached-first`，报告路径每次不同。
 除了配套长裙和 1/10/100 份重复小衣物，探针还会测量本例的素体、RibbonDress 短袖/长袖与头发组装。
 完成后运行：
 
 ```bash
 python3 scripts/summarize-wardrobe-example.py \
-  --capture /tmp/kasuga-wardrobe-client/debug/wardrobe-example \
+  --capture /tmp/lattice-wardrobe-client/debug/wardrobe-example \
   /tmp/wardrobe-bench-1.json /tmp/wardrobe-bench-2.json /tmp/wardrobe-bench-3.json
 ```
 

@@ -1,4 +1,4 @@
-package lib.kasuga.widget.dom.event;
+package cn.kycraft.lattice.widget.dom.event;
 
 import lombok.Getter;
 

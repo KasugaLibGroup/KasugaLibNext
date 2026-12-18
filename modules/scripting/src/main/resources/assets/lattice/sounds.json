@@ -1,0 +1,4 @@
+{
+  "energy_pulse": {"sounds": ["lattice:script/energy_pulse"]},
+  "energy_latch": {"sounds": ["lattice:script/energy_latch"]}
+}

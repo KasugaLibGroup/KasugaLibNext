@@ -1,22 +1,64 @@
+import java.time.Duration
+
 plugins {
     id 'java-library'
     id 'idea'
     id 'net.neoforged.moddev' version '2.0.107' apply false
 }
 
+apply from: 'gradle/publication-channel.gradle'
+
+// CI reads the same publication policy as Gradle instead of duplicating version rules.
+def ciPublicationPlan = [version: latticePublicationVersion.toString(),
+        channel: latticePublicationChannel.toString(), repository: latticePublicationRepository.toString()]
+def ciPlanFileProperty = providers.gradleProperty('latticeCiPlanFile')
+def ciPlanFile = ciPlanFileProperty.isPresent() ? rootProject.file(ciPlanFileProperty.get()) : null
+tasks.register('ciPublicationPlan') {
+    doLast {
+        if (ciPlanFile == null) throw new GradleException('Set latticeCiPlanFile to export the CI publication plan.')
+        def destination = ciPlanFile
+        destination.parentFile.mkdirs()
+        destination.text = groovy.json.JsonOutput.toJson(ciPublicationPlan)
+    }
+}
+
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
 def lombokCoordinate = "org.projectlombok:lombok:${providers.gradleProperty('lombok_version').get()}"
+def ciTestHeap = providers.gradleProperty('latticeCiTestHeap').orNull
+if (ciTestHeap != null && !(ciTestHeap ==~ /[1-9][0-9]*[mMgG]/)) {
+    throw new GradleException('latticeCiTestHeap must be a JVM heap size such as 2g.')
+}
+
+allprojects {
+    plugins.withType(JavaPlugin) {
+        tasks.named('processResources') {
+            from(rootProject.file('LICENSE.txt')) {
+                into 'META-INF/licenses'
+                rename { 'lattice-LICENSE.txt' }
+            }
+        }
+    }
+}
 
 // Every subproject gets a UNIQUE jar name derived from its gradle project name. moddev derives the run
 // module-layer module name from the jar file name, so two jars sharing a name (e.g. several
-// `kasuga_lib-*.jar`) collapse into one module and break classloading (NoClassDefFoundError: NeoForge).
-// `mod_id` is the shared neoforge MOD id (kasuga_lib) — it must NOT be used as the jar (archive) name.
+// `lattice-*.jar`) collapse into one module and break classloading (NoClassDefFoundError: NeoForge).
+// `mod_id` is the shared neoforge MOD id (lattice) — it must NOT be used as the jar (archive) name.
 // Per-module `base { archivesName = ... }` overrides are therefore unnecessary and removed.
 subprojects {
+    if (ciTestHeap != null) {
+        tasks.withType(Test).configureEach {
+            // FML registry bootstrapping exceeds Gradle's default test heap.
+            // An exhausted test worker must fail instead of leaving CI waiting.
+            maxHeapSize = ciTestHeap
+            jvmArgs '-XX:+ExitOnOutOfMemoryError'
+            timeout = Duration.ofMinutes(15)
+        }
+    }
     plugins.withId('base') {
         base {
-            archivesName = "kasuga-${project.name}"
+            archivesName = "lattice-${project.name}"
         }
     }
     plugins.withType(JavaPlugin) {
@@ -53,6 +95,7 @@ tasks.register('renderingReleaseCheck') {
     dependsOn(
             gradle.includedBuild('gradle-plugin').task(':test'),
             ':modules:shader:test',
+            ':modules:create:createCompatTest',
             ':modules:shader:assemble',
             ':modules:geometry:test',
             ':modules:geometry:assemble',
@@ -68,4 +111,34 @@ tasks.register('renderingReleaseCheck') {
             ':modules:modelling:javadocJar',
             ':modules:library:assemble'
     )
+}
+
+// Publish the aggregate, public DI and consumer tools; generator stays internal.
+def latticePublicationProjects = [':modules:library', ':modules:inject', ':modules:utils', ':modules:resource-compiler', ':modules:shader']
+def channelRepositoryUrl = latticePublicationRepositoryUrl.toString()
+def channelRepositoryName = latticePublicationRepositoryName.toString()
+def channelUrlProperty = latticePublicationUrlProperty.toString()
+def publicationChannel = latticePublicationChannel.toString()
+
+tasks.register('publishLatticeToMavenLocal') {
+    group = 'publishing'
+    description = 'Publishes the aggregate library and its consumer tools with the selected channel version to Maven Local.'
+    dependsOn latticePublicationProjects.collect { "${it}:publishMavenJavaPublicationToMavenLocal" }
+    dependsOn gradle.includedBuild('gradle-plugin').task(':publishToMavenLocal')
+}
+
+tasks.register('publishLatticeChannel') {
+    group = 'publishing'
+    description = 'Publishes the aggregate library and consumer tools to the single selected channel repository.'
+    if (channelRepositoryUrl) {
+        dependsOn latticePublicationProjects.collect {
+            "${it}:publishMavenJavaPublicationTo${channelRepositoryName.capitalize()}Repository"
+        }
+        dependsOn gradle.includedBuild('gradle-plugin').task(':publish')
+    }
+    doFirst {
+        if (!channelRepositoryUrl) {
+            throw new GradleException("Set ${channelUrlProperty} before publishing channel ${publicationChannel}.")
+        }
+    }
 }

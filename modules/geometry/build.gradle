@@ -32,7 +32,7 @@ def checkGeometryIsolation = tasks.register('checkGeometryIsolation') {
     description = 'Checks that geometry sources stay on the JDK-only platform boundary.'
     inputs.files(geometryMainSources)
     doLast {
-        def forbidden = ~/import\s+(?:static\s+)?(?:net\.minecraft\.|net\.neoforged\.|org\.lwjgl\.|com\.google\.gson\.|com\.mojang\.|lib\.kasuga\.mixins\.)/
+        def forbidden = ~/import\s+(?:static\s+)?(?:net\.minecraft\.|net\.neoforged\.|org\.lwjgl\.|com\.google\.gson\.|com\.mojang\.|cn\.kycraft\.lattice\.mixins\.)/
         def violations = geometryMainSources.files.findAll { it.getText('UTF-8') =~ forbidden }
         if (!violations.isEmpty()) {
             throw new GradleException("Geometry module imports host or resource-parser types: ${violations}")

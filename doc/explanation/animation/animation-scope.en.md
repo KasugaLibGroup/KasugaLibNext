@@ -136,17 +136,17 @@ Two boundaries keep this extensible: Controllers do not write model slots, and T
 
 The Scope does not schedule Minecraft rendering, own world objects, load resources, or issue
 OpenGL/GPU uploads. Camera playback uses the private Scope in `ScopedCameraPosePlayback` and the
-`kasuga:camera_pose` Target; a shared timeline only produces time snapshots, while the camera layer
+`lattice:camera_pose` Target; a shared timeline only produces time snapshots, while the camera layer
 consumes the resulting channels. See [Camera Animation](../camera-animation.md). FSM layers and
 pose composition are described in [FSM](../fsm.md), and model format and pose channels in
 [Model Subsystems](../model-subsystems.md).
 
 Implementation:
 
-- [`AnimationScope.java`](../../../modules/render-core/src/main/java/lib/kasuga/rendering/models/uml/dynamic/animation/scope/AnimationScope.java)
-- [`ManagedAnimationScope.java`](../../../modules/render-core/src/main/java/lib/kasuga/rendering/models/uml/dynamic/animation/scope/ManagedAnimationScope.java)
-- [`RootTimeline.java`](../../../modules/render-core/src/main/java/lib/kasuga/rendering/models/uml/dynamic/animation/scope/RootTimeline.java)
-- [`TargetRegistry.java`](../../../modules/render-core/src/main/java/lib/kasuga/rendering/models/uml/dynamic/animation/scope/TargetRegistry.java)
-- [`ScopedPlayerPosePlayback.java`](../../../modules/render-core/src/main/java/lib/kasuga/rendering/models/uml/dynamic/animation/ScopedPlayerPosePlayback.java)
-- [`ScopedCameraPosePlayback.java`](../../../modules/render-core/src/main/java/lib/kasuga/rendering/output/camera/ScopedCameraPosePlayback.java)
-- [`ModelInstance.java`](../../../modules/render-core/src/main/java/lib/kasuga/rendering/models/uml/dynamic/ModelInstance.java)
+- [`AnimationScope.java`](../../../modules/render-core/src/main/java/cn/kycraft/lattice/rendering/models/uml/dynamic/animation/scope/AnimationScope.java)
+- [`ManagedAnimationScope.java`](../../../modules/render-core/src/main/java/cn/kycraft/lattice/rendering/models/uml/dynamic/animation/scope/ManagedAnimationScope.java)
+- [`RootTimeline.java`](../../../modules/render-core/src/main/java/cn/kycraft/lattice/rendering/models/uml/dynamic/animation/scope/RootTimeline.java)
+- [`TargetRegistry.java`](../../../modules/render-core/src/main/java/cn/kycraft/lattice/rendering/models/uml/dynamic/animation/scope/TargetRegistry.java)
+- [`ScopedPlayerPosePlayback.java`](../../../modules/render-core/src/main/java/cn/kycraft/lattice/rendering/models/uml/dynamic/animation/ScopedPlayerPosePlayback.java)
+- [`ScopedCameraPosePlayback.java`](../../../modules/render-core/src/main/java/cn/kycraft/lattice/rendering/output/camera/ScopedCameraPosePlayback.java)
+- [`ModelInstance.java`](../../../modules/render-core/src/main/java/cn/kycraft/lattice/rendering/models/uml/dynamic/ModelInstance.java)

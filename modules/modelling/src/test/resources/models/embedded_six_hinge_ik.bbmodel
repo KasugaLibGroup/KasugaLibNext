@@ -1,0 +1,363 @@
+{
+  "resolution": {
+    "width": 16,
+    "height": 16
+  },
+  "textures": [],
+  "elements": [],
+  "outliner": [
+    {
+      "uuid": "bone-uuid-0",
+      "name": "joint1",
+      "origin": [
+        0,
+        0,
+        0
+      ],
+      "children": [
+        {
+          "uuid": "bone-uuid-1",
+          "name": "joint2",
+          "origin": [
+            12.8,
+            1.6,
+            2.4
+          ],
+          "children": [
+            {
+              "uuid": "bone-uuid-2",
+              "name": "joint3",
+              "origin": [
+                14.72,
+                15.2,
+                -0.48
+              ],
+              "children": [
+                {
+                  "uuid": "bone-uuid-3",
+                  "name": "joint4",
+                  "origin": [
+                    29.12,
+                    13.28,
+                    2.72
+                  ],
+                  "children": [
+                    {
+                      "uuid": "bone-uuid-4",
+                      "name": "joint5",
+                      "origin": [
+                        31.52,
+                        26.08,
+                        4.640000000000001
+                      ],
+                      "children": [
+                        {
+                          "uuid": "bone-uuid-5",
+                          "name": "joint6",
+                          "origin": [
+                            44.64,
+                            28.639999999999997,
+                            2.4000000000000004
+                          ],
+                          "children": [
+                            {
+                              "uuid": "bone-uuid-6",
+                              "name": "endpoint",
+                              "origin": [
+                                47.84,
+                                34.239999999999995,
+                                12.8
+                              ],
+                              "children": []
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "fixture_goal": {
+    "position": [
+      2.5586269135904525,
+      2.3100317113149744,
+      1.3166961766152356
+    ],
+    "orientation": [
+      0.317775808625155,
+      0.0006079472608240283,
+      0.12290661239637166,
+      0.9401660121925304
+    ]
+  },
+  "lattice": {
+    "version": 1,
+    "bones": [
+      {
+        "id": "bone-uuid-0",
+        "name": "joint1",
+        "parent": null,
+        "pivot": [
+          0,
+          0,
+          0
+        ],
+        "components": {}
+      },
+      {
+        "id": "bone-uuid-1",
+        "name": "joint2",
+        "parent": "bone-uuid-0",
+        "pivot": [
+          12.8,
+          1.6,
+          2.4
+        ],
+        "components": {}
+      },
+      {
+        "id": "bone-uuid-2",
+        "name": "joint3",
+        "parent": "bone-uuid-1",
+        "pivot": [
+          14.72,
+          15.2,
+          -0.48
+        ],
+        "components": {}
+      },
+      {
+        "id": "bone-uuid-3",
+        "name": "joint4",
+        "parent": "bone-uuid-2",
+        "pivot": [
+          29.12,
+          13.28,
+          2.72
+        ],
+        "components": {}
+      },
+      {
+        "id": "bone-uuid-4",
+        "name": "joint5",
+        "parent": "bone-uuid-3",
+        "pivot": [
+          31.52,
+          26.08,
+          4.640000000000001
+        ],
+        "components": {}
+      },
+      {
+        "id": "bone-uuid-5",
+        "name": "joint6",
+        "parent": "bone-uuid-4",
+        "pivot": [
+          44.64,
+          28.639999999999997,
+          2.4000000000000004
+        ],
+        "components": {}
+      },
+      {
+        "id": "bone-uuid-6",
+        "name": "endpoint",
+        "parent": "bone-uuid-5",
+        "pivot": [
+          47.84,
+          34.239999999999995,
+          12.8
+        ],
+        "components": {}
+      }
+    ],
+    "bindings": [],
+    "emitters": [],
+    "ik": {
+      "asset": {
+        "format_version": 1,
+        "units": {
+          "length": "pixel",
+          "angle": "degree"
+        },
+        "roles": [
+          "j1",
+          "j2",
+          "j3",
+          "j4",
+          "j5",
+          "j6",
+          "tip"
+        ],
+        "chains": [
+          {
+            "id": "arm",
+            "root": "j1",
+            "links": [
+              {
+                "role": "j1",
+                "type": "HINGE",
+                "reference": "BIND",
+                "axis": [
+                  0,
+                  0,
+                  1
+                ],
+                "reference_direction": [
+                  1,
+                  0,
+                  0
+                ],
+                "min": -85.94366926962348,
+                "max": 85.94366926962348
+              },
+              {
+                "role": "j2",
+                "type": "HINGE",
+                "reference": "BIND",
+                "axis": [
+                  0,
+                  1,
+                  0
+                ],
+                "reference_direction": [
+                  1,
+                  0,
+                  0
+                ],
+                "min": -85.94366926962348,
+                "max": 85.94366926962348
+              },
+              {
+                "role": "j3",
+                "type": "HINGE",
+                "reference": "BIND",
+                "axis": [
+                  0,
+                  1,
+                  0
+                ],
+                "reference_direction": [
+                  1,
+                  0,
+                  0
+                ],
+                "min": -85.94366926962348,
+                "max": 85.94366926962348
+              },
+              {
+                "role": "j4",
+                "type": "HINGE",
+                "reference": "BIND",
+                "axis": [
+                  1,
+                  0,
+                  0
+                ],
+                "reference_direction": [
+                  0,
+                  1,
+                  0
+                ],
+                "min": -85.94366926962348,
+                "max": 85.94366926962348
+              },
+              {
+                "role": "j5",
+                "type": "HINGE",
+                "reference": "BIND",
+                "axis": [
+                  0,
+                  1,
+                  0
+                ],
+                "reference_direction": [
+                  1,
+                  0,
+                  0
+                ],
+                "min": -85.94366926962348,
+                "max": 85.94366926962348
+              },
+              {
+                "role": "j6",
+                "type": "HINGE",
+                "reference": "BIND",
+                "axis": [
+                  1,
+                  0,
+                  0
+                ],
+                "reference_direction": [
+                  0,
+                  1,
+                  0
+                ],
+                "min": -85.94366926962348,
+                "max": 85.94366926962348
+              }
+            ],
+            "effector_role": "tip",
+            "effector_offset": {
+              "position": [
+                1.92,
+                -1.28,
+                3.52
+              ],
+              "orientation": [
+                0,
+                0,
+                0,
+                1
+              ]
+            },
+            "target_id": "goalTarget",
+            "solver": {
+              "algorithm": "lattice:dls",
+              "iterations": 220,
+              "damping": 0.05,
+              "max_translation_step": 32,
+              "characteristic_length": 16,
+              "variable_scales": [
+                1,
+                1,
+                1,
+                1,
+                1,
+                1
+              ],
+              "seed_strategy": "current",
+              "position_tolerance": 0.00032,
+              "orientation_tolerance": 0.0011459155902616466,
+              "max_rotation_step": 34.37746770784939,
+              "total_step_budget": 4096
+            }
+          }
+        ],
+        "targets": [
+          {
+            "id": "goalTarget",
+            "mode": "POSE",
+            "source_kind": "EXTERNAL"
+          }
+        ],
+        "diamonds": []
+      },
+      "role_bindings": {
+        "j1": "bone-uuid-0",
+        "j2": "bone-uuid-1",
+        "j3": "bone-uuid-2",
+        "j4": "bone-uuid-3",
+        "j5": "bone-uuid-4",
+        "j6": "bone-uuid-5",
+        "tip": "bone-uuid-6"
+      }
+    }
+  }
+}

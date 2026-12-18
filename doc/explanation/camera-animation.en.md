@@ -1,6 +1,6 @@
 # How cameras and the shared animation timeline work
 
-For the control interfaces, track fields, and clip examples see the [API reference](../reference/camera-animation.md).
+For the control interfaces, track fields, and clip examples see the [Javadoc](https://lib.kycraft.cn/en/docs/reference/README?type=cn.kycraft.lattice.rendering.output.camera.CameraAnimationPlayer).
 
 ## Pose sources and component tracks
 
@@ -32,7 +32,7 @@ Model poses and camera poses are driven by private `ManagedAnimationScope` insta
 `ScopedPlayerPosePlayback` and `ScopedCameraPosePlayback`. They share Scope, Playback, and
 result-target contracts. When both follow one `AnimationTimeline`, the timeline delivers snapshots
 through observers without creating a second tick owner. Their output targets still handle model
-bone/morph/material channels and the `kasuga:camera_pose` channel separately.
+bone/morph/material channels and the `lattice:camera_pose` channel separately.
 
 Animation sources are sampled only during logical commits; render sampling interpolates committed
 results. A loop crossing publishes both the end and start poses so an interval cannot blend the

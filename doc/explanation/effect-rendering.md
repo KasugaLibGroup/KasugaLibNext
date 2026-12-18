@@ -1,6 +1,6 @@
 # 自定义渲染管线原理
 
-接口、Shader DSL 和接入示例见 [API reference](../reference/effect-rendering.md)。
+接口、Shader DSL 和接入示例见 [Javadoc](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.rendering.effect.RenderPipelineRegistrar)。
 
 ## 描述与执行分离
 
@@ -39,7 +39,7 @@ Java builder 立即构建类型化 shader IR，不解析 Java AST，也不反编
 
 可选的 `shader-graal` 前端在独立 GraalJS 上下文中直接调用同一套 builder；回调仍在构建期立即执行，
 返回的程序仅保存 Java IR，上下文随构建结束关闭。脚本不参与逐像素或逐帧执行。
-依赖与用法见 [Shader DSL 的 GraalJS 入口](../reference/shader-dsl.md#graaljs-脚本入口)。
+依赖与用法见 [Shader DSL 的 GraalJS 入口](../guides/shader-dsl.md)。
 
 ## 效果实例与后处理图
 

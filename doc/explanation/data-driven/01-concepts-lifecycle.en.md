@@ -37,7 +37,7 @@ Although the registration phase and reload phase share the index directory, mani
 | `SourceDescriptor` | Registration-view metadata augmenting platform identity with allowed `namespaces` and a diagnostic label |
 | scene index | The set of entry indexes chosen by the host for the current registration scenario; expressed in Java by `ContentSource.indexes()` |
 | `LogicalPath` | A slash-separated path relative to a source root; disallows absolute paths, `.`, `..`, and backslashes |
-| index manifest | An index file under `data/<ns>/kasuga_lib/data_driven/*.json` that lists content file paths only |
+| index manifest | An index file under `data/<ns>/lattice/data_driven/*.json` that lists content file paths only |
 | content path | A path in a manifest relative to `data/<ns>/`, required to end with `.json` |
 | owner | Ownership unit of a content source; cross-owner references must declare direct dependencies explicitly |
 | handler | An extension type that interprets one top-level JSON field |

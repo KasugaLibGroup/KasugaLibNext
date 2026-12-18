@@ -1,4 +1,4 @@
-package lib.kasuga.widget.renderer.ui.box;
+package cn.kycraft.lattice.widget.renderer.ui.box;
 
 import lombok.Getter;
 

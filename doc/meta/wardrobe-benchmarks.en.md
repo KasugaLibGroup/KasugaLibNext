@@ -93,21 +93,21 @@ Use an existing local shader pack, for example BSL 8.2.04; relative paths resolv
 
 ```bash
 ./gradlew :modules:modelling:runClientHeadless \
-  -PkasugaClientDirectory=/tmp/kasuga-wardrobe-client \
-  -PkasugaQuickPlayWorld=wardrobe \
-  -PkasugaWardrobeShaderSmoke=true \
-  -PkasugaWardrobeShaderPack=/absolute/path/to/BSL_v8.2.04.zip
+  -PlatticeClientDirectory=/tmp/lattice-wardrobe-client \
+  -PlatticeQuickPlayWorld=wardrobe \
+  -PlatticeWardrobeShaderSmoke=true \
+  -PlatticeWardrobeShaderPack=/absolute/path/to/BSL_v8.2.04.zip
 ```
 
-`kasugaWardrobeShaderSmoke=true` starts the same six-stage example with hair automatically and does not need
-`kasugaWardrobeDemo` to be enabled as well. During the real model and item render stages it checks that the current Iris pack is non-empty, that a shader pack is in use,
+`latticeWardrobeShaderSmoke=true` starts the same six-stage example with hair automatically and does not need
+`latticeWardrobeDemo` to be enabled as well. During the real model and item render stages it checks that the current Iris pack is non-empty, that a shader pack is in use,
 and that the actual pipeline is `IrisRenderingPipeline`; only when all stages finish and pass the GL checks is
 `WARDROBE_SHADER_SMOKE_PASS` recorded. Failure records `WARDROBE_SHADER_SMOKE_FAIL`, and a successful Gradle
 exit is not taken as shader acceptance success.
 
-By default this mode reads no pixels, saves no images/JSON and records no operation durations; it cannot be combined with `kasugaWardrobeCapture`.
+By default this mode reads no pixels, saves no images/JSON and records no operation durations; it cannot be combined with `latticeWardrobeCapture`.
 It uses only the camera's own shader session and does not set BSL as the main view shader pack.
-To see the actual result, add `-PkasugaWardrobeShaderPreview=true`, which saves one
+To see the actual result, add `-PlatticeWardrobeShaderPreview=true`, which saves one
 `debug/wardrobe-example/shader-preview.png` during the sword stage only and still samples no performance. The image is for local viewing and is not committed.
 
 On this machine the BSL 8.2.04 path completed all six stages, with Iris OIT enabled normally and no model upload failure, matrix stack exception or
@@ -116,14 +116,14 @@ This verification confirms that the run path is clear; it does not prove that ot
 
 ## Performance Showcase
 
-Run [modelAssemblyProbe](../reference/model-assembly.md#local-real-asset-probe-and-cache-benchmark) three times as separate JavaExec JVMs,
+Run [modelAssemblyProbe](https://lib.kycraft.cn/en/docs/reference/README?type=cn.kycraft.lattice.rendering.models.uml.loaders.assembly.ModelAssemblyBuilder) three times as separate JavaExec JVMs,
 alternating `uncached-first`, `cached-first`, `uncached-first`, with a different report path each time.
 Besides the matching long dress and 1/10/100 duplicate small garments, the probe also measures this example's base body, RibbonDress short sleeves/long sleeves and hair assembly.
 When it finishes, run:
 
 ```bash
 python3 scripts/summarize-wardrobe-example.py \
-  --capture /tmp/kasuga-wardrobe-client/debug/wardrobe-example \
+  --capture /tmp/lattice-wardrobe-client/debug/wardrobe-example \
   /tmp/wardrobe-bench-1.json /tmp/wardrobe-bench-2.json /tmp/wardrobe-bench-3.json
 ```
 

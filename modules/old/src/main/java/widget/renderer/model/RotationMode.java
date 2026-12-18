@@ -1,4 +1,4 @@
-package lib.kasuga.widget.renderer.model;
+package cn.kycraft.lattice.widget.renderer.model;
 
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaterniond;

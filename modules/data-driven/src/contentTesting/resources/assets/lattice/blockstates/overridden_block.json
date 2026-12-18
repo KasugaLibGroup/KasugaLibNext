@@ -1,0 +1,5 @@
+{
+  "variants": {
+    "": {"model": "lattice:block/overridden_block"}
+  }
+}

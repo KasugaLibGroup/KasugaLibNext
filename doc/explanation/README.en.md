@@ -1,12 +1,16 @@
 # Explanations and Design
 
-This directory explains algorithms, data flow, module boundaries, timing, and resource ownership. Concrete APIs, parameters, schemas, integration code, and commands are collected in [API reference](../reference/README.md).
+This directory explains algorithms, data flow, module boundaries, timing, and resource ownership. Java type and member contracts live in [Javadoc](https://lib.kycraft.cn/en/docs/reference/README); integration workflows and data formats are in the [guides](../guides/README.md).
 
 ## Architecture and Threading
 
 | Topic | Explanation |
 | --- | --- |
 | Thread confinement, bounded/lock-free cross-thread handoffs, and generational atomic publication | [Threading Model](threads.md) |
+| Two execution shapes, the client/server thread bridge, multiplayer barriers, and report verdicts | [Testkit](testkit.md) |
+| Initialization stages, resource cleanup, and mod lifecycle | [Lifecycle](lifecycle.md) |
+| Physical and logical sides, and client-code isolation | [Sidedness](sidedness.md) |
+| Integration boundaries for registration, data-driven content, scripting, and rendering | [Extension points](extensions.md) |
 
 ## Models, Physics, Animation, and Proxy
 
@@ -43,7 +47,7 @@ This directory explains algorithms, data flow, module boundaries, timing, and re
 | Topic | Explanation |
 | --- | --- |
 | Content tree, property conversion, factories, and registration dispatch overview | [Data-Driven Registration](data-driven-registration.md) |
-| v2 fixed sources, dual registration entry points, four data domains, and key invariants | [KasugaLib Data-Driven System](data-driven/README.md) |
+| v2 fixed sources, dual registration entry points, four data domains, and key invariants | [Lattice Data-Driven System](data-driven/README.md) |
 | Fixed sources, registration domain, reload domain, `prepare`/`build`, and startup ordering | [Concepts and Lifecycle](data-driven/01-concepts-lifecycle.md) |
 | Standard layout, scene indexing, main/parcel roots, manifests, and strict JSON | [Index and JSON Format](data-driven/02-index-and-content-format.md) |
 | `TypeHandler` lifecycle, identity, dependency visibility, validation, and registry claims | [TypeHandler and Preflight](data-driven/03-handlers-and-preflight.md) |

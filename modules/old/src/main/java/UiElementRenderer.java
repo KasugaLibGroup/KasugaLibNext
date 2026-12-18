@@ -1,8 +1,8 @@
-package lib.kasuga.widget.renderer.ui;
+package cn.kycraft.lattice.widget.renderer.ui;
 
-import lib.kasuga.rendering.RenderContext;
-import lib.kasuga.widget.dom.DomElement;
-import lib.kasuga.widget.renderer.ElementRenderer;
+import cn.kycraft.lattice.rendering.RenderContext;
+import cn.kycraft.lattice.widget.dom.DomElement;
+import cn.kycraft.lattice.widget.renderer.ElementRenderer;
 import lombok.Getter;
 import org.jetbrains.annotations.NotNull;
 

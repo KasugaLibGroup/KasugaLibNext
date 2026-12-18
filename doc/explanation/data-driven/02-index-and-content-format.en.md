@@ -9,10 +9,10 @@ Relative to one source root:
 ```text
 data/
   example/
-    kasuga_lib/
+    lattice/
       data_driven/
         index.json
-    kasuga_content/
+    lattice_content/
       groups.json
       blocks.json
       state_machines/
@@ -29,15 +29,15 @@ pack.mcmeta
 The index directory is fixed at:
 
 ```text
-data/<namespace>/kasuga_lib/data_driven/
+data/<namespace>/lattice/data_driven/
 ```
 
-The spellings `kasuga_lib` and `data_driven` are part of the protocol. `ContentSource.indexes()` recognizes only namespaces declared in the descriptor, and the directory hierarchy must be exact: `data/<ns>/kasuga_lib/data_driven/<file>.json`. Only direct child `.json` files in this directory are collected; deeper subdirectories are not traversed recursively.
+The spellings `lattice` and `data_driven` are part of the protocol. `ContentSource.indexes()` recognizes only namespaces declared in the descriptor, and the directory hierarchy must be exact: `data/<ns>/lattice/data_driven/<file>.json`. Only direct child `.json` files in this directory are collected; deeper subdirectories are not traversed recursively.
 
 Paths listed in a manifest are relative to `data/<namespace>/`:
 
 ```text
-kasuga_content/blocks.json
+lattice_content/blocks.json
 state_machines/panel.json
 ```
 
@@ -58,13 +58,13 @@ ContentSource source = ContentSourceFactory.snapshot(
 );
 ```
 
-- By default, `ContentSource.indexes()` discovers only direct `.json` children under `data/<declared-namespace>/kasuga_lib/data_driven/`.
+- By default, `ContentSource.indexes()` discovers only direct `.json` children under `data/<declared-namespace>/lattice/data_driven/`.
 - `ContentSourceFactory.snapshot(..., declaredIndexes)` restricts the entry set to the exact logical paths declared by the caller; pass `null` to restore default discovery.
 - Passing an empty collection declares that the root has no manifests, which is valid for an assets/data-only root that still contributes resources through the platform's MC projection.
 - `declaredIndexes` filters only manifests; it does not prune files from the snapshot. Content in the same root referenced by a manifest can still be opened via `open(path)`, and the host is responsible for verifying that declared indexes exist and match allowed layouts.
 - Each index is resolved within its own `(sourceId, rootId)`. Distinct roots retain separate definition provenance and independent claims even if they share manifest names, namespaces, or logical paths.
 
-Typical train-pack layouts map the pack root to `main` and each parcel listed in the manifest order to `parcel-*`. `main` can auto-discover pack-root indexes, whereas parcel roots should expose only the entry paths declared in `parcel.json.indexes`. Business IDs such as `<namespace>:<parcel>` cannot serve directly as platform `rootId` values because colons are disallowed in platform IDs; the host should maintain a stable mapping. These names are host conventions, not semantics enforced by KasugaLib.
+Typical train-pack layouts map the pack root to `main` and each parcel listed in the manifest order to `parcel-*`. `main` can auto-discover pack-root indexes, whereas parcel roots should expose only the entry paths declared in `parcel.json.indexes`. Business IDs such as `<namespace>:<parcel>` cannot serve directly as platform `rootId` values because colons are disallowed in platform IDs; the host should maintain a stable mapping. These names are host conventions, not semantics enforced by Lattice.
 
 Every active `(sourceId, rootId)` must have a unique, non-negative global `rank`. Ranks must be allocated sequentially—or at least distinctly—across all `main` and `parcel` roots of every pack, never restarting from 0 per pack. `DataDrivenBuildPipeline` rejects duplicate ranks; LEGACY may still continue to `apply`, but a result carrying errors should not be treated as healthy.
 
@@ -75,8 +75,8 @@ A manifest is a JSON object permitting only two top-level fields:
 ```json
 {
   "on_register": [
-    "kasuga_content/groups.json",
-    "kasuga_content/blocks.json"
+    "lattice_content/groups.json",
+    "lattice_content/blocks.json"
   ],
   "on_reload": [
     "animation_clips/wheels.json"
@@ -363,7 +363,7 @@ If `block_entities` is written as a top-level field, STRICT rejects the entire b
 
 Property names and enum values must match `[a-z0-9_]+`. For `integer`, `min` and `max` are required; the range must be non-negative, have `max > min`, contain 2 to 64 values, and have `max < Integer.MAX_VALUE` (`2147483647`). `boolean` defaults to `false`. `vanilla.property` must be an uppercase public static field name on `BlockStateProperties`, and the vanilla property's own name must match the JSON key. A single block definition may declare at most 4096 state combinations. A vanilla property key does not automatically substitute for a newly created `boolean` property of the same name.
 
-Modifying block-state properties changes the state encoding persisted in worlds. Adding, removing, or reordering properties after release can cause saved data to fall back or reset; the framework provides no automatic migration. See [Block-State Properties](../../reference/data-driven/block-state-properties.md) for full rules and the Java API.
+Modifying block-state properties changes the state encoding persisted in worlds. Adding, removing, or reordering properties after release can cause saved data to fall back or reset; the framework provides no automatic migration. See [Block-State Properties](../../guides/data-driven/block-state-properties.md) for full rules and the Java API.
 
 ## Reload Content
 
@@ -433,9 +433,9 @@ For non-registration definitions sharing an identity, later sources, later files
 ## Minimal Registration Pack
 
 ```text
-data/example/kasuga_lib/data_driven/index.json
-data/example/kasuga_content/groups.json
-data/example/kasuga_content/items.json
+data/example/lattice/data_driven/index.json
+data/example/lattice_content/groups.json
+data/example/lattice_content/items.json
 assets/example/lang/en_us.json
 pack.mcmeta
 ```
@@ -445,8 +445,8 @@ pack.mcmeta
 ```json
 {
   "on_register": [
-    "kasuga_content/groups.json",
-    "kasuga_content/items.json"
+    "lattice_content/groups.json",
+    "lattice_content/items.json"
   ]
 }
 ```

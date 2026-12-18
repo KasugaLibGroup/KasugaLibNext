@@ -79,7 +79,7 @@ abstract class CheckGraphicsApiIsolation extends DefaultTask {
         if (!forbidden.empty) {
             throw new GradleException("Rendering core inherits host/API dependencies: ${forbidden}")
         }
-        def forbiddenImports = ~/import\s+(?:static\s+)?(?:org\.lwjgl\.|net\.minecraft\.|net\.neoforged\.|net\.fabricmc\.|com\.mojang\.blaze3d\.|lib\.kasuga\.mixins\.|lib\.kasuga\.rendering\.models\.mc\.(?!util\.Direction\s*;)|lib\.kasuga\.rendering\.models\.uml\.backend\.(?:gpu|cpu)\.|lib\.kasuga\.rendering\.output\.(?:gl|mc)\.)/
+        def forbiddenImports = ~/import\s+(?:static\s+)?(?:org\.lwjgl\.|net\.minecraft\.|net\.neoforged\.|net\.fabricmc\.|com\.mojang\.blaze3d\.|cn\.kycraft\.lattice\.mixins\.|cn\.kycraft\.lattice\.rendering\.models\.mc\.(?!util\.Direction\s*;)|cn\.kycraft\.lattice\.rendering\.models\.uml\.backend\.(?:gpu|cpu)\.|cn\.kycraft\.lattice\.rendering\.output\.(?:gl|mc)\.)/
         def violations = javaSources.files.findAll { it.text =~ forbiddenImports }
         if (!violations.empty) {
             throw new GradleException("Rendering core imports concrete host/API types: ${violations}")
@@ -113,7 +113,7 @@ abstract class CheckModelFormatIsolation extends DefaultTask {
 
     @TaskAction
     void verify() {
-        def formatReference = ~/\blib\.kasuga\.rendering\.models\.uml\.typo\./
+        def formatReference = ~/\bcn\.kycraft\.lattice\.rendering\.models\.uml\.typo\./
         def violations = javaSources.files.findAll { it.text =~ formatReference }
         if (!violations.empty) {
             throw new GradleException("Shared model subsystems depend on concrete formats: ${violations}")
@@ -124,7 +124,7 @@ abstract class CheckModelFormatIsolation extends DefaultTask {
 def modelFormatIsolation = tasks.register('checkModelFormatIsolation', CheckModelFormatIsolation) {
     group = 'verification'
     description = 'Checks that shared model definitions and runtime subsystems do not depend on format adapters.'
-    javaSources.from(fileTree('src/main/java/lib/kasuga/rendering/models/uml') {
+    javaSources.from(fileTree('src/main/java/cn/kycraft/lattice/rendering/models/uml') {
         include 'structure/**/*.java', 'dynamic/**/*.java', 'framework/**/*.java', 'math/**/*.java', 'loaders/assembly/**/*.java'
     })
 }

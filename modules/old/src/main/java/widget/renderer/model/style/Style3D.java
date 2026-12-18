@@ -1,9 +1,9 @@
-package lib.kasuga.widget.renderer.model.style;
+package cn.kycraft.lattice.widget.renderer.model.style;
 
-import lib.kasuga.widget.dom.DomElement;
-import lib.kasuga.widget.dom.DomStyleType;
-import lib.kasuga.widget.dom.style.StyleMap;
-import lib.kasuga.widget.renderer.model.ModelElementRenderer;
+import cn.kycraft.lattice.widget.dom.DomElement;
+import cn.kycraft.lattice.widget.dom.DomStyleType;
+import cn.kycraft.lattice.widget.dom.style.StyleMap;
+import cn.kycraft.lattice.widget.renderer.model.ModelElementRenderer;
 
 public class Style3D<T, R> implements DomStyleType<T, R> {
     @Override

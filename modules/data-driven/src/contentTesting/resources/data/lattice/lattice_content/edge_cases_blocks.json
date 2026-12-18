@@ -1,0 +1,13 @@
+{
+  "blocks": [
+    {
+      "id": "lattice:bad_type_block",
+      "type": "nonexistent_type"
+    },
+    {
+      "id": "lattice:missing_group",
+      "type": "simple_block",
+      "registry_group": "lattice:nonexistent"
+    }
+  ]
+}

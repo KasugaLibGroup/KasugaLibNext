@@ -1,0 +1,8 @@
+{
+  "vertex": "lattice:lattice_oit_composite",
+  "fragment": "lattice:lattice_oit_composite",
+  "samplers": [
+    { "name": "AccumulationSampler" },
+    { "name": "RevealageSampler" }
+  ]
+}

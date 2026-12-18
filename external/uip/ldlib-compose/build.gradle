@@ -6,7 +6,7 @@ plugins {
 }
 
 version = '1.0.0'
-group = 'lib.kasuga.uip.compose'
+group = 'cn.kycraft.lattice.uip.compose'
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 kotlin.jvmToolchain(21)
 
@@ -32,27 +32,27 @@ neoForge {
     runs {
         clientComposeDemo {
             client()
-            def peer = providers.gradleProperty('kasugaComposePeer').getOrElse('host')
+            def peer = providers.gradleProperty('latticeComposePeer').getOrElse('host')
             gameDirectory = file("run/compose-${peer}")
             programArguments.addAll '--width', '1280', '--height', '900', '--username', "Compose_${peer}"
-            def world = providers.gradleProperty('kasugaQuickPlayWorld')
+            def world = providers.gradleProperty('latticeQuickPlayWorld')
             if (world.isPresent()) programArguments.addAll '--quickPlaySingleplayer', world.get()
-            def server = providers.gradleProperty('kasugaComposeServer')
-            if (server.isPresent()) systemProperty 'kasuga.composeDemo.server', server.get()
-            systemProperty 'kasuga.composeDemo.timeoutSeconds', providers.gradleProperty('kasugaComposeTimeoutSeconds').getOrElse('240')
-            systemProperty 'kasuga.composeDemo.dropAdd', providers.gradleProperty('kasugaComposeDropAdd').getOrElse('false')
-            systemProperty 'kasuga.composeDemo', 'true'
-            systemProperty 'kasuga.composeDemo.peer', peer
-            systemProperty 'kasuga.composeDemo.world', providers.gradleProperty('kasugaComposeWorld').getOrElse('true')
-            def capture = providers.gradleProperty('kasugaComposeCapture')
+            def server = providers.gradleProperty('latticeComposeServer')
+            if (server.isPresent()) systemProperty 'lattice.composeDemo.server', server.get()
+            systemProperty 'lattice.composeDemo.timeoutSeconds', providers.gradleProperty('latticeComposeTimeoutSeconds').getOrElse('240')
+            systemProperty 'lattice.composeDemo.dropAdd', providers.gradleProperty('latticeComposeDropAdd').getOrElse('false')
+            systemProperty 'lattice.composeDemo', 'true'
+            systemProperty 'lattice.composeDemo.peer', peer
+            systemProperty 'lattice.composeDemo.world', providers.gradleProperty('latticeComposeWorld').getOrElse('true')
+            def capture = providers.gradleProperty('latticeComposeCapture')
             if (capture.isPresent()) {
-                systemProperty 'kasuga.composeDemo.capture', file(capture.get()).absolutePath
-                systemProperty 'kasuga.headless', 'hidden'
+                systemProperty 'lattice.composeDemo.capture', file(capture.get()).absolutePath
+                systemProperty 'lattice.headless', 'hidden'
                 systemProperty 'java.awt.headless', 'true'
             }
-            def lan = providers.gradleProperty('kasugaComposeLanPort')
-            if (lan.isPresent()) systemProperty 'kasuga.composeDemo.lanPort', lan.get()
-            systemProperty 'kasuga.composeDemo.paired', lan.isPresent() ? 'true' : providers.gradleProperty('kasugaComposePaired').getOrElse('false')
+            def lan = providers.gradleProperty('latticeComposeLanPort')
+            if (lan.isPresent()) systemProperty 'lattice.composeDemo.lanPort', lan.get()
+            systemProperty 'lattice.composeDemo.paired', lan.isPresent() ? 'true' : providers.gradleProperty('latticeComposePaired').getOrElse('false')
         }
         serverComposeDemo {
             server()
@@ -61,8 +61,8 @@ neoForge {
         }
     }
     mods {
-        kasuga_lib_ldlib2 { sourceSet project(':external:uip:ldlib').sourceSets.main }
-        kasuga_lib_ldlib_compose {
+        lattice_ldlib2 { sourceSet project(':external:uip:ldlib').sourceSets.main }
+        lattice_ldlib_compose {
             sourceSet sourceSets.main
             sourceSet sourceSets.contentTesting
         }
@@ -80,6 +80,7 @@ dependencies {
     compileOnly project(':modules:render-core')
     compileOnly project(':modules:render-opengl')
     compileOnly project(':modules:core')
+    compileOnly project(':modules:scripting')
     runtimeOnly(project(':modules:library')) {
         transitive = false
         attributes { attribute(Bundling.BUNDLING_ATTRIBUTE, objects.named(Bundling, Bundling.SHADOWED)) }
@@ -87,7 +88,7 @@ dependencies {
 }
 
 tasks.register('prepareComposeDemo') {
-    def peer = providers.gradleProperty('kasugaComposePeer').getOrElse('host')
+    def peer = providers.gradleProperty('latticeComposePeer').getOrElse('host')
     def config = file("run/compose-${peer}/config/fml.toml")
     doLast {
         config.parentFile.mkdirs()

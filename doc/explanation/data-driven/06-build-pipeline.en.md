@@ -9,7 +9,7 @@ PreparedContent prepared =
 BuildResult result = pipeline.build(prepared);
 ```
 
-Source: [DataDrivenBuildPipeline.java](../../../modules/data-driven/src/main/java/lib/kasuga/registration/data_driven/pipeline/DataDrivenBuildPipeline.java).
+Source: [DataDrivenBuildPipeline.java](../../../modules/data-driven/src/main/java/cn/kycraft/lattice/registration/data_driven/pipeline/DataDrivenBuildPipeline.java).
 
 ## Construction
 
@@ -101,7 +101,7 @@ Pass sequence:
 
 Source processing is isolated per source. If enumerating or reading a source throws a `RuntimeException`, the pipeline records `SOURCE_READ_FAILED` and continues with the next source, without rolling back paths or definitions already collected from the failing source. STRICT then rejects the build due to the blocking diagnostic, while LEGACY may apply partial results.
 
-Each source's effective manifest set comes from `ContentSource.indexes()`. Standard `ContentSource` implementations discover direct children under `data/<ns>/kasuga_lib/data_driven/`; `SnapshotContentSource` with `declaredIndexes` exposes only the paths named by the host. This entry selection is what these pages call scene indexing. It does not strip content files from the snapshot, so manifests can still open content from the same fixed root.
+Each source's effective manifest set comes from `ContentSource.indexes()`. Standard `ContentSource` implementations discover direct children under `data/<ns>/lattice/data_driven/`; `SnapshotContentSource` with `declaredIndexes` exposes only the paths named by the host. This entry selection is what these pages call scene indexing. It does not strip content files from the snapshot, so manifests can still open content from the same fixed root.
 
 `PreparedContent` holds:
 
@@ -328,7 +328,7 @@ Logical paths and JSON Pointers are constructed by appending the handler's relat
 
 `severity` has only `WARNING` and `ERROR`. `LEGACY` does not automatically downgrade every error diagnostic to `WARNING`; several structural errors remain `ERROR` in both modes, though LEGACY builds do not check diagnostics to block `apply`. In `STRICT`, the pipeline's `addIssue` helper promotes issues to `ERROR`.
 
-`BuildDiagnostic` entries are not automatically forwarded into `Diagnostics`, and `/kasuga_data` does not display new-pipeline results on its own. Providers must emit them via logs, commands, `SavedData`, or a host-specific report.
+`BuildDiagnostic` entries are not automatically forwarded into `Diagnostics`, and `/lattice_data` does not display new-pipeline results on its own. Providers must emit them via logs, commands, `SavedData`, or a host-specific report.
 
 In a `BuildDiagnostic`, `sourceId` identifies the concrete platform source, `ownerId` identifies the dependency/authorization unit, and `logicalPath` is the path inside the root. Raw `parcelId` is not a standard field on `BuildDiagnostic`; train-pack hosts should recover parcel identity from their frozen `(sourceId, rootId)` mapping when building user reports rather than assuming `ownerId` equals a parcel or pack ID.
 
@@ -417,52 +417,16 @@ This wraps context creation only; adhering to the host/root contract inside the 
 
 ## Host Provider
 
-`DataDrivenRegistrationProvider` is the per-mod takeover point:
-
-```java
-@FunctionalInterface
-public interface DataDrivenRegistrationProvider {
-    JsonRegistryGroup build(String hostModId);
-}
-```
+DataDrivenRegistrationProvider is the per-mod takeover point. See the [provider Javadoc](https://lib.kycraft.cn/en/docs/reference/README?type=cn.kycraft.lattice.registration.data_driven.DataDrivenRegistrationProvider) for the build callback contract and [DataDrivenRegistrationProviders Javadoc](https://lib.kycraft.cn/en/docs/reference/README?type=cn.kycraft.lattice.registration.data_driven.DataDrivenRegistrationProviders) for installation, lookup, and removal:
 
 Installation:
 
 ```java
-public final class ExamplePacks {
-    private static DataDrivenRegistrationProviders.Attachment attachment;
+private static DataDrivenRegistrationProviders.Attachment attachment;
 
-    public static void install(PipelineServices services) {
-        attachment = DataDrivenRegistrationProviders.install(
-                ExampleMod.MOD_ID,
-                hostModId -> buildRoot(hostModId, services)
-        );
-    }
-
-    private static JsonRegistryGroup buildRoot(
-            String hostModId,
-            PipelineServices services
-    ) {
-        List<ContentSource> sources = services.openFixedSources();
-        PreparedContent prepared;
-        try {
-            prepared = services.pipeline().prepare(
-                    sources,
-                    BuildOptions.STRICT,
-                    services.dependencies()
-            );
-        } finally {
-            services.closeSources(sources);
-        }
-
-        BuildResult result = services.pipeline().build(prepared);
-        services.report(result.diagnostics());
-        if (!result.successful()) {
-            return null;
-        }
-        services.commitRegisteredRoots(result, prepared);
-        return result.rootGroup();
-    }
+static void install(PipelineServices services) {
+    attachment = DataDrivenRegistrationProviders.install(
+            MOD_ID, hostModId -> buildRoot(hostModId, services));
 }
 ```
 
@@ -501,7 +465,7 @@ Because the standard pipeline copies parsed definitions into `PreparedContent`, 
 When no provider is installed:
 
 - `JsonTreeBuilder` locates the mod file via `ModList`;
-- Scans `data/<mod>/kasuga_lib/data_driven/` inside the mod JAR;
+- Scans `data/<mod>/lattice/data_driven/` inside the mod JAR;
 - Parses in index filename, manifest array, and content array order;
 - Deduplicates with `DuplicateIdResolver` (last-wins) before `apply`;
 - Uses global handlers from `TypeHandlerRegistry`;

@@ -1,7 +1,7 @@
-package lib.kasuga.widget.renderer.ui.box;
+package cn.kycraft.lattice.widget.renderer.ui.box;
 
-import lib.kasuga.rendering.RenderContext;
-import lib.kasuga.widget.renderer.ui.style.enumaration.BorderSize;
+import cn.kycraft.lattice.rendering.RenderContext;
+import cn.kycraft.lattice.widget.renderer.ui.style.enumaration.BorderSize;
 import lombok.Getter;
 
 public class BorderRenderBox extends RenderBox {

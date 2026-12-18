@@ -4,7 +4,7 @@ plugins {
     id 'net.neoforged.moddev' version '2.0.107'
     id("com.gradleup.shadow") version '9.0.2'
     id 'idea'
-    id 'builder.kasuga.generator'
+    id 'builder.lattice.generator'
 }
 
 version = mod_version
@@ -256,14 +256,9 @@ publishing {
             from components.java
         }
     }
-    repositories {
-        maven {
-            url "file://${project.projectDir}/repo"
-        }
-    }
 }
 
-import builder.kasuga.MicronautServiceShadowTransformer
+import builder.lattice.MicronautServiceShadowTransformer
 import org.gradle.api.internal.tasks.TaskDependencyResolveContext
 
 shadowJar {
@@ -273,10 +268,10 @@ shadowJar {
 
     transform(MicronautServiceShadowTransformer) {}
 
-    relocate 'io.micronaut', 'lib.kasuga.vendors.io.micronaut'
-    relocate 'jakarta.inject', 'lib.kasuga.vendors.jakarta.inject'
-    relocate 'jakarta.annotation', 'lib.kasuga.vendors.jakarta.annotation'
-    relocate 'lib.kasuga.inject', 'lib.kasuga.vendors.inject'
+    relocate 'io.micronaut', 'cn.kycraft.lattice.vendors.io.micronaut'
+    relocate 'jakarta.inject', 'cn.kycraft.lattice.vendors.jakarta.inject'
+    relocate 'jakarta.annotation', 'cn.kycraft.lattice.vendors.jakarta.annotation'
+    relocate 'cn.kycraft.lattice.inject', 'cn.kycraft.lattice.vendors.inject'
 }
 
 

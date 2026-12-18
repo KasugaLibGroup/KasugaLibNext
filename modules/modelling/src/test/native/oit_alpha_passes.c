@@ -8,7 +8,7 @@
 
 /* GPU regression for the production alpha-only revealage and R8 footprint.
  * clang oit_alpha_passes.c -framework OpenGL -o /tmp/oit-alpha-passes
- * /tmp/oit-alpha-passes path/to/ksglib_main.fsh path/to/minecraft/fog.glsl
+ * /tmp/oit-alpha-passes path/to/lattice_main.fsh path/to/minecraft/fog.glsl
  * Extract fog.glsl from the development Minecraft resources jar. This test
  * compares alpha against the fully shaded path, including parallax and fog.
  */

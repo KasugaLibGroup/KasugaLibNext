@@ -1,6 +1,6 @@
 # How model variant selection works
 
-For the Java DSL, Builder, and runtime methods see the [API reference](../reference/multiplexer.md).
+For the Java DSL, Builder, and runtime methods see the [Javadoc](https://lib.kycraft.cn/en/docs/reference/README?type=cn.kycraft.lattice.rendering.models.uml.dynamic.multiplexer.Multiplexer).
 
 ## Shared definition and instance state
 

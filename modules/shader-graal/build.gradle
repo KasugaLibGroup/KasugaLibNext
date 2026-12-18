@@ -16,7 +16,7 @@ repositories {
     mavenCentral()
 }
 
-def graalVersion = '24.1.2'
+def graalVersion = graal_version
 
 dependencies {
     api project(':modules:shader')
@@ -46,11 +46,11 @@ sourceSets {
 tasks.register('exportShowcase', JavaExec) {
     group = 'application'
     description = 'Compiles the Prism Scan JavaScript example and exports typed IR and Minecraft shader resources.'
-    mainClass = 'lib.kasuga.shader.showcase.ShowcaseExport'
+    mainClass = 'cn.kycraft.lattice.shader.showcase.ShowcaseExport'
     javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
     classpath = sourceSets.showcase.runtimeClasspath
     args rootProject.file('examples/shader-dsl/prism-scan.js').absolutePath,
-            rootProject.file(providers.gradleProperty('kasugaShowcaseOutput').getOrElse('build/shader-showcase')).absolutePath
+            rootProject.file(providers.gradleProperty('latticeShowcaseOutput').getOrElse('build/shader-showcase')).absolutePath
 }
 
 tasks.withType(JavaCompile).configureEach {
@@ -65,11 +65,6 @@ publishing {
     publications {
         register('mavenJava', MavenPublication) {
             from components.java
-        }
-    }
-    repositories {
-        maven {
-            url "file://${project.projectDir}/repo"
         }
     }
 }

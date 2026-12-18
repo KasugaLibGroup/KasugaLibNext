@@ -1,0 +1,401 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Lattice model components",
+  "description": "Incremental extension stored in a lattice JSON property.",
+  "type": "object",
+  "required": ["version", "bones", "bindings", "emitters"],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "bones": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/bone"
+      }
+    },
+    "bindings": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/binding"
+      }
+    },
+    "emitters": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/emitter"
+      }
+    },
+    "lights": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/light"}
+    },
+    "diamonds": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/diamond"
+      }
+    },
+    "ik": {
+      "type": "object",
+      "required": ["asset", "role_bindings"],
+      "properties": {
+        "asset": {
+          "type": "object"
+        },
+        "role_bindings": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "light": {
+      "type": "object",
+      "required": [
+        "id",
+        "position",
+        "rotation"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string"
+        },
+        "bone": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "type": {
+          "enum": [
+            "point",
+            "area",
+            "volumetric"
+          ]
+        },
+        "position": {
+          "$ref": "#/$defs/vec3"
+        },
+        "rotation": {
+          "$ref": "#/$defs/vec3"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "color": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 1000,
+          "maximum": 40000
+        },
+        "two_sided": {
+          "type": "boolean"
+        },
+        "range": {
+          "type": "number",
+          "minimum": 0.001,
+          "maximum": 1000000
+        },
+        "width": {
+          "type": "number",
+          "minimum": 0.001,
+          "maximum": 1000000
+        },
+        "height": {
+          "type": "number",
+          "minimum": 0.001,
+          "maximum": 1000000
+        },
+        "intensity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000000
+        },
+        "density": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "anisotropy": {
+          "type": "number",
+          "minimum": -0.9,
+          "maximum": 0.9
+        }
+      },
+      "additionalProperties": true
+    },
+    "vec3": {
+      "type": "array",
+      "prefixItems": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "number"
+        }
+      ],
+      "items": false,
+      "minItems": 3
+    },
+    "bone": {
+      "type": "object",
+      "required": ["id", "name", "parent", "pivot", "components"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "parent": {
+          "type": ["string", "null"]
+        },
+        "pivot": {
+          "$ref": "#/$defs/vec3"
+        },
+        "components": {
+          "$ref": "#/$defs/components"
+        }
+      },
+      "additionalProperties": true
+    },
+    "components": {
+      "type": "object",
+      "properties": {
+        "physics": {
+          "$ref": "#/$defs/physics"
+        }
+      },
+      "additionalProperties": true
+    },
+    "physics": {
+      "type": "object",
+      "properties": {
+        "shape": {
+          "enum": ["sphere", "box", "capsule"],
+          "default": "capsule"
+        },
+        "mode": {
+          "enum": ["kinematic", "dynamic", "rotation"],
+          "default": "rotation"
+        },
+        "size": {
+          "$ref": "#/$defs/vec3"
+        },
+        "position": {
+          "$ref": "#/$defs/vec3"
+        },
+        "rotation": {
+          "$ref": "#/$defs/vec3"
+        },
+        "mass": {
+          "type": "number",
+          "minimum": 0
+        },
+        "linear_damping": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "angular_damping": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "stiffness": {
+          "type": "number",
+          "minimum": 0
+        },
+        "friction": {
+          "type": "number",
+          "minimum": 0
+        },
+        "restitution": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "collision_group": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 63
+        },
+        "non_collision_mask": {
+          "type": "integer"
+        },
+        "parent_body": {
+          "type": "string"
+        },
+        "gravity": {
+          "$ref": "#/$defs/vec3"
+        },
+        "joint": {
+          "$ref": "#/$defs/joint"
+        }
+      },
+      "additionalProperties": true
+    },
+    "joint": {
+      "type": "object",
+      "properties": {
+        "rotation_min": {
+          "$ref": "#/$defs/vec3"
+        },
+        "rotation_max": {
+          "$ref": "#/$defs/vec3"
+        },
+        "rotation_spring": {
+          "$ref": "#/$defs/vec3"
+        }
+      },
+      "additionalProperties": true
+    },
+    "binding": {
+      "type": "object",
+      "required": ["element", "bone"],
+      "properties": {
+        "element": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "bone": {
+          "type": ["string", "null"]
+        }
+      },
+      "additionalProperties": true
+    },
+    "emitter": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "bone",
+        "position",
+        "rotation",
+        "rate",
+        "max_particles",
+        "space",
+        "particle"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "bone": {
+          "type": ["string", "null"]
+        },
+        "position": {
+          "$ref": "#/$defs/vec3"
+        },
+        "rotation": {
+          "$ref": "#/$defs/vec3"
+        },
+        "enabled": {
+          "type": "boolean",
+          "default": true
+        },
+        "rate": {
+          "type": "number",
+          "minimum": 0
+        },
+        "max_particles": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "space": {
+          "enum": ["local", "world"]
+        },
+        "particle": {
+          "$ref": "#/$defs/particle"
+        }
+      },
+      "additionalProperties": true
+    },
+    "particle": {
+      "type": "object",
+      "properties": {
+        "texture": {
+          "type": "string"
+        },
+        "lifetime": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "speed": {
+          "type": "number",
+          "minimum": 0
+        },
+        "spread": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 180
+        },
+        "size": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "color": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "gravity": {
+          "$ref": "#/$defs/vec3"
+        }
+      },
+      "additionalProperties": true
+    },
+    "diamond": {
+      "type": "object",
+      "required": ["id", "first", "second"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "first": {
+          "type": "string",
+          "minLength": 1
+        },
+        "second": {
+          "type": "string",
+          "minLength": 1
+        },
+        "iterations": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 256
+        },
+        "tolerance": {
+          "type": "number",
+          "minimum": 1e-06,
+          "maximum": 16
+        }
+      },
+      "additionalProperties": true
+    }
+  }
+}

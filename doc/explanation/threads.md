@@ -1,6 +1,6 @@
 # 线程模型
 
-KasugaLibNext 跨 Minecraft 逻辑线程、渲染线程（OpenGL 上下文）、后台准备线程池、原生 Box3D 物理以及单线程脚本引擎（如 V8/Javet）运行。为避免粗粒度全局锁导致卡顿、竞态或驱动隐式阻塞，整体设计遵循**线程封闭（thread confinement）+ 有界/无锁跨线程移交 + 分代原子发布**三条原则。
+Lattice 跨 Minecraft 逻辑线程、渲染线程（OpenGL 上下文）、后台准备线程池、原生 Box3D 物理以及单线程脚本引擎（如 V8/Javet）运行。为避免粗粒度全局锁导致卡顿、竞态或驱动隐式阻塞，整体设计遵循**线程封闭（thread confinement）+ 有界/无锁跨线程移交 + 分代原子发布**三条原则。
 
 ---
 
@@ -60,11 +60,11 @@ flowchart LR
 
 1. **驱动与采样分离**：`ModelInstance.animate(dt)` 在逻辑 tick 推进 `PoseDriver`；渲染时由 `MCBackend` 经 `FrameSampleCache`（或 `sample(partialTick, frameToken)`）保证同一帧内多 pass / 多机位仅采样一次（`sample(RenderSampleContext)`）。
 2. **管线槽位顺序与防重入**：`ModelTickLoop` 维护 `evaluating` 标志禁止递归求值，并按固定槽位顺序执行：
-   `[user pre-IK] -> kasuga:apply -> kasuga:ik -> [user post-IK] -> kasuga:physics -> [user post-physics] -> kasuga:anchor`。
+   `[user pre-IK] -> lattice:apply -> lattice:ik -> [user post-IK] -> lattice:physics -> [user post-physics] -> lattice:anchor`。
 3. **跨模型共享物理屏障（`ModelTickLoop.tickSharedPhysics`）**：当多个 `ModelInstance` 共享一个 Box3D `ModelPhysicsScene` 时，不能由各模型各自直接步进原生世界；`tickSharedPhysics(participants, dt, solveWorld)` 分三段同步推进：
    1. 所有参与者先执行到 `SLOT_PHYSICS` 结束，提交本步动力学/主动布娃娃目标；
    2. 调用一次 `solveWorld.run()` 步进原生 Box3D 世界（物理写回期间同步更新刚体）；
-   3. 依次回调 `afterSharedPhysics` 与 `[post-physics] -> kasuga:anchor`（包括 `ModelParticleRuntime` 与 `ModelLightRuntime` 在此读取最终骨骼锚点）。
+   3. 依次回调 `afterSharedPhysics` 与 `[post-physics] -> lattice:anchor`（包括 `ModelParticleRuntime` 与 `ModelLightRuntime` 在此读取最终骨骼锚点）。
 4. **独立于渲染剔除的调度（`MinecraftModelRuntime`）**：在 `RenderFrameEvent.Pre` 统一推进所有注册的 `ModelInstance` / `ModelPhysicsScene`（先求值 `DummyModelInstance` 父子链，再求值共享 `ModelPhysicsScene`，最后求值独立模型），确保被视锥或视距剔除的布娃娃不会停止物理模拟。
 
 ---
@@ -73,11 +73,11 @@ flowchart LR
 
 | 组件 | 线程 / 执行器 | 职责与线程安全不变量 |
 | --- | --- | --- |
-| `ShaderPreparationScheduler` | `ThreadPoolExecutor`（核心数自动为 `min(max(1, (cpus+1)/2), 4)`，有界队列 `128`，守护线程 `"Kasuga-Shader-Prepare-<n>"`，`AbortPolicy`） | 仅做纯 CPU 的 Java Shader DSL → GLSL 翻译；**绝不执行任何 OpenGL 调用** |
-| `ShaderParameterPersistence` | 单线程守护 `ScheduledExecutorService`（`"Kasuga-Shader-Parameter-Writer"`） | 将参数修改防抖 `200ms` 后在 `WRITE_LOCK` 下原子写临时文件并替换 `shader-parameters.json`，避免阻塞渲染/UI 线程 |
-| `VfsWatchService` | 单线程守护 `ScheduledExecutorService`（`"KasugaLib-VfsWatcher"`，最小轮询周期 `10ms`） | 跨平台（Windows/macOS/Linux）周期调用 `VirtualFileSystem.pollExternalChanges()` |
+| `ShaderPreparationScheduler` | `ThreadPoolExecutor`（核心数自动为 `min(max(1, (cpus+1)/2), 4)`，有界队列 `128`，守护线程 `"Lattice-Shader-Prepare-<n>"`，`AbortPolicy`） | 仅做纯 CPU 的 Java Shader DSL → GLSL 翻译；**绝不执行任何 OpenGL 调用** |
+| `ShaderParameterPersistence` | 单线程守护 `ScheduledExecutorService`（`"Lattice-Shader-Parameter-Writer"`） | 将参数修改防抖 `200ms` 后在 `WRITE_LOCK` 下原子写临时文件并替换 `shader-parameters.json`，避免阻塞渲染/UI 线程 |
+| `VfsWatchService` | 单线程守护 `ScheduledExecutorService`（`"Lattice-VfsWatcher"`，最小轮询周期 `10ms`） | 跨平台（Windows/macOS/Linux）周期调用 `VirtualFileSystem.pollExternalChanges()` |
 | `ResourceCoordinator` | 调用方传入的 `prepareExecutor` + `publishExecutor` | **先准备，再发布**：`prepareExecutor` 上捕捉 `ResourceSnapshot` 并按依赖拓扑异步准备各 `ResourceEntryPoint`；`publishExecutor` 上按 `publicationLock` 原子切换 `ResourceGeneration` 并退役旧代。每次请求分配单调递增 `generation` 序号，过时准备通过 `ensureCurrent(generation)` 自动取消释放 |
-| `KasugaModelManager` | `CompletableFuture.runAsync(..., backgroundExecutor)` + `thenRunAsync(..., gameExecutor)` | 在后台执行 `PbrUserConfig.reload`、模型扫描、`prepareModel` 与纹理重载，最后回到游戏线程原子发布模型与组装定义 |
+| `LatticeModelManager` | `CompletableFuture.runAsync(..., backgroundExecutor)` + `thenRunAsync(..., gameExecutor)` | 在后台执行 `PbrUserConfig.reload`、模型扫描、`prepareModel` 与纹理重载，最后回到游戏线程原子发布模型与组装定义 |
 
 ---
 
@@ -100,12 +100,12 @@ JavaScript（Javet `V8Runtime`）等 `ScriptEngine` 实例非线程安全，由 
 
 ## 7. 网络 RPC 锁边界
 
-`lib.kasuga.core.networking.rpc.RpcSessionManager` 使用内部 `lock` 保护 `PriorityQueue<Session<T>>` 与 `HashMap<Long, Session<T>>`，并在**释放锁之后**才完成或超时拒绝 `CompletableFuture`（`checkTimeout()`、`accept()`、`reject()` 均通过锁内摘除 + 锁外完成实现），防止回调在 `future` 链上重入管理器引发死锁。
+`cn.kycraft.lattice.core.networking.rpc.RpcSessionManager` 使用内部 `lock` 保护 `PriorityQueue<Session<T>>` 与 `HashMap<Long, Session<T>>`，并在**释放锁之后**才完成或超时拒绝 `CompletableFuture`（`checkTimeout()`、`accept()`、`reject()` 均通过锁内摘除 + 锁外完成实现），防止回调在 `future` 链上重入管理器引发死锁。
 
 ## 相关页面
 
-- [生命周期与初始化顺序](../reference/lifecycle.md)
-- [侧边模型](../reference/sidedness.md)
+- [生命周期与初始化顺序](lifecycle.md)
+- [侧边模型](sidedness.md)
 - [UML 渲染框架与资源所有权原理](uml-render-framework.md)
 - [原生物理与姿态管线原理](physics.md)
-- [统一资源平台与 Script Ticket](../reference/resource-platform.md)
+- [统一资源平台与 Script Ticket](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.core.resource.ResourceSystem)

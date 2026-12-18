@@ -79,12 +79,12 @@ build/shader-showcase-tools/bin/python scripts/shader-showcase.py \
 
 ```bash
 ./scripts/run-headless-client.sh \
-  -PkasugaShaderShowcase=true \
-  -PkasugaClientDirectory=/absolute/path/to/isolated-client \
-  -PkasugaQuickPlayWorld=showcase-world \
-  -PkasugaShowcaseOutput=/absolute/path/to/output \
-  -PkasugaShowcaseFrames=720 \
-  -PkasugaShowcaseFps=30
+  -PlatticeShaderShowcase=true \
+  -PlatticeClientDirectory=/absolute/path/to/isolated-client \
+  -PlatticeQuickPlayWorld=showcase-world \
+  -PlatticeShowcaseOutput=/absolute/path/to/output \
+  -PlatticeShowcaseFrames=720 \
+  -PlatticeShowcaseFps=30
 ```
 
 ## 验证内容

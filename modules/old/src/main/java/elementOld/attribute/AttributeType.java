@@ -1,4 +1,4 @@
-package lib.kasuga.elementOld.attribute;
+package cn.kycraft.lattice.elementOld.attribute;
 
 import javax.annotation.Nullable;
 

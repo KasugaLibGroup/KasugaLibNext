@@ -66,11 +66,11 @@ neoForge {
             client()
             gameDirectory = file('run/ui-demo')
             programArguments.addAll '--width', '1280', '--height', '900'
-            systemProperty 'kasuga.ldlibDemo', 'true'
-            def capture = providers.gradleProperty('kasugaLdlibCapture')
+            systemProperty 'lattice.ldlibDemo', 'true'
+            def capture = providers.gradleProperty('latticeLdlibCapture')
             if (capture.isPresent()) {
-                systemProperty 'kasuga.ldlibDemo.capture', file(capture.get()).absolutePath
-                systemProperty 'kasuga.headless', 'hidden'
+                systemProperty 'lattice.ldlibDemo.capture', file(capture.get()).absolutePath
+                systemProperty 'lattice.headless', 'hidden'
                 systemProperty 'java.awt.headless', 'true'
             }
         }
@@ -79,30 +79,30 @@ neoForge {
             client()
             gameDirectory = file('run/world-ui-demo')
             programArguments.addAll '--width', '1280', '--height', '900'
-            systemProperty 'kasuga.ldlibDemo.world', 'true'
-            def quickPlayWorld = providers.gradleProperty('kasugaQuickPlayWorld')
+            systemProperty 'lattice.ldlibDemo.world', 'true'
+            def quickPlayWorld = providers.gradleProperty('latticeQuickPlayWorld')
             if (quickPlayWorld.isPresent()) programArguments.addAll '--quickPlaySingleplayer', quickPlayWorld.get()
-            def capture = providers.gradleProperty('kasugaLdlibCapture')
+            def capture = providers.gradleProperty('latticeLdlibCapture')
             if (capture.isPresent()) {
-                systemProperty 'kasuga.ldlibDemo.capture', file(capture.get()).absolutePath
-                systemProperty 'kasuga.headless', 'hidden'
+                systemProperty 'lattice.ldlibDemo.capture', file(capture.get()).absolutePath
+                systemProperty 'lattice.headless', 'hidden'
                 systemProperty 'java.awt.headless', 'true'
             }
-            def smoke = providers.gradleProperty('kasugaLdlibWorldSmoke')
-            if (smoke.isPresent()) systemProperty 'kasuga.ldlibWorldSmoke', smoke.get()
+            def smoke = providers.gradleProperty('latticeLdlibWorldSmoke')
+            if (smoke.isPresent()) systemProperty 'lattice.ldlibWorldSmoke', smoke.get()
         }
 
         clientModelDemo {
             client()
             gameDirectory = file('run/model-demo')
             programArguments.addAll '--width', '1280', '--height', '900'
-            systemProperty 'kasuga.modelDemo.toolkit', providers.gradleProperty('kasugaModelToolkit').getOrElse('ldlib')
-            def world = providers.gradleProperty('kasugaQuickPlayWorld')
+            systemProperty 'lattice.modelDemo.toolkit', providers.gradleProperty('latticeModelToolkit').getOrElse('ldlib')
+            def world = providers.gradleProperty('latticeQuickPlayWorld')
             if (world.isPresent()) programArguments.addAll '--quickPlaySingleplayer', world.get()
-            def capture = providers.gradleProperty('kasugaModelCapture')
+            def capture = providers.gradleProperty('latticeModelCapture')
             if (capture.isPresent()) {
-                systemProperty 'kasuga.modelDemo.capture', file(capture.get()).absolutePath
-                systemProperty 'kasuga.headless', 'hidden'
+                systemProperty 'lattice.modelDemo.capture', file(capture.get()).absolutePath
+                systemProperty 'lattice.headless', 'hidden'
                 systemProperty 'java.awt.headless', 'true'
             }
         }
@@ -222,7 +222,7 @@ var generateModMetadata = tasks.register("generateModMetadata", ProcessResources
             mod_version            : mod_version,
             mod_authors            : mod_authors,
             mod_description        : mod_description,
-            kasuga_lib_version_range: kasuga_lib_version_range,
+            lattice_version_range: lattice_version_range,
             ldlib2_version          : ldlib2_version
     ]
     inputs.properties replaceProperties
@@ -241,11 +241,6 @@ publishing {
     publications {
         register('mavenJava', MavenPublication) {
             from components.java
-        }
-    }
-    repositories {
-        maven {
-            url "file://${project.projectDir}/repo"
         }
     }
 }

@@ -1,10 +1,7 @@
 # Extension guide: what you have to write Java for (How-to)
 
-> For mod developers who want to give data-driven new capabilities. Readers need a working path first (see `intro.md`) and a basic grasp of the JSON format (see `schema.md`).
-> This page covers only the extension points that **have to land in Java**, and every section is organized as "goal → code → why": adding a top-level type, an embedded type, registering a factory, extending property parsing, wiring into diagnostics, adding a reload content type, and how to write tests.
-> Boundaries: for per-class and per-method signatures see `api-registration.md` / `api-extension.md` / `api-diagnostics.md` / `api-reload.md`; for content organization expressible in pure JSON (groups, blocks, items, index writing, the property cheat sheet) see `guide-content.md`; for field-level JSON rules and D1–D6 see `schema.md`. This page repeats neither the signature tables nor the JSON field rules.
->
-> Version baseline: Minecraft 1.21.1 / NeoForge 21.1.203 / mojmap + Parchment 2024.11.17 / Java 21. Line numbers in the text correspond to the file contents in the current working tree (the uncommitted data-driven reimplementation), baseline commit `ec864a1`; signatures follow `api-registration.md` / `api-extension.md` / `api-diagnostics.md` / `api-reload.md`.
+> For mod developers extending data-driven content with Java. Start with the [getting-started path](intro.md) and the [JSON format](schema.md).
+> This page keeps extension-point selection, registration timing, and short usage skeletons. See each type's [Javadoc](https://lib.kycraft.cn/en/docs/reference/README?type=cn.kycraft.lattice.registration.data_driven.TypeHandler) for members, parameters, callback order, and failure contracts; see the [content guide](guide-content.md) for JSON authoring and the [schema](schema.md) for field rules.
 
 ## 0. Decide first: does this need Java?
 
@@ -48,47 +45,18 @@ Two shapes; decide which one you are taking:
 
 ### 1.3 Skeleton (Reg-shaped, lifted from the `RegTypeHandler` template)
 
-The class below compiles as-is (`EffectDef` is only a placeholder definition). It is shaped after `BlockTypeHandler` (`handler/BlockTypeHandler.java:16-64`), with just the factory lookup step swapped for a Generic factory. To save space, code blocks from here on omit imports, and every symbol involved is given a source:
+This skeleton shows the Reg-shaped path with a generic factory. Parsing and type-specific behavior are abbreviated; see [`RegTypeHandler`](https://lib.kycraft.cn/en/docs/reference/README?type=cn.kycraft.lattice.registration.data_driven.handler.RegTypeHandler) and [`FactoryRegistry`](https://lib.kycraft.cn/en/docs/reference/README?type=cn.kycraft.lattice.registration.factory.FactoryRegistry) for the full contracts:
 
 ```java
-package com.example.mymod.data;
-
-import com.google.gson.JsonObject;
-import lib.kasuga.registration.Reg;
-import lib.kasuga.registration.data_driven.handler.RegTypeHandler;
-import lib.kasuga.registration.factory.FactoryRegistry;
-
-public final class EffectTypeHandler extends RegTypeHandler<EffectTypeHandler.EffectDef> {
-
-    /** The product of parse: an immutable definition object. Fields come from JSON, no side effects. */
-    public record EffectDef(String id, String type, JsonObject params) {}
-
-    @Override
-    public String getTypeName() { return "effects"; }   // the top-level field name this handler claims
-
-    @Override
-    public int getPhase() { return PHASE_CONTENT; }     // see 1.5
-
-    @Override
-    public EffectDef parse(JsonObject json) {
-        return new EffectDef(
-                json.get("id").getAsString(),
-                json.get("type").getAsString(),
-                json.has("params") ? json.getAsJsonObject("params") : null);
-    }
-
-    @Override
-    protected String resolveRawId(EffectDef definition) { return definition.id(); }
-
-    /** Diagnostics show the JSON `type` value (such as my_effect), not the top-level field name effects. */
-    @Override
-    protected String resolveType(EffectDef definition) { return definition.type(); }
-
-    @Override
-    protected Reg<?, ?> createRegistration(EffectDef definition, String path) {
-        FactoryRegistry.GenericFactory factory = FactoryRegistry.getGeneric(definition.type());
-        if (factory == null) return null;    // returning null means "no factory"; the framework warns and skips (see §3.4)
-        return factory.create(path, definition.params());
+final class EffectTypeHandler extends RegTypeHandler<EffectDef> {
+    @Override public String getTypeName() { return "effects"; }
+    @Override public int getPhase() { return PHASE_CONTENT; }
+    @Override public EffectDef parse(JsonObject json) { return parseEffect(json); }
+    @Override protected String resolveRawId(EffectDef effect) { return effect.id(); }
+    @Override protected String resolveType(EffectDef effect) { return effect.type(); }
+    @Override protected Reg<?, ?> createRegistration(EffectDef effect, String path) {
+        FactoryRegistry.GenericFactory factory = FactoryRegistry.getGeneric(effect.type());
+        return factory == null ? null : factory.create(path, effect.params());
     }
 }
 ```
@@ -98,22 +66,10 @@ public final class EffectTypeHandler extends RegTypeHandler<EffectTypeHandler.Ef
 The pure-data shape can be shorter. It stores the definition in the `BuildContext` metadata slot for other handlers to look up (`BuildContext.putMeta:22`):
 
 ```java
-public final class MyDefinitionHandler implements TypeHandler<MyDefinition> {
-
-    @Override public String getTypeName() { return "my_definitions"; }
-    @Override public int getPhase() { return PHASE_GROUPS; }   // referenced by other content, so apply it first
-
-    @Override public MyDefinition parse(JsonObject json) {
-        return new MyDefinition(json.get("id").getAsString());
-    }
-
-    @Override public void apply(MyDefinition definition, BuildContext context) {
-        context.putMeta(getTypeName(), definition.id(), definition);
-    }
-
-    /** Only a non-null result takes part in duplicate-id deduplication; the default null opts out. */
-    @Override public String resolveIdentity(String modId, MyDefinition definition) {
-        return definition.id();
+final class MyDefinitionHandler implements TypeHandler<MyDefinition> {
+    @Override public MyDefinition parse(JsonObject json) { return parseDefinition(json); }
+    @Override public void apply(MyDefinition value, BuildContext context) {
+        context.putMeta("my_definitions", value.id(), value);
     }
 }
 ```
@@ -177,7 +133,7 @@ For this content file to be read, an index manifest has to list it. The manifest
 { "on_register": [ "mymod_content/effects.json" ] }
 ```
 
-For manifest and content-file paths, syntax, and the D1–D6 rules see `schema.md` §1 and §2; for how to organize several content files see `guide-content.md`. The manifest location is fixed at `data/<mod_id>/kasuga_lib/data_driven/` (`JsonTreeBuilder.indexDirectorySegments:745-747`).
+For manifest and content-file paths, syntax, and the D1–D6 rules see `schema.md` §1 and §2; for how to organize several content files see `guide-content.md`. The manifest location is fixed at `data/<mod_id>/lattice/data_driven/` (`JsonTreeBuilder.indexDirectorySegments:745-747`).
 
 ### 1.8 Deduplication identity (optional)
 
@@ -202,37 +158,16 @@ Some content hangs off a parent object instead of standing as its own entry, for
 Override `getParentTypeName`, `getEmbeddedKeyName`, and `extractEmbedded` (`TypeHandler.java:38-50`). The implementation below is taken from `BlockEntityTypeHandler` (`handler/BlockEntityTypeHandler.java:27-53`), with `block_entity` swapped for the key you want to use:
 
 ```java
-public final class AttachmentTypeHandler implements TypeHandler<AttachmentTypeHandler.AttachmentDef> {
-
-    public record AttachmentDef(String type, String parentBlockId) {}
-
-    @Override public String getTypeName() { return "attachments"; }  // for the registry index only
-    @Override public int getPhase() { return PHASE_EMBEDDED; }       // apply after the parent object
-    @Override public String getParentTypeName() { return "blocks"; } // lives inside blocks entries
-    @Override public String getEmbeddedKeyName() { return "attachment"; } // the key name inside the parent entry
-
-    @Override
-    public List<JsonObject> extractEmbedded(JsonObject blockJson) {
-        if (!blockJson.has("attachment")) return null;      // no embedded data
-        JsonObject attachment = blockJson.getAsJsonObject("attachment").deepCopy();
-        attachment.addProperty("_parent_block", blockJson.get("id").getAsString());
-        return List.of(attachment);
+final class AttachmentTypeHandler implements TypeHandler<AttachmentDef> {
+    @Override public String getParentTypeName() { return "blocks"; }
+    @Override public String getEmbeddedKeyName() { return "attachment"; }
+    @Override public List<JsonObject> extractEmbedded(JsonObject parent) {
+        if (!parent.has("attachment")) return null;
+        JsonObject child = parent.getAsJsonObject("attachment").deepCopy();
+        child.addProperty("_parent_block", parent.get("id").getAsString());
+        return List.of(child);
     }
-
-    @Override
-    public AttachmentDef parse(JsonObject json) {
-        return new AttachmentDef(
-                json.get("type").getAsString(),
-                json.get("_parent_block").getAsString());
-    }
-
-    @Override
-    public void apply(AttachmentDef definition, BuildContext baseContext) {
-        RegBuildContext context = (RegBuildContext) baseContext;
-        Reg<?, Block> blockReg = context.getBlockReg(definition.parentBlockId());
-        if (blockReg == null) return;                        // parent block does not exist; skip (a warn is optional)
-        // ... build your embedded object from blockReg and attach it
-    }
+    // Parse the child definition and apply it after its parent block.
 }
 ```
 
@@ -270,43 +205,16 @@ A Generic factory's `params` carries no `@Nullable` annotation, so the implement
 
 ### 3.2 Bean wiring: `@Context` + `@PostConstruct`
 
-Factories have to be registered before the index is read, so they go in a `@Context` bean's `@PostConstruct`. The code below is taken from `FanDataDrivenFactories` (`modules/modelling/src/contentTesting/java/test/kasuga/modelling/FanDataDrivenFactories.java:45-115`) and `DataDrivenTestFactories` (`modules/data-driven/src/contentTesting/java/test/kasuga/data_driven/DataDrivenTestFactories.java:21-55`):
+Factories have to be registered before the index is read, so they go in a `@Context` bean's `@PostConstruct`. The code below is taken from `FanDataDrivenFactories` (`modules/modelling/src/contentTesting/java/test/lattice/modelling/FanDataDrivenFactories.java:45-115`) and `DataDrivenTestFactories` (`modules/data-driven/src/contentTesting/java/test/lattice/data_driven/DataDrivenTestFactories.java:21-55`):
 
 ```java
 @Context
-public class MyModFactories {
-
+public final class MyModFactories {
     @PostConstruct
-    public void init() {
-        // block factory: id holds the path only; the handler has already stripped the namespace
-        FactoryRegistry.register("my_door", (id, params) -> blockWithItem(id, MyDoorBlock::new));
-
-        // the same factory reads params to make variants
-        FactoryRegistry.register("my_window", (id, params) -> {
-            int height = params != null && params.has("height")
-                    ? params.get("height").getAsInt() : 1;
-            return blockWithItem(id, () -> new MyWindowBlock(height));
-        });
-
-        // item factory
-        FactoryRegistry.registerItem("my_material", (id, params) -> ItemReg.of(id, Item::new));
-
-        // block entity factory: validBlocks is a lazy Supplier; store it, do not call get() now
-        FactoryRegistry.registerBlockEntity("my_be", MyModFactories::createBeReg);
-    }
-
-    @SuppressWarnings("unchecked")
-    private static <T extends Block> Reg<?, Block> blockWithItem(
-            String id, Function<BlockBehaviour.Properties, T> blockSupplier) {
-        return (Reg<?, Block>) (Reg<?, ?>) BlockReg.of(id, blockSupplier).withDefaultBlockItem(id);
-    }
-
-    private static Reg<?, ?> createBeReg(String id, Supplier<Block[]> validBlocks, JsonObject params) {
-        BlockEntityReg<MyBlockEntity> reg = new BlockEntityReg<>(id,
-                r -> (pos, state) -> new MyBlockEntity(r.getEntry(), pos, state));
-        reg.withProperty(Collection.class,
-                col -> { col.addAll(Arrays.asList(validBlocks.get())); return col; });
-        return reg;
+    void registerFactories() {
+        FactoryRegistry.register("mymod:door", this::createDoor);
+        FactoryRegistry.registerItem("mymod:material", this::createMaterial);
+        FactoryRegistry.registerBlockEntity("mymod:machine", this::createMachine);
     }
 }
 ```
@@ -317,11 +225,11 @@ Symbol sources: for the use of `BlockReg.of(...).withDefaultBlockItem(id)` see `
 
 `params` is the raw JSON object of the definition's `params` field, it may be `null`, and its meaning is **defined entirely by the factory**. The built-in `fsm_be` reads `state_machine` / `model` / `model_name` from params and degrades an absent value to a warn rather than an exception (`FsmBlockEntityFactories.java:63-76`). A custom factory should do the same: warn on a missing parameter and let the object exist in a degraded shape instead of failing the whole entry.
 
-`BlockEntityFactory.validBlocks` is a `Supplier<Block[]>` evaluated lazily; the factory should store it in a supplier rather than calling `get()` at `create` time (`api-extension.md` §10).
+`BlockEntityFactory.validBlocks` is a `Supplier<Block[]>` evaluated lazily; the factory should store it in a supplier rather than calling `get()` at `create` time ([FactoryRegistry Javadoc](https://lib.kycraft.cn/en/docs/reference/README?type=cn.kycraft.lattice.registration.factory.FactoryRegistry)).
 
 ### 3.4 When a factory is missing: warn and skip, not an error
 
-Exception: a block with `state_properties` requires an opted-in factory; a missing or incompatible factory is recorded as a loading error. See [block-state properties](../../reference/data-driven/block-state-properties.md).
+Exception: a block with `state_properties` requires an opted-in factory; a missing or incompatible factory is recorded as a loading error. See [block-state properties](block-state-properties.md).
 
 If JSON's `type` has no matching factory, `RegTypeHandler.createRegistration` returns `null` by convention and the template immediately logs a WARN and returns (`RegTypeHandler.apply:70-74`):
 
@@ -333,7 +241,7 @@ if (reg == null) {
 }
 ```
 
-This WARN **goes into the log only, not into the diagnostics bucket** (`api-diagnostics.md` §12 lists it in the "log only" column). The reason is that "the factory may not be registered yet" is a common state during development, and treating it as a loading error would make the bucket too noisy. The cost is that **a missing factory means the block/item is silently skipped, and at runtime you see only one WARN**. When you are chasing "my block does not show up", look at this log line first.
+This WARN **goes into the log only, not into the diagnostics bucket** ([Diagnostics Javadoc](https://lib.kycraft.cn/en/docs/reference/README?type=cn.kycraft.lattice.registration.data_driven.diagnostics.Diagnostics) lists it in the "log only" column). The reason is that "the factory may not be registered yet" is a common state during development, and treating it as a loading error would make the bucket too noisy. The cost is that **a missing factory means the block/item is silently skipped, and at runtime you see only one WARN**. When you are chasing "my block does not show up", look at this log line first.
 
 An embedded block entity has a further precondition: when the parent block is missing or the BE type is unknown, `BlockEntityTypeHandler.apply:75-86` also warns and skips.
 
@@ -393,7 +301,7 @@ Both parsers are process-level singletons, and a custom compiler **persists** on
 
 ### 4.5 Why it is designed this way
 
-Once a property is compiled into a `Function<Properties, Properties>`, the `Reg` property chain stacks them parents-first and children-last (`Reg.applyProperties`, `Reg.java:103-110`), so the block level applies last and therefore wins. This "chain of overrides, whole-key replacement" lets a group supply a default and a block level override it without any field-merging logic (detail in `api-extension.md` §11.3).
+Once a property is compiled into a `Function<Properties, Properties>`, the `Reg` property chain stacks them parents-first and children-last (`Reg.applyProperties`, `Reg.java:103-110`), so the block level applies last and therefore wins. This "chain of overrides, whole-key replacement" lets a group supply a default and a block level override it without any field-merging logic (detail in [Reg Javadoc](https://lib.kycraft.cn/en/docs/reference/README?type=cn.kycraft.lattice.registration.Reg)).
 
 ## 5. Wiring into diagnostics
 
@@ -430,13 +338,13 @@ If a custom handler extends `RegTypeHandler`, the template method `apply` comes 
 
 ### 5.4 The reload domain uses the domain dimension (`Domain.RELOAD_DATA`)
 
-Errors on the reload side are reported through `ReloadOrchestrator.reportError` (`:566-573`) and each handler's `reportError` / `reportWarning` (for example `FsmReloadHandler.java:118-130`); both call `Diagnostics.report(Domain.RELOAD_DATA, namespace, ...)`, where `namespace` is the **namespace** the failing file sits in. In other words reload errors land in the **domain / source-key dimension** (`Domain.RELOAD_DATA`, key = namespace), separate from the registration phase's mod dimension. The two dimensions are told apart by different labels in `/kasuga_data errors` output (mod dimension `[<mod>] <error>`, reload dimension `[RELOAD_DATA[<namespace>]] <error>`); the reload dimension is cleared at the start of every cycle (`Diagnostics.clear(Domain.RELOAD_DATA)` in `runCycle`, `:208`), so consecutive `/reload`s do not accumulate.
+Errors on the reload side are reported through `ReloadOrchestrator.reportError` (`:566-573`) and each handler's `reportError` / `reportWarning` (for example `FsmReloadHandler.java:118-130`); both call `Diagnostics.report(Domain.RELOAD_DATA, namespace, ...)`, where `namespace` is the **namespace** the failing file sits in. In other words reload errors land in the **domain / source-key dimension** (`Domain.RELOAD_DATA`, key = namespace), separate from the registration phase's mod dimension. The two dimensions are told apart by different labels in `/lattice_data errors` output (mod dimension `[<mod>] <error>`, reload dimension `[RELOAD_DATA[<namespace>]] <error>`); the reload dimension is cleared at the start of every cycle (`Diagnostics.clear(Domain.RELOAD_DATA)` in `runCycle`, `:208`), so consecutive `/reload`s do not accumulate.
 
 All four constants of `Diagnostics.Domain` and the `errorsBySource` table are in place, and the reload domain already writes `RELOAD_DATA` (`Diagnostics.java:40-49, 55`). A new extension picks its dimension by attribution: attribute to a mod with `report(modId, ...)`; a failure that "belongs to a source rather than a mod" uses `report(Domain, key, ...)`. The assets / config domains are still reserved.
 
 ### 5.5 The read side
 
-- In game: `/kasuga_data errors [mod]`. With no argument it prints one summary line per non-empty bucket (`Diagnostics.summarize():143`); with a mod id it lists that mod's failures entry by entry across both dimensions (the mod dimension and the `RELOAD_DATA[<namespace>]` source dimension). The command tree is defined in `DataDiagnosticsCommands.kasugaDataCommand:45` and registered in `onRegisterCommands:57`; permission level 2 is required.
+- In game: `/lattice_data errors [mod]`. With no argument it prints one summary line per non-empty bucket (`Diagnostics.summarize():143`); with a mod id it lists that mod's failures entry by entry across both dimensions (the mod dimension and the `RELOAD_DATA[<namespace>]` source dimension). The command tree is defined in `DataDiagnosticsCommands.latticeDataCommand:45` and registered in `onRegisterCommands:57`; permission level 2 is required.
 - In tests: assert `JsonTreeBuilder.getLoadingErrors(modId)` is empty, or use `Diagnostics.errors(modId)` (equivalent).
 - Summary line format (`summarize`): mod buckets print `<mod>: N error(s)`, source buckets print `<DOMAIN>[<key>]: N error(s)`, in a deterministic order that makes assertions easy (`DiagnosticsTest.summarizePrintsOneLinePerNonEmptyBucketDeterministically`).
 
@@ -448,46 +356,23 @@ Reload-phase content (read from the pack stack on `/reload`, overridable by data
 
 The interface mirrors the registration phase's `TypeHandler`: one `TypeHandler` handles the parse/apply of one registration type, one `ReloadHandler` handles the decode/register of one reload type. Their separate registries (`TypeHandlerRegistry` / `ReloadHandlerRegistry`) are both owned by data-driven, so data-driven **still does not depend on modelling** (see §8 item 1).
 
-Prerequisite: **the handler implementation has to live in a module that can import data-driven**. `ReloadHandler` / `ReloadHandlerRegistry` / `Decoded` / `Reloaded` all sit in data-driven's `lib.kasuga.registration.data_driven.reload` package; this repository's two FSM handlers live in modelling (the consuming module), and the dependency direction is still modelling → data-driven. The data-driven side offers only reusable pure functions (`JsonTreeBuilder.parseIndexManifest` / `resolveIndexManifests` / `validateSourcePath`, `DuplicateIdResolver`).
+Prerequisite: **the handler implementation has to live in a module that can import data-driven**. `ReloadHandler` / `ReloadHandlerRegistry` / `Decoded` / `Reloaded` all sit in data-driven's `cn.kycraft.lattice.registration.data_driven.reload` package; this repository's two FSM handlers live in modelling (the consuming module), and the dependency direction is still modelling → data-driven. The data-driven side offers only reusable pure functions (`JsonTreeBuilder.parseIndexManifest` / `resolveIndexManifests` / `validateSourcePath`, `DuplicateIdResolver`).
 
 ### 6.2 Implementing and registering a `ReloadHandler`
 
 The shortest example is `FsmClipsReloadHandler` (index-only, no cross-type validation). Write yours to its shape: `typeName()` claims the top-level key, `decode` decodes purely, `register` writes into its own bucket. The class below demonstrates every callback of the interface (`MyThing` / `MyThingCodec` / `MyBucket` are the author's own placeholder types, not framework API; `bucket.clearResource()` / `registerResource(...)` is the bucket this handler owns, modeled on `FsmAnimationClips`' `clearResource` / `registerResource`):
 
 ```java
-package com.example.mymod.reload;
-
-import com.google.gson.JsonObject;
-import lib.kasuga.registration.data_driven.reload.Decoded;
-import lib.kasuga.registration.data_driven.reload.ReloadHandler;
-
-public final class MyThingsReloadHandler implements ReloadHandler<MyThing> {
-
+final class MyThingsReloadHandler implements ReloadHandler<MyThing> {
     private final MyBucket bucket;
 
-    public MyThingsReloadHandler(MyBucket bucket) { this.bucket = bucket; }
-
-    @Override
-    public String typeName() { return "my_things"; }        // the top-level key claimed, also the dedup collision space
-
-    @Override
-    public String describeFile() { return "my thing file"; } // the noun used in decode diagnostics (default "reload-domain file")
-
-    @Override
-    public void clearBucket() {
-        bucket.clearResource();   // drops reload-sourced entries only; script/code registrations survive reload
+    @Override public String typeName() { return "my_things"; }
+    @Override public void clearBucket() { bucket.clearResource(); }
+    @Override public Decoded<MyThing> decode(JsonObject root) {
+        return MyThingCodec.decode(root); // report malformed entries in Decoded
     }
-
-    @Override
-    public Decoded<MyThing> decode(JsonObject root) {
-        // Pure decode: reads no file (the orchestrator owns I/O); malformed content comes back as errors, not an exception.
-        // Delegate to your own pure decoder, wrapping each entry as Decoded.Entry(id, payload).
-        return MyThingCodec.decode(root);
-    }
-
-    @Override
-    public void register(MyThing payload) {
-        bucket.registerResource(payload.id(), payload);  // the last-wins winner lands here
+    @Override public void register(MyThing value) {
+        bucket.registerResource(value.id(), value);
     }
 }
 ```
@@ -496,10 +381,9 @@ A `@Context` bean registers it in `@PostConstruct`, at the same time as factorie
 
 ```java
 @Context
-public class MyModReloadHandlers {
-
+final class MyModReloadHandlers {
     @PostConstruct
-    public void init() {
+    void register() {
         ReloadHandlerRegistry.register(new MyThingsReloadHandler(MyBucket.GLOBAL));
     }
 }
@@ -558,7 +442,7 @@ Note: `parseContentBody` only parses, it does not apply. So it verifies "claimin
 
 ### 7.2 Recording fake factories: test the whole parse → apply chain
 
-To verify that your handler passes factory parameters through verbatim from extraction, use a "recording fake factory": register a factory that captures its parameters and returns a minimal `Reg`, then build a `RegBuildContext` by hand to drive `extractEmbedded → parse → apply`. The example is `FactoryParamsForwardingTest` (now in modelling's `test` source set: `modules/modelling/src/test/java/lib/kasuga/test/registration/data_driven/FactoryParamsForwardingTest.java`; `registerRecordingFactory:47-56`, `shippedBlockForwardsStateMachineAndModelIntoFactoryParams:66-103`, `buildContext:124-129`):
+To verify that your handler passes factory parameters through verbatim from extraction, use a "recording fake factory": register a factory that captures its parameters and returns a minimal `Reg`, then build a `RegBuildContext` by hand to drive `extractEmbedded → parse → apply`. The example is `FactoryParamsForwardingTest` (now in modelling's `test` source set: `modules/modelling/src/test/java/cn/kycraft/lattice/test/registration/data_driven/FactoryParamsForwardingTest.java`; `registerRecordingFactory:47-56`, `shippedBlockForwardsStateMachineAndModelIntoFactoryParams:66-103`, `buildContext:124-129`):
 
 ```java
 private static JsonObject capturedParams;
@@ -581,27 +465,16 @@ This makes the "factory parameter contract" assertable in a pure JVM, with no re
 
 ### 7.3 Registration assertions under the FML gate
 
-Real registration (into `BuiltInRegistries`) can only be verified in a runtime that has a mod list. Guard it with `Assumptions.assumeTrue`: a pure JVM skips it, and the FML test runtime really runs it. Example `FanDataDrivenRegistrationTest` (`:45-73`):
+Real registration (into `BuiltInRegistries`) can only be verified in a runtime that has a mod list. Guard it with `Assumptions.assumeTrue`: a pure JVM skips it, and the FML test runtime really runs it. The environment-check helper is omitted here for brevity. Example `FanDataDrivenRegistrationTest` (`:45-73`):
 
 ```java
 @Test
 void dataDrivenIndexLoadsWithoutErrors() {
-    Assumptions.assumeTrue(neoForgeRuntimeLoaded(), "NeoForge runtime / mod list not available");
-
+    Assumptions.assumeTrue(neoForgeRuntimeLoaded());
     JsonTreeBuilder.clearLoadingErrors(MOD_ID);
     JsonRegistryGroup root = JsonTreeBuilder.buildForMod(MOD_ID);
-
     assertNotNull(root);
     assertEquals(List.of(), JsonTreeBuilder.getLoadingErrors(MOD_ID));
-}
-
-private static boolean neoForgeRuntimeLoaded() {
-    try {
-        ModList modList = ModList.get();
-        return modList != null && !modList.getModFiles().isEmpty();
-    } catch (Throwable t) {
-        return false;
-    }
 }
 ```
 
@@ -647,26 +520,17 @@ The gaps below were found while reading the code. They are recorded only; this p
 2. **`TypeHandlerRegistry` is a global static table** with no namespace isolation, silent overwrite on a same-name `put` (`TypeHandlerRegistry.register:11-13`), and no unregister entry point. A custom handler registered in a test stays alive in the same JVM until the process ends (the `TestEffect` registered by `TestGenericFactory`, for example).
 3. **`parse` cannot get the `BuildContext` or the modId**, so it cannot record a non-fatal diagnostic during parsing; a soft error from the parse stage can only be added during apply (§5.2).
 4. **`RegTypeHandler` swallows exceptions internally** (`apply:107-111`), so a handler extending it does not get its failures into the diagnostics bucket (§5.3).
-5. **`RegTypeHandler.resolveItemProperties` is declared but has no call site** (`RegTypeHandler.java:34`; `api-extension.md` §8.4 mentions it too). An implementation resolves properties in its own `configureTypeSpecific` instead.
+5. **`RegTypeHandler.resolveItemProperties` is declared but has no call site** (`RegTypeHandler.java:34`; [RegTypeHandler Javadoc](https://lib.kycraft.cn/en/docs/reference/README?type=cn.kycraft.lattice.registration.data_driven.handler.RegTypeHandler) mentions it too). An implementation resolves properties in its own `configureTypeSpecific` instead.
 6. **A parent type can carry at most one embedded child type**: `TypeHandlerRegistry.findByParent` returns the first match (`TypeHandlerRegistry.java:23-30`).
 7. **A property compiler can only be appended, never override a built-in key**: matching is "first hit wins" with the built-ins first (§4.2); `removeCompiler` needs the exact instance, and the built-in instances are not exposed.
 8. **The two kinds of property parser disagree on key semantics**: `JsonPropertyParser` normalizes keys into a `ResourceLocation` (lowercase, namespace optional), while `JsonItemParser` matches verbatim and case-sensitively (§4.2, §4.3).
 9. **The domain dimension of `Diagnostics` already has a writer**: reload errors land under `Domain.RELOAD_DATA` with key = namespace (§5.4). An extension's failures pick their dimension by attribution.
 10. **The built-in item property parsers cover only a few keys**: `JsonItemParser` builds in `stacks_to` / `rarity` / `fire_resistant` / `durability` / `no_repair` (`tab` is consumed separately by the loader); food properties, item components, and the like are not built in, and an unknown key is only warned about and ignored (`JsonItemParser:63`). Extend with `registerParser` when needed (§4.3).
-11. **An embedded BE's `data_type` (the DataFixer type) cannot be configured from JSON**: `BlockEntityReg` has a `DataType` modifier (`RegFacade.transformObject("DataType", …)`, passed to `BlockEntityType.Builder.build(dataType)`), but `block_entity` on the JSON side has only `type` / `params` ([schema.md](../../reference/data-driven/schema.md) §2.5), with no channel for it.
+11. **An embedded BE's `data_type` (the DataFixer type) cannot be configured from JSON**: `BlockEntityReg` has a `DataType` modifier (`RegFacade.transformObject("DataType", …)`, passed to `BlockEntityType.Builder.build(dataType)`), but `block_entity` on the JSON side has only `type` / `params` ([schema.md](schema.md) §2.5), with no channel for it.
 
 ---
 
-## Related documents
+## Related docs
 
-- `api-extension.md` §8 (the TypeHandler system), §9 (BuildContext / RegBuildContext), §10 (FactoryRegistry), §11 (property parsers); `api-diagnostics.md` §12 (error classification), §6 (Diagnostics), §7 (the /kasuga_data command); `api-reload.md` §13 (the reload API) — every signature this page cites is looked up there.
-- `schema.md` §1 (the index manifest and D1–D6), §2 (registration-phase content files), §2.5 (embedded `block_entities`), §4 (reload content), §5 (error classification and outlets) — field-level rules.
-- `guide-content.md` — content organization in pure JSON: creating directories, writing the index, writing blocks/items/block_entity, the property cheat sheet.
-- `intro.md` — the first path that works, from scratch.
-
-## Appendix: what this page leaves to the data-driven API reference
-
-- The complete signatures and parameter tables of every method.
-- The algorithmic details of `DuplicateIdResolver` / `EffectiveId`.
-- The complete signatures of `ReloadHandler` / `ReloadHandlerRegistry` / `Decoded` / `Reloaded`, plus `ReloadOrchestrator`'s stages in a full cycle and its four layers of participant-level guards with one fallback layer.
-- The script-wins bucketing semantics of `FsmDefinitions` / `FsmAnimationClips`.
+- [Getting started](intro.md), [content authoring](guide-content.md), and [JSON schema](schema.md).
+- [TypeHandler](https://lib.kycraft.cn/en/docs/reference/README?type=cn.kycraft.lattice.registration.data_driven.TypeHandler), [FactoryRegistry](https://lib.kycraft.cn/en/docs/reference/README?type=cn.kycraft.lattice.registration.factory.FactoryRegistry), [property parsers](https://lib.kycraft.cn/en/docs/reference/README?type=cn.kycraft.lattice.registration.data_driven.property.JsonPropertyParser), [Diagnostics](https://lib.kycraft.cn/en/docs/reference/README?type=cn.kycraft.lattice.registration.data_driven.diagnostics.Diagnostics), and [ReloadHandler](https://lib.kycraft.cn/en/docs/reference/README?type=cn.kycraft.lattice.registration.data_driven.reload.ReloadHandler) Javadocs contain the full Java API contracts.

@@ -42,10 +42,10 @@ AnimationTargetRef
 
 | channel | 业务输出 | 典型目标 |
 |---|---|---|
-| `kasuga:model_pose` | 骨骼、morph、material frame、IK 等组合后的姿态 | 角色、方块模型、机械臂 |
-| `kasuga:part_root` | 一个刚体部件的 root 变换 | 载具轮组、转向架、独立车厢部件 |
-| `kasuga:camera_pose` | 位置、朝向、roll 和光学缩放组成的镜头姿态 | `CameraAnimationPlayer` |
-| `kasuga:property` | 普通数值、开关或平台适配属性 | 特效强度、扩展字段、第三方对象 |
+| `lattice:model_pose` | 骨骼、morph、material frame、IK 等组合后的姿态 | 角色、方块模型、机械臂 |
+| `lattice:part_root` | 一个刚体部件的 root 变换 | 载具轮组、转向架、独立车厢部件 |
+| `lattice:camera_pose` | 位置、朝向、roll 和光学缩放组成的镜头姿态 | `CameraAnimationPlayer` |
+| `lattice:property` | 普通数值、开关或平台适配属性 | 特效强度、扩展字段、第三方对象 |
 
 channel 可以扩展，但第三方必须同时提供不可变输出类型、求值器、连续性规则和写入 adapter。`(channel, address)` 在一个 Scope 中只能注册一次；同一部件不能因为配置重载或重复初始化而拥有两个 root owner。
 
@@ -145,10 +145,10 @@ parent/child 播放或 frame-domain motion 可以参与同一模型的最终结�
 
 相关实现：
 
-- [`AnimationTarget.java`](../../../modules/render-core/src/main/java/lib/kasuga/rendering/models/uml/dynamic/animation/scope/AnimationTarget.java)
-- [`TargetRegistry.java`](../../../modules/render-core/src/main/java/lib/kasuga/rendering/models/uml/dynamic/animation/scope/TargetRegistry.java)
-- [`TargetPublication.java`](../../../modules/render-core/src/main/java/lib/kasuga/rendering/models/uml/dynamic/animation/scope/TargetPublication.java)
-- [`ModelPoseTarget.java`](../../../modules/render-core/src/main/java/lib/kasuga/rendering/models/uml/dynamic/animation/target/ModelPoseTarget.java)
-- [`ScopedPlayerPoseTarget.java`](../../../modules/render-core/src/main/java/lib/kasuga/rendering/models/uml/dynamic/animation/ScopedPlayerPoseTarget.java)
-- [`ScopedCameraPoseTarget.java`](../../../modules/render-core/src/main/java/lib/kasuga/rendering/output/camera/ScopedCameraPoseTarget.java)
-- [`RigidPartBinding.java`](../../../modules/modelling/src/main/java/lib/kasuga/rendering/models/mc/proxies/RigidPartBinding.java)
+- [`AnimationTarget.java`](../../../modules/render-core/src/main/java/cn/kycraft/lattice/rendering/models/uml/dynamic/animation/scope/AnimationTarget.java)
+- [`TargetRegistry.java`](../../../modules/render-core/src/main/java/cn/kycraft/lattice/rendering/models/uml/dynamic/animation/scope/TargetRegistry.java)
+- [`TargetPublication.java`](../../../modules/render-core/src/main/java/cn/kycraft/lattice/rendering/models/uml/dynamic/animation/scope/TargetPublication.java)
+- [`ModelPoseTarget.java`](../../../modules/render-core/src/main/java/cn/kycraft/lattice/rendering/models/uml/dynamic/animation/target/ModelPoseTarget.java)
+- [`ScopedPlayerPoseTarget.java`](../../../modules/render-core/src/main/java/cn/kycraft/lattice/rendering/models/uml/dynamic/animation/ScopedPlayerPoseTarget.java)
+- [`ScopedCameraPoseTarget.java`](../../../modules/render-core/src/main/java/cn/kycraft/lattice/rendering/output/camera/ScopedCameraPoseTarget.java)
+- [`RigidPartBinding.java`](../../../modules/modelling/src/main/java/cn/kycraft/lattice/rendering/models/mc/proxies/RigidPartBinding.java)

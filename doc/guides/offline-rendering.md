@@ -1,7 +1,7 @@
 # 离屏输出与多机位渲染
 
 本页维护接口、启动和操作参考；隔离、数据流与同步原理见 [原理文档](../explanation/offline-rendering-and-multi-cam.md)。
-Player、Free、Fixed 分类与创建入口见 [相机 API](../reference/cameras.md)。下文独立世界机位的配置适用于 Free/Fixed；
+Player、Free、Fixed 分类与创建入口见 [相机 API](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.rendering.output.mc.MinecraftCameras)。下文独立世界机位的配置适用于 Free/Fixed；
 Player 共享原生最终主画面和玩家当前配置。
 下文性能和客户端验收段落保留当时的历史记录，不表示此次文档迁移重新进行了对应测试。
 
@@ -18,16 +18,16 @@ Minecraft 客户端及 OpenGL 驱动；目前没有固定时间步离线视频�
 ## 双机位 DEBUG 启动
 
 ```sh
-./gradlew :modules:modelling:runClient -PkasugaDebugDualCamera=true
+./gradlew :modules:modelling:runClient -PlatticeDebugDualCamera=true
 
 # 可选：进入指定的已有单人世界；省略则从菜单正常进入。
 ./gradlew :modules:modelling:runClient \
-  -PkasugaDebugDualCamera=true \
-  -PkasugaQuickPlayWorld=world-view-test \
-  -PkasugaClientDirectory=/absolute/path/to/test-client
+  -PlatticeDebugDualCamera=true \
+  -PlatticeQuickPlayWorld=world-view-test \
+  -PlatticeClientDirectory=/absolute/path/to/test-client
 ```
 
-等价的 JVM 开关为 `-Dkasuga.debugDualCamera=true`。默认关闭，不创建 DEBUG
+等价的 JVM 开关为 `-Dlattice.debugDualCamera=true`。默认关闭，不创建 DEBUG
 机位或预览目标。进入世界后创建 `debug:first-person` 和 `debug:third-person`，
 左侧为第一人称，右侧为第三人称，窗口标题标明左右顺序。两者各有独立
 session，FOV 跟随用户设置，尺寸跟随窗口，视距 8 chunks、Fancy、光影关闭。
@@ -41,10 +41,10 @@ DEBUG 预览为世界画面，不含第一人称手部或 HUD。打开菜单/背
 
 ```sh
 ./gradlew :modules:modelling:runClient \
-  -PkasugaDebugDualCamera=true \
-  -PkasugaDebugDualCameraCaptureFrames=180 \
-  -PkasugaQuickPlayWorld=world-view-test \
-  -PkasugaClientDirectory=/absolute/path/to/test-client
+  -PlatticeDebugDualCamera=true \
+  -PlatticeDebugDualCameraCaptureFrames=180 \
+  -PlatticeQuickPlayWorld=world-view-test \
+  -PlatticeClientDirectory=/absolute/path/to/test-client
 ```
 
 预览 180 帧后写入 `debug/dual-camera.png`、打印 `DUAL_CAMERA_DEBUG_PASS`
@@ -53,35 +53,37 @@ DEBUG 预览为世界画面，不含第一人称手部或 HUD。打开菜单/背
 ## 多窗口
 
 ```sh
-./gradlew :modules:modelling:runClient -PkasugaDebugMultiWindow=true
+./gradlew :modules:modelling:runClient -PlatticeDebugMultiWindow=true
 ```
 
 进入世界后，第一和第三人称各有一个独立窗口，MC 主窗口继续显示。可配合
-`kasugaQuickPlayWorld` / `kasugaClientDirectory`；测试用
-`-PkasugaDebugDualCameraCaptureFrames=120` 在两路均呈现 120 帧后打印
+`latticeQuickPlayWorld` / `latticeClientDirectory`；测试用
+`-PlatticeDebugDualCameraCaptureFrames=120` 在两路均呈现 120 帧后打印
 `MULTI_WINDOW_DEBUG_PASS` 并退出。默认不开启。DEBUG 会临时禁用失焦暂停，
 结束后恢复原设置；普通 API 调用方可自行设置 `mc.options.pauseOnLostFocus`。
 
 ```java
-import lib.kasuga.rendering.output.gl.FramePreviewWindow;
-import lib.kasuga.rendering.output.mc.MinecraftFrameWindows;
+import cn.kycraft.lattice.rendering.output.WorldCameraView;
+import cn.kycraft.lattice.rendering.output.gl.FramePreviewWindow;
+import cn.kycraft.lattice.rendering.output.mc.MinecraftFrameOutputs;
+import cn.kycraft.lattice.rendering.output.mc.MinecraftFrameWindows;
+import cn.kycraft.lattice.rendering.output.mc.MinecraftFrameWindows.WindowCamera;
+import cn.kycraft.lattice.rendering.output.mc.MinecraftFrameWindows.WindowOutput;
 
-// 同时拥有相机和窗口：关闭任一该机位的原生窗口会释放这个 camera。
-var windowCamera = MinecraftFrameWindows.createCamera("monitor:wide", () ->
-        new WorldCameraView(100, 80, 100, 0, 20, 0, 70, 640, 360), settings,
+WindowCamera camera = MinecraftFrameWindows.createCamera(
+        "monitor:wide", () -> new WorldCameraView(100, 80, 100, 0, 20, 0, 70, 640, 360), settings,
         new FramePreviewWindow.Options("Wide camera", 640, 360));
-windowCamera.pause();
-windowCamera.resume();
-windowCamera.resize(1280, 720);
-windowCamera.close();
+camera.pause();
+camera.resume();
+camera.resize(1280, 720);
+camera.close();
 
-// 只拥有窗口和订阅：关闭这个窗口不会关闭现有相机。
-var mirror = MinecraftFrameWindows.open("capture:wide",
+WindowOutput mirror = MinecraftFrameWindows.open("capture:wide",
         new FramePreviewWindow.Options("Existing camera", 640, 360));
-var mainMonitor = MinecraftFrameWindows.open(MinecraftFrameOutputs.MAIN_VIEW,
+WindowOutput main = MinecraftFrameWindows.open(MinecraftFrameOutputs.MAIN_VIEW,
         new FramePreviewWindow.Options("Final MC + GUI", 640, 360));
 mirror.close();
-mainMonitor.close();
+main.close();
 ```
 
 所有操作在 MC 渲染线程调用。相机尺寸随窗口 framebuffer/DPI 改变；最小化时
@@ -108,17 +110,20 @@ Linux Null/EGL 模式不提供原生窗口，调用多窗口 API 会明确报错
 
 ```sh
 ./scripts/run-headless-client.sh \
-  -PkasugaClientDirectory=/absolute/path/to/headless-client \
-  -PkasugaQuickPlayWorld=world-view-test \
-  -PkasugaHeadlessFps=60
+  -PlatticeClientDirectory=/absolute/path/to/headless-client \
+  -PlatticeQuickPlayWorld=world-view-test \
+  -PlatticeHeadlessFps=60 \
+  -PlatticeHeadlessMaxLifetimeSeconds=120
 
 # 或直接连接服务器，需符合该客户端会话的认证条件。
-./scripts/run-headless-client.sh -PkasugaHeadlessServer=localhost:25565
+./scripts/run-headless-client.sh -PlatticeHeadlessServer=localhost:25565
 
 # 桌面机器的 Gradle 直接入口。
-./gradlew :modules:modelling:runClientHeadless -PkasugaHeadlessBackend=hidden \
-  -PkasugaQuickPlayWorld=world-view-test
+./gradlew :modules:modelling:runClientHeadless -PlatticeHeadlessBackend=hidden \
+  -PlatticeQuickPlayWorld=world-view-test
 ```
+
+`latticeHeadlessMaxLifetimeSeconds` 从 GLFW 初始化开始按秒计时，包含加载和菜单时间。到期后的首个渲染帧会请求正常退出。省略或设为 `0` 表示不限时。渲染线程卡住时退出会延迟。
 
 这是本仓库 NeoForge 开发客户端的启动入口，保留 Gradle 的 mod/classpath 配置，
 不负责账号登录或视频编码。未指定世界/服务器时启动到离屏菜单，供调用方的
@@ -132,7 +137,7 @@ Linux Null/EGL 模式不提供原生窗口，调用多窗口 API 会明确报错
 启动前 `prepareHeadlessClient` 在所选客户端目录的 `config/fml.toml` 设置
 `earlyWindowControl = false`，避免 NeoForge 在 game mixin 生效前显示 splash。
 该设置会保留在此目录。MC 不进入全屏、context 不显示、不启用 vsync，禁用
-失焦暂停；渲染帧率单独由 `kasugaHeadlessFps`（默认 60）控制。首次辅助功能
+失焦暂停；渲染帧率单独由 `latticeHeadlessFps`（默认 60）控制。首次辅助功能
 介绍页被跳过，游戏 tick、世界加载、资源包和常规加载界面仍运行。
 
 Linux 需要 Java 21、C 编译器、CMake、`patch`、`curl`，以及支持桌面 OpenGL
@@ -144,23 +149,23 @@ Linux 需要 Java 21、C 编译器、CMake、`patch`、`curl`，以及支持桌�
 
 ```sh
 # Linux：脚本会 unset DISPLAY / WAYLAND_DISPLAY，并默认 EGL_PLATFORM=surfaceless。
-./scripts/run-headless-client.sh -PkasugaQuickPlayWorld=world-view-test
+./scripts/run-headless-client.sh -PlatticeQuickPlayWorld=world-view-test
 
 # 预先单独构建，或部署预编译的同架构库。
 ./scripts/build-headless-glfw.sh
-KASUGA_HEADLESS_GLFW_LIBRARY=/opt/kasuga/libglfw.so \
-  ./scripts/run-headless-client.sh -PkasugaHeadlessServer=localhost:25565
+LATTICE_HEADLESS_GLFW_LIBRARY=/opt/lattice/libglfw.so \
+  ./scripts/run-headless-client.sh -PlatticeHeadlessServer=localhost:25565
 
 # 显式使用软件渲染，仅用于无 GPU 环境的功能验证。
 LIBGL_ALWAYS_SOFTWARE=1 ALSOFT_DRIVERS=null \
-  ./scripts/run-headless-client.sh -PkasugaQuickPlayWorld=world-view-test
+  ./scripts/run-headless-client.sh -PlatticeQuickPlayWorld=world-view-test
 ```
 
 底层 GLFW 3.4 的普通 EGL 路径只选择 window surface；patch 仅在 Null 平台
 选择 pbuffer config 并调用 `eglCreatePbufferSurface`。使用原版 GLFW 库代替
 此库不等价。若直接启动 Gradle 的 `egl` 模式，须自行 unset 显示环境变量、
-设置 `EGL_PLATFORM=surfaceless` 并传 `-PkasugaHeadlessGlfwLibrary=/absolute/libglfw.so`。
-JVM 等价配置为 `-Dkasuga.headless=egl` 与 `-Dorg.lwjgl.glfw.libname=...`，
+设置 `EGL_PLATFORM=surfaceless` 并传 `-PlatticeHeadlessGlfwLibrary=/absolute/libglfw.so`。
+JVM 等价配置为 `-Dlattice.headless=egl` 与 `-Dorg.lwjgl.glfw.libname=...`，
 NeoForge 的早期窗口配置仍须在启动前关闭。
 
 没有显示服务也仍需 GL 驱动。硬件 EGL 取决于驱动支持和 render node 权限；
@@ -176,15 +181,15 @@ atlas 像素、1024 blocks 外的区块与实体、metadata 默认值恢复、�
 ```sh
 ./gradlew :modules:modelling:modelUnitTest :modules:modelling:renderGlTest
 ./gradlew :modules:modelling:runClient \
-  -PkasugaTestWorldViews=true -PkasugaTestCameraIris=true \
-  -PkasugaQuickPlayWorld=world-view-test \
-  -PkasugaClientDirectory=/absolute/path/to/test-client
+  -PlatticeTestWorldViews=true -PlatticeTestCameraIris=true \
+  -PlatticeQuickPlayWorld=world-view-test \
+  -PlatticeClientDirectory=/absolute/path/to/test-client
 
 # 不安装 Iris/Sodium 的路径。
 ./gradlew :modules:modelling:runClient \
-  -PkasugaRendererMods=false -PkasugaTestWorldViews=true \
-  -PkasugaQuickPlayWorld=world-view-test \
-  -PkasugaClientDirectory=/absolute/path/to/vanilla-test-client
+  -PlatticeRendererMods=false -PlatticeTestWorldViews=true \
+  -PlatticeQuickPlayWorld=world-view-test \
+  -PlatticeClientDirectory=/absolute/path/to/vanilla-test-client
 ```
 
 客户端产物为 `debug/world-views/report.json` 和 PNG，成功标志
@@ -195,9 +200,9 @@ atlas 像素、1024 blocks 外的区块与实体、metadata 默认值恢复、�
 
 ```sh
 ./gradlew :modules:modelling:runClient \
-  -PkasugaTestCameraPerformance=true \
-  -PkasugaQuickPlayWorld=world-view-test \
-  -PkasugaClientDirectory=/absolute/path/to/performance-test-client
+  -PlatticeTestCameraPerformance=true \
+  -PlatticeQuickPlayWorld=world-view-test \
+  -PlatticeClientDirectory=/absolute/path/to/performance-test-client
 python3 scripts/analyze-camera-jfr.py \
   /path/to/cameras-4.jfr --output /path/to/analysis.json
 ```
@@ -235,8 +240,8 @@ python3 scripts/analyze-camera-jfr.py \
 复杂商用光影、大实体场景或其他 GPU。
 
 宿主帧计时为 `RenderFrameEvent.Pre/Post`，未等待 GPU 完成，不代表完整
-swap/present、编码或端到端延迟。`kasuga.CameraRenderPass` 记录 world + Iris
-final composition，不含输出 blit/消费者；`kasuga.CameraChunkSnapshot` 记录
+swap/present、编码或端到端延迟。`lattice.CameraRenderPass` 记录 world + Iris
+final composition，不含输出 blit/消费者；`lattice.CameraChunkSnapshot` 记录
 服务器快照构建/编码。分配率用 `jdk.ThreadAllocationStatistics` 差值/时间；
 不要累计 `ObjectAllocationSample.weight`，首次样本可能带录制前分配。
 allocation sample 数量是定位依据，不是精确字节数。
@@ -259,9 +264,9 @@ animation 历史到独立副本；玩家的客户端预测移动不再绕服务�
 partial tick 0、0.25、0.75、1 检查副本位置插值、旋转历史与动画相位一致：
 
 ```sh
-./gradlew :modules:modelling:runClient -PkasugaTestCameraMotion=true \
-  -PkasugaQuickPlayWorld=world-view-test \
-  -PkasugaClientDirectory=/absolute/path/to/test-client
+./gradlew :modules:modelling:runClient -PlatticeTestCameraMotion=true \
+  -PlatticeQuickPlayWorld=world-view-test \
+  -PlatticeClientDirectory=/absolute/path/to/test-client
 ```
 
 此测试主动修改隔离世界内的玩家位置，结束时恢复。成功标志
@@ -336,4 +341,4 @@ classpath，VM 内未重新构建整个 Gradle 项目。此项证明无显示服
 
 
 
-> 本文是离屏与多机位主题的实操篇。输出与相机的契约见 [多机位输出契约](../reference/multi-camera-output.md)，原理见 [离屏输出与多机位原理](../explanation/offline-rendering-and-multi-cam.md)。
+> 本文是离屏与多机位主题的实操篇。输出与相机的契约见 [多机位输出契约](https://lib.kycraft.cn/docs/reference/README)，原理见 [离屏输出与多机位原理](../explanation/offline-rendering-and-multi-cam.md)。

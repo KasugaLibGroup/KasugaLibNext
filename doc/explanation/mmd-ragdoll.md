@@ -1,6 +1,6 @@
 # MMD 与 glTF 布娃娃适配原理
 
-profile、manifest、运行时部署和命令见 [API reference](../reference/mmd-ragdoll.md)。
+profile、manifest、运行时部署和命令见 [API reference](../guides/mmd-ragdoll.md)。
 通用数据与 Caliko 结构见 [骨骼动力学原理](skeleton-dynamics.md)。
 
 ## 读取层与通用运行时

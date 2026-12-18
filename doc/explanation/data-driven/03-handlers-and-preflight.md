@@ -1,32 +1,6 @@
 # TypeHandler 与预检
 
-`TypeHandler<T>` 是注册期内容类型扩展点。一个 handler 负责一个顶层字段或一个内嵌字段，把 JSON 解析成自定义 definition，再把它应用到 `RegBuildContext`。
-
-```java
-public interface TypeHandler<T> {
-    String getTypeName();
-    int getPhase();
-    T parse(JsonObject json);
-    void apply(T definition, BuildContext context);
-
-    default Set<HandlerCapability> capabilities() { return Set.of(); }
-    default boolean strictValidationImplemented() { return false; }
-    default void validate(T definition, ValidationContext context) {}
-    default List<RegistryClaim> claims(T definition, ValidationContext context) {
-        return List.of();
-    }
-    default DefinitionKey parentDefinition(T definition) { return null; }
-    default String getParentTypeName() { return null; }
-    default String getEmbeddedKeyName() { return null; }
-    default List<JsonObject> extractEmbedded(JsonObject parentJson) { return null; }
-    default String resolveIdentity(String modId, T definition) { return null; }
-    default String resolveIdentity(String modId, T definition, boolean strict) {
-        return resolveIdentity(modId, definition);
-    }
-}
-```
-
-源码：[TypeHandler.java](../../../modules/data-driven/src/main/java/lib/kasuga/registration/data_driven/TypeHandler.java)。
+`TypeHandler<T>` 是注册期内容类型扩展点。[TypeHandler Javadoc](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.registration.data_driven.TypeHandler) 提供完整成员说明；一个 handler 负责一个顶层或内嵌字段，并将 JSON 定义应用到构建上下文。
 
 ## Handler 注册
 
@@ -310,60 +284,19 @@ LEGACY 仍收集 claims。普通 claim 冲突按 warning 处理；与宿主 rese
 下面的 handler 注册一个“配置符号”，不占 Minecraft registry：
 
 ```java
-public record PanelMode(String id, String mode) {}
+record PanelMode(String id, String mode) {}
 
-public final class PanelModeHandler implements TypeHandler<PanelMode> {
-    @Override
-    public String getTypeName() {
-        return "panel_modes";
+final class PanelModeHandler implements TypeHandler<PanelMode> {
+    @Override public String getTypeName() { return "panel_modes"; }
+    @Override public int getPhase() { return PHASE_CONTENT; }
+    @Override public Set<HandlerCapability> capabilities() {
+        return Set.of(STRICT_PREFLIGHT, NON_REGISTRATION);
     }
-
-    @Override
-    public int getPhase() {
-        return PHASE_CONTENT;
-    }
-
-    @Override
-    public Set<HandlerCapability> capabilities() {
-        return Set.of(
-                HandlerCapability.STRICT_PREFLIGHT,
-                HandlerCapability.NON_REGISTRATION
-        );
-    }
-
-    @Override
-    public boolean strictValidationImplemented() {
-        return true;
-    }
-
-    @Override
-    public PanelMode parse(JsonObject json) {
-        return new PanelMode(
-                json.get("id").getAsString(),
-                json.get("mode").getAsString()
-        );
-    }
-
-    @Override
-    public String resolveIdentity(String hostModId, PanelMode definition) {
-        return definition.id();
-    }
-
-    @Override
-    public void validate(PanelMode definition, ValidationContext context) {
-        if (!Set.of("idle", "running").contains(definition.mode())) {
-            context.error(
-                    BuildDiagnostic.Code.CONTENT_INVALID,
-                    "/mode",
-                    "Unknown panel mode " + definition.mode(),
-                    "Use idle or running."
-            );
-        }
-    }
-
-    @Override
-    public void apply(PanelMode definition, BuildContext context) {
-        context.putMeta("panel_modes", definition.id(), definition.mode());
+    @Override public boolean strictValidationImplemented() { return true; }
+    @Override public PanelMode parse(JsonObject json) { return parseMode(json); }
+    @Override public void validate(PanelMode value, ValidationContext context) { validateMode(value, context); }
+    @Override public void apply(PanelMode value, BuildContext context) {
+        context.putMeta("panel_modes", value.id(), value.mode());
     }
 }
 ```

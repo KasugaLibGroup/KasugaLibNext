@@ -1,0 +1,6 @@
+name = "javet_content_test"
+engine = "lattice_javet:javet"
+
+[entry]
+register = ["register"]
+server = ["server"]

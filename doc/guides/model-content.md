@@ -2,7 +2,7 @@
 
 本文只回答一件事：**当一个方块或物品交给本项目的渲染管线来画时，`blockstate` 与原版 `models/item/*.json` 应该怎么写。**
 
-接口签名见 [ItemModelRenderers](../reference/item-model-renderers.md)；世界内方块如何绑定状态机/模型见 [FSM](../reference/fsm.md) 与 [把内容接入 Proxy Kernel](proxy-integration.md)。
+接口签名见 [ItemModelRenderers](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.rendering.models.mc.api.item.ItemModelRenderers)；世界内方块如何绑定状态机/模型见 [FSM](data-driven/fsm.md) 与 [把内容接入 Proxy Kernel](proxy-integration.md)。
 
 ## 1. 先选路径
 
@@ -97,7 +97,7 @@ final class ClientSetup {
 | | 世界内 | 物品 |
 | --- | --- | --- |
 | 驱动 | `ProxyInstance.tick` → `FsmAnimatedModel` / `McModelHandle` | `ItemModelRenderer.renderByItem` |
-| 实例身份 | `ProxyIdentity`（维度+坐标 / UUID / 外部 id） | `kasuga_lib:item/<ns>/<path>`，每个物品一个 |
+| 实例身份 | `ProxyIdentity`（维度+坐标 / UUID / 外部 id） | `lattice:item/<ns>/<path>`，每个物品一个 |
 | 调度 | 世界 pass（`ALWAYS` / `VANILLA_RENDERER`） | 仅 `VANILLA_RENDERER`，绘制时临时放开 |
 | 状态机 | 有（服务端权威 + 同步） | **没有**：物品没有 tick 通道，只能静态预览 |
 

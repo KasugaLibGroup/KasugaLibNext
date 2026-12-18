@@ -1,6 +1,6 @@
 # How generic skeleton physics, IK, and closure constraints work
 
-See [API reference](../reference/skeleton-dynamics.md) for constructors, fields, validation, the Reader/Builder, and runtime interfaces.
+See [Javadoc](https://lib.kycraft.cn/en/docs/reference/README?type=cn.kycraft.lattice.rendering.models.uml.structure.skeleton.SkeletonDynamics) for constructors, fields, validation, the Reader/Builder, and runtime interfaces.
 
 ## Format reading and shared definitions
 

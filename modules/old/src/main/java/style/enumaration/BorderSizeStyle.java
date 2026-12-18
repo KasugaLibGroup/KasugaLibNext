@@ -1,9 +1,9 @@
-package lib.kasuga.widget.renderer.ui.style.enumaration;
+package cn.kycraft.lattice.widget.renderer.ui.style.enumaration;
 
-import lib.kasuga.widget.dom.DomElement;
-import lib.kasuga.widget.dom.style.StyleMap;
-import lib.kasuga.widget.renderer.ui.UiElementRenderer;
-import lib.kasuga.widget.renderer.ui.style.UiElementStyle;
+import cn.kycraft.lattice.widget.dom.DomElement;
+import cn.kycraft.lattice.widget.dom.style.StyleMap;
+import cn.kycraft.lattice.widget.renderer.ui.UiElementRenderer;
+import cn.kycraft.lattice.widget.renderer.ui.style.UiElementStyle;
 
 import java.util.function.BiConsumer;
 

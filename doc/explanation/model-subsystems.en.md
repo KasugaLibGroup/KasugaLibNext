@@ -1,7 +1,7 @@
 # How Model subsystem format boundaries work
 
-For the interface reference see [Generic model posing and animation](../reference/model-posing.md) and
-[Skeleton Dynamics](../reference/skeleton-dynamics.md).
+For the interface reference see [Generic model posing and animation](https://lib.kycraft.cn/en/docs/reference/README?type=cn.kycraft.lattice.rendering.models.uml.dynamic.ModelPosing) and
+[Skeleton Dynamics](https://lib.kycraft.cn/en/docs/reference/README?type=cn.kycraft.lattice.rendering.models.uml.structure.skeleton.SkeletonDynamics).
 
 A Model describes only the common geometry, materials, skeleton, morph, and named animation. The format of
 a model file decides how that content is read; it does not decide which capabilities are available at runtime.
@@ -47,7 +47,7 @@ from depending on a concrete format package, limiting format access to the Reade
 The assembly capability of a common Model maps clothing bones onto the body skeleton and remaps vertex
 bindings, morph, materials, animation, and dynamics, producing a reusable shared model definition. Named body
 regions are supplied by the resource integrator; hiding one removes faces and vertices that are no longer used.
-For the interface reference see the [Model assembly and outfit cache API](../reference/model-assembly.md).
+For the interface reference see the [Model assembly and outfit cache API](https://lib.kycraft.cn/en/docs/reference/README?type=cn.kycraft.lattice.rendering.models.uml.loaders.assembly.ModelAssemblyBuilder).
 
 The cache key covers the source objects and their revisions, part order, bone mapping, final hidden regions, and
 integration settings. A rebuild happens only on a cache miss; multiple instances of the same outfit share the
@@ -96,4 +96,4 @@ they are displayed. Garment vertices may be controlled by several bones at once,
 preserves that deformation semantics. An outfit slot can organize both kinds of attachment at once, but a single
 rigid-body attachment frame cannot provide per-vertex skinning for a garment and does not replace bind-space
 adaptation. For the interfaces and the Minecraft item integration see the
-[Anchor API](../reference/anchors.md).
+[Anchor API](https://lib.kycraft.cn/en/docs/reference/README?type=cn.kycraft.lattice.rendering.models.uml.structure.skeleton.Anchor).

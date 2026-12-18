@@ -1,0 +1,7 @@
+name = "@test/graalpy-pack"
+engine = "python"
+version = "1.0.0"
+main = "index"
+
+[entry]
+client = ["index"]

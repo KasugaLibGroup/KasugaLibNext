@@ -2,7 +2,7 @@
 
 This page answers one question: **when a block or item is drawn by this project's render pipeline, how should `blockstate` and the vanilla `models/item/*.json` be written?**
 
-API signatures live in [ItemModelRenderers](../reference/item-model-renderers.md); binding a world block to a state machine/model is covered by [FSM](../reference/fsm.md) and [Integrating Content With the Proxy Kernel](proxy-integration.md).
+API signatures live in [ItemModelRenderers](https://lib.kycraft.cn/en/docs/reference/README?type=cn.kycraft.lattice.rendering.models.mc.api.item.ItemModelRenderers); binding a world block to a state machine/model is covered by [FSM](data-driven/fsm.md) and [Integrating Content With the Proxy Kernel](proxy-integration.md).
 
 ## 1. Pick the path first
 
@@ -97,7 +97,7 @@ A custom BEWLR needs both steps, otherwise the icon renders unrotated and at ful
 | | World | Item |
 | --- | --- | --- |
 | Driver | `ProxyInstance.tick` → `FsmAnimatedModel` / `McModelHandle` | `ItemModelRenderer.renderByItem` |
-| Instance identity | `ProxyIdentity` (dimension+pos / UUID / external id) | `kasuga_lib:item/<ns>/<path>`, one per item |
+| Instance identity | `ProxyIdentity` (dimension+pos / UUID / external id) | `lattice:item/<ns>/<path>`, one per item |
 | Scheduling | world pass (`ALWAYS` / `VANILLA_RENDERER`) | `VANILLA_RENDERER` only, widened for the draw |
 | State machine | yes (server-authoritative + sync) | **no**: items have no tick channel, static preview only |
 
