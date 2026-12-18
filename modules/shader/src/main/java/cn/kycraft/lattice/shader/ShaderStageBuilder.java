@@ -54,28 +54,73 @@ public abstract class ShaderStageBuilder implements ShaderAssignmentOwner {
         blocks.push(new ArrayList<>());
     }
 
+    /**
+     * Declares a floating-point uniform. Its default is metadata, not a GLSL initializer.
+     *
+     * @param name new stage identifier for the uniform
+     * @param defaultValue initial value in the generated program metadata
+     * @return shader reference to the declared uniform
+     * @throws IllegalArgumentException if the identifier is invalid or already used or a default is non-finite
+     * @throws IllegalStateException if the stage is already built
+ */
     public FloatExpr uniformFloat(String name, float defaultValue) {
         return declareFloat(ShaderStorage.UNIFORM, name, List.of(defaultValue));
     }
 
+    /**
+     * Declares a uniform from a parameter and includes its metadata in the program schema.
+     *
+     * @param parameter exposed parameter of type {@code FLOAT}
+     * @return shader reference to the uniform named by the parameter
+     * @throws NullPointerException if the parameter is null
+     * @throws IllegalArgumentException if the parameter has the wrong type or its name is already used
+     * @throws IllegalStateException if the stage is already built
+ */
     public FloatExpr exposeFloat(ShaderParameter parameter) {
         requireExposedType(parameter, ShaderParameterType.FLOAT);
         registerExposed(parameter);
         return uniformFloat(parameter.name(), parameter.defaultValues().getFirst().floatValue());
     }
 
+    /**
+     * Declares a uniform from a parameter and includes its metadata in the program schema.
+     *
+     * @param parameter exposed parameter of type {@code INTEGER}
+     * @return shader reference to the uniform named by the parameter
+     * @throws NullPointerException if the parameter is null
+     * @throws IllegalArgumentException if the parameter has the wrong type or its name is already used
+     * @throws IllegalStateException if the stage is already built
+ */
     public IntExpr exposeInt(ShaderParameter parameter) {
         requireExposedType(parameter, ShaderParameterType.INTEGER);
         registerExposed(parameter);
         return uniformInt(parameter.name(), parameter.defaultValues().getFirst().intValue());
     }
 
+    /**
+     * Declares a uniform from a parameter and includes its metadata in the program schema.
+     *
+     * @param parameter exposed parameter of type {@code BOOLEAN}
+     * @return shader reference to the uniform named by the parameter
+     * @throws NullPointerException if the parameter is null
+     * @throws IllegalArgumentException if the parameter has the wrong type or its name is already used
+     * @throws IllegalStateException if the stage is already built
+ */
     public BoolExpr exposeBool(ShaderParameter parameter) {
         requireExposedType(parameter, ShaderParameterType.BOOLEAN);
         registerExposed(parameter);
         return uniformBool(parameter.name(), parameter.defaultValues().getFirst().intValue() != 0);
     }
 
+    /**
+     * Declares a uniform from a parameter and includes its metadata in the program schema.
+     *
+     * @param parameter exposed parameter of type {@code VEC2}
+     * @return shader reference to the uniform named by the parameter
+     * @throws NullPointerException if the parameter is null
+     * @throws IllegalArgumentException if the parameter has the wrong type or its name is already used
+     * @throws IllegalStateException if the stage is already built
+ */
     public Vec2Expr exposeVec2(ShaderParameter parameter) {
         requireExposedType(parameter, ShaderParameterType.VEC2);
         registerExposed(parameter);
@@ -83,6 +128,15 @@ public abstract class ShaderStageBuilder implements ShaderAssignmentOwner {
         return uniformVec2(parameter.name(), value.get(0).floatValue(), value.get(1).floatValue());
     }
 
+    /**
+     * Declares a uniform from a parameter and includes its metadata in the program schema.
+     *
+     * @param parameter exposed parameter of type {@code VEC3} or {@code COLOR_RGB}
+     * @return shader reference to the uniform named by the parameter
+     * @throws NullPointerException if the parameter is null
+     * @throws IllegalArgumentException if the parameter has the wrong type or its name is already used
+     * @throws IllegalStateException if the stage is already built
+ */
     public Vec3Expr exposeVec3(ShaderParameter parameter) {
         requireExposedType(parameter, ShaderParameterType.VEC3, ShaderParameterType.COLOR_RGB);
         registerExposed(parameter);
@@ -91,6 +145,15 @@ public abstract class ShaderStageBuilder implements ShaderAssignmentOwner {
                 value.get(2).floatValue());
     }
 
+    /**
+     * Declares a uniform from a parameter and includes its metadata in the program schema.
+     *
+     * @param parameter exposed parameter of type {@code VEC4} or {@code COLOR_RGBA}
+     * @return shader reference to the uniform named by the parameter
+     * @throws NullPointerException if the parameter is null
+     * @throws IllegalArgumentException if the parameter has the wrong type or its name is already used
+     * @throws IllegalStateException if the stage is already built
+ */
     public Vec4Expr exposeVec4(ShaderParameter parameter) {
         requireExposedType(parameter, ShaderParameterType.VEC4, ShaderParameterType.COLOR_RGBA);
         registerExposed(parameter);
@@ -99,40 +162,118 @@ public abstract class ShaderStageBuilder implements ShaderAssignmentOwner {
                 value.get(2).floatValue(), value.get(3).floatValue());
     }
 
+    /**
+     * Declares a uniform from a parameter and includes its metadata in the program schema.
+     *
+     * @param parameter exposed parameter of type {@code MAT2}
+     * @return shader reference to the uniform named by the parameter
+     * @throws NullPointerException if the parameter is null
+     * @throws IllegalArgumentException if the parameter has the wrong type or its name is already used
+     * @throws IllegalStateException if the stage is already built
+ */
     public Mat2Expr exposeMat2(ShaderParameter parameter) {
         requireExposedType(parameter, ShaderParameterType.MAT2);
         registerExposed(parameter);
         return uniformMat2(parameter.name(), floatDefaults(parameter));
     }
 
+    /**
+     * Declares a uniform from a parameter and includes its metadata in the program schema.
+     *
+     * @param parameter exposed parameter of type {@code MAT3}
+     * @return shader reference to the uniform named by the parameter
+     * @throws NullPointerException if the parameter is null
+     * @throws IllegalArgumentException if the parameter has the wrong type or its name is already used
+     * @throws IllegalStateException if the stage is already built
+ */
     public Mat3Expr exposeMat3(ShaderParameter parameter) {
         requireExposedType(parameter, ShaderParameterType.MAT3);
         registerExposed(parameter);
         return uniformMat3(parameter.name(), floatDefaults(parameter));
     }
 
+    /**
+     * Declares a uniform from a parameter and includes its metadata in the program schema.
+     *
+     * @param parameter exposed parameter of type {@code MAT4}
+     * @return shader reference to the uniform named by the parameter
+     * @throws NullPointerException if the parameter is null
+     * @throws IllegalArgumentException if the parameter has the wrong type or its name is already used
+     * @throws IllegalStateException if the stage is already built
+ */
     public Mat4Expr exposeMat4(ShaderParameter parameter) {
         requireExposedType(parameter, ShaderParameterType.MAT4);
         registerExposed(parameter);
         return uniformMat4(parameter.name(), floatDefaults(parameter));
     }
 
+    /**
+     * Declares a integer uniform. Its default is metadata, not a GLSL initializer.
+     *
+     * @param name new stage identifier for the uniform
+     * @param defaultValue initial value in the generated program metadata
+     * @return shader reference to the declared uniform
+     * @throws IllegalArgumentException if the identifier is invalid or already used
+     * @throws IllegalStateException if the stage is already built
+ */
     public IntExpr uniformInt(String name, int defaultValue) {
         return declareInt(ShaderStorage.UNIFORM, name, List.of(defaultValue));
     }
 
+    /**
+     * Declares a boolean uniform. Its default is metadata, not a GLSL initializer.
+     *
+     * @param name new stage identifier for the uniform
+     * @param defaultValue initial value in the generated program metadata
+     * @return shader reference to the declared uniform
+     * @throws IllegalArgumentException if the identifier is invalid or already used
+     * @throws IllegalStateException if the stage is already built
+ */
     public BoolExpr uniformBool(String name, boolean defaultValue) {
         return declareBool(ShaderStorage.UNIFORM, name, List.of(defaultValue ? 1 : 0));
     }
 
+    /**
+     * Declares a 2-component floating-point uniform in component order.
+     *
+     * @param name new stage identifier for the uniform
+     * @param x initial x component
+     * @param y initial y component
+     * @return shader reference to the declared uniform
+     * @throws IllegalArgumentException if the identifier is invalid or already used or a default is non-finite
+     * @throws IllegalStateException if the stage is already built
+ */
     public Vec2Expr uniformVec2(String name, float x, float y) {
         return declareVec2(ShaderStorage.UNIFORM, name, List.of(x, y));
     }
 
+    /**
+     * Declares a 3-component floating-point uniform in component order.
+     *
+     * @param name new stage identifier for the uniform
+     * @param x initial x component
+     * @param y initial y component
+     * @param z initial z component
+     * @return shader reference to the declared uniform
+     * @throws IllegalArgumentException if the identifier is invalid or already used or a default is non-finite
+     * @throws IllegalStateException if the stage is already built
+ */
     public Vec3Expr uniformVec3(String name, float x, float y, float z) {
         return declareVec3(ShaderStorage.UNIFORM, name, List.of(x, y, z));
     }
 
+    /**
+     * Declares a 4-component floating-point uniform in component order.
+     *
+     * @param name new stage identifier for the uniform
+     * @param x initial x component
+     * @param y initial y component
+     * @param z initial z component
+     * @param w initial w component
+     * @return shader reference to the declared uniform
+     * @throws IllegalArgumentException if the identifier is invalid or already used or a default is non-finite
+     * @throws IllegalStateException if the stage is already built
+ */
     public Vec4Expr uniformVec4(String name, float x, float y, float z, float w) {
         return declareVec4(ShaderStorage.UNIFORM, name, List.of(x, y, z, w));
     }
@@ -163,6 +304,16 @@ public abstract class ShaderStageBuilder implements ShaderAssignmentOwner {
         return declareMat4(ShaderStorage.UNIFORM, name, matrixDefaults("mat4", 16, defaultValues));
     }
 
+    /**
+     * Declares an indexed float uniform and records one default value for the array.
+     *
+     * @param name new stage identifier for the uniform
+     * @param length declared array size, greater than one
+     * @param defaultValue finite value emitted as the sole entry in the metadata defaults
+     * @return reference that supports shader-side indexing
+     * @throws IllegalArgumentException if the length, default, or identifier is invalid
+     * @throws IllegalStateException if the stage is already built
+ */
     public FloatArrayExpr uniformFloatArray(String name, int length, float defaultValue) {
         requireNewName(name);
         if (length <= 1) throw new IllegalArgumentException("Uniform array length must be greater than one");
@@ -172,6 +323,14 @@ public abstract class ShaderStageBuilder implements ShaderAssignmentOwner {
         return new FloatArrayExpr(new ShaderIr.Reference(ShaderType.FLOAT, name), length);
     }
 
+    /**
+     * Declares a two-dimensional texture sampler, not a texture or binding.
+     *
+     * @param name new stage identifier used to bind the sampler
+     * @return shader reference for texture lookup
+     * @throws IllegalArgumentException if the identifier is invalid or already used
+     * @throws IllegalStateException if the stage is already built
+ */
     public Sampler2DExpr sampler2D(String name) {
         requireNewName(name);
         globals.add(new ShaderGlobal(
@@ -180,22 +339,62 @@ public abstract class ShaderStageBuilder implements ShaderAssignmentOwner {
         return new Sampler2DExpr(new ShaderIr.Reference(ShaderType.SAMPLER_2D, name));
     }
 
+    /**
+     * Declares a floating-point stage input without an initializer.
+     *
+     * @param name new stage identifier; a custom fragment input must match a vertex output
+     * @return shader reference to the input
+     * @throws IllegalArgumentException if the identifier is invalid or already used
+     * @throws IllegalStateException if the stage is already built
+ */
     public FloatExpr inputFloat(String name) {
         return declareFloat(ShaderStorage.INPUT, name, List.of());
     }
 
+    /**
+     * Declares a integer stage input without an initializer.
+     *
+     * @param name new stage identifier; a custom fragment input must match a vertex output
+     * @return shader reference to the input
+     * @throws IllegalArgumentException if the identifier is invalid or already used
+     * @throws IllegalStateException if the stage is already built
+ */
     public IntExpr inputInt(String name) {
         return declareInt(ShaderStorage.INPUT, name, List.of());
     }
 
+    /**
+     * Declares a two-component vector stage input without an initializer.
+     *
+     * @param name new stage identifier; a custom fragment input must match a vertex output
+     * @return shader reference to the input
+     * @throws IllegalArgumentException if the identifier is invalid or already used
+     * @throws IllegalStateException if the stage is already built
+ */
     public Vec2Expr inputVec2(String name) {
         return declareVec2(ShaderStorage.INPUT, name, List.of());
     }
 
+    /**
+     * Declares a three-component vector stage input without an initializer.
+     *
+     * @param name new stage identifier; a custom fragment input must match a vertex output
+     * @return shader reference to the input
+     * @throws IllegalArgumentException if the identifier is invalid or already used
+     * @throws IllegalStateException if the stage is already built
+ */
     public Vec3Expr inputVec3(String name) {
         return declareVec3(ShaderStorage.INPUT, name, List.of());
     }
 
+    /**
+     * Declares a four-component vector stage input without an initializer.
+     *
+     * @param name new stage identifier; a custom fragment input must match a vertex output
+     * @return shader reference to the input
+     * @throws IllegalArgumentException if the identifier is invalid or already used
+     * @throws IllegalStateException if the stage is already built
+ */
     public Vec4Expr inputVec4(String name) {
         return declareVec4(ShaderStorage.INPUT, name, List.of());
     }
@@ -298,76 +497,283 @@ public abstract class ShaderStageBuilder implements ShaderAssignmentOwner {
         return new StructExpr(new ShaderIr.Construct(type, arguments), type);
     }
 
+    /**
+     * Declares a Float local in the current shader block with the supplied initializer.
+     *
+     * @param name new identifier, reserved across this stage
+     * @param initializer expression evaluated when the shader reaches the declaration
+     * @return a typed local handle; use it only where the declaration is in scope
+     * @throws NullPointerException if the name or initializer is null
+     * @throws IllegalArgumentException if the identifier is invalid or already used
+     * @throws IllegalStateException if the stage is already built
+ */
     public ShaderVariable<FloatExpr> localFloat(String name, FloatExpr initializer) {
         return local(name, initializer, FloatExpr::new);
     }
 
+    /**
+     * Declares a Int local in the current shader block with the supplied initializer.
+     *
+     * @param name new identifier, reserved across this stage
+     * @param initializer expression evaluated when the shader reaches the declaration
+     * @return a typed local handle; use it only where the declaration is in scope
+     * @throws NullPointerException if the name or initializer is null
+     * @throws IllegalArgumentException if the identifier is invalid or already used
+     * @throws IllegalStateException if the stage is already built
+ */
     public ShaderVariable<IntExpr> localInt(String name, IntExpr initializer) {
         return local(name, initializer, IntExpr::new);
     }
 
+    /**
+     * Declares a Vec2 local in the current shader block with the supplied initializer.
+     *
+     * @param name new identifier, reserved across this stage
+     * @param initializer expression evaluated when the shader reaches the declaration
+     * @return a typed local handle; use it only where the declaration is in scope
+     * @throws NullPointerException if the name or initializer is null
+     * @throws IllegalArgumentException if the identifier is invalid or already used
+     * @throws IllegalStateException if the stage is already built
+ */
     public ShaderVariable<Vec2Expr> localVec2(String name, Vec2Expr initializer) {
         return local(name, initializer, Vec2Expr::new);
     }
 
+    /**
+     * Declares a Vec3 local in the current shader block with the supplied initializer.
+     *
+     * @param name new identifier, reserved across this stage
+     * @param initializer expression evaluated when the shader reaches the declaration
+     * @return a typed local handle; use it only where the declaration is in scope
+     * @throws NullPointerException if the name or initializer is null
+     * @throws IllegalArgumentException if the identifier is invalid or already used
+     * @throws IllegalStateException if the stage is already built
+ */
     public ShaderVariable<Vec3Expr> localVec3(String name, Vec3Expr initializer) {
         return local(name, initializer, Vec3Expr::new);
     }
 
+    /**
+     * Declares a Vec4 local in the current shader block with the supplied initializer.
+     *
+     * @param name new identifier, reserved across this stage
+     * @param initializer expression evaluated when the shader reaches the declaration
+     * @return a typed local handle; use it only where the declaration is in scope
+     * @throws NullPointerException if the name or initializer is null
+     * @throws IllegalArgumentException if the identifier is invalid or already used
+     * @throws IllegalStateException if the stage is already built
+ */
     public ShaderVariable<Vec4Expr> localVec4(String name, Vec4Expr initializer) {
         return local(name, initializer, Vec4Expr::new);
     }
 
+    /**
+     * Declares a Mat2 local in the current shader block with the supplied initializer.
+     *
+     * @param name new identifier, reserved across this stage
+     * @param initializer expression evaluated when the shader reaches the declaration
+     * @return a typed local handle; use it only where the declaration is in scope
+     * @throws NullPointerException if the name or initializer is null
+     * @throws IllegalArgumentException if the identifier is invalid or already used
+     * @throws IllegalStateException if the stage is already built
+ */
     public ShaderVariable<Mat2Expr> localMat2(String name, Mat2Expr initializer) {
         return local(name, initializer, Mat2Expr::new);
     }
 
+    /**
+     * Declares a Mat3 local in the current shader block with the supplied initializer.
+     *
+     * @param name new identifier, reserved across this stage
+     * @param initializer expression evaluated when the shader reaches the declaration
+     * @return a typed local handle; use it only where the declaration is in scope
+     * @throws NullPointerException if the name or initializer is null
+     * @throws IllegalArgumentException if the identifier is invalid or already used
+     * @throws IllegalStateException if the stage is already built
+ */
     public ShaderVariable<Mat3Expr> localMat3(String name, Mat3Expr initializer) {
         return local(name, initializer, Mat3Expr::new);
     }
 
+    /**
+     * Declares a Mat4 local in the current shader block with the supplied initializer.
+     *
+     * @param name new identifier, reserved across this stage
+     * @param initializer expression evaluated when the shader reaches the declaration
+     * @return a typed local handle; use it only where the declaration is in scope
+     * @throws NullPointerException if the name or initializer is null
+     * @throws IllegalArgumentException if the identifier is invalid or already used
+     * @throws IllegalStateException if the stage is already built
+ */
     public ShaderVariable<Mat4Expr> localMat4(String name, Mat4Expr initializer) {
         return local(name, initializer, Mat4Expr::new);
     }
 
+    /**
+     * Declares a Struct local in the current shader block with the supplied initializer.
+     *
+     * @param name new identifier, reserved across this stage
+     * @param initializer expression evaluated when the shader reaches the declaration
+     * @return a typed local handle; use it only where the declaration is in scope
+     * @throws NullPointerException if the name or initializer is null
+     * @throws IllegalArgumentException if the identifier is invalid or already used
+     * @throws IllegalStateException if the stage is already built
+ */
     public ShaderVariable<StructExpr> localStruct(String name, StructExpr initializer) {
         Objects.requireNonNull(initializer, "initializer");
         ShaderStructType type = initializer.structType();
         return local(name, initializer, expression -> new StructExpr(expression, type));
     }
 
+    /**
+     * Declares the same shader local as {@link #localFloat} and returns its reference.
+     *
+     * <p>This does not emit a GLSL constant. Use the corresponding local method
+     * when you need a typed assignment handle.
+     *
+     * @param name new identifier, reserved across this stage
+     * @param initializer expression evaluated when the shader reaches the declaration
+     * @return reference scoped to the generated declaration block
+     * @throws NullPointerException if the name or initializer is null
+     * @throws IllegalArgumentException if the identifier is invalid or already used
+     * @throws IllegalStateException if the stage is already built
+ */
     public FloatExpr letFloat(String name, FloatExpr initializer) {
         return localFloat(name, initializer).get();
     }
 
+    /**
+     * Declares the same shader local as {@link #localInt} and returns its reference.
+     *
+     * <p>This does not emit a GLSL constant. Use the corresponding local method
+     * when you need a typed assignment handle.
+     *
+     * @param name new identifier, reserved across this stage
+     * @param initializer expression evaluated when the shader reaches the declaration
+     * @return reference scoped to the generated declaration block
+     * @throws NullPointerException if the name or initializer is null
+     * @throws IllegalArgumentException if the identifier is invalid or already used
+     * @throws IllegalStateException if the stage is already built
+ */
     public IntExpr letInt(String name, IntExpr initializer) {
         return localInt(name, initializer).get();
     }
 
+    /**
+     * Declares the same shader local as {@link #localVec2} and returns its reference.
+     *
+     * <p>This does not emit a GLSL constant. Use the corresponding local method
+     * when you need a typed assignment handle.
+     *
+     * @param name new identifier, reserved across this stage
+     * @param initializer expression evaluated when the shader reaches the declaration
+     * @return reference scoped to the generated declaration block
+     * @throws NullPointerException if the name or initializer is null
+     * @throws IllegalArgumentException if the identifier is invalid or already used
+     * @throws IllegalStateException if the stage is already built
+ */
     public Vec2Expr letVec2(String name, Vec2Expr initializer) {
         return localVec2(name, initializer).get();
     }
 
+    /**
+     * Declares the same shader local as {@link #localVec3} and returns its reference.
+     *
+     * <p>This does not emit a GLSL constant. Use the corresponding local method
+     * when you need a typed assignment handle.
+     *
+     * @param name new identifier, reserved across this stage
+     * @param initializer expression evaluated when the shader reaches the declaration
+     * @return reference scoped to the generated declaration block
+     * @throws NullPointerException if the name or initializer is null
+     * @throws IllegalArgumentException if the identifier is invalid or already used
+     * @throws IllegalStateException if the stage is already built
+ */
     public Vec3Expr letVec3(String name, Vec3Expr initializer) {
         return localVec3(name, initializer).get();
     }
 
+    /**
+     * Declares the same shader local as {@link #localVec4} and returns its reference.
+     *
+     * <p>This does not emit a GLSL constant. Use the corresponding local method
+     * when you need a typed assignment handle.
+     *
+     * @param name new identifier, reserved across this stage
+     * @param initializer expression evaluated when the shader reaches the declaration
+     * @return reference scoped to the generated declaration block
+     * @throws NullPointerException if the name or initializer is null
+     * @throws IllegalArgumentException if the identifier is invalid or already used
+     * @throws IllegalStateException if the stage is already built
+ */
     public Vec4Expr letVec4(String name, Vec4Expr initializer) {
         return localVec4(name, initializer).get();
     }
 
+    /**
+     * Declares the same shader local as {@link #localMat2} and returns its reference.
+     *
+     * <p>This does not emit a GLSL constant. Use the corresponding local method
+     * when you need a typed assignment handle.
+     *
+     * @param name new identifier, reserved across this stage
+     * @param initializer expression evaluated when the shader reaches the declaration
+     * @return reference scoped to the generated declaration block
+     * @throws NullPointerException if the name or initializer is null
+     * @throws IllegalArgumentException if the identifier is invalid or already used
+     * @throws IllegalStateException if the stage is already built
+ */
     public Mat2Expr letMat2(String name, Mat2Expr initializer) {
         return localMat2(name, initializer).get();
     }
 
+    /**
+     * Declares the same shader local as {@link #localMat3} and returns its reference.
+     *
+     * <p>This does not emit a GLSL constant. Use the corresponding local method
+     * when you need a typed assignment handle.
+     *
+     * @param name new identifier, reserved across this stage
+     * @param initializer expression evaluated when the shader reaches the declaration
+     * @return reference scoped to the generated declaration block
+     * @throws NullPointerException if the name or initializer is null
+     * @throws IllegalArgumentException if the identifier is invalid or already used
+     * @throws IllegalStateException if the stage is already built
+ */
     public Mat3Expr letMat3(String name, Mat3Expr initializer) {
         return localMat3(name, initializer).get();
     }
 
+    /**
+     * Declares the same shader local as {@link #localMat4} and returns its reference.
+     *
+     * <p>This does not emit a GLSL constant. Use the corresponding local method
+     * when you need a typed assignment handle.
+     *
+     * @param name new identifier, reserved across this stage
+     * @param initializer expression evaluated when the shader reaches the declaration
+     * @return reference scoped to the generated declaration block
+     * @throws NullPointerException if the name or initializer is null
+     * @throws IllegalArgumentException if the identifier is invalid or already used
+     * @throws IllegalStateException if the stage is already built
+ */
     public Mat4Expr letMat4(String name, Mat4Expr initializer) {
         return localMat4(name, initializer).get();
     }
 
+    /**
+     * Declares the same shader local as {@link #localStruct} and returns its reference.
+     *
+     * <p>This does not emit a GLSL constant. Use the corresponding local method
+     * when you need a typed assignment handle.
+     *
+     * @param name new identifier, reserved across this stage
+     * @param initializer expression evaluated when the shader reaches the declaration
+     * @return reference scoped to the generated declaration block
+     * @throws NullPointerException if the name or initializer is null
+     * @throws IllegalArgumentException if the identifier is invalid or already used
+     * @throws IllegalStateException if the stage is already built
+ */
     public StructExpr letStruct(String name, StructExpr initializer) {
         return localStruct(name, initializer).get();
     }
