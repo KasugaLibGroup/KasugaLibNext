@@ -16,6 +16,12 @@ import java.util.regex.Pattern;
  * <p>The four-component constructor remains the legacy adapter contract and permits its historical
  * diagnostic source identifiers. Sources created from the shared resource platform use
  * {@link #of(ResourceSourceDescriptor, Collection, String)} and retain owner, root, rank and origin.
+ *
+ * @param sourceId nonblank source identity
+ * @param ownerId nonblank provider owner identity
+ * @param namespaces nonempty set of declared resource namespaces, copied in lexical order
+ * @param diagnosticLabel display label for diagnostics
+ * @param resource shared provider descriptor, or {@code null} for a legacy source
  */
 public record SourceDescriptor(
         String sourceId,
@@ -26,6 +32,14 @@ public record SourceDescriptor(
 ) {
     private static final Pattern NAMESPACE = Pattern.compile("[a-z0-9_.-]+");
 
+    /**
+     * Creates a legacy descriptor without a shared provider.
+     *
+     * @param sourceId nonblank source identity
+     * @param ownerId nonblank owner identity
+     * @param namespaces nonempty collection of declared resource namespaces
+     * @param diagnosticLabel display label for diagnostics
+     */
     public SourceDescriptor(
             String sourceId,
             String ownerId,
@@ -35,6 +49,13 @@ public record SourceDescriptor(
         this(sourceId, ownerId, stableNamespaces(namespaces), diagnosticLabel, null);
     }
 
+    /**
+     * Creates a descriptor using the shared provider's exact source and owner IDs.
+     *
+     * @param resource shared provider descriptor to retain
+     * @param namespaces nonempty collection of declared resource namespaces
+     * @param diagnosticLabel display label for diagnostics
+     */
     public SourceDescriptor(
             ResourceSourceDescriptor resource,
             Collection<String> namespaces,
@@ -49,6 +70,13 @@ public record SourceDescriptor(
         );
     }
 
+    /**
+     * Validates identity, namespace spelling, and the diagnostic label.
+     *
+     * @throws NullPointerException if a required component is null
+     * @throws IllegalArgumentException if an identity or label is blank, the shared
+     *                                  provider identities differ, or namespace validation fails
+     */
     public SourceDescriptor {
         sourceId = requireNonBlank(sourceId, "sourceId");
         ownerId = requireNonBlank(ownerId, "ownerId");
@@ -71,10 +99,26 @@ public record SourceDescriptor(
         diagnosticLabel = requireNonBlank(diagnosticLabel, "diagnosticLabel");
     }
 
+    /**
+     * Creates a legacy descriptor with an automatically formatted diagnostic label.
+     *
+     * @param sourceId nonblank source identity
+     * @param ownerId nonblank owner identity
+     * @param namespaces nonempty collection of declared resource namespaces
+     * @return a descriptor labeled with the owner and source IDs
+     */
     public static SourceDescriptor of(String sourceId, String ownerId, Collection<String> namespaces) {
         return new SourceDescriptor(sourceId, ownerId, namespaces, ownerId + " [" + sourceId + "]");
     }
 
+    /**
+     * Creates a registration view of a shared provider's identity.
+     *
+     * @param resource shared provider descriptor
+     * @param namespaces nonempty collection of declared resource namespaces
+     * @param diagnosticLabel display label for diagnostics
+     * @return a descriptor retaining the shared provider
+     */
     public static SourceDescriptor of(
             ResourceSourceDescriptor resource,
             Collection<String> namespaces,
@@ -83,14 +127,29 @@ public record SourceDescriptor(
         return new SourceDescriptor(resource, namespaces, diagnosticLabel);
     }
 
+    /**
+     * Returns the shared provider root ID, falling back to the source ID.
+     *
+     * @return root identity
+     */
     public String rootId() {
         return resource == null ? sourceId : resource.rootId();
     }
 
+    /**
+     * Returns the rank contributed by the shared provider descriptor.
+     *
+     * @return the shared rank, or zero for legacy descriptors
+     */
     public int rank() {
         return resource == null ? 0 : resource.rank();
     }
 
+    /**
+     * Returns the source origin.
+     *
+     * @return the shared origin, or {@code EXTERNAL} for legacy descriptors
+     */
     public ResourceSourceDescriptor.Origin origin() {
         return resource == null
                 ? ResourceSourceDescriptor.Origin.EXTERNAL

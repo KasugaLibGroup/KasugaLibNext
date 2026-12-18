@@ -6,7 +6,15 @@ import java.util.Set;
 import java.util.Objects;
 
 /**
- * One immutable entry in a source's logical file view.
+ * One immutable entry in a source's logical file view. The recorded size and
+ * metadata do not constitute a copy of the file contents.
+ *
+ * @param source descriptor of the owning source
+ * @param path path relative to that source's root
+ * @param size recorded size in bytes
+ * @param uri concrete resource URI, or {@code null} for entries without one
+ * @param revision provider revision, or an empty string if unavailable
+ * @param tags resource tags copied into an unmodifiable set
  */
 public record LocatedFile(
         SourceDescriptor source,
@@ -16,6 +24,13 @@ public record LocatedFile(
         String revision,
         Set<String> tags
 ) {
+    /**
+     * Copies the tags and validates the size and optional URI.
+     *
+     * @throws NullPointerException if source, path, revision, tags, or a tag is null
+     * @throws IllegalArgumentException if the size is negative or the URI's source
+     *                                  or root ID differs from the source descriptor
+     */
     public LocatedFile {
         Objects.requireNonNull(source, "source");
         Objects.requireNonNull(path, "path");
@@ -30,6 +45,13 @@ public record LocatedFile(
         }
     }
 
+    /**
+     * Creates an entry without a URI, revision, or tags.
+     *
+     * @param source descriptor of the owning source
+     * @param path path relative to the root
+     * @param size recorded size in bytes
+     */
     public LocatedFile(
             SourceDescriptor source,
             LogicalPath path,
