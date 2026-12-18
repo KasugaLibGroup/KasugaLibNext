@@ -16,15 +16,17 @@ import java.util.Set;
 /**
  * {@link PoseSink} that flushes a {@link Blender} into the existing {@link MorphInstance} /
  * {@link SkeletonInstance} / {@link MaterialSetInstance}. The host calls {@code ModelInstance.update()}
- * once afterwards; this sink only writes.
+ * once afterwards; this sink only writes. Use a single owning sink for a model's pose channels and serialize calls.
+ * Independent sinks on the same channels can clear each other's writes.
  *
  * <p><b>Channel reset:</b> the underlying {@link MorphInstance}/{@link SkeletonInstance} state is persistent
- * (writes accumulate; nothing auto-clears per frame). To keep the displayed pose equal to the FSM's current
+ * (writes accumulate; nothing auto-clears per frame). To keep the displayed pose equal to the current
  * pose, the sink records the morph/bone/IK channels it wrote last frame and <em>neutralizes</em> any it does not
  * write this frame — morphs via {@link MorphInstance#deactivateMorph} and bones via
  * {@link SkeletonInstance#reset(String)}, and IK via {@link SkeletonInstance#clearIkEnabled(String)}.
  * Without this, channels posed by a previous state would linger indefinitely. Frames are intentionally not reset
- * ({@code setCurrentMatFrame} is idempotent; there is no neutral frame index).
+ * ({@code setCurrentMatFrame} is idempotent; there is no neutral frame index). Bone visibility overrides
+ * written by the sink are also cleared when the next pose no longer supplies them.
  *
  * <p>For the reset to reach the sink on a frame whose pose is empty (so the {@link Blender} is empty too),
  * {@link StateMachine#tick(float)} flushes whenever a sink is attached — not only when the blender is non-empty.
@@ -40,23 +42,51 @@ public final class ModelInstancePoseSink implements PoseSink {
     private final Blender poseBlender = new Blender();
     private TransformLerp.Scratch boneScratch;
 
+    /**
+     * Binds a sink to one model instance and material resolver.
+     *
+     * @param model model whose channel state is written
+     * @param materials resolver for frame commands, or null to use the instance resolver
+     * @throws NullPointerException if the model is null
+     */
     public ModelInstancePoseSink(ModelInstance model, MaterialResolver materials) {
         this.model = Objects.requireNonNull(model, "model");
         this.materials = materials != null ? materials : MaterialResolver.forInstance(model);
     }
 
+    /**
+     * Binds a sink using the model instance's default material resolver.
+     *
+     * @param model model whose channel state is written
+     */
     public ModelInstancePoseSink(ModelInstance model) {
         this(model, MaterialResolver.forInstance(model));
     }
 
+    /**
+     * Returns the model instance receiving pose writes.
+     *
+     * @return bound model instance
+     */
     public ModelInstance model() {
         return model;
     }
 
+    /**
+     * Returns the resolver used for material frame commands.
+     *
+     * @return resolver bound to this sink
+     */
     public MaterialResolver materials() {
         return materials;
     }
 
+    /**
+     * Flushes an external layer stack, discarding the sink's private BASE blend state.
+     * Pass an empty stack to clear channels the sink wrote previously.
+     *
+     * @param blender resolved layer state for the current update
+     */
     @Override
     public void apply(Blender blender) {
         // An external layer stack supersedes the private BASE accumulators.
@@ -71,6 +101,8 @@ public final class ModelInstancePoseSink implements PoseSink {
      *
      * <p>Even an empty (or null) pose reaches the sink so the channel-reset can neutralize channels
      * posed last frame but absent this frame (the same contract {@link #apply(Blender)} has).
+     *
+     * @param pose animation snapshot to apply, or null to apply an empty snapshot
      */
     public void applyPose(Pose pose) {
         if (pose == null) {
@@ -86,7 +118,15 @@ public final class ModelInstancePoseSink implements PoseSink {
 
     /**
      * Reuse the previous BASE layer for an interior blend with exactly the same bone channels.
-     * A false return requires ordinary pose resolution, including any channel resets.
+     * A false return requires ordinary pose resolution, including any channel resets; the
+     * early rejection path does not write the model. Only interior blends of a known set of
+     * existing bone channels are eligible. Visibility takes the source side below half weight
+     * and the destination side from half weight onward.
+     *
+     * @param from starting pose, with the same eligible bone keys as the current accumulator
+     * @param to target pose, with the same eligible bone keys
+     * @param alpha interpolation fraction strictly between zero and one
+     * @return true if the model received the optimized blend; false if the caller must fall back
      */
     public boolean tryApplyBoneBlend(Pose from, Pose to, float alpha) {
         Map<String, Blender.BoneAccum> bones = poseBlender.bones();
@@ -142,7 +182,10 @@ public final class ModelInstancePoseSink implements PoseSink {
         return lastMorphs.isEmpty() && lastBoneVisibility.isEmpty() && lastIkChains.isEmpty();
     }
 
-    /** Releases the visibility overrides owned by this sink. */
+    /**
+     * Clears the recorded bone visibility overrides on the model and forgets their keys.
+     * Does not clear bone transforms, IK switches, morphs, or material frames.
+     */
     public void clearBoneVisibility() {
         SkeletonInstance skeleton = model.getSkeletonInstance();
         for (String name : lastBoneVisibility) skeleton.setPoseBoneVisibility(name, null);
