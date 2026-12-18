@@ -7,5 +7,13 @@ import cn.kycraft.lattice.registration.data_driven.context.BuildContext;
  */
 @FunctionalInterface
 public interface BuildFinalizer {
+    /**
+     * Runs after all selected definitions apply successfully. An unchecked exception
+     * fails the session, skips later finalizers and does not undo prior mutations.
+     *
+     * @param context applied registration context
+     * @param content prepared session that was applied
+     * @return the value recorded in the build result, which may be null
+     */
     Object afterBuild(BuildContext context, PreparedContent content);
 }
