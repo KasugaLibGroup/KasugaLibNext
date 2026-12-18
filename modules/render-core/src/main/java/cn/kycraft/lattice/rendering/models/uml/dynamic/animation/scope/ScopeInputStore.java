@@ -37,15 +37,30 @@ public final class ScopeInputStore {
         }
     };
 
+    /**
+     * Returns the stable writer for persistent values and pending triggers.
+     */
     public AnimationInputPort inputPort() {
         return inputPort;
     }
 
+    /**
+     * Copies the currently staged values and triggers for logical evaluation.
+     * This does not consume triggers or deep-copy input values.
+     *
+     * @return the current logical input snapshot
+     */
     public synchronized ScopeInputSnapshot freeze() {
         if (values.isEmpty() && triggers.isEmpty()) return EMPTY;
         return new ScopeInputSnapshot(values, triggers);
     }
 
+    /**
+     * Consumes trigger keys present in a successfully processed snapshot; persistent values stay staged.
+     * A repeat of an already-pending key does not queue another occurrence.
+     *
+     * @param snapshot successfully processed input snapshot
+     */
     public synchronized void commit(ScopeInputSnapshot snapshot) {
         Objects.requireNonNull(snapshot, "snapshot");
         if (!triggers.isEmpty()) triggers.removeIf(snapshot::triggered);
