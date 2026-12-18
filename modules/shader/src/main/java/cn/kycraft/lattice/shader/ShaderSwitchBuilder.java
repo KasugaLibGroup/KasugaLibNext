@@ -7,7 +7,13 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 
-/** Ordered case builder used by {@link ShaderStageBuilder#switchOn}. */
+/**
+ * Collects the bodies for one {@link ShaderStageBuilder#switchOn shader switch}.
+ *
+ * <p>Use this builder during the switch-definition callback. Invoking each case method runs
+ * its Java body immediately to record shader statements. Once the switch has been recorded,
+ * the builder no longer accepts cases.
+ */
 public final class ShaderSwitchBuilder {
     private final Function<Runnable, ShaderIr.Block> capture;
     private final List<ShaderIr.SwitchCase> cases = new ArrayList<>();
@@ -19,7 +25,16 @@ public final class ShaderSwitchBuilder {
         this.capture = Objects.requireNonNull(capture, "capture");
     }
 
-    /** Cases preserve declaration order and do not insert an implicit break. */
+    /**
+     * Appends a case with a unique integer label and no implicit break.
+     *
+     * @param label GLSL case constant, distinct from earlier labels in this switch
+     * @param body callback that records statements for this case
+     * @return this builder
+     * @throws IllegalArgumentException if the label is already registered
+     * @throws NullPointerException if the callback is null
+     * @throws IllegalStateException if the switch builder is closed
+     */
     public ShaderSwitchBuilder caseOf(int label, Runnable body) {
         ensureOpen();
         if (!labels.add(label)) {
@@ -29,6 +44,14 @@ public final class ShaderSwitchBuilder {
         return this;
     }
 
+    /**
+     * Records the optional default branch, emitted after all numbered cases.
+     *
+     * @param body callback that records the default statements
+     * @return this builder
+     * @throws NullPointerException if the callback is null
+     * @throws IllegalStateException if a default already exists or the switch builder is closed
+     */
     public ShaderSwitchBuilder defaultCase(Runnable body) {
         ensureOpen();
         if (defaultBlock != null) throw new IllegalStateException("Shader switch already has a default case");

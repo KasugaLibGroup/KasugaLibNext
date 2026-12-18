@@ -9,7 +9,15 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
 
-/** Shared typed statements and declarations for vertex and fragment stages. */
+/**
+ * Records typed declarations and statements for one vertex or fragment stage.
+ *
+ * <p>Java callbacks run during program construction, not when the shader executes. Statements
+ * recorded inside a callback belong to its shader block; inputs, uniforms, samplers, and other
+ * stage declarations remain global. The builder reserves identifiers across the whole stage,
+ * including nested blocks, so a local cannot shadow a previously declared name. Keep each
+ * builder and its variable handles within the stage definition that created them.
+ */
 public abstract class ShaderStageBuilder implements ShaderAssignmentOwner {
     private static final List<Number> IDENTITY_MATRIX_2 = List.of(
             1, 0,
@@ -39,6 +47,9 @@ public abstract class ShaderStageBuilder implements ShaderAssignmentOwner {
     private int loopDepth;
     private boolean built;
 
+    /**
+     * Starts a stage with an empty entry-point body.
+     */
     protected ShaderStageBuilder() {
         blocks.push(new ArrayList<>());
     }
@@ -371,10 +382,30 @@ public abstract class ShaderStageBuilder implements ShaderAssignmentOwner {
         assign(struct.get().field(field), Objects.requireNonNull(value, "value"));
     }
 
+    /**
+     * Records a shader conditional without an else branch.
+     *
+     * @param condition shader boolean tested at runtime
+     * @param thenBlock callback run now to record statements for the true branch
+     * @throws NullPointerException if either argument is null
+     * @throws IllegalStateException if the stage is already built
+     */
     public void ifThen(BoolExpr condition, Runnable thenBlock) {
         ifThenElse(condition, thenBlock, null);
     }
 
+    /**
+     * Records a shader conditional, capturing the true branch before the optional false branch.
+     *
+     * <p>Both supplied callbacks run once during construction, even for a constant condition.
+     * Only the selected branch executes in the generated shader.
+     *
+     * @param condition shader boolean tested at runtime
+     * @param thenBlock callback that records the true branch
+     * @param elseBlock callback that records the false branch, or null to omit it
+     * @throws NullPointerException if the condition or true-branch callback is null
+     * @throws IllegalStateException if the stage is already built
+     */
     public void ifThenElse(BoolExpr condition, Runnable thenBlock, Runnable elseBlock) {
         Objects.requireNonNull(condition, "condition");
         ShaderIr.Block thenIr = capture(Objects.requireNonNull(thenBlock, "thenBlock"));
@@ -382,6 +413,21 @@ public abstract class ShaderStageBuilder implements ShaderAssignmentOwner {
         emit(new ShaderIr.IfStatement(condition.ir(), thenIr, elseIr));
     }
 
+    /**
+     * Records a counting loop with a shader-local integer index and a step of one.
+     *
+     * <p>The start expression initializes the index once and the upper bound is evaluated at
+     * each test. The Java body runs once to record the loop and should use the supplied index
+     * expression only inside that body.
+     *
+     * @param indexName new stage identifier for the emitted loop index
+     * @param startInclusive initial index expression
+     * @param endExclusive upper-bound expression, compared with {@code <}
+     * @param body callback that records statements with access to the loop index
+     * @throws IllegalArgumentException if the index identifier is invalid or already used
+     * @throws NullPointerException if any argument is null
+     * @throws IllegalStateException if the stage is already built
+     */
     public void forRange(String indexName, IntExpr startInclusive, IntExpr endExclusive,
                          Consumer<IntExpr> body) {
         requireNewName(indexName);
@@ -393,7 +439,14 @@ public abstract class ShaderStageBuilder implements ShaderAssignmentOwner {
         emit(new ShaderIr.ForRange(indexName, startInclusive.ir(), endExclusive.ir(), bodyIr));
     }
 
-    /** Emits a GLSL {@code while} loop. */
+    /**
+     * Records a loop that tests its condition before each iteration.
+     *
+     * @param condition shader boolean expression evaluated at each loop test
+     * @param body callback run once to record the loop body
+     * @throws NullPointerException if either argument is null
+     * @throws IllegalStateException if the stage is already built
+     */
     public void whileLoop(BoolExpr condition, Runnable body) {
         Objects.requireNonNull(condition, "condition");
         ShaderIr.Block bodyIr = captureBreakable(
@@ -402,7 +455,14 @@ public abstract class ShaderStageBuilder implements ShaderAssignmentOwner {
         emit(new ShaderIr.WhileLoop(condition.ir(), bodyIr));
     }
 
-    /** Emits a GLSL {@code do while} loop. */
+    /**
+     * Records a loop that executes its body before testing the condition.
+     *
+     * @param condition shader boolean expression evaluated after each iteration
+     * @param body callback run once to record the loop body
+     * @throws NullPointerException if either argument is null
+     * @throws IllegalStateException if the stage is already built
+     */
     public void doWhile(BoolExpr condition, Runnable body) {
         Objects.requireNonNull(condition, "condition");
         ShaderIr.Block bodyIr = captureBreakable(
@@ -411,7 +471,18 @@ public abstract class ShaderStageBuilder implements ShaderAssignmentOwner {
         emit(new ShaderIr.DoWhileLoop(bodyIr, condition.ir()));
     }
 
-    /** Emits an integer GLSL switch; cases do not receive implicit breaks. */
+    /**
+     * Records an integer switch with one or more case labels or a default branch.
+     *
+     * <p>Cases are emitted in declaration order, followed by the default branch if present.
+     * The GLSL backend adds neither braces around individual cases nor implicit breaks. Use
+     * {@link #breakSwitch()} for a non-fall-through case.
+     *
+     * @param selector integer expression evaluated by the shader
+     * @param definition callback run now to register and record cases
+     * @throws NullPointerException if either argument is null
+     * @throws IllegalStateException if no cases or default are defined, or if the stage is built
+     */
     public void switchOn(IntExpr selector, Consumer<ShaderSwitchBuilder> definition) {
         Objects.requireNonNull(selector, "selector");
         ShaderSwitchBuilder cases = new ShaderSwitchBuilder(body ->
@@ -421,7 +492,11 @@ public abstract class ShaderStageBuilder implements ShaderAssignmentOwner {
         emit(cases.finish(selector.ir()));
     }
 
-    /** Breaks the innermost shader loop, which must also be the innermost break target. */
+    /**
+     * Records a break from the innermost shader loop.
+     *
+     * @throws IllegalStateException if the innermost break target is a switch or none exists
+     */
     public void breakLoop() {
         if (breakTargets.peek() != BreakTarget.LOOP) {
             throw new IllegalStateException("breakLoop() must target the innermost shader loop");
@@ -429,7 +504,11 @@ public abstract class ShaderStageBuilder implements ShaderAssignmentOwner {
         emit(ShaderIr.BreakStatement.INSTANCE);
     }
 
-    /** Breaks the innermost shader switch. */
+    /**
+     * Records a break from the innermost shader switch.
+     *
+     * @throws IllegalStateException if the innermost break target is a loop or none exists
+     */
     public void breakSwitch() {
         if (breakTargets.peek() != BreakTarget.SWITCH) {
             throw new IllegalStateException("breakSwitch() must target the innermost shader switch");
@@ -437,7 +516,11 @@ public abstract class ShaderStageBuilder implements ShaderAssignmentOwner {
         emit(ShaderIr.BreakStatement.INSTANCE);
     }
 
-    /** Continues the innermost shader loop. */
+    /**
+     * Records a continue of the innermost shader loop, even from a case nested within it.
+     *
+     * @throws IllegalStateException if there is no enclosing shader loop
+     */
     public void continueLoop() {
         if (loopDepth <= 0) throw new IllegalStateException("continueLoop() must be inside a shader loop");
         emit(ShaderIr.ContinueStatement.INSTANCE);
@@ -519,12 +602,34 @@ public abstract class ShaderStageBuilder implements ShaderAssignmentOwner {
         return new StructExpr(rawExpression(type, source), type);
     }
 
+    /**
+     * Records an assignment in the current shader block.
+     *
+     * <p>This method does not itself verify that the target is writable or that the expression
+     * types match. Prefer a typed {@link ShaderVariable} where one is available.
+     *
+     * @param target writable shader expression on the left-hand side
+     * @param value shader expression assigned to the target
+     * @throws NullPointerException if either argument is null
+     * @throws IllegalStateException if the stage is already built
+     */
     @Override
     public final void assign(ShaderExpression target, ShaderExpression value) {
         ensureOpen();
         emit(new ShaderIr.Assignment(target.ir(), value.ir()));
     }
 
+    /**
+     * Declares a stage-global output and returns a handle that writes it in the current block.
+     *
+     * @param <T> Java expression wrapper for the output type
+     * @param name new shader identifier for the output
+     * @param type shader type of the output declaration
+     * @param wrapper function that wraps the generated output reference
+     * @return typed handle for reading or assigning the output reference
+     * @throws IllegalArgumentException if the identifier is invalid or already used
+     * @throws IllegalStateException if the stage is already built
+     */
     protected final <T extends ShaderExpression> ShaderVariable<T> output(
             String name,
             ShaderType type,
@@ -534,6 +639,15 @@ public abstract class ShaderStageBuilder implements ShaderAssignmentOwner {
         return new ShaderVariable<>(this, wrapper.apply(new ShaderIr.Reference(type, name)));
     }
 
+    /**
+     * Seals this builder and returns its declarations and entry-point body.
+     *
+     * <p>Call after the outer stage definition completes, not inside a branch or loop callback.
+     * This operation does not compile GLSL.
+     *
+     * @return completed shader IR module
+     * @throws IllegalStateException if the stage has already been built
+     */
     protected final ShaderModule finish() {
         ensureOpen();
         built = true;
@@ -667,6 +781,11 @@ public abstract class ShaderStageBuilder implements ShaderAssignmentOwner {
         if (!names.add(name)) throw new IllegalArgumentException("Duplicate shader identifier: " + name);
     }
 
+    /**
+     * Checks whether the stage still accepts declarations and statements.
+     *
+     * @throws IllegalStateException if the stage has already been built
+     */
     protected final void ensureOpen() {
         if (built) throw new IllegalStateException("Shader builder has already been built");
     }

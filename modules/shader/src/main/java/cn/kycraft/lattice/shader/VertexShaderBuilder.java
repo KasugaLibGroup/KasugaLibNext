@@ -12,7 +12,16 @@ public final class VertexShaderBuilder extends ShaderStageBuilder {
     VertexShaderBuilder() {
     }
 
-    /** Writes GLSL's required {@code gl_Position} output. */
+    /**
+     * Records a write to GLSL's required {@code gl_Position} output.
+     *
+     * <p>The builder checks that the stage records a write, not that every control-flow path
+     * executes one. Ensure the generated shader writes a position on all relevant paths.
+     *
+     * @param value clip-space position expression
+     * @throws NullPointerException if the value is null
+     * @throws IllegalStateException if the stage is already built
+     */
     public void position(Vec4Expr value) {
         assign(position, Objects.requireNonNull(value, "value"));
         wrotePosition = true;
