@@ -25,6 +25,9 @@ import java.util.List;
  */
 public final class BbModelSampler implements AnimationSampler<BbModelAnimation> {
 
+    /**
+     * Shared sampler; sampling results are not stored on the instance.
+     */
     public static final BbModelSampler INSTANCE = new BbModelSampler();
 
     /** Blockbench texture pixels per block unit (positions divide by 16). */
@@ -36,11 +39,28 @@ public final class BbModelSampler implements AnimationSampler<BbModelAnimation> 
     private BbModelSampler() {
     }
 
+    /**
+     * Returns the duration declared by the clip, not the largest keyframe time.
+     *
+     * @param data decoded Blockbench animation
+     * @return duration in seconds
+     */
     @Override
     public float duration(BbModelAnimation data) {
         return data.length();
     }
 
+    /**
+     * Samples authored tracks at a caller-supplied clip time. Does not wrap time or evaluate
+     * the time-update expression; the caller controls playback.
+     *
+     * <p>The sampler uses the first incoming value before a track starts and the last outgoing
+     * value after it ends. Missing channels use zero position, zero rotation, and unit scale.
+     *
+     * @param data decoded animation with time-sorted tracks
+     * @param time clip time in seconds, before applying any external playback policy
+     * @return a pose with replacement transforms keyed by animated bone name
+     */
     @Override
     public Pose sample(BbModelAnimation data, float time) {
         Pose.Builder builder = new Pose.Builder();

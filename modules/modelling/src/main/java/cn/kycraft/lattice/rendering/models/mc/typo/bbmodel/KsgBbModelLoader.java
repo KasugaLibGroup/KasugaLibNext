@@ -69,6 +69,11 @@ public final class KsgBbModelLoader implements ModelLoader<String, ResourceLocat
     /**
      * Decodes model geometry and textures for rendering with the client texture services.
      *
+     * <p>Embedded image data and resource sprite paths use the client texture manager. Model
+     * UVs are normalized using the declared UV canvas, not the decoded image size. A face
+     * without a resolvable texture index uses a white fallback material.
+     *
+     *
      * @param identifier resource key to use for the model
      * @param input complete Blockbench model JSON
      * @return an immutable map containing one model under the supplied identifier
@@ -602,9 +607,37 @@ public final class KsgBbModelLoader implements ModelLoader<String, ResourceLocat
         return value > 0 ? value : fallback;
     }
 
+    /**
+     * Returns the mutable material builder shared by loads on this instance.
+     *
+     * @return the same builder on each call; not an independent material snapshot
+     */
     @Override public MaterialSetBuilder<Integer> materialSetBuilder() { return materialSetBuilder; }
+    /**
+     * Returns the loader name supplied at construction.
+     *
+     * @return this loader's name
+     */
     @Override public String getName() { return name; }
+    /**
+     * Checks the Java input type without parsing the model.
+     *
+     * @param input candidate model input
+     * @return true if the value is a string, even if it is not valid model JSON
+     */
     @Override public boolean isValidInput(Object input) { return input instanceof String; }
+    /**
+     * Returns the live source-manager registry used by this loader.
+     *
+     * @return mutable registry keyed first by source type, then by manager name
+     */
     @Override public HashMap<SourceType, HashMap<String, SourceManager<?>>> getSidedSources() { return sidedSources; }
+    /**
+     * Looks up an already registered texture without decoding or loading an image.
+     *
+     * @param textureIdentifier integer material-builder key; nonnegative keys are model texture indices
+     * @return registered texture, or null if the builder has no entry for the key
+     * @throws ClassCastException if a non-null key is not an integer
+     */
     @Override public Texture loadTexture(Object textureIdentifier) { return materialSetBuilder.getTexture((Integer) textureIdentifier); }
 }

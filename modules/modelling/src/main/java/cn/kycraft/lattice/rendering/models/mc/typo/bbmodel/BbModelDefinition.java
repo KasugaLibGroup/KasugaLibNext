@@ -39,6 +39,19 @@ public record BbModelDefinition(
         List<BbModelAnimation> animations,
         JsonObject components
 ) {
+    /**
+     * Creates a definition without Lattice model components.
+     *
+     * <p>This constructor retains the supplied collections. Unlike {@link #parse}, it does not
+     * copy containers or normalize the source data.
+     *
+     * @param textureWidth project texture width in pixels
+     * @param textureHeight project texture height in pixels
+     * @param textures texture entries in array-index order
+     * @param elements geometry definitions indexed by element ID
+     * @param outliner authored group tree and element references
+     * @param animations decoded animation definitions
+     */
     public BbModelDefinition(int textureWidth, int textureHeight, List<Texture> textures,
                              Map<String, Element> elements, List<OutlineNode> outliner,
                              List<BbModelAnimation> animations) {
@@ -47,8 +60,15 @@ public record BbModelDefinition(
     /**
      * Decodes Blockbench JSON without loading texture images.
      *
-     * @param input complete native Blockbench model JSON
+     * <p>A missing project resolution defaults to 16 by 16 pixels. Element keys prefer UUID,
+     * then ID; a duplicate key retains the last decoded element. Cube-face entries with an
+     * unrecognized direction or a missing or non-four-component UV rectangle are skipped.
+     * Outliner objects use matching group UUID metadata where present, but take children
+     * from the outliner itself.
+     *
+     * @param input complete native Blockbench model JSON object
      * @return the file's geometry, outliner, animation and component definitions
+     * @throws com.google.gson.JsonParseException if Gson rejects the model JSON
      */
     public static BbModelDefinition parse(String input) {
         Input root = ModelJson.GSON.fromJson(input, Input.class);
@@ -151,30 +171,94 @@ public record BbModelDefinition(
         }
     }
 
+    /**
+     * One texture entry, preserving separate image dimensions and UV-canvas dimensions.
+     *
+     * @param index zero-based position in the source textures array, used by face references
+     * @param id exported identifier, or the index as text when omitted; not the face index
+     * @param name exported name, defaulting to {@code texture_} plus the index
+     * @param source exported locator or embedded image data, not decoded by {@link #parse}
+     * @param width declared image width in pixels, defaulting to the project width
+     * @param height declared image height in pixels, defaulting to the project height
+     * @param uvWidth horizontal UV-canvas span in pixels, defaulting to the project width
+     * @param uvHeight vertical UV-canvas span in pixels, defaulting to the project height
+     */
     public record Texture(int index, String id, String name, String source, int width, int height, int uvWidth, int uvHeight) {}
 
+    /**
+     * A cube-style or mesh element in the model's authored coordinate system.
+     *
+     * <p>During parsing cube and mesh fields are separated; the other geometry collection is empty.
+     * Vectors are not copied by their accessors.
+     *
+     * @param id element key referenced by the outliner
+     * @param type exported element type; only {@code mesh} selects mesh parsing
+     * @param visible whether both the element visibility and export flags were set
+     * @param from start corner of a cube, in Blockbench pixels
+     * @param to opposite corner of a cube, in Blockbench pixels
+     * @param origin pivot in Blockbench pixels
+     * @param rotation Euler angles in degrees; the loader uses XYZ for meshes and ZYX for cubes
+     * @param cubeFaces cube UV rectangles keyed by direction
+     * @param vertices named mesh vertices in Blockbench pixels
+     * @param meshFaces mesh polygons that refer to names in {@code vertices}
+     */
     public record Element(String id, String type, boolean visible, Vector3f from, Vector3f to, Vector3f origin,
                           Vector3f rotation, Map<Direction, Face> cubeFaces, Map<String, Vector3f> vertices,
                           List<MeshFace> meshFaces) {}
 
+    /**
+     * One decoded cube face with pixel UV coordinates.
+     *
+     * @param uv mutable four-element rectangle {@code [u0, v0, u1, v1]}
+     * @param texture zero-based texture-array reference, or {@code -1} for no reference
+     * @param rotation authored face UV rotation in degrees
+     */
     public record Face(float[] uv, int texture, int rotation) {}
 
+    /**
+     * One mesh polygon, before the loader's rendering geometry conversion.
+     *
+     * @param vertices authored vertex-name sequence for this face
+     * @param uvs pixel UV coordinates keyed by vertex name
+     * @param texture zero-based texture-array reference, or {@code -1} for no reference
+     */
     public record MeshFace(List<String> vertices, Map<String, Vector2f> uvs, int texture) {}
 
+    /**
+     * Node in the authored outliner: either a nested group or a reference to an element.
+     */
     public sealed interface OutlineNode permits ElementNode, GroupNode {}
 
+    /**
+     * An outliner leaf that refers to an entry in {@link BbModelDefinition#elements()}.
+     *
+     * @param elementId exported element ID; the loader skips unknown references
+     */
     public record ElementNode(String elementId) implements OutlineNode {}
 
     /**
-     * @param name     the explicit outliner name, or {@code ""} when the group is unnamed (auto-exported
-     *                 models often omit it). Empty names FLATTEN the group into its nearest named ancestor —
-     *                 only explicitly named groups become skeleton bones. (The default was previously
-     *                 {@code "group"}, which silently collided every unnamed group into one bone name.)
-     * @param origin   the group pivot in Blockbench pixels; {@code null} when the model omits it. The loader
-     *                 falls back to the average of the subtree element origins for the bone pivot.
+     * An authored outliner group. Named groups become bones; unnamed groups still apply
+     * their transforms, but descendants use the nearest named bone or the root.
+     *
+     * @param name exported group name, or empty for a group that does not create a bone
+     * @param visible whether this group's geometry participates in the bake; ancestor flags also apply
+     * @param boneVisible initial visibility of the bone the group creates, separate from bake visibility
+     * @param origin group pivot in Blockbench pixels, or null; absent means zero for baked geometry
+     *        and a fallback derived from the resolved child origins for the bone pivot
+     * @param rotation authored Euler angles in degrees, composed ZYX by the loader
+     * @param children authored child nodes, in outliner order
      */
     public record GroupNode(String name, boolean visible, boolean boneVisible, @Nullable Vector3f origin,
                             Vector3f rotation, List<OutlineNode> children) implements OutlineNode {
+        /**
+         * Creates a group with its initial bone visibility enabled independently of bake visibility.
+         *
+         * @param name group name, or empty for a group without its own bone
+         * @param visible whether this group's geometry participates in the bake
+         * @param origin pivot in Blockbench pixels, or null for no explicitly authored pivot
+         * @param rotation Euler angles in degrees
+         * @param children authored child nodes
+         */
         public GroupNode(String name, boolean visible, @Nullable Vector3f origin, Vector3f rotation,
                          List<OutlineNode> children) {
             this(name, visible, true, origin, rotation, children);

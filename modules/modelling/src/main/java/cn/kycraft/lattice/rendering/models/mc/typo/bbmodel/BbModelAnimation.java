@@ -47,7 +47,7 @@ import java.util.Map;
  * @param length         total duration in seconds
  * @param snapping       Blockbench timeline frame rate the author keyed at
  * @param animTimeUpdate optional time-update expression (kept verbatim, not evaluated)
- * @param bones          per-bone channel keyframe tracks, keyed by bone name
+ * @param bones          list of channel tracks, each identifying a bone by name
  */
 public record BbModelAnimation(
         String name,
@@ -62,8 +62,19 @@ public record BbModelAnimation(
 
     /** Playback mode of a Blockbench animation. */
     public enum Loop {
-        ONCE, HOLD, LOOP;
+        /** Play through the clip once. */
+        ONCE,
+        /** Hold the clip's final time after playback. */
+        HOLD,
+        /** Repeat the clip. */
+        LOOP;
 
+        /**
+         * Maps a case-sensitive Blockbench loop mode name.
+         *
+         * @param name exported mode, or null when absent
+         * @return {@link #HOLD} for {@code hold}, {@link #LOOP} for {@code loop}, or {@link #ONCE} otherwise
+         */
         public static Loop get(String name) {
             if ("hold".equals(name)) return HOLD;
             if ("loop".equals(name)) return LOOP;
@@ -73,7 +84,12 @@ public record BbModelAnimation(
 
     /** The animated bone channels. */
     public enum Channel {
-        POSITION("position"), ROTATION("rotation"), SCALE("scale");
+        /** Translation in Blockbench pixels, converted to blocks by the sampler. */
+        POSITION("position"),
+        /** Local Euler rotation in degrees. */
+        ROTATION("rotation"),
+        /** Unitless local scale factors. */
+        SCALE("scale");
 
         private final String name;
 
@@ -92,7 +108,14 @@ public record BbModelAnimation(
 
     /** Keyframe interpolation mode; segment interpolation picks the lowest-{@link #priority()} of the two endpoints. */
     public enum Interpolation {
-        LINEAR(50), BEZIER(25), CATMULLROM(0), STEP(75);
+        /** Linear interpolation from the outgoing to the incoming point. */
+        LINEAR(50),
+        /** Per-axis cubic or lower-order interpolation using the available control handles. */
+        BEZIER(25),
+        /** Catmull–Rom spline where neighboring keyframes allow it; otherwise linear. */
+        CATMULLROM(0),
+        /** Holds the outgoing value away from the keyframe boundaries. */
+        STEP(75);
 
         private final int priority;
 
@@ -100,10 +123,21 @@ public record BbModelAnimation(
             this.priority = priority;
         }
 
+        /**
+         * Returns the precedence used when two endpoints disagree on interpolation.
+         *
+         * @return numeric priority; the smaller value controls the segment
+         */
         public int priority() {
             return priority;
         }
 
+        /**
+         * Maps a case-sensitive Blockbench interpolation name.
+         *
+         * @param name exported interpolation, or null when absent
+         * @return matching mode for {@code bezier}, {@code catmullrom}, or {@code step}; linear otherwise
+         */
         public static Interpolation get(String name) {
             if ("bezier".equals(name)) return BEZIER;
             if ("catmullrom".equals(name)) return CATMULLROM;
@@ -112,7 +146,12 @@ public record BbModelAnimation(
         }
     }
 
-    /** One bone's animated channels, each a time-sorted keyframe track. */
+    /**
+     * One bone's animated channels. Parsing skips unnamed animators and unrecognized channels.
+     *
+     * @param bone exported bone name used when writing a pose
+     * @param channels per-channel tracks sorted by increasing keyframe time when parsed
+     */
     public record BoneAnim(String bone, Map<Channel, List<Keyframe>> channels) {
     }
 
@@ -120,8 +159,12 @@ public record BbModelAnimation(
      * One keyframe on a channel: {@code time} seconds, the {@code pre}/{@code post} data points
      * (the segment samples {@code pre.post → next.pre}), and optional bezier handles.
      *
-     * @param bezierLeft  left handle (relative to {@code pre}); anchored to {@code pre.pre}
-     * @param bezierRight right handle (relative to {@code next}); anchored to {@code next.post}
+     * @param time keyframe time in seconds
+     * @param interpolation candidate mode when resolving the adjoining segments
+     * @param pre incoming point; also used near the start of the following segment
+     * @param post outgoing point; also used near the end of the preceding segment
+     * @param bezierLeft optional incoming handle; used at this keyframe's time and relative to its post value
+     * @param bezierRight optional outgoing handle; used at this keyframe's time and relative to its pre value
      */
     public record Keyframe(
             float time,
@@ -133,7 +176,15 @@ public record BbModelAnimation(
     ) {
     }
 
-    /** A channel value: the resolved constant plus the raw Blockbench expression strings. */
+    /**
+     * A channel value, preserving source spellings for object-form components without
+     * evaluating expressions. A component that cannot be parsed as a float is sampled as zero.
+     *
+     * @param value mutable vector of the resolved numeric components; treat as read-only
+     * @param x source X component, or numeric text for array input
+     * @param y source Y component, or numeric text for array input
+     * @param z source Z component, or numeric text for array input
+     */
     public record DataPoint(Vector3f value, String x, String y, String z) {
         private static final DataPoint ZERO = new DataPoint(new Vector3f(), "0", "0", "0");
 
@@ -161,7 +212,12 @@ public record BbModelAnimation(
         }
     }
 
-    /** A bezier control handle: per-axis time and value offsets, relative to the anchored keyframe. */
+    /**
+     * A Bezier control handle with independent offsets for each channel axis.
+     *
+     * @param time offset in seconds relative to the owning keyframe
+     * @param value value offset in the channel's units relative to the anchored data point
+     */
     public record BezierHandle(Vector3f time, Vector3f value) {
     }
 
