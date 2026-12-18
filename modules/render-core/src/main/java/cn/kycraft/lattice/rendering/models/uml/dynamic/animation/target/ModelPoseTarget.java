@@ -39,6 +39,11 @@ public final class ModelPoseTarget implements AnimationTarget<PoseOutput> {
     private RenderFrameToken lastSampleToken;
     private boolean closed;
 
+    /**
+     * Creates a pose endpoint without publishing an initial pose.
+     *
+     * @param model non-null destination model
+     */
     public ModelPoseTarget(ModelInstance model) {
         this.model = Objects.requireNonNull(model, "model");
         this.sink = new ModelInstancePoseSink(model);
@@ -49,6 +54,13 @@ public final class ModelPoseTarget implements AnimationTarget<PoseOutput> {
         return REF;
     }
 
+    /**
+     * Stores the latest committed pose publication without writing to the model.
+     *
+     * @param publication committed state addressed to the model-pose target
+     * @throws IllegalArgumentException if it targets a different slot
+     * @throws IllegalStateException if this target has been closed
+     */
     @Override
     public synchronized void publish(TargetPublication<PoseOutput> publication) {
         Objects.requireNonNull(publication, "publication");
@@ -62,6 +74,11 @@ public final class ModelPoseTarget implements AnimationTarget<PoseOutput> {
         this.publication = publication;
     }
 
+    /**
+     * Samples the stored publication, if any, without advancing logical time.
+     *
+     * @param context render frame token and interpolation fraction
+     */
     @Override
     public synchronized void sample(RenderSampleContext context) {
         TargetPublication<PoseOutput> currentPublication = publication;
@@ -71,6 +88,13 @@ public final class ModelPoseTarget implements AnimationTarget<PoseOutput> {
         sample(currentPublication, context);
     }
 
+    /**
+     * Samples the supplied completed revision, not the latest independently published revision.
+     * A repeated frame token is skipped; rebinding clears the token.
+     *
+     * @param publication pose state from this render's publication batch
+     * @param context render frame token and interpolation fraction
+     */
     @Override
     public synchronized void sample(
             TargetPublication<PoseOutput> publication,
@@ -120,10 +144,17 @@ public final class ModelPoseTarget implements AnimationTarget<PoseOutput> {
         this.lastSampleToken = null;
     }
 
+    /**
+     * @return the currently bound model, or null once the target is closed
+     */
     public synchronized @Nullable ModelInstance model() {
         return model;
     }
 
+    /**
+     * Applies the empty pose, then discards the sink, model and publication.
+     * Closing the target does not close the model itself; repeated calls do nothing.
+     */
     @Override
     public synchronized void close() {
         if (closed) {

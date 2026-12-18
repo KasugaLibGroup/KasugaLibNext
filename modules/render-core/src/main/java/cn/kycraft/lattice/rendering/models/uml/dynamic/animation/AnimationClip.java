@@ -34,6 +34,16 @@ import java.util.Objects;
  * <p>Formula variables are evaluated in declaration order before any formula transform. A formula
  * transform targets either an entire rigid model part or one bone inside a model instance. Both
  * target scopes share one expression namespace and one complete transform shape.
+ *
+ * @param id identifier used to reference this clip
+ * @param durationSeconds clip duration in seconds
+ * @param bones keyframe transform tracks keyed by bone name; retained without a defensive copy
+ * @param morphs morph tracks; retained without a defensive copy
+ * @param frames material-frame tracks; retained without a defensive copy
+ * @param cameras named logical camera tracks; copied and checked for duplicate names
+ * @param variables formula variables in evaluation order; copied and checked for duplicate names
+ * @param formulaTransforms formula-driven transform tracks; copied and checked for duplicate targets
+ * @param boneVisibility stepwise visibility tracks; copied and checked for duplicate bone names
  */
 public record AnimationClip(
         Id id,
@@ -65,6 +75,14 @@ public record AnimationClip(
         this(id, durationSeconds, bones, morphs, frames, cameras, variables, formulaTransforms, List.of());
     }
 
+    /**
+     * Constructs a clip and checks named targets. Pass stable lists for bone, morph and material
+     * tracks if the clip will be shared as animation data.
+     *
+     * @throws IllegalArgumentException for duplicate camera, formula or visibility names or
+     *         targets, or invalid camera track data
+     * @throws NullPointerException if a copied list or one of its entries is null
+     */
     public AnimationClip {
         cameras = List.copyOf(cameras);
         variables = List.copyOf(variables);
@@ -101,6 +119,11 @@ public record AnimationClip(
                         List<FormulaVariable> variables, List<FormulaTransformTrack> formulaTransforms,
                         List<VisibilityTrack> boneVisibility) {}
 
+    /**
+     * Data codec for animation clips. Omitted duration defaults to one second; omitted track
+     * lists are empty. Constructor validation errors of type {@link IllegalArgumentException}
+     * are reported as decode errors.
+     */
     public static final Codec<AnimationClip> CODEC = RecordCodecBuilder.<Data>create(instance -> instance.group(
             Id.CODEC.fieldOf("id").forGetter(Data::id),
             Codec.FLOAT.optionalFieldOf("duration_seconds", 1f).forGetter(Data::durationSeconds),
