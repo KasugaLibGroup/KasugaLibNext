@@ -16,6 +16,13 @@ public record IkBindResult(
         /** 单位：无。不可变诊断列表；失败结果至少含一条 ERROR。 */
         List<IkDiagnostic> diagnostics) {
 
+    /**
+     * 创建绑定结果并防御复制诊断。成功结果不能含 ERROR，失败结果至少需要一条 ERROR。
+     *
+     * @param rig 成功值，失败时传入空 Optional
+     * @param diagnostics 诊断列表，不能为 null 或含 null 元素
+     * @throws IllegalArgumentException 若实参为 null，或 rig 与诊断级别不一致
+     */
     public IkBindResult {
         if (rig == null) {
             throw new IllegalArgumentException("rig optional must not be null");

@@ -16,6 +16,13 @@ public record IkParseResult(
         /** 单位：无。不可变诊断列表；失败结果至少含一条 ERROR。 */
         List<IkDiagnostic> diagnostics) {
 
+    /**
+     * 创建解码结果并防御复制诊断。成功结果不能含 ERROR，失败结果至少需要一条 ERROR。
+     *
+     * @param definition 成功时的定义，失败时传入空 Optional
+     * @param diagnostics 诊断列表，不能为 null 或含 null 元素
+     * @throws IllegalArgumentException 若实参为 null，或定义与诊断级别不一致
+     */
     public IkParseResult {
         if (definition == null) {
             throw new IllegalArgumentException("definition optional must not be null");

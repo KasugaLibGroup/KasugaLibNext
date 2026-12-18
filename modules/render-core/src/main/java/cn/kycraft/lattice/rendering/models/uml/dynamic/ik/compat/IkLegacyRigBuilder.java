@@ -11,6 +11,14 @@ import cn.kycraft.lattice.rendering.models.uml.structure.skeleton.*;
 public final class IkLegacyRigBuilder {
     private IkLegacyRigBuilder() {}
 
+    /**
+     * Converts legacy chains and diamonds into a reusable definition plus bindings, without mounting a rig.
+     *
+     * @param skeleton skeleton whose bone identities the legacy facts reference
+     * @param legacy legacy chain and optional diamond data
+     * @return canonical definition and role bindings for this skeleton
+     * @throws IllegalArgumentException if there are no chains, a bone is duplicated, or a chain references a foreign bone
+     */
     public static IkLegacyImport build(Skeleton skeleton, IkLegacyDefinition legacy) {
         Objects.requireNonNull(skeleton, "skeleton");
         Objects.requireNonNull(legacy, "legacy");
@@ -41,10 +49,27 @@ public final class IkLegacyRigBuilder {
         return new IkLegacyImport(new IkAssetDefinition(1, List.copyOf(bindings.keySet()), chains, targets, diamonds), bindings);
     }
 
+    /**
+     * Binds legacy data with the default solver registry without modifying the skeleton.
+     *
+     * @param skeleton skeleton to bind
+     * @param legacy legacy data referring to this skeleton's bones
+     * @return successfully bound rig
+     * @throws IllegalArgumentException if conversion or binding fails
+     */
     public static BoundIkRig bind(Skeleton skeleton, IkLegacyDefinition legacy) {
         return bind(skeleton, legacy, IkSolverRegistry.defaults());
     }
 
+    /**
+     * Binds legacy data without mounting it, using a caller-supplied solver registry.
+     *
+     * @param skeleton skeleton to bind
+     * @param legacy legacy data referring to this skeleton's bones
+     * @param solvers registry used to resolve each chain's algorithm and capabilities
+     * @return successfully bound rig
+     * @throws IllegalArgumentException if conversion or binding fails
+     */
     public static BoundIkRig bind(Skeleton skeleton, IkLegacyDefinition legacy, IkSolverRegistry solvers) {
         IkLegacyImport imported = build(skeleton, legacy);
         IkBindResult result = IkRigBinder.bind(imported.definition(), skeleton, imported.roleBindings(),
