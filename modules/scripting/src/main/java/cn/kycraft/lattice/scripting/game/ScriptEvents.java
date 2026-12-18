@@ -60,31 +60,78 @@ public final class ScriptEvents implements ReusableScriptHandle {
         this.ring = ring;
     }
 
+    /**
+     * Observes game events without intercepting their actions.
+     *
+     * @param event built-in, external, or custom event name
+     * @param callback listener receiving one event payload
+     * @return package subscription ID for off(int)
+     */
     @Api
     public int on(String event, ScriptFunction callback) throws ScriptException {
         return register(checked(event), null, false, callback);
     }
 
+    /**
+     * Observes only events whose content ID matches.
+     *
+     * @param event event name
+     * @param typeId content resource ID
+     * @param callback listener receiving one matching payload
+     * @return package subscription ID
+     */
     @Api
     public int on(String event, String typeId, ScriptFunction callback) throws ScriptException {
         return register(checked(event), GameData.id(typeId).toString(), false, callback);
     }
 
+    /**
+     * Observes events matching all filter conditions; higher priorities run first.
+     *
+     * @param event event name
+     * @param filter selection of ID, dimension, player, actor, custom scalar fields and priority
+     * @param callback listener receiving one matching payload
+     * @return package subscription ID
+     */
     @Api
     public int listen(String event, ScriptValue filter, ScriptFunction callback) throws ScriptException {
         return subscribe(checked(event), Selection.parse(GameData.object(filter)), false, callback);
     }
 
+    /**
+     * Registers a server-side interceptor. Interception is signalled when the delivery is accepted,
+     * not by the listener return value.
+     *
+     * @param event interceptable event name
+     * @param filter selection of ID, dimension, player, actor, custom scalar fields and priority
+     * @param callback listener receiving one matching payload
+     * @return package subscription ID
+     */
     @Api
     public int interceptMatching(String event, ScriptValue filter, ScriptFunction callback) throws ScriptException {
         return subscribe(interceptable(event), Selection.parse(GameData.object(filter)), true, callback);
     }
 
+    /**
+     * Intercepts supported server events for one content ID.
+     *
+     * @param event interceptable event name
+     * @param typeId content resource ID
+     * @param callback listener receiving one matching payload
+     * @return package subscription ID
+     */
     @Api
     public int intercept(String event, String typeId, ScriptFunction callback) throws ScriptException {
         return register(interceptable(event), GameData.id(typeId).toString(), true, callback);
     }
 
+    /**
+     * Installs an unfiltered chat interceptor on the server.
+     *
+     * @param event player.chat; other events require a typed or filtered overload
+     * @param callback listener receiving one chat payload
+     * @return package subscription ID
+     */
     @Api
     public int intercept(String event, ScriptFunction callback) throws ScriptException {
         if (!event.equals("player.chat")) throw new IllegalArgumentException("Interception requires a content type ID");
@@ -92,6 +139,12 @@ public final class ScriptEvents implements ReusableScriptHandle {
         return register(event, null, true, callback);
     }
 
+    /**
+     * Removes this package's subscription and releases its listener.
+     *
+     * @param subscription subscription ID
+     * @return whether the subscription was still registered
+     */
     @Api
     public boolean off(int subscription) {
         game.requireOwner();
@@ -104,6 +157,12 @@ public final class ScriptEvents implements ReusableScriptHandle {
         return true;
     }
 
+    /**
+     * Broadcasts a custom event after the package is ready.
+     *
+     * @param name event name without the custom: prefix
+     * @param data script data snapshotted before dispatch
+     */
     @Api
     public void emit(String name, ScriptValue data) throws ScriptException {
         game.requireOwner();

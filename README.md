@@ -37,21 +37,21 @@ The custom rendering surface includes owner-scoped world pipelines, managed effe
 post-processing graphs, reload-safe resource/generated shaders, the imperative Java Shader DSL,
 background shader preparation and schema-driven runtime parameters.
 
-See [doc/reference/effect-rendering.md](doc/reference/effect-rendering.md) for the API behavior, examples and the GLSL-to-Java
+See [effect-rendering guide](doc/explanation/effect-rendering.en.md) for the API behavior, examples and the GLSL-to-Java
 Shader DSL guide.
 
 The optional `modules:shader-graal` module adds a GraalJS frontend that constructs the same typed
-shader programs. See [GraalJS scripting](doc/reference/shader-dsl.en.md#graaljs-scripting) for dependencies and examples.
+shader programs. See [GraalJS scripting](doc/guides/shader-dsl.en.md#gradle-setup) for dependencies and examples.
 
 Camera movement, rotation, zoom and keyframe playback are documented in
-[doc/reference/camera-animation.md](doc/reference/camera-animation.md). Player / Free / Fixed creation and entity following are documented in
-[doc/reference/cameras.md](doc/reference/cameras.md).
+[camera animation](doc/explanation/camera-animation.en.md). Player / Free / Fixed creation and entity following are documented in
+[multi-camera guide](doc/explanation/offline-rendering-and-multi-cam.en.md).
 
 World-space UI panels and transparent free-cursor input are documented in
-[doc/reference/world-ui-input.md](doc/reference/world-ui-input.md).
+[world UI input](doc/explanation/world-ui-input.en.md).
 
 Optional world-wide volumetric skies, placeable cumulonimbus volumes and standalone previews are documented in
-[doc/reference/volumetric-clouds.md](doc/reference/volumetric-clouds.md).
+[volumetric clouds](doc/explanation/volumetric-clouds.en.md).
 
 The [Nebula demo](doc/guides/nebula-demo.md) combines graph-managed MRT, OBJ/PBR assets,
 volumetric warp effects and shared camera animation, with deterministic 4K60 recording.
@@ -75,11 +75,10 @@ The [Lattice website repository](https://github.com/KasugaLibGroup/KasugaLibNext
 - [Getting started](doc/getting-started/README.en.md) / [中文](doc/getting-started/README.md): dependencies, minimal example project, and installation/deployment.
 - [Guides](doc/guides/README.en.md) / [中文](doc/guides/README.md): data-driven walkthroughs, world display, world lights, model collision/LOD, proxy integration, Nebula demo and verification.
 - [API reference index](doc/reference/README.en.md) / [中文](doc/reference/README.md): interfaces, builders, configuration schemas, examples and commands.
-  - Core, DI & build: [Core entry & registration](doc/reference/core-registration.en.md), [Core runtime](doc/reference/core-runtime.en.md), [Inject DI](doc/reference/inject.en.md), [Utils](doc/reference/utils.en.md), [Scripting & Javet](doc/reference/scripting.en.md), [Gradle plugins & codegen](doc/reference/gradle-and-codegen.en.md), [Library packaging](doc/reference/library-packaging.en.md).
-  - Create integration: [Create module reference](doc/reference/create-integration.en.md), [Moving scene hosts](doc/reference/moving-scene-hosts.en.md), [Sable scene hosts](doc/reference/sable-scene-hosts.en.md).
+  - Core & build: [Data-driven registration](doc/explanation/data-driven/README.en.md), [Script API guide](doc/guides/game-scripting.en.md), [Build and code generation](doc/getting-started/build-and-codegen.en.md), and [Library packaging](doc/getting-started/library-packaging.en.md).
+  - Create integration: [Carriage posture](doc/guides/create/carriage-posture.en.md) and [Multi-bogey carriages](doc/guides/create/multi-bogey-carriage.en.md).
 - [Architecture and principles](doc/explanation/README.en.md) / [中文](doc/explanation/README.md): data flow, ownership, algorithms, threading model and implementation boundaries.
 - [Proxy kernel and content integration](doc/explanation/proxy/README.en.md): sessions, typed ports, lifecycle, and a practical integration guide.
-- [Skeleton physics, IK and diamond closures](doc/reference/skeleton-dynamics.en.md).
-- [Model loading and rendering](doc/reference/modelling/README.en.md) / [中文](doc/reference/modelling/README.md).
-- [Formula API](doc/reference/formula/README.en.md) / [中文](doc/reference/formula/README.md).
+- [Skeleton physics, IK and diamond closures](doc/explanation/skeleton-dynamics.en.md).
+- [Model loading and rendering](doc/guides/modelling.en.md) / [中文](doc/guides/modelling.md).
 - [Project & version metadata](doc/meta/README.en.md) / [中文](doc/meta/README.md): compatibility matrix, changelog, licensing, limitations and glossary.

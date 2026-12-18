@@ -49,6 +49,12 @@ public final class ScriptWorldData implements ReusableScriptHandle {
         this.players = players;
     }
 
+    /**
+     * Selects the saved store for a player without looking for an online player.
+     *
+     * @param uuid player UUID string
+     * @return reusable handle for that player's package data
+     */
     @Api
     public ScriptWorldData player(String uuid) {
         game.requireOwner();
@@ -56,6 +62,12 @@ public final class ScriptWorldData implements ReusableScriptHandle {
         return players.get(UUID.fromString(uuid), key -> new ScriptWorldData(game, key, players));
     }
 
+    /**
+     * Reads a key. Use readMany to distinguish a missing key from a stored null.
+     *
+     * @param key package-local key
+     * @param callback completion receiving the decoded value or null
+     */
     @Api
     public void get(String key, ScriptFunction callback) throws ScriptException {
         String name = GameData.name(key);
@@ -66,6 +78,13 @@ public final class ScriptWorldData implements ReusableScriptHandle {
         });
     }
 
+    /**
+     * Stores data and marks the store dirty without waiting for disk I/O.
+     *
+     * @param key package-local key
+     * @param data serializable value whose encoded wrapper may contain at most 16,384 characters
+     * @param callback completion receiving true when stored
+     */
     @Api
     public void set(String key, ScriptValue data, ScriptFunction callback) throws ScriptException {
         String name = GameData.name(key);
@@ -82,6 +101,12 @@ public final class ScriptWorldData implements ReusableScriptHandle {
         });
     }
 
+    /**
+     * Removes a key and marks the store dirty only if it existed.
+     *
+     * @param key package-local key
+     * @param callback completion receiving whether the key existed
+     */
     @Api
     public void remove(String key, ScriptFunction callback) throws ScriptException {
         String name = GameData.name(key);
@@ -97,6 +122,11 @@ public final class ScriptWorldData implements ReusableScriptHandle {
         });
     }
 
+    /**
+     * Lists the package's saved keys in sorted order.
+     *
+     * @param callback completion receiving the sorted key list
+     */
     @Api
     public void keys(ScriptFunction callback) throws ScriptException {
         game.runtime.server();
@@ -107,6 +137,13 @@ public final class ScriptWorldData implements ReusableScriptHandle {
         });
     }
 
+    /**
+     * Reads keys in input order, including duplicates. Each result has key, exists and value;
+     * missing entries have a null value.
+     *
+     * @param keys array of up to 1,024 keys
+     * @param callback completion receiving one entry per requested key
+     */
     @Api
     public void readMany(ScriptValue keys, ScriptFunction callback) throws ScriptException {
         game.runtime.server();
@@ -131,6 +168,15 @@ public final class ScriptWorldData implements ReusableScriptHandle {
         });
     }
 
+    /**
+     * Tests all expectations against the original values before applying writes and removals. A
+     * mismatch changes nothing.
+     *
+     * @param request object with expect, set and/or remove; expectations use key and either value or
+     * missing:true
+     * @param callback completion receiving false on mismatch and true on successful application,
+     * including a no-op
+     */
     @Api
     public void transaction(ScriptValue request, ScriptFunction callback) throws ScriptException {
         game.runtime.server();
@@ -151,11 +197,23 @@ public final class ScriptWorldData implements ReusableScriptHandle {
         });
     }
 
+    /**
+     * Reads this package's schema version in the selected store.
+     *
+     * @param callback completion receiving the version, or zero before migration
+     */
     @Api
     public void version(ScriptFunction callback) throws ScriptException {
         game.call(callback, () -> store().versions.getInt(game.packageName));
     }
 
+    /**
+     * Runs forward steps and replaces the keys and version only after the entire migration succeeds.
+     *
+     * @param target nonnegative destination version; downgrades are not allowed
+     * @param steps up to 64 steps with distinct starting versions and increasing destinations
+     * @param callback completion receiving from, version and changed
+     */
     @Api
     public void migrate(int target, ScriptValue steps, ScriptFunction callback) throws ScriptException {
         if (target < 0) throw new IllegalArgumentException("Saved data version must be nonnegative");
@@ -184,6 +242,12 @@ public final class ScriptWorldData implements ReusableScriptHandle {
         });
     }
 
+    /**
+     * Snapshots the selected store, including its other packages, and requests an asynchronous file
+     * write.
+     *
+     * @param callback completion receiving true after the write succeeds, or an error on failure
+     */
     @Api
     public void flush(ScriptFunction callback) throws ScriptException {
         game.schedule(callback, completion -> {

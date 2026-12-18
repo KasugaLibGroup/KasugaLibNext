@@ -116,7 +116,15 @@ public final class SceneModels implements AutoCloseable {
     public void remove(Entry entry) {
         if (models.contains(entry)) entry.close();
     }
-    /** Read-only model picking. Rays and hit locations are world-space; block positions remain source-local. */
+    /**
+     * Finds the nearest block hit among visible models on the render thread.
+     * Picking may refresh attachments or retire entries whose placement is no longer alive.
+     *
+     * @param from world-space start of the segment
+     * @param to world-space end of the segment
+     * @param partialTick interpolation fraction used for the picked pose
+     * @return the nearest hit with a world-space location and source-local block position, or empty
+     */
     public java.util.Optional<MinecraftModelSource.BlockHit> pick(Vec3 from, Vec3 to, float partialTick) {
         RenderSystem.assertOnRenderThread();
         if (closed) return java.util.Optional.empty();

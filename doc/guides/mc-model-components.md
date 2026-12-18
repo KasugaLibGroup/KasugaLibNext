@@ -151,14 +151,14 @@ Blockbench 的“Lattice：放置光源”创建原生 Locator。光源保存在
 }]
 ```
 
-类型为 `point`、`area`、`volumetric`。颜色为 sRGB HEX，加载时转换为线性 RGB。
+类型为 `point`、`area`、`volumetric` 和 `spot`。聚光灯零旋转朝 `+Z`，用 `inner_angle` 和 `outer_angle` 指定内外半角（默认 15° 和 25°）。外半角须大于 0° 且小于 90°，内半角可以为 0°，不能超过外半角。用 `"shadows": false` 可关闭该灯的模型阴影。颜色为 sRGB HEX，加载时转换为线性 RGB。
 可选 `temperature` 为 1000–40000 K；存在时覆盖颜色，删除该字段后恢复 HEX 颜色。
 位置相对绑定骨骼，旋转使用局部 ZYX 度数；面光零旋转朝 +Z，矩形面位于 XY。
 `range`、`width`、`height` 使用像素（16 = 1 方块）。介质密度为每方块，各向异性范围 -0.9–0.9。
 
 模型实例自动安装光源模块，在现有 post-physics 附着点更新后采样骨骼变换，复用 `WorldLights`。
 光源随模型根位置和骨骼动画运动；卸载、资源重载、销毁及世界切换清理其 effect handle。
-无 `lights` 的旧模型保持原路径。表面光照和体积光的范围、遮挡与限制见 [世界空间光源](https://lib.kycraft.cn/docs/reference/README)。
+无 `lights` 的旧模型保持原路径。表面光照和体积光的范围、遮挡与限制见 [世界空间光源](world-lights.md)。
 
 ## 粒子源
 

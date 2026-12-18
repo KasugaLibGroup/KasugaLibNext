@@ -21,11 +21,13 @@ public final class LightMask {
     private final float[] samples;
 
     /**
-     * Samples a pattern projected down a spot. The outer cone maps to the unit disk.
+     * Samples a pattern projected down a spot. The outer cone maps to the unit disk,
+     * but the callback runs on the full square grid, including its corners.
      *
      * @param size samples per side, 2 through 256
      * @param pattern transmission in [0, 1] at local (u, v) in [-1, 1]²
      * @return a bilinearly filtered spot mask
+     * @throws IllegalArgumentException if the size is outside the allowed range or a sample is not finite and in [0, 1]
      */
     public static LightMask projected(int size, DoubleBinaryOperator pattern) {
         Objects.requireNonNull(pattern, "pattern");
@@ -33,11 +35,14 @@ public final class LightMask {
     }
 
     /**
-     * Samples an arbitrary density field inside a volumetric light's range sphere.
+     * Samples a density field on a Cartesian grid in the cube from -1 to 1 on each axis.
+     * The callback runs even at grid coordinates outside the influence sphere; the renderer
+     * evaluates the result only within the light's influence.
      *
      * @param size samples per axis, 2 through 64
      * @param field local coordinates are in units of the light's range
      * @return a trilinearly filtered volume mask
+     * @throws IllegalArgumentException if the size is outside the allowed range or a sample is not finite and in [0, 1]
      */
     public static LightMask volume(int size, Field field) {
         return new LightMask(size, false, Objects.requireNonNull(field, "field"));

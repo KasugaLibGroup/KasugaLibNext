@@ -646,11 +646,26 @@ public class SkeletonInstance implements AutoCloseable {
         requestFullUpdate();
     }
 
+    /**
+     * Subtracts the world origin in double precision before converting to floats.
+     * It does not invert the skeleton root rotation or scale.
+     *
+     * @param x world X in blocks
+     * @param y world Y in blocks
+     * @param z world Z in blocks
+     * @return a new position relative to the world origin
+     */
     public Vector3f worldToLocal(double x, double y, double z) {
         return new Vector3f((float) (x - worldOrigin.x),
                 (float) (y - worldOrigin.y), (float) (z - worldOrigin.z));
     }
 
+    /**
+     * Adds the world origin without applying the skeleton root rotation or scale.
+     *
+     * @param local origin-relative position in blocks
+     * @return a new world position in double precision
+     */
     public Vector3d localToWorld(Vector3f local) {
         Objects.requireNonNull(local, "local");
         return new Vector3d(worldOrigin).add(local.x, local.y, local.z);
@@ -957,7 +972,11 @@ public class SkeletonInstance implements AutoCloseable {
         if (closed) throw new IllegalStateException("skeleton instance is closed");
     }
 
-    /** Releases IK, physics and evaluation resources owned by this instance. */
+    /**
+     * Closes the instance's IK runtime once and disables subsequent IK operations.
+     * This does not detach ragdoll physics; close the owning {@link ModelInstance}
+     * to release both resources.
+     */
     @Override public void close() {
         if (closed) return;
         closed = true;
