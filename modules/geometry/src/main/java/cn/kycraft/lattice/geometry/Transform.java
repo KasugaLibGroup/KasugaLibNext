@@ -230,42 +230,72 @@ public final class Transform {
         );
     }
 
+    /**
+     * @return the positive multiplier along X before rotation
+     */
     public float scaleX() {
         return scaleX;
     }
 
+    /**
+     * @return the positive multiplier along Y before rotation
+     */
     public float scaleY() {
         return scaleY;
     }
 
+    /**
+     * @return the positive multiplier along Z before rotation
+     */
     public float scaleZ() {
         return scaleZ;
     }
 
+    /**
+     * @return the quarter-turn angle around Y in degrees: 0, 90, 180 or 270
+     */
     public int rotationY() {
         return rotationY;
     }
 
+    /**
+     * @return the X coordinate of the scale and rotation pivot, in blocks
+     */
     public float pivotX() {
         return pivotX;
     }
 
+    /**
+     * @return the Y coordinate of the scale and rotation pivot, in blocks
+     */
     public float pivotY() {
         return pivotY;
     }
 
+    /**
+     * @return the Z coordinate of the scale and rotation pivot, in blocks
+     */
     public float pivotZ() {
         return pivotZ;
     }
 
+    /**
+     * @return the X translation after scaling and rotation, in blocks
+     */
     public float translateX() {
         return translateX;
     }
 
+    /**
+     * @return the Y translation after scaling and rotation, in blocks
+     */
     public float translateY() {
         return translateY;
     }
 
+    /**
+     * @return the Z translation after scaling and rotation, in blocks
+     */
     public float translateZ() {
         return translateZ;
     }
