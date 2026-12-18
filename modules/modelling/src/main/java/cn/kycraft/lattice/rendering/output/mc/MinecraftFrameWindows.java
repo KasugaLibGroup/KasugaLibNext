@@ -36,6 +36,15 @@ public final class MinecraftFrameWindows {
         return open(viewId, FrameOutputMode.MIRROR, options);
     }
 
+    /**
+     * Opens a window subscribed to an existing output; the window does not own the camera.
+     *
+     * @param viewId identifier of the view to display
+     * @param mode whether to keep the normal screen presentation after a successful output
+     * @param options native preview configuration
+     * @return a closeable subscription and native window
+     * @throws IllegalStateException if a native window is requested in headless EGL mode
+     */
     public static WindowOutput open(String viewId, FrameOutputMode mode, FramePreviewWindow.Options options) {
         RenderSystem.assertOnRenderThread();
         var output = new WindowOutput(options);
@@ -79,12 +88,20 @@ public final class MinecraftFrameWindows {
             }
         }
     }
+    /**
+     * Closes all live preview windows and their attached outputs on the render thread.
+     * Failures are logged so cleanup can proceed for the other previews.
+     */
     public static void shutdown() {
         RenderSystem.assertOnRenderThread();
         for (var output : WINDOWS.toArray(WindowOutput[]::new)) {
             try { output.close(); } catch (Exception failure) { LogUtils.getLogger().error("Cannot release preview window", failure); }
         }
     }
+    /**
+     * Render-thread handle for a native preview and its output subscription.
+     * Close it when no longer needed; an ordinary subscription leaves its source camera running.
+     */
     public static class WindowOutput implements AutoCloseable {
         protected final FramePreviewWindow display;
         protected AutoCloseable source;
@@ -92,6 +109,13 @@ public final class MinecraftFrameWindows {
         private boolean enabled = true;
         private boolean receiving = true;
 
+        /**
+         * Allows or suppresses this preview's demand for frames without closing its window.
+         * An enabled preview only requests frames while its display needs them.
+         *
+         * @param enabled whether the preview may receive frames
+         * @throws IllegalStateException if this handle is closed
+         */
         public void setOutputEnabled(boolean enabled) {
             RenderSystem.assertOnRenderThread();
             if (closed) throw new IllegalStateException("Window closed");
@@ -114,21 +138,52 @@ public final class MinecraftFrameWindows {
                 display = new FramePreviewWindow(parent, options, 3, 2);
             else display = new FramePreviewWindow(parent, options);
         }
+        /**
+         * @return native GLFW window handle; do not retain it after closing the preview
+         */
         public long windowHandle() { RenderSystem.assertOnRenderThread(); return display.handle(); }
+        /**
+         * @return current framebuffer width and height in pixels, in that order; this is not the logical input size
+         */
         public int[] framebufferSize() { RenderSystem.assertOnRenderThread(); return display.framebufferSize(); }
+        /**
+         * @return number of frames presented by this preview, not the source camera's frame count
+         */
         public long presentedFrames() { RenderSystem.assertOnRenderThread(); return display.presentations(); }
+        /**
+         * @return whether this output handle has been closed
+         */
         public boolean isClosed() { RenderSystem.assertOnRenderThread(); return closed; }
+        /**
+         * Requests a new native window size.
+         *
+         * @param width positive width in logical window units
+         * @param height positive height in logical window units
+         * @throws IllegalArgumentException if either dimension is nonpositive
+         * @throws IllegalStateException if the window is closed
+         */
         public void resize(int width, int height) { RenderSystem.assertOnRenderThread(); display.resize(width, height); }
+        /**
+         * Requests closure through the native window flag. The render-frame pump releases the output.
+         */
         public void requestClose() { RenderSystem.assertOnRenderThread(); display.requestClose(); }
         protected boolean sourceClosed() {
             return source instanceof FrameOutputRouter<?>.Registration output && output.isClosed();
         }
+        /**
+         * Closes the subscription and destroys the native window. Repeated calls are harmless.
+         *
+         * @throws Exception if closing the attached source fails
+         */
         @Override public void close() throws Exception {
             RenderSystem.assertOnRenderThread();
             if (closed) return; closed = true; WINDOWS.remove(this);
             try { if (source != null) source.close(); } finally { display.close(); }
         }
     }
+    /**
+     * A preview that owns its camera. Closing this handle also closes that camera.
+     */
     public static final class WindowCamera extends WindowOutput implements CameraHandle {
         private CameraHandle camera;
         private WindowGodViewInput picking;
@@ -191,15 +246,29 @@ public final class MinecraftFrameWindows {
         public CameraType type() { return camera.type(); }
         public CameraState state() { return camera.state(); }
         public Optional<Throwable> failure() { return camera.failure(); }
+        /**
+         * @return the camera pose with its dimensions adjusted to the current framebuffer;
+         *          a nonpositive framebuffer dimension falls back to the camera pose dimension
+         */
         public WorldCameraView pose() { return windowPose(camera.pose()); }
         public CameraAnimationPlayer animation() { return camera.animation(); }
         public Optional<CameraRenderSettings> renderSettings() { return camera.renderSettings(); }
         public void updateRenderSettings(CameraRenderSettings settings) { camera.updateRenderSettings(settings); }
         public void setRenderFilter(CameraRenderFilter filter) { MinecraftCameras.setRenderFilter(camera, filter); }
+        /**
+         * Applies the projection to the current pose and replaces the pose supplier with that result.
+         *
+         * @param projection projection to apply; must not be null
+         */
         public void setProjection(CameraProjection projection) {
             java.util.Objects.requireNonNull(projection, "projection");
             updatePose(projection.apply(pose()));
         }
+        /**
+         * Replaces the pose supplier, continuing to adapt the supplied dimensions to the preview.
+         *
+         * @param pose new non-null pose supplier
+         */
         public void updatePose(Supplier<WorldCameraView> pose) {
             java.util.Objects.requireNonNull(pose, "pose");
             camera.updatePose(() -> windowPose(pose.get()));
