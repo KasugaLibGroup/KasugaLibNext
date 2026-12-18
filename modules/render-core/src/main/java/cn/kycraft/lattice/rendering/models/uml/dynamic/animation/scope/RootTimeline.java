@@ -23,15 +23,36 @@ public final class RootTimeline {
     private final LogicalStepPolicy policy;
     private RootTimelineSnapshot snapshot;
 
+    /**
+     * Creates an open, unpaused timeline at time zero with no accumulated advance time.
+     *
+     * @param policy fixed-step size and catch-up limit
+     * @throws NullPointerException if {@code policy} is null
+     */
     public RootTimeline(LogicalStepPolicy policy) {
         this.policy = Objects.requireNonNull(policy, "policy");
         this.snapshot = new RootTimelineSnapshot(0.0, 0.0, 0.0, false, false);
     }
 
+    /**
+     * Reads the currently installed state.
+     *
+     * @return the immutable root timeline snapshot
+     */
     public RootTimelineSnapshot snapshot() {
         return snapshot;
     }
 
+    /**
+     * Stages fixed-length steps without changing the installed state. A paused
+     * timeline stages no steps. If the catch-up limit drops steps, any remaining
+     * accumulated advance time is discarded.
+     *
+     * @param advance raw elapsed time and cause
+     * @return the staged steps, resulting state, and count of dropped steps
+     * @throws NullPointerException if {@code advance} is null
+     * @throws IllegalStateException if this timeline is closed
+     */
     public RootTimelinePlan planAdvance(ScopeAdvance advance) {
         Objects.requireNonNull(advance, "advance");
         requireOpen();
@@ -64,6 +85,12 @@ public final class RootTimeline {
         return new RootTimelinePlan(steps, staged, droppedSteps);
     }
 
+    /**
+     * Stages a zero-delta pause control step if not already paused.
+     *
+     * @return the staged plan, or an unchanged plan if already paused
+     * @throws IllegalStateException if this timeline is closed
+     */
     public RootTimelinePlan planPause() {
         requireOpen();
         if (snapshot.paused()) {
@@ -72,6 +99,12 @@ public final class RootTimeline {
         return controlPlan(ScopeAdvanceCause.PAUSE, true);
     }
 
+    /**
+     * Stages a zero-delta resume control step if paused.
+     *
+     * @return the staged plan, or an unchanged plan if not paused
+     * @throws IllegalStateException if this timeline is closed
+     */
     public RootTimelinePlan planResume() {
         requireOpen();
         if (!snapshot.paused()) {
@@ -80,6 +113,16 @@ public final class RootTimeline {
         return controlPlan(ScopeAdvanceCause.RESUME, false);
     }
 
+    /**
+     * Stages a seek discontinuity, clearing accumulated time while preserving the
+     * paused flag. The step delta can be negative, and the staged snapshot sets
+     * both endpoints to the destination.
+     *
+     * @param targetTime finite, non-negative time in seconds
+     * @return a staged plan containing one seek step
+     * @throws IllegalArgumentException if the target is not finite or is negative
+     * @throws IllegalStateException if this timeline is closed
+     */
     public RootTimelinePlan planSeek(double targetTime) {
         requireOpen();
         if (!Double.isFinite(targetTime) || targetTime < 0.0) {
@@ -93,12 +136,23 @@ public final class RootTimeline {
         return new RootTimelinePlan(List.of(step), staged, 0);
     }
 
+    /**
+     * Installs the snapshot carried by the supplied plan without replaying its steps.
+     *
+     * @param plan plan to install
+     * @throws NullPointerException if {@code plan} is null
+     * @throws IllegalStateException if this timeline is closed
+     */
     public void commit(RootTimelinePlan plan) {
         Objects.requireNonNull(plan, "plan");
         requireOpen();
         snapshot = plan.snapshot();
     }
 
+    /**
+     * Marks the timeline closed and clears the paused flag without changing its time
+     * or accumulator. The resulting state remains readable through {@link #snapshot()}.
+     */
     public void close() {
         snapshot = new RootTimelineSnapshot(
                 snapshot.previousTime(), snapshot.currentTime(), snapshot.accumulatorSeconds(),
