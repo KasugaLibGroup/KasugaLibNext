@@ -17,7 +17,19 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Immutable subset of Blockbench's native format used by the UML loader. */
+/**
+ * Decoded subset of native Blockbench data used by the UML model loader. Parsing freezes the outer
+ * collections, but vectors, UV arrays and component JSON remain mutable. Treat the returned values
+ * as read-only while building a model.
+ *
+ * @param textureWidth default texture width in pixels
+ * @param textureHeight default texture height in pixels
+ * @param textures texture definitions, in source order
+ * @param elements geometry definitions keyed by exported element ID
+ * @param outliner authored grouping and element references
+ * @param animations decoded animation clips
+ * @param components optional Lattice model-component JSON
+ */
 public record BbModelDefinition(
         int textureWidth,
         int textureHeight,
@@ -32,6 +44,12 @@ public record BbModelDefinition(
                              List<BbModelAnimation> animations) {
         this(textureWidth, textureHeight, textures, elements, outliner, animations, null);
     }
+    /**
+     * Decodes Blockbench JSON without loading texture images.
+     *
+     * @param input complete native Blockbench model JSON
+     * @return the file's geometry, outliner, animation and component definitions
+     */
     public static BbModelDefinition parse(String input) {
         Input root = ModelJson.GSON.fromJson(input, Input.class);
         int width = root.resolution.width, height = root.resolution.height;

@@ -5,7 +5,11 @@ import cn.kycraft.lattice.core.resource.view.ResourceCatalog;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/** Refcounted runtime publication. Retirement revokes calls; final lease release frees old artifacts. */
+/**
+ * Resource publication retained by explicit leases. Retirement prevents new leases and invokes each
+ * consumer's {@link PreparedConsumerBatch#retire()} hook. Existing leases postpone disposal but do
+ * not prevent consumers from revoking operations.
+ */
 public final class ResourceGeneration implements AutoCloseable {
     private final ResourceCatalog catalog;
     private final List<ResourceSnapshot> snapshots;
@@ -22,9 +26,21 @@ public final class ResourceGeneration implements AutoCloseable {
         this.catalog = catalog; this.snapshots = List.copyOf(snapshots); this.consumers = Collections.unmodifiableMap(new LinkedHashMap<>(consumers));
         this.disposalExecutor = java.util.Objects.requireNonNull(disposalExecutor);
     }
+    /**
+     * Observes disposal after retirement and release of the last lease. Closing the generation does
+     * not await disposal.
+     *
+     * @return a stage that completes when cleanup finishes, or exceptionally if disposal fails
+     */
     public java.util.concurrent.CompletionStage<Void> disposal() { return disposal.minimalCompletionStage(); }
     public ResourceCatalog catalog() { return catalog; }
     public Map<String, PreparedConsumerBatch> consumers() { return consumers; }
+    /**
+     * Retains this generation's resources until the returned lease is closed.
+     *
+     * @return an independently owned lease
+     * @throws IllegalStateException if the generation has retired
+     */
     public synchronized Lease lease() {
         if (retired) throw new IllegalStateException("STALE_REFERENCE: retired generation");
         references++; return new Lease();
@@ -35,6 +51,15 @@ public final class ResourceGeneration implements AutoCloseable {
             if (closed.get()) throw new IllegalStateException("STALE_REFERENCE: generation lease closed");
             return catalog;
         }
+        /**
+         * Reads a consumer value through this lease. A lease keeps resources alive but does not
+         * guarantee that a retired consumer still accepts new operations.
+         *
+         * @param id entry point ID
+         * @return the consumer's published value
+         * @throws IllegalStateException if the lease is closed
+         * @throws IllegalArgumentException if the consumer does not exist
+         */
         public Object consumer(String id) {
             catalog(); PreparedConsumerBatch batch = consumers.get(id);
             if (batch == null) throw new IllegalArgumentException("Unknown consumer: " + id);

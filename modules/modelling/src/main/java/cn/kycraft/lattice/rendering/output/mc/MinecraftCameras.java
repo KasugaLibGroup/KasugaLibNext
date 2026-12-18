@@ -34,7 +34,12 @@ import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
-/** One-call camera creation; the returned handle owns both the producer and its output. */
+/**
+ * Client-side factories for player-frame subscriptions and detached world cameras.
+ * Create, control, query and close handles on the Minecraft render thread. Output
+ * consumers run synchronously and borrow a read-only {@link OutputFrame}; copy any
+ * frame data you need to retain during the callback.
+ */
 @EventBusSubscriber(modid = Lattice.MODID, value = Dist.CLIENT)
 public final class MinecraftCameras {
     private static final LinkedHashMap<String, OwnedCamera> CAMERAS = new LinkedHashMap<>();
@@ -42,7 +47,12 @@ public final class MinecraftCameras {
     private static float playerFov = Float.NaN;
     private MinecraftCameras() {}
 
-    /** Each handle subscribes independently to the same native final frame. */
+    /**
+     * Subscribes to native post-GUI frames without replacing player presentation.
+     *
+     * @param consumer receives a borrowed frame on the render thread
+     * @return independent subscription; pausing or closing it does not pause the player's view
+     */
     public static CameraHandle createPlayer(Consumer<OutputFrame<FrameTexture>> consumer) {
         RenderSystem.assertOnRenderThread();
         Objects.requireNonNull(consumer);
@@ -60,17 +70,36 @@ public final class MinecraftCameras {
     }
 
     /**
-     * Select a block in a detached camera's latest rendered view, on the render thread.
-     * Use top-left coordinates relative to the displayed image (exclude letterboxing);
-     * x/y and width/height must use the same units. A paused, unavailable or off-image
-     * view returns MISS. This never replaces the player's hitResult or sends an interaction.
+     * Clips the selected detached view against filtered block outlines, excluding fluids and
+     * entities. Does not post an event or change the player's hit result. Coordinates are relative
+     * to the image; exclude any letterboxing.
+     *
+     * @param camera detached camera or its preview window
+     * @param x horizontal coordinate from the displayed image's left edge
+     * @param y vertical coordinate from the displayed image's top edge
+     * @param width displayed image width, in the same units as x and y
+     * @param height displayed image height, in the same units as x and y
+     * @return a native block hit, or MISS when no block or no usable ray is found
+     * @throws UnsupportedOperationException if the handle is a player camera
      */
     public static BlockHitResult pickBlock(CameraHandle camera, double x, double y, double width, double height) {
         var picker = picker(camera);
         return picker == null ? CameraPicking.miss() : picker.pickBlock(x, y, width, height);
     }
 
-    /** Query blocks and entities without posting an event. Empty means there is no usable ray, not a MISS. */
+    /**
+     * Picks a filtered block or eligible entity using the last captured detached view's
+     * projection. Queries live world data rather than a frozen copy of the frame. Does not post an
+     * event. Coordinates exclude letterboxing.
+     *
+     * @param camera detached camera or its preview window
+     * @param x horizontal coordinate from the displayed image's left edge
+     * @param y vertical coordinate from the displayed image's top edge
+     * @param width displayed image width, in the same units as x and y
+     * @param height displayed image height, in the same units as x and y
+     * @return a result for a usable ray, including a MISS, or empty if there is no usable ray
+     * @throws UnsupportedOperationException if the handle is a player camera
+     */
     public static Optional<GodViewPickResult> pick(CameraHandle camera, double x, double y, double width, double height) {
         var picker = picker(camera);
         if (picker == null) return Optional.empty();
@@ -79,13 +108,34 @@ public final class MinecraftCameras {
         return picker.pick(x, y, width, height, access.lattice$playerCamera().getPosition());
     }
 
-    /** Forward a mouse press from an embedded image. Never invokes vanilla mining or use actions. */
+    /**
+     * Forwards an embedded view's mouse press. Synchronously posts a client-only {@link
+     * GodViewClickEvent} on the game bus for any usable ray, including a miss. Never invokes vanilla
+     * mining or use actions.
+     *
+     * @param camera detached camera or its preview window
+     * @param x horizontal coordinate from the displayed image's left edge
+     * @param y vertical coordinate from the displayed image's top edge
+     * @param width displayed image width, in the same units as x and y
+     * @param height displayed image height, in the same units as x and y
+     * @param button GLFW mouse button index, not the action code
+     * @return the posted event, or empty when no ray is available
+     * @throws UnsupportedOperationException if the handle is a player camera
+     */
     public static Optional<GodViewClickEvent> click(CameraHandle camera, double x, double y,
                                                     double width, double height, int button) {
         return pick(camera, x, y, width, height).map(hit -> new GodViewClickEvent(camera, button, hit).post());
     }
 
-    /** Changes only future picks for this camera, never entity physics or terrain meshes. */
+    /**
+     * Replaces the camera-local assistance rule for future picks without changing entity hitboxes or
+     * physics. Direct hits take precedence over assisted hits.
+     *
+     * @param camera open detached camera or preview window
+     * @param rule assistance rule, or {@link CameraEntityPickRule#EXACT} to disable assistance
+     * @throws IllegalStateException if the detached camera is no longer open
+     * @throws UnsupportedOperationException if the handle is a player camera
+     */
     public static void setEntityPickRule(CameraHandle camera, CameraEntityPickRule rule) {
         var picker = picker(camera);
         if (picker == null) throw new IllegalStateException("Expected an open Minecraft camera");
@@ -105,7 +155,15 @@ public final class MinecraftCameras {
         MinecraftWorldViews.capturePicking(event);
     }
 
-    /** Sets the rules on a free or fixed camera. Use {@link CameraRenderFilter#ALL} to clear them. */
+    /**
+     * Sets the visibility filter for the next detached render. Picking then uses the filter captured
+     * for that view. Does not modify the live world or player view.
+     *
+     * @param camera open detached camera or preview window
+     * @param filter replacement filter, or {@link CameraRenderFilter#ALL} to clear it
+     * @throws IllegalStateException if the detached camera is no longer open
+     * @throws UnsupportedOperationException if the handle is a player camera
+     */
     public static void setRenderFilter(CameraHandle camera, CameraRenderFilter filter) {
         RenderSystem.assertOnRenderThread();
         if (camera instanceof MinecraftFrameWindows.WindowCamera window) {
@@ -119,34 +177,117 @@ public final class MinecraftCameras {
         MinecraftWorldViews.setRenderFilter(camera.viewId(), filter);
     }
 
+    /**
+     * Creates a detached off-screen camera.
+     *
+     * @param viewId unique nonblank identifier distinct from the main view
+     * @param pose initial world-space pose and output size
+     * @param settings detached renderer options
+     * @param consumer synchronous render-thread consumer of borrowed frames
+     * @return the handle controlling the detached view
+     * @throws IllegalArgumentException if the view ID is blank, reserved or already in use
+     */
     public static CameraHandle createFree(String viewId, WorldCameraView pose, CameraRenderSettings settings,
                                           Consumer<OutputFrame<FrameTexture>> consumer) {
         Objects.requireNonNull(pose);
         return createFree(viewId, () -> pose, settings, consumer);
     }
+    /**
+     * Creates a detached off-screen camera.
+     *
+     * @param viewId unique nonblank identifier distinct from the main view
+     * @param pose pose supplier sampled on the render thread, returning a non-null pose and output
+     * size
+     * @param settings detached renderer options
+     * @param consumer synchronous render-thread consumer of borrowed frames
+     * @return the handle controlling the detached view
+     * @throws IllegalArgumentException if the view ID is blank, reserved or already in use
+     */
     public static CameraHandle createFree(String viewId, Supplier<WorldCameraView> pose, CameraRenderSettings settings,
                                           Consumer<OutputFrame<FrameTexture>> consumer) {
         return createDetached(viewId, new CameraSource.Free(pose), settings, consumer);
     }
+    /**
+     * Creates a detached off-screen camera with the default rendering settings.
+     *
+     * @param viewId unique nonblank identifier distinct from the main view
+     * @param pose initial world-space pose and output size
+     * @param consumer synchronous render-thread consumer of borrowed frames
+     * @return the handle controlling the detached view
+     * @throws IllegalArgumentException if the view ID is blank, reserved or already in use
+     */
     public static CameraHandle createFree(String viewId, WorldCameraView pose, Consumer<OutputFrame<FrameTexture>> consumer) {
         return createFree(viewId, pose, CameraRenderSettings.defaults(), consumer);
     }
+    /**
+     * Creates a detached off-screen camera with the default rendering settings.
+     *
+     * @param viewId unique nonblank identifier distinct from the main view
+     * @param pose pose supplier sampled on the render thread, returning a non-null pose and output
+     * size
+     * @param consumer synchronous render-thread consumer of borrowed frames
+     * @return the handle controlling the detached view
+     * @throws IllegalArgumentException if the view ID is blank, reserved or already in use
+     */
     public static CameraHandle createFree(String viewId, Supplier<WorldCameraView> pose, Consumer<OutputFrame<FrameTexture>> consumer) {
         return createFree(viewId, pose, CameraRenderSettings.defaults(), consumer);
     }
 
+    /**
+     * Follows this entity’s interpolated eye position and angles; does not reacquire a replacement.
+     *
+     * @param viewId unique nonblank identifier distinct from the main view
+     * @param entity entity to follow or source of the current entity
+     * @param projection vertical field of view and output size
+     * @param settings detached renderer options
+     * @param consumer synchronous render-thread consumer of borrowed frames
+     * @return the handle controlling the detached view
+     */
     public static CameraHandle createFixed(String viewId, Entity entity, CameraProjection projection,
                                            CameraRenderSettings settings, Consumer<OutputFrame<FrameTexture>> consumer) {
         return createFixed(viewId, MinecraftCameraTargets.entity(entity), projection, CameraFollowSettings.defaults(), settings, consumer);
     }
+    /**
+     * Follows the current entity’s interpolated eye position and angles; a null supplier result
+     * skips the frame.
+     *
+     * @param viewId unique nonblank identifier distinct from the main view
+     * @param entity entity to follow or source of the current entity
+     * @param projection vertical field of view and output size
+     * @param settings detached renderer options
+     * @param consumer synchronous render-thread consumer of borrowed frames
+     * @return the handle controlling the detached view
+     */
     public static CameraHandle createFixed(String viewId, Supplier<? extends Entity> entity, CameraProjection projection,
                                            CameraRenderSettings settings, Consumer<OutputFrame<FrameTexture>> consumer) {
         return createFixed(viewId, MinecraftCameraTargets.entity(entity), projection, CameraFollowSettings.defaults(), settings, consumer);
     }
+    /**
+     * Follows the sampled target with default offsets; a null pose skips the frame.
+     *
+     * @param viewId unique nonblank identifier distinct from the main view
+     * @param target target pose sampled on the render thread
+     * @param projection vertical field of view and output size
+     * @param settings detached renderer options
+     * @param consumer synchronous render-thread consumer of borrowed frames
+     * @return the handle controlling the detached view
+     */
     public static CameraHandle createFixed(String viewId, CameraTarget target, CameraProjection projection,
                                            CameraRenderSettings settings, Consumer<OutputFrame<FrameTexture>> consumer) {
         return createFixed(viewId, target, projection, CameraFollowSettings.defaults(), settings, consumer);
     }
+    /**
+     * Follows the sampled target with explicit offsets and orientation policy. A null target pose
+     * skips the frame.
+     *
+     * @param viewId unique nonblank identifier distinct from the main view
+     * @param target target pose sampled on the render thread
+     * @param projection vertical field of view and output size
+     * @param follow world-axis position offsets and orientation policy
+     * @param settings detached renderer options
+     * @param consumer synchronous render-thread consumer of borrowed frames
+     * @return the handle controlling the detached view
+     */
     public static CameraHandle createFixed(String viewId, CameraTarget target, CameraProjection projection,
                                            CameraFollowSettings follow, CameraRenderSettings settings,
                                            Consumer<OutputFrame<FrameTexture>> consumer) {

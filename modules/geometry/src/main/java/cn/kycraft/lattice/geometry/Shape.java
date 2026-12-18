@@ -37,6 +37,15 @@ public final class Shape {
         return of(boxes, GeometryBudget.standard());
     }
 
+    /**
+     * Normalizes the union of the input boxes into a depth-zero solid. Positive-volume overlaps are
+     * represented once; gaps and disconnected components remain.
+     *
+     * @param boxes input solids in block units; may be empty
+     * @param budget limits for normalization and result construction
+     * @return the normalized shape, empty when no boxes were supplied
+     * @throws GeometryBudgetException if a configured limit is exceeded
+     */
     public static Shape of(Collection<Box> boxes, GeometryBudget budget) {
         Objects.requireNonNull(boxes, "boxes");
         Objects.requireNonNull(budget, "budget");
@@ -66,6 +75,15 @@ public final class Shape {
         return union(shapes, GeometryBudget.standard());
     }
 
+    /**
+     * Combines occupied volume. An empty operand collection yields an empty shape; a nonempty
+     * collection adds one Boolean-operation level to the deepest operand.
+     *
+     * @param shapes operands to combine
+     * @param budget limits for evaluating the union
+     * @return the regularized union
+     * @throws GeometryBudgetException if a configured limit is exceeded
+     */
     public static Shape union(Collection<? extends Shape> shapes, GeometryBudget budget) {
         Objects.requireNonNull(shapes, "shapes");
         Objects.requireNonNull(budget, "budget");
@@ -100,6 +118,16 @@ public final class Shape {
         return intersection(shapes, GeometryBudget.standard());
     }
 
+    /**
+     * Keeps only the volume common to every operand. Contact only at a face, edge or point does not
+     * produce a solid. Unlike union, this operation needs at least one operand.
+     *
+     * @param shapes nonempty collection of operands
+     * @param budget limits for evaluating the intersection
+     * @return the regularized intersection, possibly empty
+     * @throws GeometryException if no operands are supplied
+     * @throws GeometryBudgetException if a configured limit is exceeded
+     */
     public static Shape intersection(Collection<? extends Shape> shapes, GeometryBudget budget) {
         Objects.requireNonNull(shapes, "shapes");
         Objects.requireNonNull(budget, "budget");
@@ -132,6 +160,16 @@ public final class Shape {
         return transform(transform, GeometryBudget.standard());
     }
 
+    /**
+     * Transforms and normalizes the boxes without increasing operation depth. The existing depth is
+     * checked against the budget even when the shape is empty.
+     *
+     * @param transform scale, Y rotation and translation
+     * @param budget limits for checking depth and normalizing the result
+     * @return a transformed shape or this shape if it is empty
+     * @throws GeometryException if the transform produces a degenerate or out-of-range box
+     * @throws GeometryBudgetException if a configured limit is exceeded
+     */
     public Shape transform(Transform transform, GeometryBudget budget) {
         Objects.requireNonNull(transform, "transform");
         Objects.requireNonNull(budget, "budget");

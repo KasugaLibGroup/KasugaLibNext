@@ -44,19 +44,36 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Loads Blockbench's native .bbmodel JSON format into the UML model structure. */
+/**
+ * Loads native Blockbench {@code .bbmodel} JSON into the UML model structure.
+ * The textured loader uses the Minecraft client's texture services and reuses
+ * a material builder; do not run concurrent loads on one loader instance.
+ */
 public final class KsgBbModelLoader implements ModelLoader<String, ResourceLocation, Integer> {
     private static final int MISSING_TEXTURE = -1;
     private final String name;
     private final MaterialSetBuilder<Integer> materialSetBuilder;
     private final HashMap<SourceType, HashMap<String, SourceManager<?>>> sidedSources;
 
+    /**
+     * Creates a textured loader with its own material builder.
+     *
+     * @param name loader name
+     */
     public KsgBbModelLoader(String name) {
         this.name = name;
         this.materialSetBuilder = new MaterialSetBuilder<>(this);
         this.sidedSources = new HashMap<>();
     }
 
+    /**
+     * Decodes model geometry and textures for rendering with the client texture services.
+     *
+     * @param identifier resource key to use for the model
+     * @param input complete Blockbench model JSON
+     * @return an immutable map containing one model under the supplied identifier
+     * @throws IllegalArgumentException if model parsing fails
+     */
     @Override
     public Map<ResourceLocation, Model> load(ResourceLocation identifier, String input) {
         BbModelDefinition definition = parse(identifier, input);
@@ -65,7 +82,15 @@ public final class KsgBbModelLoader implements ModelLoader<String, ResourceLocat
         return Map.of(identifier, model);
     }
 
-    /** Uses the rendering loader's geometry, bind pose and clips without decoding images or accessing an atlas. */
+    /**
+     * Builds geometry, bind pose, clips and model components using placeholder materials. Does not
+     * decode images or access the client texture manager or atlas.
+     *
+     * @param identifier resource key included in parse errors
+     * @param input complete Blockbench model JSON
+     * @return a model with placeholder materials and raw pixel UVs, not suitable for textured rendering
+     * @throws IllegalArgumentException if model parsing fails
+     */
     public static Model loadGeometry(ResourceLocation identifier, String input) {
         BbModelDefinition definition = parse(identifier, input);
         Material placeholder = new Material(new Texture[0], null);

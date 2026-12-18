@@ -6,5 +6,12 @@ public interface PreparedConsumerBatch extends AutoCloseable {
     default void publish() throws Exception {}
     /** Revoke new calls immediately, even while old readers still retain leases. */
     default void retire() {}
+    /**
+     * Releases prepared resources, including for abandoned replacements. Do not assume publication
+     * or retirement ran first. Closing does not roll back Minecraft side effects that already
+     * occurred.
+     *
+     * @throws Exception if resource release fails
+     */
     @Override void close() throws Exception;
 }
