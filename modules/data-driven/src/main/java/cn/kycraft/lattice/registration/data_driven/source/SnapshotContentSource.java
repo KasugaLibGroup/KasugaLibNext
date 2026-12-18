@@ -73,11 +73,14 @@ public final class SnapshotContentSource implements ContentSource {
      *
      * <p>{@code declaredIndexes} limits the manifest paths visible through {@link #indexes()}.
      * Passing {@code null} uses the default index discovery; an empty collection exposes no
-     * manifests. Paths are matched against the snapshot's logical paths.</p>
+     * manifests. Paths are matched literally against the snapshot's logical paths; nonmatching
+     * paths are ignored. This filter does not affect {@link #open(LogicalPath)} or {@link #files()}.</p>
      *
-     * @param snapshot captured resource snapshot; ownership transfers to this source
+     * <p>If construction fails, the caller remains responsible for closing the snapshot.</p>
+     *
+     * @param snapshot captured resource snapshot; ownership transfers on success only
      * @param resource identity and rank of the provider root represented by the snapshot
-     * @param namespaces namespaces whose resources are visible to this source
+     * @param namespaces namespaces used for default index discovery
      * @param diagnosticLabel human-readable label included in diagnostics
      * @param declaredIndexes explicit manifest paths, {@code null} for default discovery, or empty
      *                        to expose no manifests
@@ -104,9 +107,9 @@ public final class SnapshotContentSource implements ContentSource {
     /**
      * Creates a registration view using the snapshot's default manifest discovery.
      *
-     * @param snapshot captured resource snapshot; ownership transfers to this source
+     * @param snapshot captured resource snapshot; ownership transfers on success only
      * @param resource identity and rank of the provider root represented by the snapshot
-     * @param namespaces namespaces whose resources are visible to this source
+     * @param namespaces namespaces used for default index discovery
      * @param diagnosticLabel human-readable label included in diagnostics
      * @return an owning view of the snapshot root
      */
@@ -143,6 +146,12 @@ public final class SnapshotContentSource implements ContentSource {
         return files;
     }
 
+    /**
+     * Lists path-sorted manifests. With explicit index paths, this method matches
+     * snapshot file paths literally without applying the default directory or suffix filter.
+     *
+     * @return an immutable list of selected files
+     */
     @Override
     public List<LocatedFile> indexes() {
         if (declaredIndexes == null) {

@@ -52,10 +52,28 @@ public final class ZipContentSource implements ContentSource {
                 .toList();
     }
 
+    /**
+     * Opens a ZIP-compatible archive using {@link SourceLimits#DEFAULT}.
+     *
+     * @param archive ZIP-compatible archive file
+     * @param descriptor source identity and diagnostic metadata
+     * @return an open content view; the caller must close it
+     * @throws IOException if the source cannot be read or validated
+     */
     public static ZipContentSource open(Path archive, SourceDescriptor descriptor) throws IOException {
         return open(archive, descriptor, SourceLimits.DEFAULT);
     }
 
+    /**
+     * Opens a ZIP-compatible archive with explicit limits. Validates the archive and its entry sizes before returning. The returned view owns
+     * its archive handle; close the view after closing all entry streams.
+     *
+     * @param archive ZIP-compatible archive file
+     * @param descriptor source identity and diagnostic metadata
+     * @param limits byte and entry bounds
+     * @return an open content view; the caller must close it
+     * @throws IOException if the source cannot be read or validated
+     */
     public static ZipContentSource open(
             Path archive,
             SourceDescriptor descriptor,
