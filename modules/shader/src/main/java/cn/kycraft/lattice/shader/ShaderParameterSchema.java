@@ -27,6 +27,9 @@ public final class ShaderParameterSchema {
         byName = Map.copyOf(indexed);
     }
 
+    /**
+     * @return the shared immutable schema with no exposed parameters
+     */
     public static ShaderParameterSchema empty() {
         return EMPTY;
     }
@@ -48,7 +51,13 @@ public final class ShaderParameterSchema {
         return parameters;
     }
 
-    /** Returns a parameter by GLSL uniform name when the program exposes it. */
+    /**
+     * Looks up a declaration without requiring the program to expose it.
+     *
+     * @param name exact, case-sensitive GLSL uniform name
+     * @return the declaration, or empty if the name is not exposed
+     * @throws NullPointerException if the name is null
+     */
     public Optional<ShaderParameter> find(String name) {
         return Optional.ofNullable(byName.get(Objects.requireNonNull(name, "name")));
     }

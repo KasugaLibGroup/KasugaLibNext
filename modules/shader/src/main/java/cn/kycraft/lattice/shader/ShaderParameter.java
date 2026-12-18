@@ -24,6 +24,13 @@ public record ShaderParameter(
         ShaderParameterRange range,
         List<Number> defaultValues
 ) {
+    /**
+     * Creates a validated declaration and copies the defaults list.
+     *
+     * @throws IllegalArgumentException if the name, description, component count, numeric range
+     *         or defaults do not satisfy the GLSL uniform type; boolean ranges must be [0, 1]
+     * @throws NullPointerException if a required argument or defaults entry is null
+     */
     public ShaderParameter {
         ShaderNames.requireIdentifier(name);
         Objects.requireNonNull(description, "description");
