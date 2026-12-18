@@ -5,10 +5,10 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * The total extent of a shape.
- *
- * <p>This type is a broad-phase bound. It is not a faithful result for holes or disconnected
- * regions; use {@link Shape#boxes()} for that.</p>
+ * Total extent in block units. The enclosing box spans any holes or gaps and is not
+ * the occupied solid; use {@link Shape#boxes()} for the occupied fragments.
+ * Empty bounds have no coordinates: check {@link #isEmpty()} before reading an
+ * extent, or use {@link #asBox()} to handle absence explicitly.
  */
 public final class Bounds {
     private static final Bounds EMPTY = new Bounds();
@@ -46,10 +46,17 @@ public final class Bounds {
         this.maxZ = maxZ;
     }
 
+    /**
+     * @return bounds with no occupied extent and no readable coordinates
+     */
     public static Bounds empty() {
         return EMPTY;
     }
 
+    /**
+     * @param boxes boxes in block units
+     * @return the enclosing bounds, or empty bounds when no boxes are given
+     */
     public static Bounds of(Box... boxes) {
         Objects.requireNonNull(boxes, "boxes");
         if (boxes.length == 0) {
@@ -73,40 +80,71 @@ public final class Bounds {
         return new Bounds(minX, minY, minZ, maxX, maxY, maxZ);
     }
 
+    /**
+     * @param boxes boxes in block units
+     * @return the enclosing bounds, or empty bounds when the collection is empty
+     */
     public static Bounds of(Collection<Box> boxes) {
         Objects.requireNonNull(boxes, "boxes");
         return of(boxes.toArray(Box[]::new));
     }
 
+    /**
+     * @return whether these bounds have no extent
+     */
     public boolean isEmpty() {
         return empty;
     }
 
+    /**
+     * @return the lower X extent in blocks
+     * @throws IllegalStateException if these bounds are empty
+     */
     public float minX() {
         requirePresent();
         return minX;
     }
 
+    /**
+     * @return the lower Y extent in blocks
+     * @throws IllegalStateException if these bounds are empty
+     */
     public float minY() {
         requirePresent();
         return minY;
     }
 
+    /**
+     * @return the lower Z extent in blocks
+     * @throws IllegalStateException if these bounds are empty
+     */
     public float minZ() {
         requirePresent();
         return minZ;
     }
 
+    /**
+     * @return the upper X extent in blocks
+     * @throws IllegalStateException if these bounds are empty
+     */
     public float maxX() {
         requirePresent();
         return maxX;
     }
 
+    /**
+     * @return the upper Y extent in blocks
+     * @throws IllegalStateException if these bounds are empty
+     */
     public float maxY() {
         requirePresent();
         return maxY;
     }
 
+    /**
+     * @return the upper Z extent in blocks
+     * @throws IllegalStateException if these bounds are empty
+     */
     public float maxZ() {
         requirePresent();
         return maxZ;
@@ -117,6 +155,15 @@ public final class Bounds {
         return empty ? Optional.empty() : Optional.of(new Box(minX, minY, minZ, maxX, maxY, maxZ));
     }
 
+    /**
+     * Tests whether a point is within the enclosing box, including its boundary.
+     * This is not a test against the underlying occupied fragments.
+     *
+     * @param x point X in blocks
+     * @param y point Y in blocks
+     * @param z point Z in blocks
+     * @return false for empty bounds or an exterior point; true otherwise
+     */
     public boolean contains(float x, float y, float z) {
         return !empty && x >= minX && x <= maxX
                 && y >= minY && y <= maxY

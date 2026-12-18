@@ -14,6 +14,17 @@ public record BoundaryEdge(
         float endY,
         float endZ
 ) {
+    /**
+     * Creates a nonzero axis-aligned edge and orders its endpoints canonically.
+     *
+     * @param startX first endpoint X in blocks
+     * @param startY first endpoint Y in blocks
+     * @param startZ first endpoint Z in blocks
+     * @param endX second endpoint X in blocks
+     * @param endY second endpoint Y in blocks
+     * @param endZ second endpoint Z in blocks
+     * @throws GeometryException if a coordinate is invalid or the endpoints do not differ on exactly one axis
+     */
     public BoundaryEdge {
         startX = GeometrySupport.blockCoordinate(startX, "startX");
         startY = GeometrySupport.blockCoordinate(startY, "startY");
@@ -46,20 +57,32 @@ public record BoundaryEdge(
         this(start.x(), start.y(), start.z(), end.x(), end.y(), end.z());
     }
 
+    /**
+     * @return the canonical lower endpoint, not necessarily the first point supplied
+     */
     public Point start() {
         return new Point(startX, startY, startZ);
     }
 
+    /**
+     * @return the canonical upper endpoint
+     */
     public Point end() {
         return new Point(endX, endY, endZ);
     }
 
+    /**
+     * @return the only coordinate axis that differs between the endpoints
+     */
     public Axis axis() {
         if (Float.compare(startX, endX) != 0) return Axis.X;
         if (Float.compare(startY, endY) != 0) return Axis.Y;
         return Axis.Z;
     }
 
+    /**
+     * @return the positive distance between the endpoints in blocks
+     */
     public float length() {
         return switch (axis()) {
             case X -> endX - startX;

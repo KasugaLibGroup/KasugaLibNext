@@ -14,14 +14,23 @@ public final class GeometryBudgetException extends GeometryException {
         this.maximum = maximum;
     }
 
+    /**
+     * @return the kind of limit that was exceeded
+     */
     public GeometryBudget.Limit limit() {
         return limit;
     }
 
+    /**
+     * @return the observed or estimated amount required, in units of {@link #limit()}
+     */
     public long requested() {
         return requested;
     }
 
+    /**
+     * @return the configured inclusive bound, in the same units as {@link #requested()}
+     */
     public long maximum() {
         return maximum;
     }

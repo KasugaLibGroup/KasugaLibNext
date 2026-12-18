@@ -23,9 +23,25 @@ public final class ResourceCoordinator implements AutoCloseable {
     public synchronized void register(ResourceEntryPoint entry) {
         if (closed || entries.putIfAbsent(entry.descriptor().id(), entry) != null) throw new IllegalStateException("Duplicate/closed entry point registry");
     }
+    /**
+     * @return the currently published generation, if any; acquire a lease to retain its resources
+     */
     public Optional<ResourceGeneration> current() { return Optional.ofNullable(current); }
     public boolean isClosed() { return closed; }
 
+    /**
+     * Asynchronously captures sources, prepares routed consumers in dependency order and publishes
+     * a replacement generation. Newer requests supersede unfinished publication. Cancelling the
+     * returned future abandons the caller's wait but does not cancel preparation or internal cleanup.
+     *
+     * @param sources participating resource sources
+     * @param plan how resources are routed to entry points
+     * @param event lifecycle event that triggered the reload
+     * @param side the logical side of the invocation
+     * @param prepareExecutor executor for snapshot capture and consumer preparation
+     * @param publishExecutor executor for publication and discard cleanup
+     * @return a future completing with the published generation, or exceptionally on failure or supersession
+     */
     public CompletableFuture<ResourceGeneration> reload(List<ResourceSource> sources, ResourceRouting plan, ResourceEvent event,
                                                           LogicalSide side, Executor prepareExecutor, Executor publishExecutor) {
         List<ResourceSource> approvedSources = List.copyOf(sources);

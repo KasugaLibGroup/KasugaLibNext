@@ -135,13 +135,22 @@ public final class MinecraftFrameWindows {
         private WindowCamera(FramePreviewWindow.Options options) { super(options); }
         CameraHandle delegate() { return camera; }
 
-        /** Opt in to GodViewClickEvent on this window only, with a brief outline on block clicks. */
+        /**
+         * Installs this preview's GodView input adapter on the render thread. A mouse press
+         * queries the view and queues an event outside GLFW dispatch. Block hits get a brief outline.
+         *
+         * @throws IllegalStateException if the preview is closed or has another native mouse callback
+         */
         public void enableGodViewPicking() {
             RenderSystem.assertOnRenderThread();
             if (isClosed()) throw new IllegalStateException("Preview closed");
             if (picking == null) picking = new WindowGodViewInput(this);
         }
 
+        /**
+         * Detaches this preview's GodView input adapter on the render thread, if installed.
+         * This does not close the preview or disable explicit queries.
+         */
         public void disableGodViewPicking() {
             RenderSystem.assertOnRenderThread();
             if (picking != null) { picking.close(); picking = null; }
@@ -152,7 +161,13 @@ public final class MinecraftFrameWindows {
             super.close();
         }
 
-        /** Query the preview cursor in logical GLFW units, not framebuffer pixels. Does not post an event. */
+        /**
+         * Queries the hovered preview on the render thread in logical GLFW window units,
+         * not framebuffer pixels. Works even when event forwarding is disabled and posts no event.
+         *
+         * @return a pick result for a usable ray, including a MISS, or empty for a closed,
+         *         unhovered or unavailable preview
+         */
         public Optional<GodViewPickResult> pickUnderCursor() {
             RenderSystem.assertOnRenderThread();
             if (isClosed()) return Optional.empty();

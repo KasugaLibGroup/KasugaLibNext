@@ -57,7 +57,17 @@ public record CameraRenderFilter(BlockRule blocks, EntityRule entities, Position
     public interface BlockRule {
         BlockRule ALL = (x, y, z, state) -> true;
 
-        /** Runs on chunk build workers, including for neighboring blocks. Use an immutable, thread-safe rule. */
+        /**
+         * Tests a block when rebuilding camera chunks or resolving a pick. Chunk build workers
+         * may also ask about neighboring blocks; picking calls this on the render thread.
+         * Keep the rule immutable and thread-safe.
+         *
+         * @param x block X in world coordinates
+         * @param y block Y in world coordinates
+         * @param z block Z in world coordinates
+         * @param state the block state at those coordinates
+         * @return whether the rule allows the block
+         */
         boolean test(int x, int y, int z, BlockState state);
     }
 
@@ -65,7 +75,15 @@ public record CameraRenderFilter(BlockRule blocks, EntityRule entities, Position
     public interface EntityRule {
         EntityRule ALL = (x, y, z, entity) -> true;
 
-        /** Runs on the render thread with the entity's interpolated world position. */
+        /**
+         * Tests visibility on the render thread, including when selecting entity picks.
+         *
+         * @param x entity's interpolated world X
+         * @param y entity's interpolated world Y
+         * @param z entity's interpolated world Z
+         * @param entity the client-side entity being evaluated
+         * @return whether the rule allows the entity
+         */
         boolean test(double x, double y, double z, Entity entity);
     }
 
