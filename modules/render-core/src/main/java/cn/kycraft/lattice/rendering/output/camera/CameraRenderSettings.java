@@ -5,7 +5,17 @@ import java.util.Map;
 import java.util.List;
 import java.util.Objects;
 
-/** Immutable configuration owned by one camera, never written to the user's options. */
+/**
+ * Immutable configuration owned by one camera, never written to the user's options.
+ *
+ * @param renderDistance render distance in chunks
+ * @param quality quality preset
+ * @param shader per-camera shader selection
+ * @param resourcePacks ordered immutable list of absolute, normalized pack paths
+ * @param mipmapLevels mipmap level count
+ * @param ambientOcclusion whether ambient occlusion is enabled
+ * @param framesPerSecond render rate in frames per second, or zero for every host frame
+ */
 public record CameraRenderSettings(int renderDistance, Quality quality, Shader shader,
                                    List<Path> resourcePacks, int mipmapLevels, boolean ambientOcclusion,
                                    int framesPerSecond) {
@@ -24,7 +34,13 @@ public record CameraRenderSettings(int renderDistance, Quality quality, Shader s
         this(renderDistance, quality, shader, resourcePacks, mipmapLevels, ambientOcclusion, 0);
     }
 
-    /** Zero renders every host frame, including fixed-step capture. */
+    /**
+     * Changes the frame rate without changing the other render settings.
+     *
+     * @param fps frame rate from zero through 1,000,000,000; zero renders every host frame
+     * @return a settings record with the updated rate
+     * @throws IllegalArgumentException if the rate is outside the accepted range
+     */
     public CameraRenderSettings withFrameRate(int fps) {
         return new CameraRenderSettings(renderDistance, quality, shader, resourcePacks, mipmapLevels, ambientOcclusion, fps);
     }

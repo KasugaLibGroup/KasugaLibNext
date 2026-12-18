@@ -2,7 +2,13 @@ package cn.kycraft.lattice.rendering.output.camera;
 
 import cn.kycraft.lattice.rendering.output.WorldCameraView;
 
-/** Vertical field of view in degrees and framebuffer dimensions. */
+/**
+ * Vertical field of view in degrees and framebuffer dimensions.
+ *
+ * @param verticalFov vertical field of view in degrees
+ * @param width framebuffer width in pixels
+ * @param height framebuffer height in pixels
+ */
 public record CameraProjection(float verticalFov, int width, int height) {
     /**
      * Validates a vertical field of view and output size.

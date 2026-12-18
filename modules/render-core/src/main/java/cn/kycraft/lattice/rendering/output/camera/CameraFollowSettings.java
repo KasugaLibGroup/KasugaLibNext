@@ -2,7 +2,17 @@ package cn.kycraft.lattice.rendering.output.camera;
 
 import cn.kycraft.lattice.rendering.output.WorldCameraView;
 
-/** Offsets in world coordinates; angles are offsets when following rotation, otherwise absolute. */
+/**
+ * Offsets in world coordinates; angles are offsets when following rotation, otherwise absolute.
+ *
+ * @param offsetX world x offset in blocks
+ * @param offsetY world y offset in blocks
+ * @param offsetZ world z offset in blocks
+ * @param yaw yaw in degrees
+ * @param pitch pitch in degrees
+ * @param roll roll in degrees
+ * @param followRotation whether angles are added to the target's rotation
+ */
 public record CameraFollowSettings(double offsetX, double offsetY, double offsetZ,
                                    float yaw, float pitch, float roll, boolean followRotation) {
     /**
