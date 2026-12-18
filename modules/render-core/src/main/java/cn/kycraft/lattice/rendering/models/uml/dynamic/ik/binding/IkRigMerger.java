@@ -63,12 +63,98 @@ public final class IkRigMerger {
                             + chain.id() + "' on bone '" + bone.getName() + "'");
             }
         }
-        for (BoundIkChain chain : chains) {
-            if (IkCompatibilityProfile.isLegacy(chain.definition()) || chain.targetSource().isEmpty()) continue;
-            for (Bone bone = chain.targetSource().get(); bone != null; bone = bone.getParent())
-                if (drivers.containsKey(bone)) throw new IllegalArgumentException("IK target dependency for chain '" + chain.id() + "'");
-        }
+        validateTargetDependencies(chains);
         IkAssetDefinition definition = new IkAssetDefinition(1,List.copyOf(roles.keySet()),definitions,targets,diamonds);
         return new BoundIkRig(definition,skeleton,roles,chains);
+    }
+
+    /**
+     * Matches {@link IkRigBinder}'s chain dependency graph: a BONE target creates an edge X -> Y when
+     * the target source Bone is Y's driver or a descendant of it. Self dependencies, cycles and edges
+     * to later-declared chains are rejected; backward acyclic edges are allowed. Legacy chains keep
+     * their existing exemption for dependencies on themselves or other legacy chains.
+     */
+    private static void validateTargetDependencies(List<BoundIkChain> chains) {
+        List<Set<Bone>> owned = new ArrayList<>(chains.size());
+        Map<String, Set<String>> dependencies = new LinkedHashMap<>();
+        Map<String, Integer> order = new LinkedHashMap<>();
+        for (int index = 0; index < chains.size(); index++) {
+            BoundIkChain chain = chains.get(index);
+            Set<Bone> bones = Collections.newSetFromMap(new IdentityHashMap<>());
+            bones.addAll(chain.links());
+            if (chain.definition().terminalJoint() != null) bones.add(chain.effector());
+            owned.add(bones);
+            order.put(chain.id(), index);
+            dependencies.put(chain.id(), new LinkedHashSet<>());
+        }
+        for (int xIndex = 0; xIndex < chains.size(); xIndex++) {
+            BoundIkChain x = chains.get(xIndex);
+            if (x.targetSource().isEmpty()) continue;
+            Bone source = x.targetSource().get();
+            Set<String> edges = dependencies.get(x.id());
+            for (int yIndex = 0; yIndex < chains.size(); yIndex++) {
+                BoundIkChain y = chains.get(yIndex);
+                if (!isDriverOrDescendant(source, owned.get(yIndex))) continue;
+                if (y == x) {
+                    if (IkCompatibilityProfile.isLegacy(x.definition())) continue;
+                    throw new IllegalArgumentException("IK target dependency for chain '" + x.id()
+                            + "': target source cannot be driven by the same chain");
+                }
+                if (IkCompatibilityProfile.isLegacy(x.definition())
+                        && IkCompatibilityProfile.isLegacy(y.definition())) continue;
+                edges.add(y.id());
+            }
+        }
+        Map<String, Integer> visitState = new LinkedHashMap<>();
+        List<String> stack = new ArrayList<>();
+        for (BoundIkChain chain : chains) {
+            if (visitState.getOrDefault(chain.id(), 0) != 0) continue;
+            List<String> cycle = findDependencyCycle(chain.id(), dependencies, visitState, stack);
+            if (cycle != null) {
+                throw new IllegalArgumentException("IK target dependency cycle: "
+                        + String.join(" -> ", cycle));
+            }
+        }
+        for (BoundIkChain x : chains) {
+            int xIndex = order.get(x.id());
+            for (String yId : dependencies.get(x.id())) {
+                if (order.get(yId) > xIndex) {
+                    throw new IllegalArgumentException("IK target dependency for chain '" + x.id()
+                            + "': depends on chain '" + yId + "' declared after it");
+                }
+            }
+        }
+    }
+
+    private static List<String> findDependencyCycle(String chainId, Map<String, Set<String>> dependencies,
+            Map<String, Integer> visitState, List<String> stack) {
+        visitState.put(chainId, 1);
+        stack.add(chainId);
+        for (String dependency : dependencies.getOrDefault(chainId, Set.of())) {
+            int state = visitState.getOrDefault(dependency, 0);
+            if (state == 1) {
+                int start = stack.indexOf(dependency);
+                List<String> cycle = new ArrayList<>(stack.subList(start, stack.size()));
+                cycle.add(dependency);
+                return cycle;
+            }
+            if (state == 0) {
+                List<String> found = findDependencyCycle(dependency, dependencies, visitState, stack);
+                if (found != null) return found;
+            }
+        }
+        stack.remove(stack.size() - 1);
+        visitState.put(chainId, 2);
+        return null;
+    }
+
+    private static boolean isDriverOrDescendant(Bone source, Set<Bone> drivers) {
+        if (drivers.contains(source)) return true;
+        IdentityHashMap<Bone, Boolean> seen = new IdentityHashMap<>();
+        for (Bone current = source.getParent(); current != null; current = current.getParent()) {
+            if (drivers.contains(current)) return true;
+            if (seen.put(current, Boolean.TRUE) != null) return true;
+        }
+        return false;
     }
 }
