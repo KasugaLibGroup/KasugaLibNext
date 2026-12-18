@@ -67,7 +67,6 @@ logs/
 /doc/local/
 
 # User-supplied Cobalt blue music, prepared locally from the selected recording.
-/modules/modelling/src/contentTesting/resources/assets/kasuga_demo/sounds/cobalt/instant_blue.ogg
 /modules/modelling/src/contentTesting/resources/assets/lattice_demo/sounds/cobalt/instant_blue.ogg
 
 # Local contentTesting model assets; keep out of commits (see AGENTS.md 4.3)

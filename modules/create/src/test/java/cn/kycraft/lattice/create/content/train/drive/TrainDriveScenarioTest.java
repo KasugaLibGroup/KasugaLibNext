@@ -90,7 +90,7 @@ class TrainDriveScenarioTest {
         control.circuit()
                 .setTractionMode(
                         cn.kycraft.lattice.create.content.train.circuit.TrainCircuitSystem.TractionMode
-                                .KASUGA);
+                                .LATTICE);
         control.submit(standby, new CabCommand(REVERSE, 3, 4, 4));
     }
 

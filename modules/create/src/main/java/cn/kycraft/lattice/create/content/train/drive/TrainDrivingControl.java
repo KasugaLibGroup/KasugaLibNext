@@ -82,7 +82,7 @@ public final class TrainDrivingControl {
             var resolved = circuit.resolve();
             sampled =
                     resolved.controlled()
-                                    && (resolved.mode() == TrainCircuitSystem.TractionMode.KASUGA
+                                    && (resolved.mode() == TrainCircuitSystem.TractionMode.LATTICE
                                             || resolved.tractionBlocked()
                                             || resolved.command().brake() > 0)
                             ? Optional.of(resolved.command())

@@ -94,11 +94,11 @@ public abstract class TrainMixin implements TrainDeviceProvider {
         if (!level.isClientSide && lattice$manager.circuit().resolution().controlled()) {
             original.call(train);
             var resolved = lattice$manager.circuit().resolution();
-            // An unavailable Kasuga integrator must not silently hand traction back to Create.
+            // An unavailable Lattice integrator must not silently hand traction back to Create.
             double candidate =
                     resolved.mode()
                                     == cn.kycraft.lattice.create.content.train.circuit.TrainCircuitSystem
-                                            .TractionMode.KASUGA
+                                            .TractionMode.LATTICE
                             ? lattice$initialSpeed
                             : speed;
             speed =

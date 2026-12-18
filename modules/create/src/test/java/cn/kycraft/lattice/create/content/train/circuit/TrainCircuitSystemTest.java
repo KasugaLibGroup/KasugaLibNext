@@ -118,7 +118,7 @@ class TrainCircuitSystemTest {
         assertEquals(0, t.resolve().command().traction());
         replacement.close();
         assertTrue(t.resolve().controlled());
-        assertEquals(TractionMode.KASUGA, t.resolution().mode());
+        assertEquals(TractionMode.LATTICE, t.resolution().mode());
         assertEquals(0, t.resolution().command().traction());
     }
 
@@ -225,7 +225,7 @@ class TrainCircuitSystemTest {
         var type =
                 TrainDeviceSystemType.of(
                         ResourceLocation.fromNamespaceAndPath(
-                                "kasuga_test",
+                                "lattice_test",
                                 "phase_" + UUID.randomUUID().toString().replace("-", "")),
                         m ->
                                 new TrainDeviceSystem(m) {
@@ -286,7 +286,7 @@ class TrainCircuitSystemTest {
     void profileCanAddConstraintsButCannotClearMonitorOrCabBrake() {
         var id =
                 ResourceLocation.fromNamespaceAndPath(
-                        "kasuga_test", "profile_" + UUID.randomUUID().toString().replace("-", ""));
+                        "lattice_test", "profile_" + UUID.randomUUID().toString().replace("-", ""));
         TrainCircuitProfiles.register(id, (cab, monitors) -> new MonitorOutput(false, .2, false));
         var t = new TrainCircuitSystem(null);
         t.selectProfile(id);
@@ -305,10 +305,10 @@ class TrainCircuitSystemTest {
         t.selectCab(CAB);
         t.setBypassed(CAB, true);
         assertTrue(t.resolve().controlled());
-        assertEquals(TractionMode.KASUGA, t.resolution().mode());
+        assertEquals(TractionMode.LATTICE, t.resolution().mode());
         assertEquals(0, t.resolution().command().traction());
         t.releaseCab();
-        assertEquals(TractionMode.KASUGA, t.resolve().mode());
+        assertEquals(TractionMode.LATTICE, t.resolve().mode());
         t.setTractionMode(TractionMode.NATIVE);
         assertEquals(TractionMode.NATIVE, t.resolve().mode());
     }
@@ -338,7 +338,7 @@ class TrainCircuitSystemTest {
         t.registerMonitor(A, "monitor").drive(new MonitorOutput(true, 0, false));
         var result = t.resolve();
         assertTrue(result.controlled());
-        assertEquals(TractionMode.KASUGA, result.mode());
+        assertEquals(TractionMode.LATTICE, result.mode());
         assertEquals(.3, CreateDriveAdapter.constrainNative(.6, .3, .1, result));
     }
 }

@@ -20,7 +20,7 @@ public final class TrainCircuitSystem extends TrainDeviceSystem
                     TrainCircuitSystem::new);
 
     public enum TractionMode {
-        KASUGA,
+        LATTICE,
         NATIVE
     }
 
@@ -621,7 +621,7 @@ public final class TrainCircuitSystem extends TrainDeviceSystem
         private boolean profileEmergency;
         private MonitorOutput profileOutput = MonitorOutput.clear();
         private UUID selected;
-        private TractionMode mode = TractionMode.KASUGA;
+        private TractionMode mode = TractionMode.LATTICE;
         private Resolution resolution =
                 new Resolution(
                         false,
@@ -872,7 +872,7 @@ public final class TrainCircuitSystem extends TrainDeviceSystem
             mode =
                     tag.contains("TractionMode")
                             ? TractionMode.valueOf(tag.getString("TractionMode"))
-                            : TractionMode.KASUGA;
+                            : TractionMode.LATTICE;
             engaged = tag.getBoolean("Engaged");
             profileId =
                     tag.contains("Profile")

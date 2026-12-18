@@ -102,7 +102,7 @@ public final class LoconauticsDriveAdapter {
 
     public static boolean overridesDriver(SableTrain cart) {
         return selected(cart)
-                .filter(c -> c.mode() == TrainCircuitSystem.TractionMode.KASUGA)
+                .filter(c -> c.mode() == TrainCircuitSystem.TractionMode.LATTICE)
                 .isPresent();
     }
 

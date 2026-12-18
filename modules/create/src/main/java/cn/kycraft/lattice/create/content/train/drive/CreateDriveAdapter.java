@@ -24,7 +24,7 @@ public final class CreateDriveAdapter {
         if (!resolved.controlled()
                 || resolved.mode()
                         != cn.kycraft.lattice.create.content.train.circuit.TrainCircuitSystem.TractionMode
-                                .KASUGA) return OptionalDouble.empty();
+                                .LATTICE) return OptionalDouble.empty();
         TrainDynamicsSystem dynamics = manager.getOrCreateSystem(TrainDynamicsSystem.TYPE);
         if (dynamics == null) return OptionalDouble.empty();
         var command = resolved.command();

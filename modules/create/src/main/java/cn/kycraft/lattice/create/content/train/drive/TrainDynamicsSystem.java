@@ -87,7 +87,7 @@ public final class TrainDynamicsSystem extends TrainDeviceSystem {
     /**
      * Declared starter game vehicle per carriage, not a measurement or a guess from track/world
      * data. Rolling-stock integrations should report real equipment; those reports always take
-     * precedence. This starter model is used only by the explicitly selected Kasuga drive mode.
+     * precedence. This starter model is used only by the explicitly selected Lattice drive mode.
      */
     public CarEquipment basicVehicle =
             new CarEquipment(40_000, List.of(new Axle(80_000, 120_000)), 0, 400, 0);

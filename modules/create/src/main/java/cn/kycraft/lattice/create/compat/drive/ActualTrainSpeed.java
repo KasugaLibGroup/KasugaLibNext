@@ -84,12 +84,12 @@ public final class ActualTrainSpeed {
 
     public static OptionalDouble sample(Train train, TrainDeviceLocation location, String backend) {
         if (train == null || !train.id.equals(location.trainId())) return OptionalDouble.empty();
-        if ((backend.equals("CREATE") || backend.equals("KASUGA"))
+        if ((backend.equals("CREATE") || backend.equals("LATTICE"))
                 && (NativeTdsCarrier.owns(train)
                         || cn.kycraft.lattice.create.content.train.drive.CreateDriveAdapter
                                 .isLoconauticsShadow(train))) return OptionalDouble.empty();
         return switch (backend) {
-            case "CREATE", "KASUGA" ->
+            case "CREATE", "LATTICE" ->
                     Double.isFinite(train.speed)
                             ? OptionalDouble.of(createMetersPerSecond(train.speed))
                             : OptionalDouble.empty();

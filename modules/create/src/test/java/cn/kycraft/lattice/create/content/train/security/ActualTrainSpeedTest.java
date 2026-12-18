@@ -32,7 +32,7 @@ class ActualTrainSpeedTest {
         assertEquals(-10,ActualTrainSpeed.createMetersPerSecond(-.5));
         UUID body=UUID.randomUUID();var train=NativeTdsCarrier.create(body,UUID.randomUUID());train.speed=.5;
         var location=new TrainDeviceLocation(train.id,0,body,BlockPos.ZERO);
-        assertTrue(ActualTrainSpeed.sample(train,location,"CREATE").isEmpty());assertTrue(ActualTrainSpeed.sample(train,location,"KASUGA").isEmpty());
+        assertTrue(ActualTrainSpeed.sample(train,location,"CREATE").isEmpty());assertTrue(ActualTrainSpeed.sample(train,location,"LATTICE").isEmpty());
         assertFalse(Create.RAILWAYS.trains.containsKey(train.id));
     }
 }

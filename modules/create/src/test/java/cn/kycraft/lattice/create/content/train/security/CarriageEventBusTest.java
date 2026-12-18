@@ -26,25 +26,25 @@ class CarriageEventBusTest {
         listener.subscribe(TrainInputEvents.MODEL, m -> seen.add(m.payload()));
         foreign.subscribe(TrainInputEvents.MODEL, m -> cross.add(m.payload()));
         var create = new TrainInputEvents.Model(cn.kycraft.lattice.create.content.train.drive.TrainGradeModel.create());
-        var kasuga = new TrainInputEvents.Model(cn.kycraft.lattice.create.content.train.drive.TrainGradeModel.kasuga());
+        var lattice = new TrainInputEvents.Model(cn.kycraft.lattice.create.content.train.drive.TrainGradeModel.lattice());
         security.selectProvider(location, first);
         a.emit(TrainInputEvents.MODEL, create, 1);
-        b.emit(TrainInputEvents.MODEL, kasuga, 1);
+        b.emit(TrainInputEvents.MODEL, lattice, 1);
         security.dispatch(location, 1);
         security.dispatch(other, 1);
         assertEquals(List.of(create), seen);
         assertTrue(cross.isEmpty());
         security.selectProvider(location, second);
-        b.emit(TrainInputEvents.MODEL, kasuga, 2);
+        b.emit(TrainInputEvents.MODEL, lattice, 2);
         security.dispatch(location, 2);
         var late = security.register(location, UUID.randomUUID(), TrainSecuritySystem.Capability.endpoint("late"));
         List<TrainInputEvents.Model> replay = new ArrayList<>();
         late.subscribe(TrainInputEvents.MODEL, m -> replay.add(m.payload()));
         security.dispatch(location, 3);
-        assertEquals(List.of(kasuga), replay, "Old source model must not remain retained");
+        assertEquals(List.of(lattice), replay, "Old source model must not remain retained");
         listener.emit(TrainInputEvents.MODEL, create, 4);
         security.dispatch(location, 4);
-        assertEquals(List.of(create, kasuga), seen, "Only selected collectors may supply a model");
+        assertEquals(List.of(create, lattice), seen, "Only selected collectors may supply a model");
     }
 
     @Test
