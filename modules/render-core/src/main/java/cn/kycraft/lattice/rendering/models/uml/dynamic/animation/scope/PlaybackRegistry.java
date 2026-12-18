@@ -24,15 +24,37 @@ public final class PlaybackRegistry {
     private final Map<PlaybackInstanceId, PlaybackInstanceState> instances;
     private long nextSequence = 1;
 
+    /**
+     * Creates an empty registry with its first sequence set to one.
+     *
+     * @param authorityScopeId scope that will own all new instances
+     * @throws NullPointerException if the scope ID is null
+     */
     public PlaybackRegistry(UUID authorityScopeId) {
         this.authorityScopeId = Objects.requireNonNull(authorityScopeId, "authorityScopeId");
         this.instances = new LinkedHashMap<>();
     }
 
+    /**
+     * Registers a new unpaused playback with no parent.
+     *
+     * @param definitionId non-blank ID of the playback definition
+     * @param binding root timeline to source time binding
+     * @return allocated instance ID
+     */
     public PlaybackInstanceId addRoot(String definitionId, PlaybackBinding binding) {
         return add(definitionId, binding, Optional.empty());
     }
 
+    /**
+     * Registers a new unpaused playback under an existing parent.
+     *
+     * @param parentId known parent instance in this scope
+     * @param definitionId non-blank ID of the playback definition
+     * @param binding parent-local to source-local time binding
+     * @return allocated instance ID
+     * @throws IllegalArgumentException if the parent is unknown or the definition ID is blank
+     */
     public PlaybackInstanceId addChild(
             PlaybackInstanceId parentId,
             String definitionId,
@@ -44,6 +66,12 @@ public final class PlaybackRegistry {
         return add(definitionId, binding, Optional.of(parentId));
     }
 
+    /**
+     * Removes the selected playback and all of its descendants.
+     *
+     * @param rootId existing root of the subtree to remove
+     * @throws IllegalArgumentException if the instance is unknown
+     */
     public void stopSubtree(PlaybackInstanceId rootId) {
         requireKnown(rootId);
         for (PlaybackInstanceId id : subtreeIds(rootId)) {
@@ -51,26 +79,64 @@ public final class PlaybackRegistry {
         }
     }
 
+    /**
+     * Pauses the selected playback and all descendants using root time zero.
+     *
+     * @param rootId existing root of the subtree to pause
+     * @see #pauseSubtree(PlaybackInstanceId, double)
+     */
     public void pauseSubtree(PlaybackInstanceId rootId) {
         pauseSubtree(rootId, 0.0);
     }
 
+    /**
+     * Resumes the selected playback and all descendants using root time zero.
+     *
+     * @param rootId existing root of the subtree to resume
+     * @see #resumeSubtree(PlaybackInstanceId, double)
+     */
     public void resumeSubtree(PlaybackInstanceId rootId) {
         resumeSubtree(rootId, 0.0);
     }
 
+    /**
+     * Pauses the selected playback and descendants. Already-paused instances retain their pause timestamp.
+     *
+     * @param rootId existing root of the subtree to pause
+     * @param rootTime finite non-negative root time in seconds
+     * @throws IllegalArgumentException if the instance is unknown or the time is invalid
+     */
     public void pauseSubtree(PlaybackInstanceId rootId, double rootTime) {
         updateSubtree(rootId, state -> state.withPaused(true, rootTime));
     }
 
+    /**
+     * Resumes the selected playback and descendants, recording elapsed pauses.
+     *
+     * @param rootId existing root of the subtree to resume
+     * @param rootTime finite non-negative root time in seconds
+     * @throws IllegalArgumentException if the instance is unknown or pause accounting rejects the time
+     */
     public void resumeSubtree(PlaybackInstanceId rootId, double rootTime) {
         updateSubtree(rootId, state -> state.withPaused(false, rootTime));
     }
 
+    /**
+     * Replaces one instance's speed multiplier, without re-anchoring placement or source time.
+     *
+     * @param id existing playback instance
+     * @param speed finite non-negative source time multiplier
+     */
     public void setSpeed(PlaybackInstanceId id, double speed) {
         update(id, state -> state.withBinding(state.binding().withSpeed(speed)));
     }
 
+    /**
+     * Changes how one instance treats the end of its source range.
+     *
+     * @param id existing playback instance
+     * @param boundaryPolicy replacement source boundary policy
+     */
     public void setBoundaryPolicy(
             PlaybackInstanceId id,
             PlaybackBoundaryPolicy boundaryPolicy
@@ -79,7 +145,15 @@ public final class PlaybackRegistry {
                 state.withBinding(state.binding().withBoundaryPolicy(boundaryPolicy)));
     }
 
-    /** Restarts the placement window at {@code rootTime} while sampling from {@code sourceTime}. */
+    /**
+     * Replaces the placement start and source start without changing either duration.
+     * For a child, the placement start is interpreted in its parent's local time.
+     *
+     * @param id existing playback instance
+     * @param rootTime finite placement start, in the instance's parent time domain
+     * @param sourceTime finite non-negative source start in seconds
+     * @throws IllegalArgumentException if the instance is unknown or the binding rejects the times
+     */
     public void seek(PlaybackInstanceId id, double rootTime, double sourceTime) {
         if (!Double.isFinite(rootTime)) {
             throw new IllegalArgumentException("rootTime must be finite");
@@ -93,6 +167,13 @@ public final class PlaybackRegistry {
                         .withSourceStart(sourceTime)));
     }
 
+    /**
+     * Replaces the definition and binding while preserving the instance ID, parent, and pause accounting.
+     *
+     * @param id existing playback instance
+     * @param definitionId non-blank ID of the replacement definition
+     * @param binding replacement time binding
+     */
     public void replace(
             PlaybackInstanceId id,
             String definitionId,
@@ -103,11 +184,27 @@ public final class PlaybackRegistry {
         update(id, state -> state.withDefinitionId(definitionId).withBinding(binding));
     }
 
+    /**
+     * Replaces the definition while retaining the existing binding.
+     *
+     * @param id existing playback instance
+     * @param definitionId non-blank ID of the replacement definition
+     */
     public void replace(PlaybackInstanceId id, String definitionId) {
         PlaybackInstanceState current = state(id);
         replace(id, definitionId, current.binding());
     }
 
+    /**
+     * Replaces the registry contents in snapshot order and sets the next sequence to one
+     * more than the highest restored sequence, or one for an empty snapshot. This does
+     * not check whether the restored parent links are complete or acyclic.
+     *
+     * @param snapshot new registry state
+     * @throws NullPointerException if the snapshot is null
+     * @throws IllegalArgumentException if any instance belongs to another scope
+     * @throws IllegalStateException if the snapshot contains the maximum sequence value
+     */
     public void restore(PlaybackRegistrySnapshot snapshot) {
         Objects.requireNonNull(snapshot, "snapshot");
         Map<PlaybackInstanceId, PlaybackInstanceState> restored = new LinkedHashMap<>();
@@ -125,6 +222,14 @@ public final class PlaybackRegistry {
         nextSequence = maximum + 1L;
     }
 
+    /**
+     * Looks up the current immutable state of an instance.
+     *
+     * @param id instance ID to look up
+     * @return current instance state
+     * @throws NullPointerException if the ID is null
+     * @throws IllegalArgumentException if the instance is unknown
+     */
     public PlaybackInstanceState state(PlaybackInstanceId id) {
         Objects.requireNonNull(id, "id");
         PlaybackInstanceState state = instances.get(id);
@@ -134,11 +239,22 @@ public final class PlaybackRegistry {
         return state;
     }
 
+    /**
+     * Captures all registered states in their current registry order.
+     *
+     * @return immutable registry snapshot
+     */
     public PlaybackRegistrySnapshot snapshot() {
         if (instances.isEmpty()) return EMPTY;
         return new PlaybackRegistrySnapshot(List.copyOf(instances.values()));
     }
 
+    /**
+     * Builds metadata-only playback views. Local time is zero, active is the inverse
+     * of paused, and completed is false; use {@link PlaybackTimeGraph} for resolved status.
+     *
+     * @return unmodifiable list in registry order
+     */
     public List<PlaybackView> playbacks() {
         return instances.values().stream()
                 .map(state -> new PlaybackView(
@@ -151,6 +267,11 @@ public final class PlaybackRegistry {
                 .toList();
     }
 
+    /**
+     * Returns the metadata-only views from {@link #playbacks()}.
+     *
+     * @return unmodifiable list in registry order
+     */
     public List<PlaybackView> views() {
         return playbacks();
     }
