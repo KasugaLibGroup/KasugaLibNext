@@ -36,21 +36,42 @@ public final class AnimationPlayer<T> implements RebindablePoseDriver {
     private ModelInstance model;
     private final ScopedPlayerPosePlayback<T> scopedPlayback;
 
+    /**
+     * Creates a pose driver targeting the specified model. No playback starts until a clip is attached.
+     *
+     * @param model render-model instance that receives sampled poses
+     */
     public AnimationPlayer(ModelInstance model) {
         this.model = model;
         this.scopedPlayback = new ScopedPlayerPosePlayback<>(model);
     }
 
+    /**
+     * Returns the current pose destination, including any replacement installed by rebind.
+     */
     public ModelInstance model() {
         return model;
     }
 
-    /** Start (or restart) playback of {@code data} through {@code sampler} from the beginning. */
+    /**
+     * Starts standalone playback from time zero at normal speed, replacing any existing binding.
+     *
+     * @param sampler source evaluator
+     * @param data animation data accepted by the sampler
+     * @param loop whether playback repeats
+     */
     public void play(AnimationSampler<T> sampler, T data, boolean loop) {
         scopedPlayback.play(sampler, data, loop);
     }
 
-    /** Follow a shared clock; ModelInstance.animate() will not advance it again. */
+    /**
+     * Uses an external timeline as the clock for this pose driver. This driver never advances it.
+     *
+     * @param sampler source evaluator
+     * @param data animation data accepted by the sampler
+     * @param timeline external timeline; it need not have started yet
+     * @throws IllegalArgumentException if the timeline is this player's owned clock
+     */
     public void follow(AnimationSampler<T> sampler, T data, AnimationTimeline timeline) {
         Objects.requireNonNull(timeline, "timeline");
         if (scopedPlayback.ownedTimeline() == timeline) {
@@ -60,36 +81,69 @@ public final class AnimationPlayer<T> implements RebindablePoseDriver {
         scopedPlayback.follow(sampler, data, timeline);
     }
 
+    /**
+     * Returns the external timeline when following one, the owned compatibility clock for standalone
+     * playback, or {@code null} when no clip is attached. Advance owned playback through {@link #tick(float)}.
+     */
     public AnimationTimeline timeline() {
         return scopedPlayback.timeline();
     }
+    /**
+     * Pauses standalone playback or pauses the external timeline and all its followers.
+     */
     public void pause() {
         scopedPlayback.pause();
     }
 
+    /**
+     * Resumes paused playback unless a non-looping clip has completed.
+     * In shared mode the request is forwarded to the external timeline.
+     */
     public void resume() {
         scopedPlayback.resume();
     }
 
+    /**
+     * Moves playback without interpolating from the previous time. A non-looping standalone clip
+     * clamps at its duration; in shared mode this also seeks the other followers.
+     *
+     * @param seconds finite, non-negative elapsed time in seconds
+     * @throws IllegalArgumentException if elapsed time is negative or not finite
+     */
     public void seek(float seconds) {
         scopedPlayback.seek(seconds);
     }
 
-    /** Stop playback; subsequent {@link #sample(float)} calls are no-ops until {@link #play} again. */
+    /**
+     * Detaches this driver, clears its contributed pose, and stops further writes until a clip is
+     * played or followed again. An external timeline continues independently.
+     */
     public void stop() {
         scopedPlayback.stop();
     }
 
+    /**
+     * Returns whether the attached playback clock is marked playing. A completed one-shot can still write its final pose.
+     */
     public boolean isPlaying() {
         return scopedPlayback.isPlaying();
     }
 
-    /** Set playback speed (non-negative finite); inert when nothing is playing. */
+    /**
+     * Changes the attached playback rate without restarting the clip. In shared mode this updates
+     * the external timeline, including its other followers. A zero rate is not a pause.
+     *
+     * @param speed finite, non-negative rate; one is normal speed
+     * @throws IllegalArgumentException if the rate is negative or not finite
+     */
     public void setSpeed(float speed) {
         scopedPlayback.setSpeed(speed);
     }
 
-    /** Current clock seconds of the latest snapshot (debug/status; monotonic across loops). */
+    /**
+     * Returns elapsed clock seconds for status displays. Loop time is not wrapped, and a seek
+     * can move it backward. A followed timeline with no snapshot reports zero.
+     */
     public float currentTime() {
         return (float) scopedPlayback.currentTime();
     }
@@ -99,7 +153,12 @@ public final class AnimationPlayer<T> implements RebindablePoseDriver {
         return scopedPlayback.data();
     }
 
-    /** Main-thread game-tick advance: advance the playback clock, publish a fresh snapshot. */
+    /**
+     * Advances standalone playback on the host tick thread and publishes completed logical poses.
+     * Negative or non-finite deltas are ignored. In shared mode, the external owner advances the clock.
+     *
+     * @param dt elapsed host time in seconds
+     */
     @Override
     public void tick(float dt) {
         scopedPlayback.tick(dt);
@@ -112,6 +171,9 @@ public final class AnimationPlayer<T> implements RebindablePoseDriver {
      * <p>A completed non-loop clip keeps its snapshot (playing=false) so the final frame is still
      * written — "play once" holds the last pose instead of freezing one tick early. {@link #stop}
      * drops the snapshot and stops writing entirely.
+     *
+     * @param partialTick finite interpolation fraction; active playback clamps it to zero through one
+     * @throws IllegalArgumentException if the fraction is not finite while playback is attached
      */
     @Override
     public void sample(float partialTick) {
@@ -122,13 +184,23 @@ public final class AnimationPlayer<T> implements RebindablePoseDriver {
      * Re-target a fresh {@link ModelInstance} (resource reload / model rebind): install a new
      * {@link cn.kycraft.lattice.rendering.models.uml.dynamic.fsm.ModelInstancePoseSink} for {@code fresh}.
      * Playback progress is unchanged.
+     *
+     * @param fresh non-null destination model instance
      */
     public void rebind(ModelInstance fresh) {
         scopedPlayback.rebind(fresh);
         this.model = fresh;
     }
 
-    /** Refresh data and target together; shared followers and owned-clock followers retain the same clock. */
+    /**
+     * Replaces source data and retargets pose writes without changing the effective clock instance.
+     * For standalone one-shot playback, a shorter replacement clip can clamp elapsed time at its end.
+     * When inactive, the destination changes but no new playback is created.
+     *
+     * @param fresh model instance that receives future pose writes
+     * @param sampler replacement evaluator
+     * @param data replacement animation data
+     */
     public void rebind(ModelInstance fresh, AnimationSampler<T> sampler, T data) {
         scopedPlayback.retarget(sampler, data);
         scopedPlayback.rebind(fresh);
