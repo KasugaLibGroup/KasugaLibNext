@@ -278,28 +278,83 @@ public abstract class ShaderStageBuilder implements ShaderAssignmentOwner {
         return declareVec4(ShaderStorage.UNIFORM, name, List.of(x, y, z, w));
     }
 
+    /**
+     * Declares a 2 × 2 matrix uniform with identity as its metadata default.
+     *
+     * @param name new stage identifier for the uniform
+     * @return shader reference to the declared matrix uniform
+     * @throws IllegalArgumentException if the identifier is invalid or already used
+     * @throws IllegalStateException if the stage is already built
+     */
     public Mat2Expr uniformMat2(String name) {
         return declareMat2(ShaderStorage.UNIFORM, name, IDENTITY_MATRIX_2);
     }
 
+    /**
+     * Declares a 2 × 2 matrix uniform with column-major metadata defaults.
+     * <p>The defaults do not become an initializer in generated GLSL.
+     *
+     * @param name new stage identifier for the uniform
+     * @param defaultValues exactly 4 finite values, one column after another
+     * @return shader reference to the declared matrix uniform
+     * @throws NullPointerException if the name or default array is null
+     * @throws IllegalArgumentException if the values or identifier are invalid
+     * @throws IllegalStateException if the stage is already built
+     */
     public Mat2Expr uniformMat2(String name, float... defaultValues) {
         return declareMat2(ShaderStorage.UNIFORM, name, matrixDefaults("mat2", 4, defaultValues));
     }
 
+    /**
+     * Declares a 3 × 3 matrix uniform with identity as its metadata default.
+     *
+     * @param name new stage identifier for the uniform
+     * @return shader reference to the declared matrix uniform
+     * @throws IllegalArgumentException if the identifier is invalid or already used
+     * @throws IllegalStateException if the stage is already built
+     */
     public Mat3Expr uniformMat3(String name) {
         return declareMat3(ShaderStorage.UNIFORM, name, IDENTITY_MATRIX_3);
     }
 
+    /**
+     * Declares a 3 × 3 matrix uniform with column-major metadata defaults.
+     * <p>The defaults do not become an initializer in generated GLSL.
+     *
+     * @param name new stage identifier for the uniform
+     * @param defaultValues exactly 9 finite values, one column after another
+     * @return shader reference to the declared matrix uniform
+     * @throws NullPointerException if the name or default array is null
+     * @throws IllegalArgumentException if the values or identifier are invalid
+     * @throws IllegalStateException if the stage is already built
+     */
     public Mat3Expr uniformMat3(String name, float... defaultValues) {
         return declareMat3(ShaderStorage.UNIFORM, name, matrixDefaults("mat3", 9, defaultValues));
     }
 
-    /** Declares an identity-initialized matrix, suitable for Minecraft's standard matrix uniforms. */
+    /**
+     * Declares a 4 × 4 matrix uniform with identity as its metadata default.
+     *
+     * @param name new stage identifier for the uniform
+     * @return shader reference to the declared matrix uniform
+     * @throws IllegalArgumentException if the identifier is invalid or already used
+     * @throws IllegalStateException if the stage is already built
+     */
     public Mat4Expr uniformMat4(String name) {
         return declareMat4(ShaderStorage.UNIFORM, name, IDENTITY_MATRIX);
     }
 
-    /** Declares a column-major matrix with exactly sixteen default values. */
+    /**
+     * Declares a 4 × 4 matrix uniform with column-major metadata defaults.
+     * <p>The defaults do not become an initializer in generated GLSL.
+     *
+     * @param name new stage identifier for the uniform
+     * @param defaultValues exactly 16 finite values, one column after another
+     * @return shader reference to the declared matrix uniform
+     * @throws NullPointerException if the name or default array is null
+     * @throws IllegalArgumentException if the values or identifier are invalid
+     * @throws IllegalStateException if the stage is already built
+     */
     public Mat4Expr uniformMat4(String name, float... defaultValues) {
         return declareMat4(ShaderStorage.UNIFORM, name, matrixDefaults("mat4", 16, defaultValues));
     }
@@ -431,26 +486,80 @@ public abstract class ShaderStageBuilder implements ShaderAssignmentOwner {
         return vec4(f32(x), f32(y), f32(z), f32(w));
     }
 
+    /**
+     * Constructs a GLSL {@code mat2} expression; no uniform or variable is declared.
+     *
+     * @param values exactly 4 scalar shader expressions, ordered by column
+     * @return expression that constructs the matrix when evaluated by the shader
+     * @throws NullPointerException if the array or a component is null
+     * @throws IllegalArgumentException if the component count is wrong
+     * @throws IllegalStateException if the stage is already built
+     */
     public Mat2Expr mat2(FloatExpr... values) {
         return new Mat2Expr(matrixConstruct(ShaderType.MAT2, 4, values));
     }
 
+    /**
+     * Constructs a GLSL {@code mat2} expression; no uniform or variable is declared.
+     *
+     * @param values exactly 4 finite scalar literals, ordered by column
+     * @return expression that constructs the matrix when evaluated by the shader
+     * @throws NullPointerException if the array is null
+     * @throws IllegalArgumentException if the component count is wrong or a scalar literal is non-finite
+     * @throws IllegalStateException if the stage is already built
+     */
     public Mat2Expr mat2(float... values) {
         return mat2(floatExpressions(values));
     }
 
+    /**
+     * Constructs a GLSL {@code mat3} expression; no uniform or variable is declared.
+     *
+     * @param values exactly 9 scalar shader expressions, ordered by column
+     * @return expression that constructs the matrix when evaluated by the shader
+     * @throws NullPointerException if the array or a component is null
+     * @throws IllegalArgumentException if the component count is wrong
+     * @throws IllegalStateException if the stage is already built
+     */
     public Mat3Expr mat3(FloatExpr... values) {
         return new Mat3Expr(matrixConstruct(ShaderType.MAT3, 9, values));
     }
 
+    /**
+     * Constructs a GLSL {@code mat3} expression; no uniform or variable is declared.
+     *
+     * @param values exactly 9 finite scalar literals, ordered by column
+     * @return expression that constructs the matrix when evaluated by the shader
+     * @throws NullPointerException if the array is null
+     * @throws IllegalArgumentException if the component count is wrong or a scalar literal is non-finite
+     * @throws IllegalStateException if the stage is already built
+     */
     public Mat3Expr mat3(float... values) {
         return mat3(floatExpressions(values));
     }
 
+    /**
+     * Constructs a GLSL {@code mat4} expression; no uniform or variable is declared.
+     *
+     * @param values exactly 16 scalar shader expressions, ordered by column
+     * @return expression that constructs the matrix when evaluated by the shader
+     * @throws NullPointerException if the array or a component is null
+     * @throws IllegalArgumentException if the component count is wrong
+     * @throws IllegalStateException if the stage is already built
+     */
     public Mat4Expr mat4(FloatExpr... values) {
         return new Mat4Expr(matrixConstruct(ShaderType.MAT4, 16, values));
     }
 
+    /**
+     * Constructs a GLSL {@code mat4} expression; no uniform or variable is declared.
+     *
+     * @param values exactly 16 finite scalar literals, ordered by column
+     * @return expression that constructs the matrix when evaluated by the shader
+     * @throws NullPointerException if the array is null
+     * @throws IllegalArgumentException if the component count is wrong or a scalar literal is non-finite
+     * @throws IllegalStateException if the stage is already built
+     */
     public Mat4Expr mat4(float... values) {
         return mat4(floatExpressions(values));
     }
