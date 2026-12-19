@@ -59,6 +59,15 @@ public record LightSource(Type type, double x, double y, double z, float range,
         SPOT
     }
 
+    /** Creates a shaped light with explicit shadow control; the aperture starts at a point apex and surfaces stay lit. */
+    public LightSource(Type type, double x, double y, double z, float range, LightColor color,
+                       float intensity, float width, float height, float yaw, float pitch,
+                       boolean twoSided, float density, float anisotropy, float innerAngle, float outerAngle,
+                       LightMask mask, boolean shadows) {
+        this(type, x, y, z, range, color, intensity, width, height, yaw, pitch, twoSided,
+                density, anisotropy, innerAngle, outerAngle, 0, mask, true, shadows);
+    }
+
     /** Creates a shaped light with model shadows enabled for spotlights. */
     public LightSource(Type type, double x, double y, double z, float range, LightColor color,
                        float intensity, float width, float height, float yaw, float pitch,

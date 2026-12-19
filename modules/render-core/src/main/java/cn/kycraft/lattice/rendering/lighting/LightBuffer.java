@@ -14,8 +14,9 @@ import org.joml.Vector3d;
  *
  * <p>The slots contain camera-relative position/range, RGB/intensity, the first oriented
  * emitter axis/half-width, the second axis/half-height, type/flags/medium settings, and
- * spot aperture/settings. Spots and masked volumes use the two axis slots for their oriented
- * basis and cone slopes, and the flag slot for a mask texel address. Camera subtraction precedes float conversion.</p>
+ * spot aperture/settings. The aperture scales with the frame transform like the range.
+ * Spots and masked volumes use the two axis slots for their oriented basis and cone slopes,
+ * and the flag slot for a mask texel address. Camera subtraction precedes float conversion.</p>
  */
 public final class LightBuffer {
     /** Number of bytes in one packed light record. */
@@ -65,6 +66,7 @@ public final class LightBuffer {
 
     /**
      * Uses the exact packed cone basis, including mirrored axes, to project camera-relative geometry.
+     * The camera sits at the truncated cone's virtual apex when the record carries an aperture.
      *
      * @param data packed records from {@link #write}
      * @param index zero-based spot record index
@@ -75,8 +77,14 @@ public final class LightBuffer {
         Vector3f u = new Vector3f(start + 32, data);
         Vector3f v = new Vector3f(start + 48, data);
         Vector3f z = u.cross(v, new Vector3f()).mul(-Math.signum(data.getFloat(start + 60)));
+        float slope = Math.abs(data.getFloat(start + 60));
+        // One aperture-radius-slope behind the emitter: the truncated cone's boundary lines
+        // pass through this virtual apex, so the frustum covers the widened beam exactly.
+        float aperture = slope > 1e-6f ? data.getFloat(start + 80) / slope : 0f;
         return new Matrix4f(u.x, v.x, z.x, 0, u.y, v.y, z.y, 0, u.z, v.z, z.z, 0, 0, 0, 0, 1)
-                .translate(-data.getFloat(start), -data.getFloat(start + 4), -data.getFloat(start + 8));
+                .translate(-(data.getFloat(start) + z.x * aperture),
+                        -(data.getFloat(start + 4) + z.y * aperture),
+                        -(data.getFloat(start + 8) + z.z * aperture));
     }
 
     /**
@@ -151,7 +159,7 @@ public final class LightBuffer {
         output.putFloat((float) axisV.x).putFloat((float) axisV.y).putFloat((float) axisV.z).putFloat(v);
         output.putFloat(light.type().ordinal()).putFloat(flags)
                 .putFloat(light.density()).putFloat(light.anisotropy());
-        output.putFloat(light.baseRadius()).putFloat(light.surfaceLighting() ? 1f : 0f)
-                .putFloat(0).putFloat(0);
+        output.putFloat((float) (light.baseRadius() * frame.rangeScale()))
+                .putFloat(light.surfaceLighting() ? 1f : 0f).putFloat(0).putFloat(0);
     }
 }

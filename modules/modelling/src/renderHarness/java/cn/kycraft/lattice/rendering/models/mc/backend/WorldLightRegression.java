@@ -107,6 +107,31 @@ final class WorldLightRegression {
             identical(baseline, draw(program, lights, target, depth, volume.toBuilder().position(0, 0, -10).build()), "Volume behind wall");
             float[] skyFog = draw(program, lights, target, depth(fixture, projection, 100), volume);
             require(center(skyFog, 2) > .16, "Sky rays lost volume");
+            // A blocker between the old cone rim and the widened beam must still shadow the rim.
+            // The spot faces the wall from z = -5.75 with a 45-degree outer slope and a 1-block
+            // aperture, so the virtual apex sits one block behind the emitter and the wall
+            // receiver behind screen pixel (114, 64) projects to atlas quadrant (0, 0) texels
+            // (5..6, 30..31) at apex-relative depth 1.25.
+            LightSource beam = LightSource.spot(0, 0, -5.75).rotation(180, 0).cone(25, 45)
+                    .baseRadius(1).intensity(20).range(8).medium(0, 0).build();
+            bindTexture(2, blocker(fixture, 0));
+            integer(program, "SolidShadow", 2);
+            bindTexture(3, blocker(fixture, 0));
+            integer(program, "FirstShadow", 3);
+            bindTexture(4, blocker(fixture, 0));
+            integer(program, "SecondShadow", 4);
+            GL20.glUniform4i(GL20.glGetUniformLocation(program, "ShadowLights"), 0, -1, -1, -1);
+            float[] unblocked = draw(program, lights, target, depth, beam);
+            require(pixel(unblocked, 114, 64) > pixel(baseline, 114, 64) + .01,
+                    "Widened beam does not reach the outer rim");
+            bindTexture(2, blocker(fixture, 1.1f));
+            float[] blocked = draw(program, lights, target, depth, beam);
+            require(pixel(unblocked, 114, 64) - pixel(blocked, 114, 64) > .02,
+                    "Outer-rim blocker is missing from the shadow atlas");
+            expect(pixel(blocked, 114, 64), pixel(baseline, 114, 64), 1e-4, "Blocked rim still receives light");
+            image(output.resolve("world-light-aperture.png"), WIDTH, HEIGHT, unblocked);
+            image(output.resolve("world-light-aperture-shadow.png"), WIDTH, HEIGHT, blocked);
+            GL20.glUniform4i(GL20.glGetUniformLocation(program, "ShadowLights"), -1, -1, -1, -1);
             float[] combined = draw(program, lights, target, depth, point, panel.toBuilder().rotation(180, 0).build(), volume);
             image(output.resolve("world-light-combined.png"), WIDTH, HEIGHT, combined);
             float[] reversed = draw(program, lights, target, depth, volume, panel.toBuilder().rotation(180, 0).build(), point);
@@ -266,6 +291,27 @@ final class WorldLightRegression {
 
     private static float center(float[] pixels, int channel) {
         return pixels[(HEIGHT / 2 * WIDTH + WIDTH / 2) * 4 + channel];
+    }
+
+    private static float pixel(float[] pixels, int x, int y) {
+        return pixels[(y * WIDTH + x) * 4];
+    }
+
+    /**
+     * A 64x64 solid-shadow atlas with a small blocker patch over the widened-rim receiver's
+     * taps in quadrant (0, 0). Each atlas quadrant is 32 texels; the receiver's bilinear taps
+     * cover texels x in [1, 5], y in [13, 18]. The patch leaves texel column x 0 clear, so
+     * pre-aperture clamping reads unshadowed texels while the aligned receiver projects
+     * inside the patch. R holds apex-relative distance, zero elsewhere.
+     */
+    private static int blocker(GlFixture fixture, float depth) {
+        float[] pixels = new float[64 * 64 * 4];
+        if (depth > 0) {
+            for (int y = 13; y <= 18; y++) {
+                for (int x = 1; x <= 5; x++) pixels[(y * 64 + x) * 4] = depth;
+            }
+        }
+        return fixture.texture(GL30.GL_RGBA32F, GL11.GL_RGBA, 64, 64, pixels);
     }
 
     private static void identical(float[] expected, float[] actual, String label) {

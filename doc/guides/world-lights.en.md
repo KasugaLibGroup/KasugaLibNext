@@ -30,7 +30,9 @@ EffectHandle<WorldLight> spot = WorldLights.spawn(level,
 `cone(inner, outer)` takes half-angles measured from the axis, defaulting to 15° and 25°.
 The core is fully lit, with a smooth transition to zero illumination and extinction at the outer edge.
 Use `0 ≤ inner ≤ outer < 90` with `outer > 0`. Equal angles give a hard edge. `medium(0, 0)` keeps only the surface spot.
-`baseRadius(radius)` offsets the cone from its apex so the beam starts with an aperture matching the lamp lens, a truncated frustum that removes the pinpoint artifact at the emitter; it stays pure ALU with zero-step cone culling and composes with projected masks and shadows.
+`baseRadius(radius)` offsets the cone from its apex so the beam starts with an aperture matching the lamp lens, a truncated frustum that removes the pinpoint artifact at the emitter; it stays pure ALU with zero-step cone culling and composes with projected masks and shadows. When the light rides a model or scene, the aperture scales with the same bounding-sphere factor as the range (non-uniform scale uses the same conservative factor). Spots with an aperture move the shadow camera to the virtual apex, so blockers in the widened rim still enter the shadow map.
+
+Keep `surfaceLighting(true)` on a locomotive's main headlight: the beam must visibly brighten the rails and ballast it hits, not just cast a column in the air. Leave `range` headroom beyond the intended throw so the far footprint does not fade early; tune the fog down with `density` and the direct footprint up with `intensity` independently. Reserve `surfaceLighting(false)` for scatter-only effects and marker lamps.
 
 Use `cn.kycraft.lattice.rendering.lighting.LightMask` for a projected pattern or a 3D density field.
 This example projects a cross and creates a separate ring of scattering medium.
@@ -153,7 +155,7 @@ Spotlight casters include Lattice models and cached block meshes submitted to th
 These lights do not change vanilla block lighting values and do not affect mob spawning or game logic. When a shader pack is enabled, its depth and color conventions must be verified separately.
 
 By default, volumetric lights integrate across 24 steps at half resolution through a spherical medium with smooth radial density, extinction, and the Henyey–Greenstein phase function; the integration range is clamped to the visible scene depth along each ray and supports the camera being inside the medium. It is not a billboard.
-Step starts are jittered per pixel with interleaved gradient noise, keeping low step counts smooth. Volumes with 3D masks clip each ray to the tight bounds of their non-zero voxels first, so sparse masks skip the empty majority of the sphere.
+Step samples are stratified per pixel with interleaved gradient noise and always stay inside the clipped interval, keeping low step counts smooth. Volumes with 3D masks clip each ray to the tight bounds of their non-zero voxels first, so sparse masks skip the empty majority of the sphere.
 Multiple volumes add their scattered light and optical depths without solving multi-scattering between overlapping media.
 Area lights use 16 samples. With at least eight visible lights or any volume with positive density, the renderer tries 64×64 pixel tiles, preserving light order within each tile. Point lights, spots and volumes use the projected sphere silhouette. Spotlights also clip the ray to a pyramid enclosing the cone before integration. Area lights project both transformed half axes and include the light range on each clip axis. Lights crossing the eye plane cover every tile. Dense lists or lists exceeding texture buffer capacity fall back to direct iteration.
 

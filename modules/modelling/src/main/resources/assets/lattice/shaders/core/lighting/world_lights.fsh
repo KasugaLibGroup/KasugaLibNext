@@ -182,10 +182,13 @@ float visibility(LightShape shape, vec3 local, bool filterSurface) {
     if (shape.shadow < 0) return 1.0;
     int side = textureSize(SolidShadow, 0).x / 2;
     ivec2 origin = ivec2(shape.shadow % 2, shape.shadow / 2) * side;
-    vec2 uv = 0.5 + 0.5 * local.xy / (local.z * shape.slopes.y);
+    // The shadow camera sits at the truncated cone's virtual apex, so receivers in the
+    // widened beam project inside the atlas and depths compare apex-relative distance.
+    vec2 uv = 0.5 + 0.5 * local.xy / (shape.baseRadius + local.z * shape.slopes.y);
     vec2 point = clamp(uv * float(side) - 0.5, vec2(0.0), vec2(float(side - 1)));
+    float depth = local.z + (shape.slopes.y > 0.0 ? shape.baseRadius / shape.slopes.y : 0.0);
     // Half-float quantization and the projected footprint of one texel.
-    float z = local.z - max(0.002, local.z * (0.001 + 2.0 * shape.slopes.y / float(side)));
+    float z = depth - max(0.002, depth * (0.001 + 2.0 * shape.slopes.y / float(side)));
     if (!filterSurface) return shadowTap(origin + ivec2(point + 0.5), z);
     ivec2 a = min(ivec2(point), ivec2(side - 2));
     vec2 f = point - vec2(a);
@@ -249,14 +252,15 @@ vec4 volume(vec3 origin, vec3 ray, float sceneDistance, vec4 center, vec4 radian
     }
     int steps = VolumeSteps > 0 ? VolumeSteps : VOLUME_STEPS;
     float stepLength = (finish - start) / float(steps);
-    start += interleavedGradientNoise(gl_FragCoord.xy) * stepLength;
+    // Stratified sampling: one jittered sample per step never passes the clipped endpoint.
+    float jitter = interleavedGradientNoise(gl_FragCoord.xy);
     float transmittance = 1.0;
     float scattered = 0.0;
     float g2 = anisotropy * anisotropy;
     float inverseRangeSquared = 1.0 / (center.w * center.w);
     float opticalDepth = 0.0;
     for (int step = 0; step < steps; step++) {
-        float distanceAlongRay = start + (float(step) + 0.5) * stepLength;
+        float distanceAlongRay = start + (float(step) + jitter) * stepLength;
         vec3 local = localOrigin + localRay * distanceAlongRay;
         float weight = shapeWeight(shape, local, center.w);
         if (weight <= 0.0) continue;

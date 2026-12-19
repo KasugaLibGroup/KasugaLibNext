@@ -40,6 +40,16 @@ class LightSourceTest {
         assertThrows(IllegalArgumentException.class, () -> LightSource.spot(0, 0, 0).baseRadius(Float.NaN).build());
     }
 
+    @Test void legacyMaskAndShadowConstructorDelegatesWithDefaultAperture() {
+        LightMask mask = LightMask.projected(4, (u, v) -> 1);
+        LightSource legacy = new LightSource(LightSource.Type.SPOT, 1, 2, 3, 8, LightColor.WHITE, 4, 1, 1,
+                0, 0, false, .1f, 0, 15, 25, mask, true);
+        assertEquals(0f, legacy.baseRadius());
+        assertTrue(legacy.surfaceLighting());
+        assertTrue(legacy.shadows());
+        assertEquals(mask, legacy.mask());
+    }
+
     @Test void apertureAndSurfaceLightingSurviveCopiesAndDefaultToSensibleValues() {
         LightSource spot = LightSource.spot(1, 2, 3).baseRadius(.5f).surfaceLighting(false).build();
         assertEquals(.5f, spot.baseRadius());
