@@ -1,8 +1,8 @@
 # 公开 API 能力清单
 
-这份清单按开发者能做什么组织，不枚举全部 public Java 成员，也不构成二进制兼容保证。表中入口链接到源码，详细签名和约定见 [Javadoc 索引](./README.md)。请以实际依赖版本为准；已发布的 Javadoc 或构件可能落后于源码。未合并的 PR、演示代码、Mixin 和仅为实现而公开的类型不视为正式入口。
+从内容注册、模型渲染到游戏脚本和集成测试，这份清单按你想做的事列出 Lattice 的接入入口与指南。
 
-游戏能力面向 Java 21、Minecraft 1.21.1 与 NeoForge。**游戏侧**不代表对应入口两端都能用，具体见[侧别](../explanation/sidedness.md)和[线程](../explanation/threads.md)；**客户端**代码不能在独立服务端加载。**独立 JVM**表示所列操作不依赖游戏；**OpenGL**需匹配的图形上下文；**原生物理**需 Box3D；**可选**需配套依赖；**构建/测试**不是游戏运行时 API。见[打包与依赖](../getting-started/dependencies.md)。
+Lattice 的游戏能力面向 Java 21、Minecraft 1.21.1 与 NeoForge。表中的「适用环境」标明能力在哪运行、需要哪些依赖。接入时可查阅[侧别](../explanation/sidedness.md)、[线程](../explanation/threads.md)和[打包与依赖](../getting-started/dependencies.md)。
 
 [English](./api-capabilities.en.md)
 
@@ -73,8 +73,6 @@
 | `external:slp:javet + graalpy` | 可选 | 可选 V8 JavaScript / GraalPy Python 脚本引擎，与 Shader DSL 后端区分 | [指南](../guides/game-scripting.md) |
 | `external:uip:ldlib + ldlib-compose + modernui` | 可选 | 世界空间 UI 适配或预览；按对应外部模组安装 | [指南](../getting-started/dependencies.md) |
 
-## 模块边界与维护
+## 开始接入
 
-- 使用聚合打包的 `library`；它不是另一套能力 API。`utils` 是共享基础设施。`annotations` 和 `multiversion` 不提供独立游戏 API。归档的 `old` 和未启用的 `render-metal` 不属于支持的后端。
-- `create` 和 UI 适配器分别核对依赖与版本。V8 Shader DSL 和 V8 游戏脚本引擎是不同的接入点；GraalPy 不是 Shader DSL 后端。
-- 新增、删除或重命名下游可用能力时，同步更新中英文清单及对应指南/Javadoc。不因某个辅助类变成 `public` 就新增一项；应具备受支持的用途和可查找的入口。
+先按[依赖指南](../getting-started/dependencies.md)选择主库和配套模块，再从表中找到要用的能力入口。

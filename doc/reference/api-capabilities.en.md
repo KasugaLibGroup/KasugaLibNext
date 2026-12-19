@@ -1,8 +1,8 @@
 # Public API capability catalog
 
-Use this catalog to choose a Lattice integration point. It covers capability families developers can integrate today, not every public Java member or a promise of binary compatibility. Follow the entry-point links for source and the [Javadoc index](./README.en.md) for detailed contracts. Match the version you actually consume: published Javadoc and artifacts can lag the source. Unmerged PRs, demos, mixins and public implementation classes are not supported integration points.
+Explore what you can build with Lattice, from content registration and model rendering to game scripting and integration tests. Each row points to the entry types and guides for that capability.
 
-Game integrations target Minecraft 1.21.1 / NeoForge on Java 21. **Game** does not mean every entry point works on both sides; follow [sidedness](../explanation/sidedness.en.md) and [threading](../explanation/threads.en.md). **Client** code must not be loaded on a dedicated server. **JVM** needs no game for the listed operation; **OpenGL** needs a matching context; **Native physics** needs Box3D; **Optional** needs matching dependencies; **Build/test** is not a gameplay API. See [packaging and dependencies](../getting-started/dependencies.en.md).
+Lattice game integrations target Minecraft 1.21.1 and NeoForge on Java 21. The **Applies to** column shows where each capability runs and what it needs. See [sidedness](../explanation/sidedness.en.md), [threading](../explanation/threads.en.md), and [packaging and dependencies](../getting-started/dependencies.en.md) for setup details.
 
 [简体中文](./api-capabilities.md)
 
@@ -73,8 +73,6 @@ Game integrations target Minecraft 1.21.1 / NeoForge on Java 21. **Game** does n
 | `external:slp:javet + graalpy` | Optional | Optional V8 JavaScript and GraalPy Python game-script engines, distinct from the Shader DSL backend | [Guide](../guides/game-scripting.en.md) |
 | `external:uip:ldlib + ldlib-compose + modernui` | Optional | World-space UI adapters or preview integration, depending on companion mods | [Guide](../getting-started/dependencies.en.md) |
 
-## Module boundary and maintenance
+## Next steps
 
-- Use the shaded `library` distribution; it is an assembly, not another feature API. `utils` is shared support; `annotations` and `multiversion` contain no independent gameplay API. The archived `old` and inactive `render-metal` paths are not supported backends.
-- Check versions for `create` and the UI adapters. The V8 Shader DSL and the V8 game-script companion are separate integration points. GraalPy is not the Shader DSL backend.
-- When a downstream capability is added, removed or renamed, update both languages and the matching guide/Javadoc. Add a row for a supported task with a discoverable entry point, not merely because a helper becomes public.
+Use the [dependency guide](../getting-started/dependencies.en.md) to pick the main distribution and any companion modules. Then follow the entry point in the table for the feature you want to integrate.
