@@ -97,7 +97,12 @@ public record BbModelAnimation(
             this.name = name;
         }
 
-        /** Resolve by Blockbench channel name, or {@code null} for unknown / absent names. */
+        /**
+         * Looks up a supported channel by its case-sensitive exported name.
+         *
+         * @param name exported channel name, or null
+         * @return matching channel, or null for an unknown or absent name
+         */
         public static @Nullable Channel get(String name) {
             for (Channel channel : values()) {
                 if (channel.name.equals(name)) return channel;

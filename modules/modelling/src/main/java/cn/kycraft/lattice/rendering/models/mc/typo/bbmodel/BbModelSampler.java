@@ -58,7 +58,7 @@ public final class BbModelSampler implements AnimationSampler<BbModelAnimation> 
      * value after it ends. Missing channels use zero position, zero rotation, and unit scale.
      *
      * @param data decoded animation with time-sorted tracks
-     * @param time clip time in seconds, before applying any external playback policy
+     * @param time clip-local time in seconds, after caller-side playback normalization
      * @return a pose with replacement transforms keyed by animated bone name
      */
     @Override

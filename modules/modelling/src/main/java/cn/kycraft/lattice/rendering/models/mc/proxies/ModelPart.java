@@ -50,17 +50,34 @@ public record ModelPart(
         @Nullable Motion motion
 ) {
 
+    /**
+     * Copies the fixed placement so later edits to the supplied transform do not move the part.
+     *
+     * @throws NullPointerException if the model resource or transform is null
+     */
     public ModelPart {
         Objects.requireNonNull(model, "model");
         local = Objects.requireNonNull(local, "local").copy();
     }
 
+    /**
+     * Returns an independent copy of the fixed part placement.
+     *
+     * @return mutable transform relative to the proxy root
+     */
     @Override
     public Transform local() {
         return local.copy();
     }
 
-    /** Samples the fixed pose and any host-interpolated motion for an immediate draw. */
+    /**
+     * Samples the fixed pose and reads frame-domain motion directly for an immediate draw.
+     * Tick motion is not read by this path; that requires published tick history.
+     *
+     * @param partialTick finite render fraction; no further interpolation is applied to frame motion
+     * @return new local transform, with valid frame-domain motion composed after the fixed placement
+     * @throws IllegalArgumentException if the render fraction is non-finite
+     */
     public Transform sampleFramePose(float partialTick) {
         Transform pose = local();
         Transform frame = PartMotionSampler.captureFrame(motion).sample(partialTick);
@@ -101,7 +118,13 @@ public record ModelPart(
 
     /** The clock domain in which one part motion is authored. */
     public enum TimeDomain {
+        /**
+         * Motion sampled at logical ticks and interpolated when rendered.
+         */
         TICK,
+        /**
+         * Motion supplied at the host frame rate, without additional interpolation.
+         */
         FRAME
     }
 
@@ -121,35 +144,70 @@ public record ModelPart(
         /** Produces one game tick's complete local motion. */
         @FunctionalInterface
         interface TickSource {
+            /**
+             * Reads the complete transform for this logical tick.
+             *
+             * @param machine optional associated state machine
+             * @return local motion, or null for no valid motion
+             */
             @Nullable Transform atTick(@Nullable StateMachine<?> machine);
         }
 
         /** Reads the host's already frame-interpolated complete local motion. */
         @FunctionalInterface
         interface FrameSource {
+            /**
+             * Reads the complete already-interpolated host-frame transform.
+             *
+             * @return local motion, or null for no valid motion
+             */
             @Nullable Transform current();
         }
 
-        /** Tick-domain complete motion, interpolated once by the sampler. */
+        /**
+         * Tick-domain complete motion, interpolated from logical snapshots.
+         *
+         * @param source producer of the tick transform
+         */
         record Tick(TickSource source) implements TransformMotion {
 
+            /**
+             * Creates the motion binding without reading the source.
+             *
+             * @throws NullPointerException if the source is null
+             */
             public Tick {
                 Objects.requireNonNull(source, "source");
             }
 
+            /**
+             * @return {@link TimeDomain#TICK}
+             */
             @Override
             public TimeDomain timeDomain() {
                 return TimeDomain.TICK;
             }
         }
 
-        /** Frame-domain complete motion, consumed without history or interpolation. */
+        /**
+         * Frame-domain complete motion in host-interpolated space.
+         *
+         * @param source producer of the frame transform
+         */
         record Frame(FrameSource source) implements TransformMotion {
 
+            /**
+             * Creates the motion binding without reading the source.
+             *
+             * @throws NullPointerException if the source is null
+             */
             public Frame {
                 Objects.requireNonNull(source, "source");
             }
 
+            /**
+             * @return {@link TimeDomain#FRAME}
+             */
             @Override
             public TimeDomain timeDomain() {
                 return TimeDomain.FRAME;
@@ -263,20 +321,39 @@ public record ModelPart(
             return new FrameSource(angle, scale);
         }
 
-        /** A tick spin driven by a machine parameter. */
+        /**
+         * Axial tick motion driven by a machine parameter.
+         *
+         * @param angle machine parameter supplying an angle in degrees
+         * @param scale finite multiplier on the angle
+         */
         record Param(ParameterSpec<Float> angle, float scale) implements Spin {
 
+            /**
+             * Creates the motion binding without reading the source.
+             *
+             * @throws NullPointerException if the angle parameter is null
+             * @throws IllegalArgumentException if the scale is not finite
+             */
             public Param {
                 Objects.requireNonNull(angle, "angle");
                 requireFiniteScale(scale);
             }
 
+            /**
+             * @return {@link TimeDomain#TICK}
+             */
             @Override
             public TimeDomain timeDomain() {
                 return TimeDomain.TICK;
             }
 
-            /** Current game-tick angle in degrees. */
+            /**
+             * Reads the raw machine angle without applying the scale.
+             *
+             * @param machine associated state machine, or null
+             * @return current angle in degrees, or zero if the machine or value is absent
+             */
             public float degrees(@Nullable StateMachine<?> machine) {
                 if (machine == null) {
                     return 0f;
@@ -286,28 +363,56 @@ public record ModelPart(
             }
         }
 
-        /** A spin driven by a host-provided game-tick angle function. */
+        /**
+         * Axial motion driven by a host's logical-tick angle function.
+         *
+         * @param angle tick angle source in degrees
+         * @param scale finite multiplier on the angle
+         */
         record TickSource(AngleSource angle, float scale) implements Spin {
 
+            /**
+             * Creates the motion binding without reading the source.
+             *
+             * @throws NullPointerException if the angle source is null
+             * @throws IllegalArgumentException if the scale is not finite
+             */
             public TickSource {
                 Objects.requireNonNull(angle, "angle");
                 requireFiniteScale(scale);
             }
 
+            /**
+             * @return {@link TimeDomain#TICK}
+             */
             @Override
             public TimeDomain timeDomain() {
                 return TimeDomain.TICK;
             }
         }
 
-        /** A spin driven by Create's already interpolated render-frame angle. */
+        /**
+         * Axial motion driven by an already-interpolated host frame angle.
+         *
+         * @param angle host-frame angle source in degrees
+         * @param scale finite multiplier on the angle
+         */
         record FrameSource(AngleSource angle, float scale) implements Spin {
 
+            /**
+             * Creates the motion binding without reading the source.
+             *
+             * @throws NullPointerException if the angle source is null
+             * @throws IllegalArgumentException if the scale is not finite
+             */
             public FrameSource {
                 Objects.requireNonNull(angle, "angle");
                 requireFiniteScale(scale);
             }
 
+            /**
+             * @return {@link TimeDomain#FRAME}
+             */
             @Override
             public TimeDomain timeDomain() {
                 return TimeDomain.FRAME;
@@ -320,6 +425,11 @@ public record ModelPart(
          */
         @FunctionalInterface
         interface AngleSource {
+            /**
+             * Reads the current unscaled angle.
+             *
+             * @return source angle in degrees
+             */
             float degrees();
         }
     }
