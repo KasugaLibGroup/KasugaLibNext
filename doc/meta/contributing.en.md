@@ -29,9 +29,9 @@ Run all commands from the `Lattice` root (`./gradlew` on Linux/macOS, `.\gradlew
 
 | Scope | Command | Notes |
 | --- | --- | --- |
-| Full build and release gate | `./gradlew build renderingReleaseCheck` | Builds and verifies `gradle-plugin`, `shader`, `shader-graal`, `render-core`, `render-opengl`, `modelling`, `iris-compat`, and `library` |
+| Full build and release gate | `./gradlew build renderingReleaseCheck` | Builds and verifies `gradle-plugin`, `shader`, `shader-v8`, `render-core`, `render-opengl`, `modelling`, `iris-compat`, and `library` |
 | Modelling plain-JVM tests | `./gradlew :modules:modelling:modelUnitTest` | Runs without the NeoForge dedicated-server launcher; builds and tests `lattice_box3d` if `cmake` is on `PATH`, otherwise excludes `box3d`-tagged tests |
-| Other plain-JVM module tests | `./gradlew :modules:formula:test :modules:shader:test :modules:shader-graal:check :modules:scripting:scriptUnitTest` | Requires neither Minecraft startup nor a GPU context |
+| Other module tests outside Minecraft | `./gradlew :modules:formula:test :modules:shader:test :modules:shader-v8:check :modules:scripting:scriptUnitTest` | Requires neither Minecraft startup nor a GPU context |
 | Data-driven and Core tests | `./gradlew :modules:data-driven:test :modules:core:test` | Runs parser, v2 build pipeline, and FML JUnit-gated tests |
 | Standalone OpenGL regression | `./gradlew :modules:modelling:renderGlTest` | Starts a standalone LWJGL/OpenGL context; `renderPreview` and `renderBench` share the same harness |
 | Native Box3D build | `./gradlew :modules:modelling:buildBox3D` | Requires `cmake` on `PATH`; outputs to `modules/modelling/build/native/box3d/resources/native/<os>-<arch>/` |

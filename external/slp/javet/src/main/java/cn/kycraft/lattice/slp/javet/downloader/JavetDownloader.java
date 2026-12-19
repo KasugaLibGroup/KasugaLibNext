@@ -101,16 +101,17 @@ public class JavetDownloader implements IJavetLibLoadingListener {
             v8Path.mkdirs();
         }
 
-        String fileName = "";
-
-        if(JavetOSUtils.IS_ANDROID || JavetOSUtils.OS_NAME.contains("Android")) {
-            throw new RuntimeException("Invalid OS/Architecture for JaVeT, please using the GraalJS mode instead.");
+        String unsupportedPlatform = "Unsupported OS or architecture for Javet V8: "
+                + JavetOSUtils.OS_NAME + " " + JavetOSUtils.OS_ARCH;
+        if (JavetOSUtils.IS_ANDROID || JavetOSUtils.OS_NAME.contains("Android")) {
+            throw new RuntimeException(unsupportedPlatform);
         }
 
-        try{
+        String fileName;
+        try {
             fileName = loader.getLibFileName();
-        }catch (JavetException exception) {
-            throw new RuntimeException("Invalid OS/Architecture for JaVeT, please using the GraalJS mode instead.", exception);
+        } catch (JavetException exception) {
+            throw new RuntimeException(unsupportedPlatform, exception);
         }
 
         File v8File = new File(v8Path, fileName);

@@ -33,7 +33,7 @@ The following baseline comes from `gradle.properties`, `build.gradle`, and `grad
 | `modules/library` | `zxing:core:3.5.3`, Micronaut `4.9.10`, CC:Tweaked `1.116.1`, Create ecosystem deps | `shadowJar` (`-all`) aggregates submodules plus `jgltf`, `caliko`, `zxing`, `formula`, and `shader` (note `jgrapht-core` is in `modules/core`'s `shadowLibrary`, not `modules/library`'s) |
 | `modules/generator` | `javaparser-core:3.27.1`, `javaparser-symbol-solver-core:3.27.1` | Build-time code generation only |
 | `modules/resource-compiler` | `night-config:toml:3.6.7`, `gson:2.10.1` | Build-time `compileResources` only |
-| `modules/shader-graal` | `graalvm.polyglot` / `js-language` / `truffle-runtime` `24.1.2` | Optional module; verifiable on plain JVM without launching Minecraft |
+| `modules/shader-v8` | `javet` / `javet-v8-<os>-<arch>` `5.0.1` | Optional JavaScript frontend; runs on Java 21 with the platform V8 native library, without Minecraft |
 | `external/slp/graalpy` | `polyglot` / `python-language` / `truffle-runtime` `24.1.2`, plus `python-isolate-<os>-<arch>` | Optional Python engine backend; runs Python 3.11.7 (GraalVM interpreted mode), verifiable on plain JVM without launching Minecraft |
 
 ## Optional Mods and Adapter Compatibility

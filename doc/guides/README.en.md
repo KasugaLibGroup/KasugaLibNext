@@ -24,7 +24,7 @@ Java method signatures and member descriptions live in [Javadoc](https://lib.kyc
 | [In-Game Tests With Testkit](testkit.md) | Single-instance and multiplayer skeletons, fixture saves, assertions and evidence, report reading, and common failures |
 | [Modelling and asset formats](modelling.md) | Choosing model formats, loading, and runtime use |
 | [Minecraft model components](mc-model-components.md) | Blockbench export data and game-side loading contract |
-| [Shader DSL](shader-dsl.md) | Java and GraalJS shader definitions and build workflow |
+| [Shader DSL](shader-dsl.md) | Java and JavaScript (V8) shader definitions and build workflow |
 | [Data-driven formats and extensions](data-driven/schema.md) | JSON schemas, block-state properties, shapes, and state-machine formats |
 | [MMD and glTF ragdolls](mmd-ragdoll.md) | Asset configuration and in-game integration |
 | [Built-in effects](builtin-effects.md) | Post-processing, water effects, spatial audio, and diagnostics |

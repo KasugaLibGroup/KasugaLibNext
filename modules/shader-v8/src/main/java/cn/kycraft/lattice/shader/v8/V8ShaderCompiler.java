@@ -1,12 +1,12 @@
-package cn.kycraft.lattice.shader.graal;
+package cn.kycraft.lattice.shader.v8;
 
 import cn.kycraft.lattice.shader.ShaderProgram;
-import org.graalvm.polyglot.Context;
-import org.graalvm.polyglot.PolyglotException;
-import org.graalvm.polyglot.ResourceLimits;
-import org.graalvm.polyglot.Source;
-import org.graalvm.polyglot.Value;
-import org.graalvm.polyglot.io.IOAccess;
+import com.caoccao.javet.exceptions.JavetException;
+import com.caoccao.javet.interop.V8Guard;
+import com.caoccao.javet.interop.V8Host;
+import com.caoccao.javet.interop.V8Runtime;
+import com.caoccao.javet.interop.executors.IV8Executor;
+import com.caoccao.javet.values.V8Value;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -18,29 +18,29 @@ import java.util.Objects;
 
 /**
  * Executes JavaScript definitions against the existing typed Java shader DSL.
- * Each call owns and closes its context; returned programs contain no guest callbacks.
+ * Each call owns and closes a standalone V8 runtime; returned programs contain no guest callbacks.
  * Instances are immutable and may be shared between threads.
  */
-public final class GraalShaderCompiler {
-    /** Default guest statement budget for one shader definition. */
-    public static final long DEFAULT_STATEMENT_LIMIT = 1_000_000;
+public final class V8ShaderCompiler {
+    /** Default timeout for evaluating one shader definition, in milliseconds. */
+    public static final long DEFAULT_TIMEOUT_MILLIS = 2_000;
 
-    private final long statementLimit;
+    private final long timeoutMillis;
 
-    /** Creates a compiler with {@link #DEFAULT_STATEMENT_LIMIT}. */
-    public GraalShaderCompiler() {
-        this(DEFAULT_STATEMENT_LIMIT);
+    /** Creates a compiler with {@link #DEFAULT_TIMEOUT_MILLIS}. */
+    public V8ShaderCompiler() {
+        this(DEFAULT_TIMEOUT_MILLIS);
     }
 
     /**
-     * Creates a compiler with a positive guest statement budget per compilation.
-     * This is a construction-time guard, not a wall-clock or memory limit.
+     * Sets the wall-clock timeout for V8 evaluation, including synchronous DSL callbacks.
+     * This guards against runaway scripts, not excessive memory use.
      *
-     * @param statementLimit maximum executed JavaScript statements, including DSL bindings
+     * @param timeoutMillis positive timeout in milliseconds
      */
-    public GraalShaderCompiler(long statementLimit) {
-        if (statementLimit <= 0) throw new IllegalArgumentException("Statement limit must be positive");
-        this.statementLimit = statementLimit;
+    public V8ShaderCompiler(long timeoutMillis) {
+        if (timeoutMillis <= 0) throw new IllegalArgumentException("Timeout must be positive");
+        this.timeoutMillis = timeoutMillis;
     }
 
     /**
@@ -83,7 +83,7 @@ public final class GraalShaderCompiler {
     public ShaderProgram compileWithGlslFiles(Path source, Map<String, Path> glslFiles) throws IOException {
         Objects.requireNonNull(glslFiles, "glslFiles");
         Map<String, String> sources = new LinkedHashMap<>();
-        for (var entry : glslFiles.entrySet()) {
+        for (Map.Entry<String, Path> entry : glslFiles.entrySet()) {
             sources.put(entry.getKey(), Files.readString(entry.getValue(), StandardCharsets.UTF_8));
         }
         return compile(source, sources);
@@ -97,8 +97,8 @@ public final class GraalShaderCompiler {
      *
      * @param sourceName diagnostic source name, such as {@code screen-tint.js}
      * @param source JavaScript source text
-     * @return a program that remains usable after this method closes the context
-     * @throws ShaderScriptException if evaluation, validation or the statement budget fails,
+     * @return a program that remains usable after this method closes the runtime
+     * @throws ShaderScriptException if evaluation fails or times out, validation fails,
      *                               or the result is not a program
      */
     public ShaderProgram compile(String sourceName, CharSequence source) {
@@ -119,24 +119,17 @@ public final class GraalShaderCompiler {
         Objects.requireNonNull(sourceName, "sourceName");
         Objects.requireNonNull(source, "source");
         Map<String, String> snippets = Map.copyOf(glslSources);
-        try (Context context = Context.newBuilder("js")
-                .allowHostAccess(ShaderDslBindings.HOST_ACCESS)
-                .allowHostClassLookup(ShaderDslBindings::allowsClassLookup)
-                .allowIO(IOAccess.NONE)
-                .allowCreateThread(false)
-                .allowNativeAccess(false)
-                .resourceLimits(ResourceLimits.newBuilder()
-                        .statementLimit(statementLimit, null).build())
-                .option("engine.WarnInterpreterOnly", "false")
-                .build()) {
-            ShaderDslBindings.install(context, snippets);
-            Value result = context.eval(Source.newBuilder("js", source, sourceName).buildLiteral());
-            if (result.isHostObject() && result.asHostObject() instanceof ShaderProgram program) {
-                return program;
+        try (V8Runtime runtime = V8Host.getV8Instance().createV8Runtime();
+             ShaderDslBindings bindings = new ShaderDslBindings(runtime)) {
+            bindings.install(snippets);
+            IV8Executor executor = runtime.getExecutor(source.toString()).setResourceName(sourceName);
+            try (V8Guard guard = runtime.getGuard(timeoutMillis, true);
+                 V8Value result = executor.execute()) {
+                if (bindings.unwrap(result) instanceof ShaderProgram program) return program;
+                throw new ShaderScriptException(sourceName, 0, 0,
+                        "Shader script must evaluate to a ShaderProgram as its final expression", null);
             }
-            throw new ShaderScriptException(sourceName, 0, 0,
-                    "Shader script must evaluate to a ShaderProgram as its final expression", null);
-        } catch (PolyglotException exception) {
+        } catch (JavetException exception) {
             throw ShaderScriptException.from(sourceName, exception);
         }
     }

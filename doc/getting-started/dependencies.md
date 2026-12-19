@@ -87,7 +87,7 @@
 | `./modules/gradle-plugin` | `builder.lattice.monorepo`<br>`builder.lattice.generator`<br>`builder.lattice.resource-compiler`<br>`builder.lattice.shader`<br>`builder.lattice.testkit` | `useModProject`、JSON 深合并、`@RegGenerator` 代码生成、`compileResources`、`generateLatticeShaders`；实现坐标为 `lattice.build:gradle-plugin` |
 | `:modules:generator` | 内部工程；无 Maven 发布 | JavaExec 注册/RPC 模板生成器（依赖 JavaParser `3.27.1`） |
 | `:modules:resource-compiler` | `cn.kycraft.lattice:resource-compiler` | `ResourceCompilerMain` 资源编译与 `JsonMergeTransformer` |
-| `:modules:shader-graal` | `cn.kycraft.lattice:shader-graal` | 可选 GraalVM Polyglot/JS `24.1.2` Shader DSL 前端（纯 JVM 可运行） |
+| `:modules:shader-v8` | `cn.kycraft.lattice:shader-v8` | 可选的 JavaScript Shader DSL 前端（Javet `5.0.1` 和对应平台的 V8 原生库） |
 | `:external:slp:javet` | `cn.kycraft.lattice.slp.javet`（`modId`: `lattice_javet`） | 可选 Javet `5.0.1` V8 JavaScript 脚本引擎支持模组 |
 | `:external:uip:ldlib` | `cn.kycraft.lattice.uip.ldlib`（`modId`: `lattice_ldlib2`） | 可选 LDLib2 `2.2.44` 世界空间 UI 提供方 |
 | `:external:uip:ldlib-compose` | `cn.kycraft.lattice.uip.compose`（`modId`: `lattice_ldlib_compose`） | 可选 LDLib2 Compose `21.0.0.1:all`（Kotlin `2.1.20`、NeoForge `21.1.268`） |
@@ -215,7 +215,7 @@ dependencies {
 
 | 仓库 URL | 用途与版本 | 声明位置 |
 | --- | --- | --- |
-| `mavenCentral()` / `gradlePluginPortal()` | Micronaut `4.9.10`、LWJGL `3.3.3`、JOML `1.10.5`、DataFixerUpper `8.0.16`、Gson `2.10.1`、Guava `32.1.2-jre`、jgltf `2.0.4`、ZXing `3.5.3`、Javet `5.0.1`、GraalVM `24.1.2` 等 | 各模块 `build.gradle` |
+| `mavenCentral()` / `gradlePluginPortal()` | Micronaut `4.9.10`、LWJGL `3.3.3`、JOML `1.10.5`、DataFixerUpper `8.0.16`、Gson `2.10.1`、Guava `32.1.2-jre`、jgltf `2.0.4`、ZXing `3.5.3`、Javet `5.0.1`、GraalVM `24.1.2`（仅 Python）等 | 各模块 `build.gradle` |
 | `https://maven.neoforged.net/releases` | NeoForge `21.1.268`、`testframework`、`render-core` / `render-opengl` | `modules/render-core/build.gradle`、ModDevGradle |
 | `https://libraries.minecraft.net` | Minecraft 共享库 | `modules/render-core/build.gradle` |
 | `https://maven.createmod.net` | Create `6.0.10-280`、Ponder `1.0.82+mc1.21.1`、Flywheel `1.0.6` | `modules/library/build.gradle`、`modules/create/build.gradle` |

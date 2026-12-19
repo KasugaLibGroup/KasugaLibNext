@@ -1,20 +1,21 @@
-package cn.kycraft.lattice.shader.graal;
+package cn.kycraft.lattice.shader.v8;
 
+import cn.kycraft.lattice.shader.FloatExpr;
+import cn.kycraft.lattice.shader.Mat2Expr;
 import cn.kycraft.lattice.shader.ShaderParameter;
 import cn.kycraft.lattice.shader.ShaderParameterType;
 import cn.kycraft.lattice.shader.ShaderProgram;
 import cn.kycraft.lattice.shader.ShaderStructField;
 import cn.kycraft.lattice.shader.ShaderType;
-import cn.kycraft.lattice.shader.FloatExpr;
 import cn.kycraft.lattice.shader.Vec3Expr;
 import cn.kycraft.lattice.shader.backend.MinecraftGlsl150Backend;
 import cn.kycraft.lattice.shader.compiler.ShaderResourceCompiler;
+import com.caoccao.javet.exceptions.JavetTerminatedException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.graalvm.polyglot.PolyglotException;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -27,14 +28,14 @@ import java.util.concurrent.Executors;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-class GraalShaderCompilerTest {
+class V8ShaderCompilerTest {
     private static final String SOLID = """
             Shader.fullscreen("example:solid", shader => {
                 shader.fragmentColor(shader.vec4(1, 0.5, 0.25, 1));
             });
             """;
 
-    private final GraalShaderCompiler compiler = new GraalShaderCompiler();
+    private final V8ShaderCompiler compiler = new V8ShaderCompiler();
 
     @Test
     void fullscreenMatchesJavaIncludingExposedParametersAndAllGeneratedResources(@TempDir Path output)
@@ -153,6 +154,46 @@ class GraalShaderCompilerTest {
             shader.fragmentColor(shader.vec4(material.get().field(tint), material.get().field(roughness)));
         });
         assertSameProgram(java, scripted);
+    }
+
+    @Test
+    void preservesEnumIdentityListAccessAndFixedArityOverloads() {
+        ShaderProgram program = compiler.compile("types.js", """
+                const tint = ShaderParameter.builder("Tint", "tint", ShaderParameterType.COLOR_RGB)
+                    .range(0, 1).defaultValues(1, 0.5, 0.25).build();
+                if (tint.type() !== ShaderParameterType.COLOR_RGB || tint.type().shaderType() !== ShaderType.VEC3)
+                    throw Error("type identity lost");
+                Shader.fullscreen("example:types", s => {
+                    const matrix = s.uniformMat3("Transform");
+                    const color = matrix.transform(s.exposeVec3(tint));
+                    s.fragmentColor(s.vec4(color, s.f32(tint.defaultValues()[1])));
+                });
+                """);
+        ShaderParameter tint = ShaderParameter.builder("Tint", "tint", ShaderParameterType.COLOR_RGB)
+                .range(0, 1).defaultValues(1, 0.5, 0.25).build();
+        assertSameProgram(ShaderProgram.fullscreen("example:types", shader -> {
+            Vec3Expr color = shader.uniformMat3("Transform").transform(shader.exposeVec3(tint));
+            shader.fragmentColor(shader.vec4(color, shader.f32(0.5f)));
+        }), program);
+    }
+
+    @Test
+    void javascriptArraysCanSupplyPrimitiveAndExpressionVarargs() {
+        ShaderProgram program = compiler.compile("arrays.js", """
+                Shader.fullscreen("example:arrays", s => {
+                    const identity = [1, 0, 0, 1];
+                    const transform = s.uniformMat2("Transform", identity);
+                    const matrix = s.mat2(identity.map(value => s.f32(value)));
+                    const uv = transform.transform(matrix.transform(s.texCoord()));
+                    s.fragmentColor(s.sampler2D("SceneSampler").sample(uv));
+                });
+                """);
+        assertSameProgram(ShaderProgram.fullscreen("example:arrays", shader -> {
+            Mat2Expr transform = shader.uniformMat2("Transform", 1, 0, 0, 1);
+            Mat2Expr matrix = shader.mat2(shader.f32(1), shader.f32(0), shader.f32(0), shader.f32(1));
+            shader.fragmentColor(shader.sampler2D("SceneSampler").sample(
+                    transform.transform(matrix.transform(shader.texCoord()))));
+        }), program);
     }
 
     @Test
@@ -284,7 +325,8 @@ class GraalShaderCompilerTest {
     @ValueSource(strings = {
             "Shader.fullscreen('example:bad', s => s.fragmentColor(s.vec4(NaN, 0, 0, 1)))",
             "Shader.fullscreen('example:bad', s => s.fragmentColor(s.vec4(Infinity, 0, 0, 1)))",
-            "Shader.fullscreen('example:bad', s => s.i32(1.5))",
+            "Shader.fullscreen('example:bad', s => { s.i32(1.5); s.fragmentColor(s.vec4(1,1,1,1)); })",
+            "Shader.fullscreen('example:bad', s => { s.i32(2147483648); s.fragmentColor(s.vec4(1,1,1,1)); })",
             "Shader.fullscreen('INVALID', s => s.fragmentColor(s.vec4(1, 1, 1, 1)))",
             "Shader.fullscreen('example:bad', s => {})",
             "Shader.fullscreen('example:bad', s => s.exposeFloat(ShaderParameter.intParameter('Count', 'count', 1, 0, 4)))",
@@ -341,21 +383,22 @@ class GraalShaderCompilerTest {
         assertFalse(MinecraftGlsl150Backend.generate(first).fragmentSource().isBlank());
     }
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(strings = {"while (true) {}", "Shader.fullscreen('example:loop', s => { while (true) {} })"})
     @Timeout(15)
-    void terminatesInfiniteScriptsAndCanCompileAfterwards() {
-        var limited = new GraalShaderCompiler(1_000);
+    void terminatesInfiniteScriptsAndCanCompileAfterwards(String source) {
+        V8ShaderCompiler limited = new V8ShaderCompiler(250);
         var error = assertThrows(ShaderScriptException.class,
-                () -> limited.compile("loop.js", "while (true) {}"));
+                () -> limited.compile("loop.js", source));
         assertEquals("loop.js", error.sourceName());
-        assertTrue(assertInstanceOf(PolyglotException.class, error.getCause()).isResourceExhausted());
+        assertInstanceOf(JavetTerminatedException.class, error.getCause());
         assertEquals("example:solid", limited.compile("after.js", SOLID).id());
     }
 
     @Test
-    void rejectsInvalidStatementLimits() {
-        assertThrows(IllegalArgumentException.class, () -> new GraalShaderCompiler(0));
-        assertThrows(IllegalArgumentException.class, () -> new GraalShaderCompiler(-1));
+    void rejectsInvalidTimeouts() {
+        assertThrows(IllegalArgumentException.class, () -> new V8ShaderCompiler(0));
+        assertThrows(IllegalArgumentException.class, () -> new V8ShaderCompiler(-1));
     }
 
     @Test

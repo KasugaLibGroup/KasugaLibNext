@@ -87,7 +87,7 @@ These illustrate the format. Select a full version already published on the serv
 | `./modules/gradle-plugin` | `builder.lattice.monorepo`<br>`builder.lattice.generator`<br>`builder.lattice.resource-compiler`<br>`builder.lattice.shader`<br>`builder.lattice.testkit` | `useModProject`, parallel JSON deep-merge, `@RegGenerator` codegen, `compileResources`, `generateLatticeShaders`; implementation coordinate `lattice.build:gradle-plugin` |
 | `:modules:generator` | Internal project; no Maven publication | JavaExec registration/RPC template generator (JavaParser `3.27.1`) |
 | `:modules:resource-compiler` | `cn.kycraft.lattice:resource-compiler` | `ResourceCompilerMain` & `JsonMergeTransformer` |
-| `:modules:shader-graal` | `cn.kycraft.lattice:shader-graal` | Optional GraalVM Polyglot/JS `24.1.2` Shader DSL frontend (runs on plain JVM) |
+| `:modules:shader-v8` | `cn.kycraft.lattice:shader-v8` | Optional JavaScript Shader DSL frontend (Javet `5.0.1` and matching V8 native library) |
 | `:external:slp:javet` | `cn.kycraft.lattice.slp.javet` (`modId`: `lattice_javet`) | Optional Javet `5.0.1` V8 JavaScript engine companion mod |
 | `:external:uip:ldlib` | `cn.kycraft.lattice.uip.ldlib` (`modId`: `lattice_ldlib2`) | Optional LDLib2 `2.2.44` world-space UI provider |
 | `:external:uip:ldlib-compose` | `cn.kycraft.lattice.uip.compose` (`modId`: `lattice_ldlib_compose`) | Optional LDLib2 Compose `21.0.0.1:all` (Kotlin `2.1.20`, NeoForge `21.1.268`) |
@@ -215,7 +215,7 @@ The full `Lattice` build (`:modules:library`, `:modules:create`, `:external:*`, 
 
 | Repository URL | Dependencies and Pinned Versions | Declared In |
 | --- | --- | --- |
-| `mavenCentral()` / `gradlePluginPortal()` | Micronaut `4.9.10`, LWJGL `3.3.3`, JOML `1.10.5`, DataFixerUpper `8.0.16`, Gson `2.10.1`, Guava `32.1.2-jre`, jgltf `2.0.4`, ZXing `3.5.3`, Javet `5.0.1`, GraalVM `24.1.2` | Module `build.gradle` files |
+| `mavenCentral()` / `gradlePluginPortal()` | Micronaut `4.9.10`, LWJGL `3.3.3`, JOML `1.10.5`, DataFixerUpper `8.0.16`, Gson `2.10.1`, Guava `32.1.2-jre`, jgltf `2.0.4`, ZXing `3.5.3`, Javet `5.0.1`, GraalVM `24.1.2` (Python only) | Module `build.gradle` files |
 | `https://maven.neoforged.net/releases` | NeoForge `21.1.268`, `testframework`, `render-core` / `render-opengl` | `modules/render-core/build.gradle`, ModDevGradle |
 | `https://libraries.minecraft.net` | Shared Minecraft libraries | `modules/render-core/build.gradle` |
 | `https://maven.createmod.net` | Create `6.0.10-280`, Ponder `1.0.82+mc1.21.1`, Flywheel `1.0.6` | `modules/library/build.gradle`, `modules/create/build.gradle` |

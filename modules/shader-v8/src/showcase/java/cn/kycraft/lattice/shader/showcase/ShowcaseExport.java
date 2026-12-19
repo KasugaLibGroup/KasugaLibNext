@@ -2,7 +2,7 @@ package cn.kycraft.lattice.shader.showcase;
 
 import cn.kycraft.lattice.shader.ShaderProgram;
 import cn.kycraft.lattice.shader.compiler.ShaderResourceCompiler;
-import cn.kycraft.lattice.shader.graal.GraalShaderCompiler;
+import cn.kycraft.lattice.shader.v8.V8ShaderCompiler;
 
 import java.io.IOException;
 import java.lang.reflect.InvocationTargetException;
@@ -16,7 +16,7 @@ public final class ShowcaseExport {
 
     public static void main(String[] args) throws IOException {
         Path output = Path.of(args[1]);
-        write(new GraalShaderCompiler().compile(Path.of(args[0])), output.resolve("javascript"));
+        write(new V8ShaderCompiler().compile(Path.of(args[0])), output.resolve("javascript"));
         Files.writeString(output.resolve("jvm-classpath.txt"), System.getProperty("java.class.path"));
     }
 
