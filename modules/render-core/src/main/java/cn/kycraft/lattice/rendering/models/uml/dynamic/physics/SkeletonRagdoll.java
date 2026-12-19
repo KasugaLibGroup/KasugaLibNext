@@ -181,20 +181,24 @@ public final class SkeletonRagdoll implements AutoCloseable {
         reset();
     }
 
+    /** @return the construction profile, or {@code null} for all authored bodies */
     public Profile profile() {
         return profile;
     }
 
+    /** @return the shared scene, or {@code null} for a standalone simulation */
     public ModelPhysicsScene physicsScene() { return physicsScene; }
 
     List<Body> allBodies() { return bodies; }
     List<Joint> allJoints() { return joints; }
     ModelInstance modelInstance() { return instance; }
 
+    /** @return the unmodifiable list of exposed bodies, excluding secondary anchor bodies */
     public List<Body> bodies() {
         return exposedBodies;
     }
 
+    /** @return an unmodifiable view of the ragdoll's internal joints, not scene-added joints */
     public List<Joint> joints() {
         return Collections.unmodifiableList(joints);
     }
@@ -204,14 +208,38 @@ public final class SkeletonRagdoll implements AutoCloseable {
         return world.worldOrigin();
     }
 
+    /**
+     * Converts a host-world point to the current origin-relative simulation space.
+     *
+     * @param x host-world X coordinate
+     * @param y host-world Y coordinate
+     * @param z host-world Z coordinate
+     * @return new float vector relative to the current world origin
+     */
     public Vector3f worldToSimulation(double x, double y, double z) {
         return world.worldToLocal(x, y, z);
     }
 
+    /**
+     * Converts a local point using the current double-precision world origin.
+     *
+     * @param local simulation-relative position
+     * @return new host-world position
+     * @throws NullPointerException if {@code local} is null
+     */
     public Vector3d simulationToWorld(Vector3f local) {
         return world.localToWorld(local);
     }
 
+    /**
+     * Reads a body owned by this ragdoll using the current physics pose, not
+     * the interpolated render pose.
+     *
+     * @param body body whose position is requested
+     * @return new double-precision host-world position
+     * @throws NullPointerException if {@code body} is null
+     * @throws IllegalArgumentException if the body belongs to another ragdoll
+     */
     public Vector3d worldPosition(Body body) {
         if (!bodySet.contains(Objects.requireNonNull(body, "body"))) {
             throw new IllegalArgumentException("body does not belong to this ragdoll");
@@ -236,7 +264,15 @@ public final class SkeletonRagdoll implements AutoCloseable {
                 .findFirst();
     }
 
-    /** Same-frame animated/IK target of a body before physical writeback. */
+    /**
+     * Reads the cached target without evaluating the model pipeline. Ordinary
+     * bone targets come from the sampled animation and IK pose; follower
+     * targets are built from the followed body's pose and the follow offset.
+     *
+     * @param body body owned by this ragdoll
+     * @return independent copy of the cached target in simulation-local coordinates
+     * @throws IllegalArgumentException if the body is null or not owned by this ragdoll
+     */
     public Frames.Pose animationTarget(Body body) {
         if (!bodySet.contains(body)) throw new IllegalArgumentException("body does not belong to this ragdoll");
         return new Frames.Pose(body.animationTargetCache.position, body.animationTargetCache.rotation);
@@ -540,7 +576,15 @@ public final class SkeletonRagdoll implements AutoCloseable {
         world.setCollisionEnvironment(environment);
     }
 
-    /** Migrates this ragdoll and its bodies to another shared physics scene (or standalone if null). */
+    /**
+     * Migrates the ragdoll and its internal joints to another world, rebasing
+     * local positions to the new origin. Leaving a shared scene removes the old
+     * world's joints attached to these bodies; scene-added joints are not remounted.
+     * Leaving standalone mode closes the old standalone world.
+     *
+     * @param newScene destination scene, or {@code null} to run standalone
+     * @throws IllegalStateException if the ragdoll or destination is closed
+     */
     public void moveTo(ModelPhysicsScene newScene) {
         ensureOpen();
         if (newScene != null && newScene.closed()) throw new IllegalStateException("shared physics scene is closed");
@@ -601,7 +645,11 @@ public final class SkeletonRagdoll implements AutoCloseable {
         }
     }
 
-    /** Releases dragging and environment resources and restores the animated pose. */
+    /**
+     * Disables physics and releases this adapter from the skeleton. Closes an
+     * owned standalone world, but only detaches the ragdoll from a shared world.
+     * Repeated calls after closure have no effect.
+     */
     @Override
     public void close() {
         if (closed) return;
@@ -618,12 +666,14 @@ public final class SkeletonRagdoll implements AutoCloseable {
         }
     }
 
+    /** @return whether this adapter was closed directly or by its owning scene */
     public boolean closed() { return closed; }
 
     private void ensureOpen() {
         if (closed) throw new IllegalStateException("skeleton relaxation is closed");
     }
 
+    /** @return whether physics is enabled on this adapter, independently of world sleep state */
     public boolean enabled() {
         return enabled;
     }
@@ -656,6 +706,14 @@ public final class SkeletonRagdoll implements AutoCloseable {
         world.wake();
     }
 
+    /**
+     * Enables or disables physical pose writeback without detaching the adapter.
+     * Disabling clears the physical pose and disables these bodies in a shared
+     * world; enabling resets them from the current animation and IK target.
+     *
+     * @param enabled desired state; an unchanged value is a no-op on an open adapter
+     * @throws IllegalStateException if the ragdoll is closed
+     */
     public void setEnabled(boolean enabled) {
         ensureOpen();
         if (this.enabled == enabled) return;
@@ -677,7 +735,14 @@ public final class SkeletonRagdoll implements AutoCloseable {
         }
     }
 
-    /** Resets every body to the current animated/IK pose and clears velocity. */
+    /**
+     * Resets the ragdoll's bodies to their current cached or freshly evaluated
+     * targets, clears linear and angular velocity, and writes the pose to the
+     * skeleton. A standalone world also resets its step state; a shared world
+     * is woken without resetting its clock.
+     *
+     * @throws IllegalStateException if closed or if targets were invalidated after IK in an active pipeline
+     */
     public void reset() {
         ensureOpen();
         if (physicsScene == null) world.resetState();
@@ -695,7 +760,13 @@ public final class SkeletonRagdoll implements AutoCloseable {
         kinematicEvaluationFresh = false;
     }
 
-    /** Compatibility entry: every standalone relaxation advances through its owning standard pipeline. */
+    /**
+     * Advances a standalone ragdoll through its owning model pipeline.
+     * Advance a shared ragdoll through {@link ModelPhysicsScene#step(float)} instead.
+     *
+     * @param deltaSeconds elapsed seconds; disabled adapters and nonpositive or non-finite values do not step
+     * @throws IllegalStateException if the adapter is closed or is attached to a shared scene
+     */
     public void step(float deltaSeconds) {
         ensureOpen();
         if (physicsScene != null) {
@@ -733,6 +804,12 @@ public final class SkeletonRagdoll implements AutoCloseable {
         return value.animationTargetCache;
     }
 
+    /**
+     * Writes the interpolated physics pose to the skeleton at the shared
+     * physics barrier without advancing the world again.
+     *
+     * @throws IllegalStateException if closed or outside the shared physics barrier
+     */
     public void finishSharedStep() {
         ensureOpen();
         if (!instance.getTickLoop().isSharedPhysics()) {
@@ -762,6 +839,8 @@ public final class SkeletonRagdoll implements AutoCloseable {
      * Compatibility target refresh through the standard input/apply/IK stages.
      * Controllers within an evaluating pipeline consume captureAnimationTarget instead;
      * they never schedule another hierarchy solve.
+     *
+     * @throws IllegalStateException if closed or if targets were invalidated after IK in an active pipeline
      */
     public void evaluateAnimationTarget() {
         ensureOpen();
@@ -774,7 +853,13 @@ public final class SkeletonRagdoll implements AutoCloseable {
         captureAnimationTarget();
     }
 
-    /** Copies the standard IK result into existing per-body buffers; never solves or mutates skeleton inputs. */
+    /**
+     * Refreshes per-body target buffers using the already evaluated pose and
+     * follower relationships. Reuses a current cache without re-solving IK or
+     * changing skeleton inputs.
+     *
+     * @throws IllegalStateException if closed or if the standard IK target is not current
+     */
     public void captureAnimationTarget() {
         ensureOpen();
         if (!skeleton.hasCurrentPoseTarget()) {
