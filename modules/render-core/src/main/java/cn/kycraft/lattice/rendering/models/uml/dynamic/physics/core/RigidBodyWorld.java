@@ -153,9 +153,17 @@ public final class RigidBodyWorld implements AutoCloseable {
     public List<BallJoint> joints() { return Collections.unmodifiableList(joints); }
     public List<PhysicsJoint> physicsJoints() { return Collections.unmodifiableList(physicsJoints); }
 
-    /** High-precision anchor added to every local Box3D position. */
+    /** @return an independent copy of the double-precision anchor added to local Box3D positions */
     public Vector3d worldOrigin() { return new Vector3d(worldOrigin); }
 
+    /**
+     * Sets the anchor used for coordinate conversion without moving existing
+     * native bodies in simulation-local space.
+     *
+     * @param origin new finite host-world anchor, copied on assignment
+     * @throws NullPointerException if {@code origin} is null
+     * @throws IllegalArgumentException if any component is non-finite
+     */
     public void setWorldOrigin(Vector3dc origin) {
         Objects.requireNonNull(origin, "origin");
         if (!Double.isFinite(origin.x()) || !Double.isFinite(origin.y()) || !Double.isFinite(origin.z())) {
@@ -164,11 +172,26 @@ public final class RigidBodyWorld implements AutoCloseable {
         worldOrigin.set(origin);
     }
 
+    /**
+     * Subtracts the world anchor in double precision before converting to floats.
+     *
+     * @param x host-world X coordinate
+     * @param y host-world Y coordinate
+     * @param z host-world Z coordinate
+     * @return new simulation-local position
+     */
     public Vector3f worldToLocal(double x, double y, double z) {
         return new Vector3f((float) (x - worldOrigin.x),
                 (float) (y - worldOrigin.y), (float) (z - worldOrigin.z));
     }
 
+    /**
+     * Adds the world anchor to a simulation-local point.
+     *
+     * @param local point relative to the world anchor
+     * @return new double-precision host-world position
+     * @throws NullPointerException if {@code local} is null
+     */
     public Vector3d localToWorld(Vector3f local) {
         Objects.requireNonNull(local, "local");
         return new Vector3d(worldOrigin).add(local.x, local.y, local.z);
@@ -243,6 +266,17 @@ public final class RigidBodyWorld implements AutoCloseable {
                 && body.inverseLinearMass() > 0f;
     }
 
+    /**
+     * Casts a ray in simulation-local space against the current native geometry
+     * without refreshing the collision environment. A native hit on a collider
+     * without a corresponding {@link SimBody} is not reported.
+     *
+     * @param origin ray start relative to the world anchor
+     * @param direction ray direction; internally normalized without modifying the input
+     * @param maximumDistance positive maximum ray length in simulation units
+     * @return the hit on a registered body, or empty for a miss or invalid numeric input
+     * @throws NullPointerException if {@code origin} or {@code direction} is null
+     */
     public java.util.Optional<RayHit> raycast(Vector3f origin, Vector3f direction,
                                               float maximumDistance) {
         Objects.requireNonNull(origin, "origin");
@@ -254,9 +288,29 @@ public final class RigidBodyWorld implements AutoCloseable {
         return backend.raycast(origin, normalized.normalize(), maximumDistance);
     }
 
+    /**
+     * Result of a capsule movement query, not a registered simulation body.
+     *
+     * @param feet mutable result vector giving the final feet position relative to the world anchor
+     * @param grounded whether the native movement query found floor support
+     */
     public record CharacterMotion(Vector3f feet, boolean grounded) {}
 
-    /** Slides an upright capsule along native collision geometry without advancing the simulation clock. */
+    /**
+     * Slides an upright capsule along native collision geometry without advancing
+     * the simulation clock. Before the query, an installed collision environment
+     * receives the swept bounds in host-world coordinates.
+     *
+     * @param feet starting feet position relative to the world anchor
+     * @param radius finite, positive capsule radius in simulation units
+     * @param height finite total capsule height, at least twice the radius
+     * @param floorNormalY minimum upward component of a floor normal, in {@code [0, 1]}
+     * @param displacement requested finite movement in simulation-local axes
+     * @return final feet position and floor-contact status
+     * @throws NullPointerException if {@code feet} or {@code displacement} is null
+     * @throws IllegalArgumentException if a numeric input is outside its supported range
+     * @throws IllegalStateException if the world is closed or the native movement query fails
+     */
     public CharacterMotion moveCharacter(Vector3fc feet, float radius, float height, float floorNormalY,
                                          Vector3fc displacement) {
         ensureOpen();
@@ -345,6 +399,14 @@ public final class RigidBodyWorld implements AutoCloseable {
     public void removeStaticBoxCollider(StaticBoxCollider box) { backend.removeStaticBox(box); }
     public void clearStaticBoxColliders() { backend.clearStaticBoxes(); }
 
+    /**
+     * Registers an initially empty static mesh. Its cells can be populated without
+     * changing the registered handle.
+     *
+     * @param friction contact friction, clamped to at least zero
+     * @param restitution bounce coefficient, clamped to {@code [0, 1]}
+     * @return mesh handle used to edit the retained cells or detach the mesh
+     */
     public StaticEnvironmentMesh addEnvironmentMesh(float friction, float restitution) {
         StaticEnvironmentMesh mesh = new StaticEnvironmentMesh(
                 Math.max(0f, friction), Math.clamp(restitution, 0f, 1f));
@@ -352,9 +414,25 @@ public final class RigidBodyWorld implements AutoCloseable {
         return mesh;
     }
 
+    /**
+     * Detaches the mesh and synchronizes native environment meshes.
+     * The detached handle retains its Java-side cells.
+     *
+     * @param mesh mesh handle returned by {@link #addEnvironmentMesh(float, float)}
+     */
     public void removeEnvironmentMesh(StaticEnvironmentMesh mesh) { backend.removeEnvironmentMesh(mesh); }
+    /** @return the installed environment provider, or {@code null} if none is installed */
     public CollisionEnvironment collisionEnvironment() { return collisionEnvironment; }
 
+    /**
+     * Replaces the environment provider. When replacing or clearing an
+     * {@link AutoCloseable} provider, closes it before installing the new one.
+     * Setting the same instance again leaves it open.
+     *
+     * @param environment new provider, or {@code null} to detach the current one
+     * @throws IllegalStateException if closing the previous provider throws an exception;
+     *                               the replacement is not installed
+     */
     public void setCollisionEnvironment(CollisionEnvironment environment) {
         if (collisionEnvironment == environment) return;
         if (collisionEnvironment instanceof AutoCloseable closeable) {
@@ -505,6 +583,16 @@ public final class RigidBodyWorld implements AutoCloseable {
         endDrag();
     }
 
+    /**
+     * Accumulates elapsed time and runs the available fixed steps up to this
+     * world's per-update limit, discarding excess elapsed time. Refreshes the
+     * collision environment once before the first step of the update, if any.
+     *
+     * @param deltaSeconds elapsed seconds; a nonpositive or non-finite value advances no steps
+     * @param driver controller hook invoked before each fixed step
+     * @throws NullPointerException if {@code driver} is null
+     * @throws IllegalStateException if the world is closed
+     */
     public void step(float deltaSeconds, KinematicDriver driver) {
         ensureOpen();
         Objects.requireNonNull(driver, "driver");
@@ -540,6 +628,12 @@ public final class RigidBodyWorld implements AutoCloseable {
         sleepTime = sleeping ? sleepTime + count * fixedTimeStep : 0f;
     }
 
+    /**
+     * Detaches the environment and releases the native world. Repeated calls
+     * after successful closure have no effect.
+     *
+     * @throws IllegalStateException if detaching the previous environment fails
+     */
     @Override
     public void close() {
         if (closed) return;
