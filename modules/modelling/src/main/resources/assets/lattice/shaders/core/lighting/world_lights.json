@@ -11,6 +11,7 @@
     {"name": "TileSize", "type": "int", "count": 1, "values": [0]},
     {"name": "PointLightsOnly", "type": "int", "count": 1, "values": [0]},
     {"name": "VolumeSteps", "type": "int", "count": 1, "values": [48]},
+    {"name": "RainLevel", "type": "float", "count": 1, "values": [0.0]},
     {"name": "VolumeMode", "type": "int", "count": 1, "values": [0]},
     {"name": "LightCount", "type": "int", "count": 1, "values": [0]}
   ]

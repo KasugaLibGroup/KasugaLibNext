@@ -14,7 +14,8 @@ import org.joml.Vector3d;
  *
  * <p>The slots contain camera-relative position/range, RGB/intensity, the first oriented
  * emitter axis/half-width, the second axis/half-height, type/flags/medium settings, and
- * spot aperture/settings. The aperture scales with the frame transform like the range.
+ * spot aperture, surface lighting flag, Gaussian profile flag and rain density.
+ * The aperture scales with the frame transform like the range.
  * Spots and masked volumes use the two axis slots for their oriented basis and cone slopes,
  * and the flag slot for a mask texel address. Camera subtraction precedes float conversion.</p>
  */
@@ -176,6 +177,7 @@ public final class LightBuffer {
         output.putFloat(light.type().ordinal()).putFloat(flags)
                 .putFloat(light.density()).putFloat(light.anisotropy());
         output.putFloat((float) (light.baseRadius() * frame.rangeScale()))
-                .putFloat(light.surfaceLighting() ? 1f : 0f).putFloat(0).putFloat(0);
+                .putFloat(light.surfaceLighting() ? 1f : 0f)
+                .putFloat(light.gaussianBeam() ? 1f : 0f).putFloat(light.rainDensity());
     }
 }

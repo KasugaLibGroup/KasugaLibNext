@@ -51,6 +51,41 @@ class ModelLightLifecycleTest {
         assertTrue(module.closed());
     }
 
+    @Test void spotProfileAndRainDensityAreOptIn() {
+        JsonObject model = JsonParser.parseString(DATA).getAsJsonObject();
+        JsonObject lamp = model.getAsJsonArray("lights").get(0).getAsJsonObject();
+        lamp.addProperty("type", "spot");
+        lamp.addProperty("density", .001f);
+        var plain = ModelComponents.parse(model).lights().getFirst().source();
+        assertFalse(plain.gaussianBeam());
+        assertEquals(plain.density(), plain.rainDensity());
+        lamp.addProperty("beam_profile", "gaussian");
+        lamp.addProperty("rain_density", .004f);
+        var tuned = ModelComponents.parse(model).lights().getFirst().source();
+        assertEquals(plain.toBuilder().gaussianBeam(true).rainDensity(.004f).build(), tuned);
+        lamp.addProperty("type", "volumetric");
+        assertThrows(IllegalArgumentException.class, () -> ModelComponents.parse(model));
+        lamp.remove("beam_profile");
+        assertEquals(.004f, ModelComponents.parse(model).lights().getFirst().source().rainDensity());
+        lamp.addProperty("type", "area");
+        assertThrows(IllegalArgumentException.class, () -> ModelComponents.parse(model));
+    }
+
+    @Test void invalidProfileAndRainSettingsAreRejected() {
+        JsonObject model = JsonParser.parseString(DATA).getAsJsonObject();
+        JsonObject lamp = model.getAsJsonArray("lights").get(0).getAsJsonObject();
+        lamp.addProperty("type", "spot");
+        for (String value : new String[]{"null", "true", "1", "\"unknown\"", "[\"gaussian\"]"}) {
+            lamp.add("beam_profile", JsonParser.parseString(value));
+            assertThrows(IllegalArgumentException.class, () -> ModelComponents.parse(model), value);
+        }
+        lamp.remove("beam_profile");
+        for (String value : new String[]{"null", "-1", "101", "1e100", "[1]", "\"1\""}) {
+            lamp.add("rain_density", JsonParser.parseString(value));
+            assertThrows(IllegalArgumentException.class, () -> ModelComponents.parse(model), value);
+        }
+    }
+
     @Test void invalidLightSettingsFailAndUnknownFieldsSurviveParsing() {
         JsonObject original = JsonParser.parseString(DATA).getAsJsonObject();
         JsonObject snapshot = original.deepCopy();

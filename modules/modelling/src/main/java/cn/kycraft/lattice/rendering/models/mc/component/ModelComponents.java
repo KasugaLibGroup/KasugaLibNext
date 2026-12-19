@@ -107,6 +107,22 @@ public final class ModelComponents {
                         .baseRadius(number(light, "base_radius", 0, 0, 1e6f) / 16);
                 default -> throw error("lights." + id + ".type");
             };
+            if (light.has("beam_profile")) {
+                JsonElement profile = light.get("beam_profile");
+                if (!type.equals("spot") || !profile.isJsonPrimitive() || !profile.getAsJsonPrimitive().isString()
+                        || !"gaussian".equals(profile.getAsString())) {
+                    throw error("lights." + id + ".beam_profile: expected gaussian on a spot");
+                }
+                builder.gaussianBeam(true);
+            }
+            if (light.has("rain_density")) {
+                JsonElement density = light.get("rain_density");
+                if ((!type.equals("spot") && !type.equals("volumetric"))
+                        || !density.isJsonPrimitive() || !density.getAsJsonPrimitive().isNumber()) {
+                    throw error("lights." + id + ".rain_density: expected a number on a spot or volume");
+                }
+                builder.rainDensity(number(light, "rain_density", 0, 0, 100));
+            }
             String color = string(light, "color", "#ffffff");
             if (!color.matches("#[0-9a-fA-F]{6}")) throw error("lights." + id + ".color");
             int rgb = Integer.parseInt(color.substring(1), 16);

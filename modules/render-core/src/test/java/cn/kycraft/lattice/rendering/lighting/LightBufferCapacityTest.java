@@ -50,6 +50,35 @@ class LightBufferCapacityTest {
         assertEquals(1f, data.getFloat(84));
     }
 
+    @Test void weatherAndGaussianProfileShareTheExistingSixTexelRecord() {
+        var source = LightSource.spot(1, 2, 3).baseRadius(.4f).surfaceLighting(false)
+                .medium(.001f, .4f).rainDensity(.004f).gaussianBeam(true).build();
+        assertEquals(source, source.toBuilder().build());
+        ByteBuffer data = pack(6, LightFrame.world(source));
+        assertEquals(96, data.remaining());
+        assertEquals(0, layout.maskTexels());
+        assertEquals(.001f, data.getFloat(72));
+        assertEquals(.4f, data.getFloat(80));
+        assertEquals(0f, data.getFloat(84));
+        assertEquals(1f, data.getFloat(88));
+        assertEquals(.004f, data.getFloat(92));
+    }
+
+    @Test void fixedDensityFollowsMediumAndRainOnlyLightsCanScatter() {
+        var plain = LightSource.spot(0, 0, 0).medium(.1f, 0).build();
+        var changed = plain.toBuilder().medium(.2f, 0).build();
+        ByteBuffer data = pack(6, LightFrame.world(changed));
+        assertEquals(0f, data.getFloat(88));
+        assertEquals(.2f, data.getFloat(92));
+        var dry = LightSource.volumetric(0, 0, 0).medium(0, 0).build();
+        assertFalse(dry.hasVolume());
+        assertTrue(dry.toBuilder().rainDensity(.01f).build().hasVolume());
+        assertThrows(IllegalArgumentException.class, () -> dry.toBuilder().gaussianBeam(true).build());
+        for (float invalid : new float[]{-1, Float.NaN, Float.POSITIVE_INFINITY}) {
+            assertThrows(IllegalArgumentException.class, () -> plain.toBuilder().rainDensity(invalid));
+        }
+    }
+
     @Test void distinctCarriageMasksCompeteOnlyForSpaceAfterAllLightRecords() {
         LightFrame a = LightFrame.world(LightSource.volumetric(0, 0, 0)
                 .mask(LightMask.volume(64, (x, y, z) -> 1)).build());

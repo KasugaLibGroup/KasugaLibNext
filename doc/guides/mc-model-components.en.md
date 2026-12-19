@@ -153,6 +153,10 @@ Blockbench's "Lattice: Place Light" ("Lattice：放置光源") action creates a 
 
 Types are `point`, `area`, `volumetric`, and `spot`. A spot at zero rotation points along `+Z`; set `inner_angle` and `outer_angle` to cone half-angles in degrees (defaults: 15° and 25°). The outer angle must be greater than zero and less than 90°, and the inner angle can be zero but cannot exceed the outer angle. Set `"shadows": false` to disable model shadow casting for that spot. Colors are sRGB HEX and are converted to linear RGB on load. Optional `temperature` accepts `1000–40000` K; when present it overrides `color`, and deleting that field restores the HEX color. `position` is relative to the bound bone, and `rotation` uses local ZYX degrees; an area light at zero rotation faces `+Z` with its rectangular surface in the XY plane. `range`, `width`, and `height` are in pixels (`16` = `1` block). Medium density is per block, and anisotropy ranges from `-0.9` to `0.9`.
 
+For a `spot`, `base_radius` gives the aperture radius in pixels. Set `"beam_profile": "gaussian"` to fade both the shaft and the surface footprint from the center out and soften scattering near the aperture. Use `"surface_lighting": false` for a scatter-only glow.
+
+Spots and volumes accept `rain_density` (0–100 per block). The renderer interpolates linearly from `density` to `rain_density` using the world's rain strength. For example, `"density": 0.0006, "rain_density": 0.00195` makes the shaft more visible in rain. Omitting `rain_density` uses `density` in all weather.
+
 Model instances automatically install the light module, sample bone transforms after the existing post-physics attachment update, and reuse `WorldLights`. Lights follow the model's root position and bone animation; unloading, resource reload, destruction, and world changes clean up their effect handles. Legacy models without `lights` keep their existing path. See [World-Space Lights](world-lights.en.md) for surface lighting and volumetric range, occlusion, and limitations.
 
 ## Particle Emitters

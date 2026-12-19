@@ -156,6 +156,10 @@ Blockbench 的“Lattice：放置光源”创建原生 Locator。光源保存在
 位置相对绑定骨骼，旋转使用局部 ZYX 度数；面光零旋转朝 +Z，矩形面位于 XY。
 `range`、`width`、`height` 使用像素（16 = 1 方块）。介质密度为每方块，各向异性范围 -0.9–0.9。
 
+聚光灯的 `base_radius` 为灯口半径（像素）。设置 `"beam_profile": "gaussian"` 后，光柱和地面光斑从中心向外柔和衰减，灯口附近的散射峰值也会降低。`"surface_lighting": false` 可用于只在空气中散射的灯口光晕。
+
+聚光灯和体积光可设置 `rain_density`（每方块 0–100）。渲染器按世界降雨强度从 `density` 线性过渡到 `rain_density`。例如 `"density": 0.0006, "rain_density": 0.00195` 让雨夜的光柱更明显。省略 `rain_density` 时，各种天气均使用 `density`。
+
 模型实例自动安装光源模块，在现有 post-physics 附着点更新后采样骨骼变换，复用 `WorldLights`。
 光源随模型根位置和骨骼动画运动；卸载、资源重载、销毁及世界切换清理其 effect handle。
 无 `lights` 的旧模型保持原路径。表面光照和体积光的范围、遮挡与限制见 [世界空间光源](world-lights.md)。

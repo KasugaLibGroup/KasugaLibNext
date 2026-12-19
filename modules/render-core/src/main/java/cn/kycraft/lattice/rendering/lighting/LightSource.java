@@ -43,12 +43,14 @@ import java.util.Objects;
  * @param surfaceLighting whether a spot or volumetric light also shades surfaces; {@code false}
  *        restricts it to volumetric scattering
  * @param shadows whether the spot requests model shadows
+ * @param gaussianBeam apply a soft radial spot profile and spread the near-source scattering peak
+ * @param rainDensity scattering/extinction per block at full rain strength
  */
 public record LightSource(Type type, double x, double y, double z, float range,
                           LightColor color, float intensity, float width, float height,
                           float yaw, float pitch, boolean twoSided, float density, float anisotropy,
                           float innerAngle, float outerAngle, float baseRadius, LightMask mask,
-                          boolean surfaceLighting, boolean shadows) {
+                          boolean surfaceLighting, boolean shadows, boolean gaussianBeam, float rainDensity) {
     /** Supported light shapes. */
     public enum Type {
         /** Omnidirectional emitter located at one point. */
@@ -59,6 +61,15 @@ public record LightSource(Type type, double x, double y, double z, float range,
         VOLUMETRIC,
         /** Directional cone with optional scattering and a projected mask. */
         SPOT
+    }
+
+    /** Creates a light with the standard cone profile and a constant medium in all weather. */
+    public LightSource(Type type, double x, double y, double z, float range, LightColor color,
+                       float intensity, float width, float height, float yaw, float pitch,
+                       boolean twoSided, float density, float anisotropy, float innerAngle, float outerAngle,
+                       float baseRadius, LightMask mask, boolean surfaceLighting, boolean shadows) {
+        this(type, x, y, z, range, color, intensity, width, height, yaw, pitch, twoSided,
+                density, anisotropy, innerAngle, outerAngle, baseRadius, mask, surfaceLighting, shadows, false, density);
     }
 
     /** Creates a shaped light with explicit shadow control; the aperture starts at a point apex and surfaces stay lit. */
@@ -103,6 +114,8 @@ public record LightSource(Type type, double x, double y, double z, float range,
         positive(height, "height");
         nonnegative(intensity, "intensity");
         nonnegative(density, "density");
+        nonnegative(rainDensity, "rainDensity");
+        if (gaussianBeam && type != Type.SPOT) throw new IllegalArgumentException("Gaussian beams require a spot");
         if (!(innerAngle >= 0 && innerAngle <= outerAngle && outerAngle > 0 && outerAngle < 90)) {
             throw new IllegalArgumentException("Expected 0 <= innerAngle <= outerAngle < 90 and outerAngle > 0");
         }
@@ -175,15 +188,17 @@ public record LightSource(Type type, double x, double y, double z, float range,
      * @return a builder initialized from this source
      */
     public Builder toBuilder() {
-        return new Builder(type, x, y, z).range(range).color(color).intensity(intensity)
+        Builder builder = new Builder(type, x, y, z).range(range).color(color).intensity(intensity)
                 .size(width, height).rotation(yaw, pitch).twoSided(twoSided).medium(density, anisotropy)
                 .cone(innerAngle, outerAngle).baseRadius(baseRadius).mask(mask)
-                .surfaceLighting(surfaceLighting).shadows(shadows);
+                .surfaceLighting(surfaceLighting).shadows(shadows).gaussianBeam(gaussianBeam);
+        if (rainDensity != density) builder.rainDensity(rainDensity);
+        return builder;
     }
 
-    /** @return whether this source uses the volume integration pass */
+    /** @return whether this source can scatter at any rain strength */
     public boolean hasVolume() {
-        return (type == Type.VOLUMETRIC || type == Type.SPOT) && density > 0;
+        return (type == Type.VOLUMETRIC || type == Type.SPOT) && (density > 0 || rainDensity > 0);
     }
 
     /**
@@ -219,6 +234,8 @@ public record LightSource(Type type, double x, double y, double z, float range,
         private float pitch;
         private boolean twoSided;
         private float density = .08f;
+        private float rainDensity = -1;
+        private boolean gaussianBeam;
         private float anisotropy;
         private float innerAngle = 15;
         private float outerAngle = 25;
@@ -322,6 +339,29 @@ public record LightSource(Type type, double x, double y, double z, float range,
         public Builder baseRadius(float value) { baseRadius = value; return this; }
 
         /**
+         * Applies a Gaussian radial falloff to both the spot footprint and its visible beam.
+         * The profile softens scattering over the first five blocks from the emitter.
+         *
+         * @param value enable the profile on a spot, or use the standard cone by passing false
+         * @return this builder
+         */
+        public Builder gaussianBeam(boolean value) { gaussianBeam = value; return this; }
+
+        /**
+         * Sets the medium density at full rain strength. The renderer interpolates from the
+         * density set by {@link #medium(float, float)}, which also serves as the default here.
+         *
+         * @param value finite nonnegative scattering/extinction per block
+         * @return this builder
+         * @throws IllegalArgumentException if the value is negative or non-finite
+         */
+        public Builder rainDensity(float value) {
+            nonnegative(value, "rainDensity");
+            rainDensity = value;
+            return this;
+        }
+
+        /**
          * Sets whether a spot or volumetric light shades surfaces in addition to scattering.
          * Disable it for beams that should brighten only the air.
          *
@@ -376,7 +416,7 @@ public record LightSource(Type type, double x, double y, double z, float range,
         public LightSource build() {
             return new LightSource(type, x, y, z, range, color, intensity, width, height,
                     yaw, pitch, twoSided, density, anisotropy, innerAngle, outerAngle, baseRadius,
-                    mask, surfaceLighting, shadows);
+                    mask, surfaceLighting, shadows, gaussianBeam, rainDensity < 0 ? density : rainDensity);
         }
     }
 }

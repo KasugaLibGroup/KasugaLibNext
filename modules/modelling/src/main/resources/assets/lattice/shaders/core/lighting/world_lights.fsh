@@ -9,6 +9,7 @@ uniform int MaskTexels;
 uniform int TileSize;
 uniform int PointLightsOnly;
 uniform int VolumeSteps;
+uniform float RainLevel;
 // 0 full resolution, 1 integrate half-resolution fog, 2 composite with full-resolution lighting.
 uniform int VolumeMode;
 uniform sampler2D VolumeSampler;
@@ -94,13 +95,14 @@ struct LightShape {
     int size;
     float baseRadius;
     bool surfaceLighting;
+    bool gaussianBeam;
     vec3 boundsMin;
     vec3 boundsMax;
     bool hasBounds;
 };
 
 LightShape readShape(int base, bool spot, int address, vec4 extra) {
-    LightShape shape = LightShape(mat3(1.0), vec2(0.0), -1, 0, 0, extra.x, extra.y > 0.5,
+    LightShape shape = LightShape(mat3(1.0), vec2(0.0), -1, 0, 0, extra.x, extra.y > 0.5, extra.z > 0.5,
             vec3(0.0), vec3(0.0), false);
     if (spot) {
         for (int i = 0; i < 4; ++i) {
@@ -163,6 +165,10 @@ float shapeWeight(LightShape shape, vec3 local, float range) {
     if (radius >= edges.y) return 0.0;
     float weight = 1.0;
     if (edges.x < edges.y) weight -= smoothstep(edges.x, edges.y, radius);
+    if (shape.gaussianBeam) {
+        float r = radius / edges.y;
+        weight *= exp(-5.5 * r * r);
+    }
     if (shape.grid != 0) weight *= sampleMask(shape, vec3(local.xy / edges.y, -1.0));
     return weight;
 }
@@ -255,6 +261,8 @@ vec4 volume(vec3 origin, vec3 ray, float sceneDistance, vec4 center, vec4 radian
     // Stratified sampling: one jittered sample per step never passes the clipped endpoint.
     float jitter = interleavedGradientNoise(gl_FragCoord.xy);
     float transmittance = 1.0;
+    // Soften the near-field peak of a Gaussian beam without changing direct light attenuation.
+    float softeningSquared = shape.gaussianBeam ? 25.0 : 1.0;
     float scattered = 0.0;
     float g2 = anisotropy * anisotropy;
     float inverseRangeSquared = 1.0 / (center.w * center.w);
@@ -273,7 +281,7 @@ vec4 volume(vec3 origin, vec3 ray, float sceneDistance, vec4 center, vec4 radian
         float cosine = dot(toLight, ray) * inversesqrt(max(d2, 1e-8));
         float phaseBase = max(0.01, 1.0 + g2 - 2.0 * anisotropy * cosine);
         scattered += visibility(shape, local, false) * transmittance * (1.0 - segmentTransmittance) * falloff
-                * inversesqrt(phaseBase) / (phaseBase * (1.0 + d2));
+                * inversesqrt(phaseBase) / (phaseBase * (softeningSquared + d2));
         transmittance *= segmentTransmittance;
         opticalDepth += extinction;
         if (transmittance < 0.000001) break;
@@ -384,8 +392,9 @@ void main() {
             if (weight > 0.0) weight *= visibility(shape, local, true);
             irradiance += radiance.rgb * radiance.a * weight * diffuse(-delta, normal, center.w);
         }
-        if (integrate && settings.z > 0.0) {
-            vec4 fog = volume(origin, ray, sceneDistance, center, radiance, settings.z, settings.w, shape);
+        float density = mix(settings.z, extra.w, RainLevel);
+        if (integrate && density > 0.0) {
+            vec4 fog = volume(origin, ray, sceneDistance, center, radiance, density, settings.w, shape);
             scattering += fog.rgb;
             opticalDepth += fog.a;
         }
