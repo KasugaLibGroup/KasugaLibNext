@@ -426,6 +426,14 @@ public class KsgObjLoader extends ObjModelLoader<String, ResourceLocation, Strin
         materials.clear();
     }
 
+    /** Texture alpha classification is derived from PNG contents, so it must not leak across reloads. */
+    @Override
+    public void beginResourceReload() {
+        textureAlphas.clear();
+        clear();
+        materialSetBuilder().clear();
+    }
+
     @Override
     public Texture loadTexture(Object textureIdentifier) {
         return getTexture(getContext().peek(), this, (String) textureIdentifier);

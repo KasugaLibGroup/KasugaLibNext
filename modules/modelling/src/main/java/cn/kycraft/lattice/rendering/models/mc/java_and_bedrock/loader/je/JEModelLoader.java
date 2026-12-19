@@ -136,61 +136,82 @@ public class JEModelLoader extends Loader<JsonObject, ResourceLocation, String> 
             throw new IllegalStateException("Circular parent dependency detected: " + source);
         }
         loadingStack.add(source);
-        JEModelData modelData = JEModelData.fromJson(input);
-        modelData.setIdentifier(source);
+        try {
+            JEModelData modelData = JEModelData.fromJson(input);
+            modelData.setIdentifier(source);
 
-        HashMap<ResourceLocation, Model> resultMap = new HashMap<>();
+            HashMap<ResourceLocation, Model> resultMap = new HashMap<>();
 
-        String parentPath = ModelJson.GSON.fromJson(input, ParentInput.class).parent;
-        if (parentPath != null) {
-            ResourceLocation parentLoc = ResourceLocation.parse(parentPath);
+            String parentPath = ModelJson.GSON.fromJson(input, ParentInput.class).parent;
+            if (parentPath != null) {
+                ResourceLocation parentLoc = ResourceLocation.parse(parentPath);
 
-            if (modelSourceManager == null) {
-                throw new IllegalStateException("modelSourceManager not set - parent loading is unavailable");
+                if (modelSourceManager == null) {
+                    throw new IllegalStateException("modelSourceManager not set - parent loading is unavailable");
+                }
+                Optional<JsonObject> parentJsonOpt;
+                try {
+                    parentJsonOpt = this.modelSourceManager.load(parentLoc);
+                } catch (Exception e) {
+                    LOGGER.error("[JELoader] failed to load parent resource: {}", parentLoc, e);
+                    throw new IllegalStateException("Failed to load parent resource: " + parentLoc, e);
+                }
+                if (parentJsonOpt.isEmpty()) {
+                    LOGGER.error("[JELoader] parent resource NOT FOUND: {}", parentLoc);
+                    throw new IllegalStateException("Parent resource not found: " + parentLoc);
+                }
+                JsonObject parentJson = parentJsonOpt.get();
+
+                HashMap<ResourceLocation, Model> parentResult = this.load(parentLoc, parentJson);
+                resultMap.putAll(parentResult);
+
+                JEModelData parentData = mergedDataCache.get(parentLoc);
+                if (parentData != null) {
+                    modelData.setParent(parentData);
+                    modelData.mergeFromParent();
+                } else {
+                    LOGGER.warn("[JELoader] parentData NOT FOUND in mergedDataCache for {}", parentLoc);
+                }
             }
-            Optional<JsonObject> parentJsonOpt;
-            try {
-                parentJsonOpt = this.modelSourceManager.load(parentLoc);
-            } catch (Exception e) {
-                LOGGER.error("[JELoader] failed to load parent resource: {}", parentLoc, e);
-                throw new IllegalStateException("Failed to load parent resource: " + parentLoc, e);
-            }
-            if (parentJsonOpt.isEmpty()) {
-                LOGGER.error("[JELoader] parent resource NOT FOUND: {}", parentLoc);
-                throw new IllegalStateException("Parent resource not found: " + parentLoc);
-            }
-            JsonObject parentJson = parentJsonOpt.get();
 
-            HashMap<ResourceLocation, Model> parentResult = this.load(parentLoc, parentJson);
-            resultMap.putAll(parentResult);
+            mergedDataCache.put(source, modelData);
 
-            JEModelData parentData = mergedDataCache.get(parentLoc);
-            if (parentData != null) {
-                modelData.setParent(parentData);
-                modelData.mergeFromParent();
-            } else {
-                LOGGER.warn("[JELoader] parentData NOT FOUND in mergedDataCache for {}", parentLoc);
+            getContext().setData("modelData", modelData);
+            getContext().setData("identifier", source);
+
+            Processor<JsonObject> processor = (Processor<JsonObject>) this.getProcessors().get("root");
+            if (processor == null) {
+                throw new IllegalStateException("No root processor registered");
             }
+            processor.walk(input, this.getContext());
+
+            build(resultMap);
+            modelCache.put(source, new HashMap<>(resultMap));
+            clear();
+
+            loaded.add(source);
+            return resultMap;
+        } catch (RuntimeException | Error failure) {
+            clear();
+            throw failure;
+        } finally {
+            loadingStack.remove(source);
         }
+    }
 
-        mergedDataCache.put(source, modelData);
-
-        getContext().setData("modelData", modelData);
-        getContext().setData("identifier", source);
-
-        Processor<JsonObject> processor = (Processor<JsonObject>) this.getProcessors().get("root");
-        if (processor == null) {
-            throw new IllegalStateException("No root processor registered");
-        }
-        processor.walk(input, this.getContext());
-        
-        build(resultMap);
-        modelCache.put(source, new HashMap<>(resultMap));
+    /**
+     * Drops every cache derived from resource contents. Kept out of {@link #clear()} because
+     * {@code load} calls that after each model and parent recursion / root deduplication depend on
+     * these entries within one generation.
+     */
+    @Override
+    public void beginResourceReload() {
+        loadingStack.clear();
+        loaded.clear();
+        mergedDataCache.clear();
+        modelCache.clear();
         clear();
-
-        loaded.add(source);
-        loadingStack.remove(source);
-        return resultMap;
+        materialSetBuilder().clear();
     }
 
     @Override

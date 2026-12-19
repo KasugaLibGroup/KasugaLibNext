@@ -12,7 +12,7 @@ STEP = 'id action status movementMode startedAt durationMs startTick endTick exp
 FAILURE = 'phase code message expected actual stackTrace'
 SHOT = 'stepId relativePath captureStatus capturedAt tick width height playerPosition playerRotation error'
 REF = 'testId backend reportPath status exitCode processExitCode terminalState'
-CAPS = {'WORLD_TICK','SERVER_INTERACTION','PLAYER_STATE','PLAYER_MOVEMENT','SAVE_LOADING','SERVER_READ','CLIENT_RENDERING','CLIENT_INPUT'}
+CAPS = {'WORLD_TICK','SERVER_INTERACTION','PLAYER_STATE','PLAYER_MOVEMENT','SAVE_LOADING','SERVER_READ','CLIENT_RENDERING','CLIENT_INPUT','CLIENT_SETTINGS','RESOURCE_RELOAD','SHADERS'}
 BACKENDS = {'headless_client','windowed_client','gametest'}
 
 def pairs(items):

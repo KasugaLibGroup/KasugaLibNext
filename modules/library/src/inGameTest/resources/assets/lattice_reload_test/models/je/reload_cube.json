@@ -1,0 +1,4 @@
+{
+  "parent": "lattice_reload_test:models/je/reload_parent.json",
+  "credit": "JE reload regression child model"
+}

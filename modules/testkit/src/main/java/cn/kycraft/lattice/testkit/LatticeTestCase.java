@@ -19,6 +19,7 @@ public abstract class LatticeTestCase {
     private TestWorld world;
     private TestPlayer player;
     private TestInput input;
+    private TestClient client;
     private GameOperations operations;
     private StepSink stepSink;
     private static final ScheduledExecutorService DEADLINES = Executors.newSingleThreadScheduledExecutor(r -> { Thread t = new Thread(r, "lattice-testkit-step-deadlines"); t.setDaemon(true); return t; });
@@ -30,15 +31,17 @@ public abstract class LatticeTestCase {
         if (this.context != null) throw new IllegalStateException("A test instance can only run once");
         this.context = Objects.requireNonNull(context); this.operations = Objects.requireNonNull(operations); this.stepSink = Objects.requireNonNull(stepSink);
         this.world = new TestWorld(context, operations); this.player = new TestPlayer(context, operations); this.input = new TestInput(context, operations);
+        this.client = new TestClient(context, operations);
     }
     final void invokePrepare() throws Exception { prepare(requireContext()); }
     final void invokeExecute() throws Exception { execute(requireContext()); }
     final void invokeCleanup() throws Exception { cleanup(requireContext()); }
-    final void unbind() { if (context != null) context.closeContext(); context = null; world = null; player = null; input = null; operations = null; stepSink = null; }
+    final void unbind() { if (context != null) context.closeContext(); context = null; world = null; player = null; input = null; client = null; operations = null; stepSink = null; }
     private TestContext requireContext() { if (context == null) throw new IllegalStateException("Test case is not bound to a live execution"); context.ensureOpen(); return context; }
     protected final TestWorld world() { requireContext(); return world; }
     protected final TestPlayer player() { requireContext(); return player; }
     protected final TestInput input() { requireContext(); return input; }
+    protected final TestClient client() { requireContext(); return client; }
     protected final void assertTrue(String step, boolean condition) {
         requireContext();
         if (!condition) throw new TestFailure(context.testId(), activeOr(step), TestValue.of(true), TestValue.of(false), tickOrNull(), "assertTrue failed: " + step);
@@ -128,6 +131,7 @@ public abstract class LatticeTestCase {
         if (value instanceof EntityRef entity) { java.util.Map<String,Object> map = new java.util.LinkedHashMap<>(); map.put("uuid", entity.uuid().toString()); map.put("typeId", entity.typeId()); map.put("lastSeenPos", entity.lastSeenPos().toJsonValue()); map.put("tag", entity.tag().orElse(null)); return map; }
         if (value instanceof ItemId item) return item.value();
         if (value instanceof SaveRef save) return save.id();
+        if (value instanceof ShaderState shaders) return shaders.toJsonValue();
         if (value instanceof java.util.UUID uuid) return uuid.toString();
         if (value instanceof Enum<?> enumeration) return enumeration.name();
         if (value instanceof java.util.Optional<?> optional) return optional.map(LatticeTestCase::jsonValue).orElse(null);

@@ -90,11 +90,14 @@ public class LatticeModelManager implements PreparableReloadListener, AutoClosea
                                           @NonNull ProfilerFiller reloadProfiler,
                                           @NonNull Executor backgroundExecutor,
                                           @NonNull Executor gameExecutor) {
+        ModelResourceReadiness.beginReload(this);
         Map<ModelPipeLine<ResourceLocation, ResourceLocation>, Map<ResourceLocation, Model>> preparedModels =
                 new IdentityHashMap<>();
         Map<ResourceLocation, ModelAssemblyDefinition<McModelAssemblies.Reference>> preparedAssemblies = new HashMap<>();
         ModelPipeLine<ResourceLocation, ResourceLocation> javaEntityPipeline = PipelineRegistry.get(PipelineRegistry.JAVA_ENTITY);
-        CompletableFuture<McJavaEntityModels.Prepared> future = CompletableFuture.supplyAsync(() -> {
+        CompletableFuture<McJavaEntityModels.Prepared> future;
+        try {
+            future = CompletableFuture.supplyAsync(() -> {
             LoadingIndicator.begin("Scanning model resources", 1);
             PbrUserConfig.reload(Minecraft.getInstance().gameDirectory.toPath().resolve("config"));
 
@@ -112,6 +115,18 @@ public class LatticeModelManager implements PreparableReloadListener, AutoClosea
             int totalSteps = modelCount + 2;
             int completed = 1;
 
+            // One resource generation starts per reload: invalidate each pipeline's loader once,
+            // before any root is prepared. Identity dedupe keeps a pipeline that appears twice
+            // (registered snapshot plus custom route) from resetting mid-batch.
+            Set<ModelPipeLine<ResourceLocation, ResourceLocation>> stalePipelines =
+                    Collections.newSetFromMap(new IdentityHashMap<>());
+            if (PipelineRegistry.isInitialized()) stalePipelines.addAll(PipelineRegistry.pipelines());
+            stalePipelines.addAll(routed.keySet());
+            stalePipelines.remove(javaEntityPipeline);
+            for (ModelPipeLine<ResourceLocation, ResourceLocation> pipeline : stalePipelines) {
+                pipeline.beginResourceReload();
+            }
+
             for(Map.Entry<ModelPipeLine<ResourceLocation, ResourceLocation>, List<ResourceLocation>> entry : routed.entrySet()) {
                 for(ResourceLocation location : entry.getValue()) {
                     LoadingIndicator.update("Loading model " + location, completed, totalSteps);
@@ -126,7 +141,12 @@ public class LatticeModelManager implements PreparableReloadListener, AutoClosea
             LoadingIndicator.update("Preparing PBR textures and atlases", totalSteps - 1, totalSteps);
             return javaEntityPipeline != null && javaEntityTextures != null
                     ? McJavaEntityModels.prepare(resourceManager, javaEntityTextures) : null;
-        }, backgroundExecutor);
+            }, backgroundExecutor);
+        } catch (RuntimeException | Error failure) {
+            LoadingIndicator.complete();
+            ModelResourceReadiness.completeReload(this, false);
+            throw failure;
+        }
         CompletableFuture<McJavaEntityModels.Prepared> allTexturesFuture = future.thenCompose(javaEntities -> {
             List<CompletableFuture<Void>> textureFutures = textureManagers.stream()
                     .map(manager -> manager.reload(barrier, resourceManager, preparationProfiler, reloadProfiler, backgroundExecutor, gameExecutor))
@@ -144,7 +164,10 @@ public class LatticeModelManager implements PreparableReloadListener, AutoClosea
             if (assemblies != null) {
                 assemblies.publishResourceGeneration(preparedAssemblies, publications, preparedModels);
             } else publications.publish(preparedModels);
-        }, gameExecutor).whenComplete((ignored, throwable) -> LoadingIndicator.complete());
+        }, gameExecutor).whenComplete((ignored, throwable) -> {
+            LoadingIndicator.complete();
+            ModelResourceReadiness.completeReload(this, throwable == null);
+        });
     }
 
 }

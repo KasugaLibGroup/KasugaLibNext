@@ -8,7 +8,7 @@ import cn.kycraft.lattice.rendering.models.uml.dynamic.ModelPipeLine;
 import cn.kycraft.lattice.rendering.models.uml.math.Transform;
 import cn.kycraft.lattice.rendering.models.mc.api.McModelAssemblies;
 import cn.kycraft.lattice.rendering.models.mc.api.ModelLightingDefaults;
-import cn.kycraft.lattice.client.loading.LoadingIndicator;
+import cn.kycraft.lattice.rendering.models.mc.source.model.ModelResourceReadiness;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
@@ -40,7 +40,7 @@ public final class LatticeModelPipelines {
 
     /** Resource lookup shared by normal model handles and assembled models. */
     @Nullable public static McModelAssemblies.PublishedSource publishedSource(McModelAssemblies.Reference reference) {
-        if (LoadingIndicator.snapshot().active()) return null;
+        if (!ModelResourceReadiness.isReady()) return null;
         var pipeline = route(reference.model());
         if (pipeline == null) return null;
         var key = resolveLoc(reference.model(), reference.modelName(), pipeline);
@@ -60,6 +60,10 @@ public final class LatticeModelPipelines {
     @Nullable
     public static ModelInstance createAndBind(ResourceLocation modelLoc, ResourceLocation instanceLoc,
                                               @Nullable String modelName, Transform rootTransform) {
+        // New mounts wait for the complete resource generation (textures applied + models published).
+        if (!ModelResourceReadiness.isReady()) {
+            return null;
+        }
         ModelPipeLine<ResourceLocation, ResourceLocation> pipeline = route(modelLoc);
         if (pipeline == null) {
             return null;

@@ -250,6 +250,11 @@ public final class PipelineRegistry {
     @Nullable public static McModelAssemblies assemblies() { return assemblies; }
     public static boolean isInitialized() { return router != null; }
 
+    /** Snapshot of every registered pipeline, used to invalidate loader caches on a new resource generation. */
+    public static java.util.Collection<ModelPipeLine<ResourceLocation, ResourceLocation>> pipelines() {
+        return java.util.List.copyOf(PIPELINES.values());
+    }
+
     public static void register(String id, ModelPipeLine<ResourceLocation, ResourceLocation> pipeline) {
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(pipeline, "pipeline");
