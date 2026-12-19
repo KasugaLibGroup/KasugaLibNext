@@ -19,5 +19,8 @@ public class CustomTrackSegment {
 
     }
 
+    /** Called once after this segment has been removed from the railway topology. */
+    public void onRemoved() {}
+
     public void onEarlyGlobalTick() {}
 }

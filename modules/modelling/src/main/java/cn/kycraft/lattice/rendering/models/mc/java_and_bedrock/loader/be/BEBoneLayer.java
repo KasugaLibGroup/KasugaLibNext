@@ -38,8 +38,8 @@ public class BEBoneLayer extends Layer<JsonObject> {
         RotHelper.rotation(transform, rotation);
 
         transformMap.put(name, Pair.of(transform, parent != null ?
-                transformMap.getOrDefault(parent, Pair.of(null, new Transform())).getSecond().mul(transform) :
-                transform));
+                transformMap.getOrDefault(parent, Pair.of(null, new Transform())).getSecond().copy().mul(transform) :
+                transform.copy()));
         for (JsonObject cube : definition.cubes) addChildProcess(cube, "cube_layer");
         data.put("bone_name", name);
         definition.locators.forEach((key, locator) -> {

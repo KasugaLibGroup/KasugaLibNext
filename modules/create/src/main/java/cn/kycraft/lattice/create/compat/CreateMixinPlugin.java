@@ -37,6 +37,14 @@ public final class CreateMixinPlugin implements IMixinConfigPlugin {
     @Override public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
         CurveApi api = curveApi();
         if (api == CurveApi.ABSENT) return false;
+        if (mixinClassName.contains(".mixins.drive.")) {
+            String resource = targetClassName.replace('.', '/') + ".class";
+            try (InputStream input = resources.open(resource)) {
+                return input != null;
+            } catch (IOException error) {
+                throw new IllegalStateException("Cannot inspect optional railway target " + targetClassName, error);
+            }
+        }
         if (mixinClassName.endsWith(".BezierConnectionMixin")) return api == CurveApi.LEGACY;
         if (mixinClassName.endsWith(".ModernBezierSegmentsMixin") || mixinClassName.endsWith(".ModernBezierGirdersMixin")) {
             return api == CurveApi.MODERN;

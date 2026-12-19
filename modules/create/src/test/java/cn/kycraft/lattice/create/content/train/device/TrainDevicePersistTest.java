@@ -6,6 +6,8 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.Test;
 
+import java.util.UUID;
+
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -323,5 +325,120 @@ class TrainDevicePersistTest {
         assertEquals(11, preserved.getInt("Value"));
         assertEquals(TrainDeviceSystem.CURRENT_SCHEMA_VERSION + 5, preserved.getInt("SchemaVersion"),
                 "版本号也要原样保留，不能被改写成当前版本");
+    }
+
+    @Test
+    void badCircuitOrSecuritySaveDoesNotLeakFromPrepareControlAndPreservesRawEntries() {
+        ResourceLocation circuitKey =
+                TrainDeviceRegistry.getKey(
+                        cn.kycraft.lattice.create.content.train.circuit.TrainCircuitSystem.TYPE);
+        ResourceLocation securityKey =
+                TrainDeviceRegistry.getKey(
+                        cn.kycraft.lattice.create.content.train.security.TrainSecuritySystem.TYPE);
+        assertNotNull(circuitKey);
+        assertNotNull(securityKey);
+
+        CompoundTag unreadableCircuit = new CompoundTag();
+        unreadableCircuit.putString("RawMarker", "keep-circuit");
+        unreadableCircuit.putInt("SchemaVersion", TrainDeviceSystem.CURRENT_SCHEMA_VERSION + 99);
+
+        CompoundTag unreadableSecurity = new CompoundTag();
+        unreadableSecurity.putString("RawMarker", "keep-security");
+        unreadableSecurity.putInt("SchemaVersion", TrainDeviceSystem.CURRENT_SCHEMA_VERSION + 99);
+
+        TrainDeviceManager manager = new TrainDeviceManager(null);
+        assertDoesNotThrow(
+                () ->
+                        manager.read(
+                                tagWith(
+                                        entry(circuitKey, unreadableCircuit),
+                                        entry(securityKey, unreadableSecurity))));
+        assertNull(
+                manager.getSystem(
+                        cn.kycraft.lattice.create.content.train.circuit.TrainCircuitSystem.TYPE));
+        assertNull(
+                manager.getSystem(
+                        cn.kycraft.lattice.create.content.train.security.TrainSecuritySystem.TYPE));
+
+        assertDoesNotThrow(() -> manager.prepareControl(null, 1));
+        assertDoesNotThrow(() -> manager.prepareControl(null, 2));
+        assertDoesNotThrow(() -> manager.circuit().resolution());
+        assertEquals(false, manager.circuit().resolution().controlled());
+        assertTrue(
+                cn.kycraft.lattice.create.content.train.drive.CreateDriveAdapter.step(
+                                manager, 3, 0.25)
+                        .isEmpty());
+
+        CompoundTag out = new CompoundTag();
+        manager.write(out);
+        assertEquals("keep-circuit", findByType(out, circuitKey).getString("RawMarker"));
+        assertEquals("keep-security", findByType(out, securityKey).getString("RawMarker"));
+    }
+
+    @Test
+    void legacyCircuitEnumsAndUnknownProfilesFallBackTolerantlyOnRead() {
+        ResourceLocation circuitKey =
+                TrainDeviceRegistry.getKey(
+                        cn.kycraft.lattice.create.content.train.circuit.TrainCircuitSystem.TYPE);
+        UUID carriageId = java.util.UUID.randomUUID();
+        UUID monitorId = java.util.UUID.randomUUID();
+
+        CompoundTag device = new CompoundTag();
+        device.putUUID("Id", monitorId);
+        device.putBoolean("Bypassed", false);
+        device.putBoolean("Emergency", true);
+        device.putString("Label", "legacy-monitor");
+        device.putString("Role", "MONITOR");
+        device.putBoolean("TractionBlocked", true);
+        device.putDouble("MinimumBrake", 0.5);
+        device.putBoolean("RequestedEmergency", true);
+
+        CompoundTag unknownRoleDevice = new CompoundTag();
+        unknownRoleDevice.putUUID("Id", java.util.UUID.randomUUID());
+        unknownRoleDevice.putBoolean("Bypassed", true);
+        unknownRoleDevice.putString("Label", "legacy-unknown");
+        unknownRoleDevice.putString("Role", "LEGACY_REMOVED_ROLE");
+
+        ListTag devices = new ListTag();
+        devices.add(device);
+        devices.add(unknownRoleDevice);
+
+        CompoundTag carriage = new CompoundTag();
+        carriage.putUUID("CarriageId", carriageId);
+        carriage.putString("TractionMode", "KASUGA");
+        carriage.putBoolean("Engaged", true);
+        carriage.putString("Profile", "kasuga:unknown_profile");
+        carriage.putBoolean("ProfileEmergency", false);
+        carriage.put("Devices", devices);
+
+        ListTag carriages = new ListTag();
+        carriages.add(carriage);
+        CompoundTag data = new CompoundTag();
+        data.put("Carriages", carriages);
+        CompoundTag circuitPayload = new CompoundTag();
+        circuitPayload.put("Data", data);
+
+        TrainDeviceManager manager = new TrainDeviceManager(null);
+        assertDoesNotThrow(() -> manager.read(tagWith(entry(circuitKey, circuitPayload))));
+        var circuit =
+                manager.getSystem(
+                        cn.kycraft.lattice.create.content.train.circuit.TrainCircuitSystem.TYPE);
+        assertNotNull(circuit, "旧 KASUGA 牵引模式与未知 Profile 应容错恢复，不能打入 unreadableTypes");
+        assertDoesNotThrow(() -> manager.prepareControl(null, 10));
+
+        var location =
+                new TrainDeviceLocation(
+                        java.util.UUID.randomUUID(),
+                        0,
+                        carriageId,
+                        net.minecraft.core.BlockPos.ZERO);
+        assertEquals(
+                cn.kycraft.lattice.create.content.train.circuit.TrainCircuitSystem.TractionMode
+                        .LATTICE,
+                circuit.tractionMode(location));
+        assertEquals(
+                cn.kycraft.lattice.create.content.train.circuit.TrainCircuitProfiles.BASIC,
+                circuit.profileId(location));
+        assertTrue(circuit.resolution(location).emergency());
     }
 }

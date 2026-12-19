@@ -112,15 +112,25 @@ public class RailwayData extends SavedData {
     }
 
     public void removeSegment(ResourceLocation featureName, UUID featureId) {
-        if(!segmentInstances.containsKey(featureName))
-            return;
-        segmentInstances.get(featureName).remove(featureId);
+        var segments = segmentInstances.get(featureName);
+        if (segments == null) return;
+        var removed = segments.remove(featureId);
+        if (removed != null) {
+            setDirty();
+            removed.onRemoved();
+        }
     }
 
     public CustomTrackSegment getSegment(ResourceLocation featureName, UUID featureId) {
         if(!segmentInstances.containsKey(featureName))
             return null;
         return segmentInstances.get(featureName).get(featureId);
+    }
+
+    /** Stable iteration even when a listener changes track topology. */
+    public List<CustomTrackSegment> getSegments(ResourceLocation featureName) {
+        var segments = segmentInstances.get(featureName);
+        return segments == null ? List.of() : List.copyOf(segments.values());
     }
 
     public boolean hasSegment(ResourceLocation featureName, UUID featureId){

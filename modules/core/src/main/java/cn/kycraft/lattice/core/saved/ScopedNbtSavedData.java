@@ -58,6 +58,11 @@ public class ScopedNbtSavedData<T extends SavedData> extends CustomSavedData {
         }
     }
 
+    /** Looks up an existing document without creating an unknown ID. */
+    public T get(java.util.UUID id) {
+        return get(id.toString());
+    }
+
     public T get(String key) {
         if(this.pendingRemove.contains(key))
             return null;
