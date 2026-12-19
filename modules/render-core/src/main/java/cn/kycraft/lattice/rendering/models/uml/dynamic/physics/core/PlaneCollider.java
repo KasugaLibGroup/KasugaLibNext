@@ -16,9 +16,25 @@ public final class PlaneCollider {
         this.restitution = restitution;
     }
 
+    /**
+     * Returns the registered unit normal of the plane.
+     * @return mutable copy in simulation axes
+     */
     public Vector3f normal() { return new Vector3f(normal); }
+    /**
+     * Returns the distance used in the plane equation {@code normal dot position = offset}.
+     * @return signed offset from the simulation origin along the unit normal
+     */
     public float offset() { return offset; }
+    /**
+     * Returns the registered friction coefficient.
+     * @return stored material coefficient
+     */
     public float friction() { return friction; }
+    /**
+     * Returns the registered restitution coefficient.
+     * @return stored material coefficient
+     */
     public float restitution() { return restitution; }
     Vector3f normalRef() { return normal; }
 }
