@@ -19,6 +19,8 @@ public final class LightMask {
     private final int size;
     private final boolean projected;
     private final float[] samples;
+    /** Normalized {minX, minY, minZ, maxX, maxY, maxZ} of non-zero voxels; null when projected. */
+    private final float[] bounds;
 
     /**
      * Samples a pattern projected down a spot. The outer cone maps to the unit disk,
@@ -65,6 +67,30 @@ public final class LightMask {
                 }
             }
         }
+        bounds = projected ? null : support();
+    }
+
+    /** Tight axis-aligned bounds of the trilinear interpolant's support, or the full grid when empty. */
+    private float[] support() {
+        int firstX = size, lastX = -1, firstY = size, lastY = -1, firstZ = size, lastZ = -1;
+        for (int z = 0; z < size; z++) {
+            for (int y = 0; y < size; y++) {
+                for (int x = 0; x < size; x++) {
+                    if (samples[(z * size + y) * size + x] > 0) {
+                        firstX = Math.min(firstX, x);
+                        lastX = Math.max(lastX, x);
+                        firstY = Math.min(firstY, y);
+                        lastY = Math.max(lastY, y);
+                        firstZ = Math.min(firstZ, z);
+                        lastZ = Math.max(lastZ, z);
+                    }
+                }
+            }
+        }
+        if (lastX < 0) return new float[] {-1, -1, -1, 1, 1, 1};
+        return new float[] {(float) coordinate(Math.max(0, firstX - 1)), (float) coordinate(Math.max(0, firstY - 1)),
+                (float) coordinate(Math.max(0, firstZ - 1)), (float) coordinate(Math.min(size - 1, lastX + 1)),
+                (float) coordinate(Math.min(size - 1, lastY + 1)), (float) coordinate(Math.min(size - 1, lastZ + 1))};
     }
 
     private double coordinate(int index) { return 2.0 * index / (size - 1) - 1; }
@@ -72,12 +98,26 @@ public final class LightMask {
     /** @return whether this mask projects onto a spot cone */
     public boolean projected() { return projected; }
 
-    /** @return number of RGBA32F texels including the grid header and padding */
-    public int texels() { return 1 + samples.length / 4; }
+    /** @return normalized non-zero voxel bounds, or {@code null} for projected masks */
+    float[] bounds() { return bounds; }
 
-    /** Appends the grid size followed by four scalar samples per texel, X varying fastest. */
+    /** @return number of RGBA32F texels including the two-texel grid header and padding */
+    public int texels() { return 2 + samples.length / 4; }
+
+    /**
+     * Appends the two-texel header followed by four scalar samples per texel, X varying fastest.
+     * Header texel 0 is (size, mask kind, boundsMin.xy), texel 1 is (boundsMin.z, boundsMax.xyz);
+     * mask kind is 1 for projected 2D grids and 0 for 3D volumes, which store the normalized
+     * bounds of their non-zero samples so shaders can clip marching rays against the active region.
+     */
     public void write(ByteBuffer output) {
-        output.putFloat(size).putFloat(0).putLong(0);
+        if (projected) {
+            output.putFloat(size).putFloat(1).putFloat(0).putFloat(0);
+            output.putFloat(0).putFloat(0).putFloat(0).putFloat(0);
+        } else {
+            output.putFloat(size).putFloat(0).putFloat(bounds[0]).putFloat(bounds[1]);
+            output.putFloat(bounds[2]).putFloat(bounds[3]).putFloat(bounds[4]).putFloat(bounds[5]);
+        }
         output.asFloatBuffer().put(samples);
         output.position(output.position() + samples.length * Float.BYTES);
     }

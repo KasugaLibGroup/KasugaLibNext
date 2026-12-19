@@ -134,8 +134,14 @@ final class SpotShadows {
                 for (int slot = 0; slot < slots; slot++) {
                     int index = indices[slot];
                     float range = data.getFloat(index * LightBuffer.BYTES_PER_LIGHT + 12);
+                    float slope = Math.abs(data.getFloat(index * LightBuffer.BYTES_PER_LIGHT + 60));
+                    float aperture = slope > 1e-6f ? data.getFloat(index * LightBuffer.BYTES_PER_LIGHT + 80) / slope : 0f;
                     float fov = (float) Math.toRadians(2 * lights.get(index).source().outerAngle());
-                    Matrix4f projection = new Matrix4f().perspective(fov, 1, Math.min(.025f, range * .01f), range);
+                    // The frustum origin sits at the truncated cone's virtual apex: the cone
+                    // angle is unchanged, the near plane skips casters behind the lens, and
+                    // the far plane reaches the widened rim.
+                    float near = Math.max(Math.min(.025f, range * .01f), aperture * .999f);
+                    Matrix4f projection = new Matrix4f().perspective(fov, 1, near, range + aperture);
                     RenderSystem.viewport(slot % 2 * SIDE, slot / 2 * SIDE, SIDE, SIDE);
                     geometry.draw(LightBuffer.spotView(data, index), projection, modelType, blockType, layer != 0);
                 }

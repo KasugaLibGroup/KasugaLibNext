@@ -103,7 +103,8 @@ public final class ModelComponents {
                         number(light, "height", 16, .001f, 1e6f) / 16);
                 case "volumetric" -> LightSource.volumetric(0, 0, 0);
                 case "spot" -> LightSource.spot(0, 0, 0).cone(
-                        number(light, "inner_angle", 15, 0, 90), number(light, "outer_angle", 25, 0, 90));
+                        number(light, "inner_angle", 15, 0, 90), number(light, "outer_angle", 25, 0, 90))
+                        .baseRadius(number(light, "base_radius", 0, 0, 1e6f) / 16);
                 default -> throw error("lights." + id + ".type");
             };
             String color = string(light, "color", "#ffffff");
@@ -115,6 +116,7 @@ public final class ModelComponents {
                     .intensity(number(light, "intensity", 4, 0, 1e6f))
                     .shadows(!light.has("shadows") || light.get("shadows").getAsBoolean())
                     .twoSided(light.has("two_sided") && light.get("two_sided").getAsBoolean())
+                    .surfaceLighting(!light.has("surface_lighting") || light.get("surface_lighting").getAsBoolean())
                     .medium(number(light, "density", .08f, 0, 100), number(light, "anisotropy", 0, -.9f, .9f));
             lights.add(new LightDefinition(id, bone, vector(light, "position", new Vector3f()),
                     vector(light, "rotation", new Vector3f()), !light.has("enabled") || light.get("enabled").getAsBoolean(), builder.build()));

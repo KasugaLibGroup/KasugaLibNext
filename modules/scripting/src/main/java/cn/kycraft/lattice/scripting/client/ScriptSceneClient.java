@@ -139,7 +139,8 @@ public final class ScriptSceneClient {
     }
 
     private record Light(String type, double[] position, float range, Float kelvin, float intensity, float density,
-                         float width, float height, float yaw, float pitch, Float innerAngle, Float outerAngle, Boolean shadows) {
+                         float width, float height, float yaw, float pitch, Float innerAngle, Float outerAngle,
+                         Boolean shadows, Float baseRadius, Boolean surfaceLighting) {
         LightSource source() {
             double x = position[0], y = position[1], z = position[2];
             LightSource.Builder builder = switch (Objects.requireNonNullElse(type, "volumetric")) {
@@ -148,11 +149,13 @@ public final class ScriptSceneClient {
                 case "volumetric" -> LightSource.volumetric(x, y, z).medium(density, 0.15f);
                 case "spot" -> LightSource.spot(x, y, z).rotation(yaw, pitch).medium(density, 0.15f)
                         .shadows(shadows == null || shadows)
-                        .cone(innerAngle == null ? 15 : innerAngle, outerAngle == null ? 25 : outerAngle);
+                        .cone(innerAngle == null ? 15 : innerAngle, outerAngle == null ? 25 : outerAngle)
+                        .baseRadius(baseRadius == null ? 0 : baseRadius);
                 default -> throw new IllegalArgumentException("Unknown light type: " + type);
             };
             if (kelvin != null) builder.temperature(kelvin);
-            return builder.range(range).intensity(intensity).build();
+            return builder.range(range).intensity(intensity)
+                    .surfaceLighting(surfaceLighting == null || surfaceLighting).build();
         }
 
         @Override public boolean equals(Object other) {
@@ -161,7 +164,8 @@ public final class ScriptSceneClient {
                     && range == light.range && intensity == light.intensity && density == light.density
                     && width == light.width && height == light.height && yaw == light.yaw && pitch == light.pitch
                     && Objects.equals(shadows, light.shadows)
-                    && Objects.equals(innerAngle, light.innerAngle) && Objects.equals(outerAngle, light.outerAngle);
+                    && Objects.equals(innerAngle, light.innerAngle) && Objects.equals(outerAngle, light.outerAngle)
+                    && Objects.equals(baseRadius, light.baseRadius) && Objects.equals(surfaceLighting, light.surfaceLighting);
         }
 
         @Override public int hashCode() { return Arrays.hashCode(position); }

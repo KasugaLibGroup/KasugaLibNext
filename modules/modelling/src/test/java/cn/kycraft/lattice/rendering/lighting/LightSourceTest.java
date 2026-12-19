@@ -36,6 +36,31 @@ class LightSourceTest {
         assertThrows(IllegalArgumentException.class, () -> LightSource.area(0, 0, 0, 0, 1).build());
         assertThrows(IllegalArgumentException.class, () -> LightSource.volumetric(0, 0, 0).medium(.1f, 1).build());
         assertThrows(IllegalArgumentException.class, () -> LightSource.volumetric(0, 0, 0).medium(Float.POSITIVE_INFINITY, 0).build());
+        assertThrows(IllegalArgumentException.class, () -> LightSource.spot(0, 0, 0).baseRadius(-.5f).build());
+        assertThrows(IllegalArgumentException.class, () -> LightSource.spot(0, 0, 0).baseRadius(Float.NaN).build());
+    }
+
+    @Test void legacyMaskAndShadowConstructorDelegatesWithDefaultAperture() {
+        LightMask mask = LightMask.projected(4, (u, v) -> 1);
+        LightSource legacy = new LightSource(LightSource.Type.SPOT, 1, 2, 3, 8, LightColor.WHITE, 4, 1, 1,
+                0, 0, false, .1f, 0, 15, 25, mask, true);
+        assertEquals(0f, legacy.baseRadius());
+        assertTrue(legacy.surfaceLighting());
+        assertTrue(legacy.shadows());
+        assertEquals(mask, legacy.mask());
+    }
+
+    @Test void apertureAndSurfaceLightingSurviveCopiesAndDefaultToSensibleValues() {
+        LightSource spot = LightSource.spot(1, 2, 3).baseRadius(.5f).surfaceLighting(false).build();
+        assertEquals(.5f, spot.baseRadius());
+        assertFalse(spot.surfaceLighting());
+        LightSource moved = spot.toBuilder().position(4, 5, 6).build();
+        assertEquals(.5f, moved.baseRadius());
+        assertFalse(moved.surfaceLighting());
+        assertEquals(0f, LightSource.spot(0, 0, 0).build().baseRadius());
+        assertTrue(LightSource.volumetric(0, 0, 0).build().surfaceLighting());
+        assertTrue(LightSource.point(0, 0, 0).build().surfaceLighting());
+        assertTrue(LightSource.area(0, 0, 0, 1, 1).build().surfaceLighting());
     }
 
     @Test void packingRebasesBeforeFloatConversionAndPreservesRectangleOrientation() {
@@ -52,5 +77,7 @@ class LightSourceTest {
         assertEquals(1, data.getFloat(56), 1e-6);
         assertEquals(2, data.getFloat(44));
         assertEquals(3, data.getFloat(60));
+        assertEquals(0f, data.getFloat(80));
+        assertEquals(1f, data.getFloat(84));
     }
 }

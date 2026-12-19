@@ -92,13 +92,19 @@ struct LightShape {
     int shadow;
     int grid;
     int size;
+    float baseRadius;
+    bool surfaceLighting;
+    vec3 boundsMin;
+    vec3 boundsMax;
+    bool hasBounds;
 };
 
-LightShape readShape(int base, bool spot, int address) {
-    LightShape shape = LightShape(mat3(1.0), vec2(0.0), -1, 0, 0);
+LightShape readShape(int base, bool spot, int address, vec4 extra) {
+    LightShape shape = LightShape(mat3(1.0), vec2(0.0), -1, 0, 0, extra.x, extra.y > 0.5,
+            vec3(0.0), vec3(0.0), false);
     if (spot) {
         for (int i = 0; i < 4; ++i) {
-            if (ShadowLights[i] == base / 5) shape.shadow = i;
+            if (ShadowLights[i] == base / 6) shape.shadow = i;
         }
     }
     if (!spot && address == 0) return shape;
@@ -107,8 +113,17 @@ LightShape readShape(int base, bool spot, int address) {
     shape.basis = mat3(u.xyz, v.xyz, cross(u.xyz, v.xyz) * sign(v.w));
     if (spot) shape.slopes = vec2(u.w, abs(v.w));
     if (address != 0) {
-        shape.size = int(texelFetch(LightSampler, address).x);
-        shape.grid = address + 1;
+        vec4 header = texelFetch(LightSampler, address);
+        shape.size = int(header.x);
+        shape.grid = address + 2;
+        // Header y is the mask kind: 1 projects a 2D mask, 0 stores a 3D volume
+        // whose tight non-zero bounds shrink the raymarch interval.
+        if (header.y < 0.5) {
+            vec4 bounds = texelFetch(LightSampler, address + 1);
+            shape.hasBounds = true;
+            shape.boundsMin = vec3(header.z, header.w, bounds.x);
+            shape.boundsMax = vec3(bounds.y, bounds.z, bounds.w);
+        }
     }
     return shape;
 }
@@ -137,11 +152,14 @@ float sampleMask(LightShape shape, vec3 local) {
 float shapeWeight(LightShape shape, vec3 local, float range) {
     if (shape.slopes.y == 0.0) {
         if (shape.grid == 0) return 1.0;
-        return sampleMask(shape, local / range);
+        vec3 normalized = local / range;
+        if (shape.hasBounds && (any(lessThan(normalized, shape.boundsMin))
+                || any(greaterThan(normalized, shape.boundsMax)))) return 0.0;
+        return sampleMask(shape, normalized);
     }
     if (local.z <= 0.0) return 0.0;
     float radius = length(local.xy);
-    vec2 edges = shape.slopes * local.z;
+    vec2 edges = shape.baseRadius + shape.slopes * local.z;
     if (radius >= edges.y) return 0.0;
     float weight = 1.0;
     if (edges.x < edges.y) weight -= smoothstep(edges.x, edges.y, radius);
@@ -164,10 +182,13 @@ float visibility(LightShape shape, vec3 local, bool filterSurface) {
     if (shape.shadow < 0) return 1.0;
     int side = textureSize(SolidShadow, 0).x / 2;
     ivec2 origin = ivec2(shape.shadow % 2, shape.shadow / 2) * side;
-    vec2 uv = 0.5 + 0.5 * local.xy / (local.z * shape.slopes.y);
+    // The shadow camera sits at the truncated cone's virtual apex, so receivers in the
+    // widened beam project inside the atlas and depths compare apex-relative distance.
+    vec2 uv = 0.5 + 0.5 * local.xy / (shape.baseRadius + local.z * shape.slopes.y);
     vec2 point = clamp(uv * float(side) - 0.5, vec2(0.0), vec2(float(side - 1)));
+    float depth = local.z + (shape.slopes.y > 0.0 ? shape.baseRadius / shape.slopes.y : 0.0);
     // Half-float quantization and the projected footprint of one texel.
-    float z = local.z - max(0.002, local.z * (0.001 + 2.0 * shape.slopes.y / float(side)));
+    float z = depth - max(0.002, depth * (0.001 + 2.0 * shape.slopes.y / float(side)));
     if (!filterSurface) return shadowTap(origin + ivec2(point + 0.5), z);
     ivec2 a = min(ivec2(point), ivec2(side - 2));
     vec2 f = point - vec2(a);
@@ -185,6 +206,27 @@ bool clipPlane(float distanceToPlane, float slope, inout float start, inout floa
     return finish > start;
 }
 
+// Slab clip the ray against the tight bounds of a volume mask's non-zero voxels.
+bool clipBounds(vec3 origin, vec3 ray, vec3 low, vec3 high, inout float start, inout float finish) {
+    for (int axis = 0; axis < 3; axis++) {
+        float o = origin[axis];
+        float r = ray[axis];
+        if (abs(r) < 1e-8) {
+            if (o < low[axis] || o > high[axis]) return false;
+            continue;
+        }
+        float t0 = (low[axis] - o) / r;
+        float t1 = (high[axis] - o) / r;
+        start = max(start, min(t0, t1));
+        finish = min(finish, max(t0, t1));
+    }
+    return finish > start;
+}
+
+float interleavedGradientNoise(vec2 pixel) {
+    return fract(52.9829189 * fract(dot(pixel, vec2(0.06711056, 0.00583715))));
+}
+
 vec4 volume(vec3 origin, vec3 ray, float sceneDistance, vec4 center, vec4 radiance,
             float density, float anisotropy, LightShape shape) {
     vec3 offset = origin - center.xyz;
@@ -200,20 +242,25 @@ vec4 volume(vec3 origin, vec3 ray, float sceneDistance, vec4 center, vec4 radian
     if (shape.slopes.y > 0.0) {
         float z = localOrigin.z * shape.slopes.y;
         float dz = localRay.z * shape.slopes.y;
-        if (!clipPlane(z - localOrigin.x, dz - localRay.x, start, finish)) return vec4(0.0);
-        if (!clipPlane(z + localOrigin.x, dz + localRay.x, start, finish)) return vec4(0.0);
-        if (!clipPlane(z - localOrigin.y, dz - localRay.y, start, finish)) return vec4(0.0);
-        if (!clipPlane(z + localOrigin.y, dz + localRay.y, start, finish)) return vec4(0.0);
+        if (!clipPlane(z - localOrigin.x + shape.baseRadius, dz - localRay.x, start, finish)) return vec4(0.0);
+        if (!clipPlane(z + localOrigin.x + shape.baseRadius, dz + localRay.x, start, finish)) return vec4(0.0);
+        if (!clipPlane(z - localOrigin.y + shape.baseRadius, dz - localRay.y, start, finish)) return vec4(0.0);
+        if (!clipPlane(z + localOrigin.y + shape.baseRadius, dz + localRay.y, start, finish)) return vec4(0.0);
+    } else if (shape.hasBounds) {
+        if (!clipBounds(localOrigin / center.w, localRay / center.w, shape.boundsMin, shape.boundsMax,
+                start, finish)) return vec4(0.0);
     }
     int steps = VolumeSteps > 0 ? VolumeSteps : VOLUME_STEPS;
     float stepLength = (finish - start) / float(steps);
+    // Stratified sampling: one jittered sample per step never passes the clipped endpoint.
+    float jitter = interleavedGradientNoise(gl_FragCoord.xy);
     float transmittance = 1.0;
     float scattered = 0.0;
     float g2 = anisotropy * anisotropy;
     float inverseRangeSquared = 1.0 / (center.w * center.w);
     float opticalDepth = 0.0;
     for (int step = 0; step < steps; step++) {
-        float distanceAlongRay = start + (float(step) + 0.5) * stepLength;
+        float distanceAlongRay = start + (float(step) + jitter) * stepLength;
         vec3 local = localOrigin + localRay * distanceAlongRay;
         float weight = shapeWeight(shape, local, center.w);
         if (weight <= 0.0) continue;
@@ -289,7 +336,7 @@ void main() {
         ivec2 size = textureSize(DepthSampler, 0);
         ivec2 grid = (size + TileSize - 1) / TileSize;
         ivec2 tile = min(ivec2(texCoord * vec2(size)), size - 1) / TileSize;
-        int headers = LightCount * 5 + MaskTexels;
+        int headers = LightCount * 6 + MaskTexels;
         vec2 span = texelFetch(LightSampler, headers + tile.y * grid.x + tile.x).xy;
         start = int(span.x);
         count = int(span.y);
@@ -299,8 +346,8 @@ void main() {
     if (PointLightsOnly != 0 && TileSize == 0) {
         if (surface) {
             for (int index = 0; index < LightCount; index++) {
-                vec4 center = texelFetch(LightSampler, index * 5);
-                vec4 radiance = texelFetch(LightSampler, index * 5 + 1);
+                vec4 center = texelFetch(LightSampler, index * 6);
+                vec4 radiance = texelFetch(LightSampler, index * 6 + 1);
                 irradiance += radiance.rgb * max(radiance.a, 0.0) * diffuse(center.xyz - position, normal, center.w);
             }
         }
@@ -312,11 +359,12 @@ void main() {
             int slot = start + index;
             lightIndex = int(texelFetch(LightSampler, listBase + slot / 4)[slot % 4]);
         }
-        int base = lightIndex * 5;
+        int base = lightIndex * 6;
         vec4 center = texelFetch(LightSampler, base);
         vec4 radiance = texelFetch(LightSampler, base + 1);
         // A tiled point-only list also needs just the center and radiance texels.
         vec4 settings = PointLightsOnly != 0 ? vec4(0.0) : texelFetch(LightSampler, base + 4);
+        vec4 extra = texelFetch(LightSampler, base + 5);
         if (radiance.a <= 0.0) continue;
         int type = int(settings.x + 0.5);
         if (type == 1) {
@@ -328,8 +376,8 @@ void main() {
             if (surface) irradiance += radiance.rgb * radiance.a * diffuse(center.xyz - position, normal, center.w);
             continue;
         }
-        LightShape shape = readShape(base, type == 3, int(settings.y));
-        if (surface) {
+        LightShape shape = readShape(base, type == 3, int(settings.y), extra);
+        if (surface && shape.surfaceLighting) {
             vec3 delta = position - center.xyz;
             vec3 local = delta * shape.basis;
             float weight = shapeWeight(shape, local, center.w);
