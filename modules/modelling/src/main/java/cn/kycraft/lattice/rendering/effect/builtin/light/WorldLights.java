@@ -146,7 +146,6 @@ public final class WorldLights {
      * @return visible light count, or zero before initialization
      */
     public static int visibleCount() { return pipeline == null ? 0 : pipeline.lastVisibleCount(); }
-    /** Removes every active world light from the pipeline. */
     /**
      * Clears all active effects in the world-light pipeline; does nothing before initialization.
      */

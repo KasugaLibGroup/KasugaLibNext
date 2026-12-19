@@ -837,6 +837,7 @@ public final class SkeletonRagdoll implements AutoCloseable {
         return enabled;
     }
 
+    /** @return whether the underlying world is sleeping, including when it is shared */
     public boolean sleeping() {
         return world.sleeping();
     }
@@ -846,21 +847,35 @@ public final class SkeletonRagdoll implements AutoCloseable {
         return world.sleepTime();
     }
 
+    /** @return whether automatic sleeping is enabled in the underlying world */
     public boolean sleepingEnabled() {
         return world.sleepingEnabled();
     }
 
-    /** Enables or disables automatic whole-island sleeping. */
+    /**
+     * Controls automatic sleeping for the underlying world, including other bodies in a shared
+     * scene. Disabling it also wakes the world.
+     *
+     * @param enabled whether automatic sleeping is enabled
+     */
     public void setSleepingEnabled(boolean enabled) {
         world.setSleepingEnabled(enabled);
     }
 
-    /** Configures whole-island sleeping using speeds in world units/sec and radians/sec. */
+    /**
+     * Updates the underlying world's automatic sleep thresholds. Box3D combines the two speeds
+     * into a per-body point speed threshold and uses its built-in sleep delay.
+     *
+     * @param linearSpeed linear threshold in world units per second
+     * @param angularSpeed angular threshold in radians per second
+     * @param delaySeconds legacy delay argument in seconds, validated for Box3D compatibility
+     * @throws IllegalArgumentException if any argument is negative or non-finite
+     */
     public void setSleepingThresholds(float linearSpeed, float angularSpeed, float delaySeconds) {
         world.setSleepingThresholds(linearSpeed, angularSpeed, delaySeconds);
     }
 
-    /** Wakes the complete articulated island after an external state change. */
+    /** Wakes the underlying world after an external state change, including other bodies if shared. */
     public void wake() {
         world.wake();
     }
@@ -935,7 +950,13 @@ public final class SkeletonRagdoll implements AutoCloseable {
         instance.tick(deltaSeconds);
     }
 
-    /** Integration service invoked by the standard physics slot, after the IK target is complete. */
+    /**
+     * Integrates a standalone ragdoll from the standard physics stage after IK has completed.
+     * Call {@link #step(float)} to advance the owning model pipeline from outside that stage.
+     *
+     * @param deltaSeconds elapsed seconds; integration requires an enabled adapter and a positive, finite value
+     * @throws IllegalStateException if closed, shared or outside the standalone physics stage
+     */
     public void stepPrepared(float deltaSeconds) {
         ensureOpen();
         if (!instance.getTickLoop().isEvaluating() || instance.getTickLoop().isSharedPhysics()

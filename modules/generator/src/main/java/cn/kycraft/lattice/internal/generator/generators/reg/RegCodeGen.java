@@ -344,7 +344,7 @@ public class RegCodeGen implements CodeGenerator {
                 NodeList.nodeList()
         );
         instanceDeclaration.setJavadocComment(
-                "Base class for generated modifiers that transform " + target.getType().asString() + " values."
+                "Base class for generated modifiers that transform {@code " + target.getType().asString() + "} values."
         );
 
         createModifierType(type, target, typeName, instanceDeclaration, unit);

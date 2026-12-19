@@ -34,6 +34,11 @@ import java.util.function.LongSupplier;
  * for that document ID and records the ID as {@link #absent(UUID)} ({@link #get(UUID)} returns
  * {@code null} and {@link #failed(UUID)} returns {@code false}). Transport, limit, timeout, or
  * decode errors instead mark the ID as {@link #failed(UUID)}.
+ *
+ * <p>Use the cache and session methods on the client thread. Cached values are shared with readers
+ * as returned by the decoder. Supply a thread-safe decoder that produces read-only values.</p>
+ *
+ * @param <T> decoded document type
  */
 public final class ExternalNbtView<T> {
     private static final Logger LOGGER = LogUtils.getLogger();
@@ -203,6 +208,16 @@ public final class ExternalNbtView<T> {
     private Object session;
     private long version;
 
+    /**
+     * Registers a document view under a unique identifier. Use the same identifier on both sides
+     * and create the view during mod setup before menu traffic begins.
+     *
+     * @param type identifier used to route this view's payloads
+     * @param decoder converts a document tag and the client's registry lookup into a non-null value
+     *                on a background executor; concurrent documents may be decoded in parallel
+     * @throws IllegalArgumentException if the view identifier is already registered
+     * @throws NullPointerException if either argument is {@code null}
+     */
     public ExternalNbtView(
             ResourceLocation type, BiFunction<CompoundTag, HolderLookup.Provider, T> decoder) {
         this(
@@ -243,27 +258,52 @@ public final class ExternalNbtView<T> {
             throw new IllegalArgumentException("Duplicate view " + type);
     }
 
+    /**
+     * Reads the current snapshot for this session. Reading prunes expired requests and refreshes
+     * the cached value's eviction order.
+     *
+     * @param id document identifier
+     * @return the cached value, or {@code null} while pending, absent, failed or not cached
+     */
     public T get(UUID id) {
         pruneExpired();
         return requests.containsKey(id) ? null : values.get(id);
     }
 
+    /**
+     * Checks for a recorded transfer or decode failure after pruning expired requests.
+     *
+     * @param id document identifier
+     * @return whether this session currently records a failure for the document
+     */
     public boolean failed(UUID id) {
         pruneExpired();
         return failed.contains(id);
     }
 
-    /** True when the server explicitly reported {@code send(..., null)} for this document ID. */
+    /**
+     * Checks whether the server explicitly reported that a document was unavailable.
+     *
+     * @param id document identifier
+     * @return whether this session currently records an explicit absence for the document
+     */
     public boolean absent(UUID id) {
         pruneExpired();
         return absent.contains(id);
     }
 
+    /**
+     * Reads the change counter for invalidating derived client views. This call may expire pending
+     * requests before reading the counter.
+     *
+     * @return the current change counter
+     */
     public long version() {
         pruneExpired();
         return version;
     }
 
+    /** Drops the active session, cancels its pending requests and clears cached values and statuses. */
     public void clear() {
         for (RequestState state : requests.values()) state.cancelAndRelease();
         requests.clear();
@@ -274,13 +314,27 @@ public final class ExternalNbtView<T> {
         version++;
     }
 
-    /** Called on the client thread when the owning menu changes or closes. */
+    /**
+     * Binds the cache to the owning menu. A change in identity clears the previous session,
+     * including pending decodes. Call when the menu changes or closes.
+     *
+     * @param current owning menu object, compared by identity, or {@code null} when closing
+     */
     public void useSession(Object current) {
         if (session == current) return;
         clear();
         session = current;
     }
 
+    /**
+     * Sends a document to one player's open menu. Call on the server thread after selecting the
+     * documents the player may see. The tag is compressed during this call.
+     *
+     * @param player receiving player
+     * @param menu receiving menu's container ID
+     * @param id document identifier for subsequent client lookup
+     * @param snapshot document tag, or {@code null} to record an explicit absence
+     */
     public void send(ServerPlayer player, int menu, UUID id, CompoundTag snapshot) {
         encodeAndSend(
                 menu,

@@ -95,7 +95,7 @@ WorldLightTarget light = scene.add(new WorldLightTarget(
 SceneModels models = SceneModels.open(level);
 SceneModels.Entry mount = models.add(scene, new Vec3(10, 64, 10));
 
-light.moveBy(2, 0, 0);                      // 在父 scene 坐标中移动单灯
+light.moveBy(2, 0, 0);                      // 在光源节点的局部坐标中移动单灯
 light.position(new Vec3(0, 4, 0));          // 设置单灯局部位置
 scene.transform(new Matrix4f().translation(3, 0, 0).rotateY(0.5f));
 mount.position(new Vec3(20, 64, 10));        // 移动整个世界挂载点
@@ -107,6 +107,7 @@ models.close();                           // 关闭挂载、scene 和全部子�
 
 这些 API 均在客户端渲染线程调用。`WorldDisplayScene` 和 `WorldLightTarget` 位于
 `cn.kycraft.lattice.rendering.models.mc.scene.display`；`SceneModels` 位于 `cn.kycraft.lattice.scene`。
+`light.position(...)` 和 `light.moveBy(...)` 编辑应用节点自身变换前的光源位置。节点使用默认的单位变换时，这些坐标轴与父 scene 的坐标轴一致。
 `mount.follow(host)` 可复用 `SceneHost` 跟随移动物体，每个相机只采样当前 pose，不推进场景时间。
 场景关闭、节点移除或宿主消失时，由挂载的生命周期清理光源。隐藏会移除渲染实例，再次显示时重新挂载。
 

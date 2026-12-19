@@ -148,7 +148,7 @@ public class BlockReg<T extends Block> extends MinecraftDeferRegistryReg<BlockRe
     /**
      * Creates a child {@link BlockItem} registration with the same path name.
      *
-     * <p>The item is attached to this block through {@link #SCOPE}; call
+     * <p>The item is attached to this block through {@link BlockReg#SCOPE}; call
      * {@link ItemReg#tabTo(CreativeTabReg)} or the generated configuration methods if the item
      * should also appear in a creative tab.</p>
      *

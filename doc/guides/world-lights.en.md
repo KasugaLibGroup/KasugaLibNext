@@ -95,7 +95,7 @@ WorldLightTarget light = scene.add(new WorldLightTarget(
 SceneModels models = SceneModels.open(level);
 SceneModels.Entry mount = models.add(scene, new Vec3(10, 64, 10));
 
-light.moveBy(2, 0, 0);                      // Move one light in parent scene coordinates
+light.moveBy(2, 0, 0);                      // Move one light in node-local coordinates
 light.position(new Vec3(0, 4, 0));          // Set one light's local position
 scene.transform(new Matrix4f().translation(3, 0, 0).rotateY(0.5f));
 mount.position(new Vec3(20, 64, 10));       // Move the whole world mount
@@ -106,6 +106,7 @@ models.close();                             // Close the mount, scene, and all c
 ```
 
 Call all of these APIs on the client render thread. `WorldDisplayScene` and `WorldLightTarget` live in `cn.kycraft.lattice.rendering.models.mc.scene.display`; `SceneModels` lives in `cn.kycraft.lattice.scene`.
+`light.position(...)` and `light.moveBy(...)` edit the source position before the light node's own transform. With the default identity node transform, those axes match the parent scene's axes.
 `mount.follow(host)` can reuse a `SceneHost` to follow moving objects; each camera view only samples the current pose without advancing scene time.
 When a scene closes, a node is removed, or a host disappears, the mount's lifecycle cleans up the lights. Hiding removes the rendered light instances and re-mounts them when made visible again.
 

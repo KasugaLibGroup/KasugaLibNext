@@ -75,6 +75,7 @@ The [Lattice website repository](https://github.com/KasugaLibGroup/KasugaLibNext
 - [Documentation home](doc/README.en.md) / [中文](doc/README.md): overview of getting started, guides, API references, explanations and project metadata.
 - [Getting started](doc/getting-started/README.en.md) / [中文](doc/getting-started/README.md): dependencies, minimal example project, and installation/deployment.
 - [Guides](doc/guides/README.en.md) / [中文](doc/guides/README.md): data-driven walkthroughs, world display, world lights, model collision/LOD, proxy integration, Nebula demo and verification.
+- [Public API capability catalog](doc/reference/api-capabilities.en.md) / [中文](doc/reference/api-capabilities.md) — integration entry points organized by feature and runtime.
 - [API reference index](doc/reference/README.en.md) / [中文](doc/reference/README.md): interfaces, builders, configuration schemas, examples and commands.
   - Core & build: [Data-driven registration](doc/explanation/data-driven/README.en.md), [Script API guide](doc/guides/game-scripting.en.md), [Build and code generation](doc/getting-started/build-and-codegen.en.md), and [Library packaging](doc/getting-started/library-packaging.en.md).
   - Create integration: [Carriage posture](doc/guides/create/carriage-posture.en.md) and [Multi-bogey carriages](doc/guides/create/multi-bogey-carriage.en.md).

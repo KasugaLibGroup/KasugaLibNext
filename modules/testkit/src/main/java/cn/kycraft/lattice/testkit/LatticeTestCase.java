@@ -41,6 +41,13 @@ public abstract class LatticeTestCase {
     protected final TestWorld world() { requireContext(); return world; }
     protected final TestPlayer player() { requireContext(); return player; }
     protected final TestInput input() { requireContext(); return input; }
+    /**
+     * Accesses the settings, resource reload and shader facades for this execution. Invoke client
+     * operations inside a test step with the corresponding declared and available capabilities.
+     *
+     * @return client facade bound to this execution
+     * @throws IllegalStateException if the case has no open execution
+     */
     protected final TestClient client() { requireContext(); return client; }
     protected final void assertTrue(String step, boolean condition) {
         requireContext();
