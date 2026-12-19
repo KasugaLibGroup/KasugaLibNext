@@ -42,7 +42,7 @@ public final class LightTiles {
         columns = Math.ceilDiv(width, TILE_SIZE);
         int rows = Math.ceilDiv(height, TILE_SIZE);
         tiles = Math.multiplyExact(columns, rows);
-        int available = maxTexels - lights * 5 - tiles;
+        int available = maxTexels - lights * LightBuffer.RECORD_TEXELS - tiles;
         if (available <= 0) return 0;
         if (bounds.length < lights * 4) bounds = new int[lights * 4];
         if (counts.length < tiles) {

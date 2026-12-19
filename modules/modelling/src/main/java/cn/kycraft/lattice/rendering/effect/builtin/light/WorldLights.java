@@ -48,7 +48,7 @@ public final class WorldLights {
 
     private static EffectRenderPipeline<WorldLight> pipeline;
     private static WorldLightRenderer renderer;
-    private static volatile VolumeQuality volumeQuality = new VolumeQuality(48, false);
+    private static volatile VolumeQuality volumeQuality = new VolumeQuality(24, true);
 
     /**
      * Volumetric quality settings.

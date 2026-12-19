@@ -30,6 +30,7 @@ EffectHandle<WorldLight> spot = WorldLights.spawn(level,
 `cone(inner, outer)` takes half-angles measured from the axis, defaulting to 15° and 25°.
 The core is fully lit, with a smooth transition to zero illumination and extinction at the outer edge.
 Use `0 ≤ inner ≤ outer < 90` with `outer > 0`. Equal angles give a hard edge. `medium(0, 0)` keeps only the surface spot.
+`baseRadius(radius)` offsets the cone from its apex so the beam starts with an aperture matching the lamp lens, a truncated frustum that removes the pinpoint artifact at the emitter; it stays pure ALU with zero-step cone culling and composes with projected masks and shadows.
 
 Use `cn.kycraft.lattice.rendering.lighting.LightMask` for a projected pattern or a 3D density field.
 This example projects a cross and creates a separate ring of scattering medium.
@@ -47,7 +48,7 @@ EffectHandle<WorldLight> halo = WorldLights.spawn(level,
 
 - `projected` applies to spots. The outer cone maps to the unit disk. A square grid of 2–256 samples per side uses bilinear interpolation.
 - `volume` applies to volumetric lights. Local coordinates divided by `range` map to the unit sphere. A grid of 2–64 samples per axis uses trilinear interpolation.
-- The callback runs at creation across the entire `[-1, 1]` square or cube and must return values in `[0, 1]`. The mask modulates direct lighting, scattering and extinction. Reuse one instance across lights to share its upload. Each mask needs a header and one RGBA32F texel per four samples.
+- The callback runs at creation across the entire `[-1, 1]` square or cube and must return values in `[0, 1]`. The mask modulates direct lighting, scattering and extinction. Reuse one instance across lights to share its upload. Each mask takes a two-texel header (kind and tight bounds) followed by one RGBA32F texel per four samples. Volume masks compute the tight bounds of their non-zero voxels automatically; the shader clips integration rays against them.
 - Scene and bone transforms rotate both the axis and the pattern. Nonuniform scale and shear preserve the transformed aim, handedness and original cone angles while scaling range by a bounding sphere.
 
 Scene scripts accept `type: "spot"`, `innerAngle` and `outerAngle`. Blockbench `lattice.lights` uses `type: "spot"`, `inner_angle` and `outer_angle` with orientation from the Locator and bone. Define custom masks in Java.
@@ -58,9 +59,9 @@ Run `scripts/run-headless-client.sh -PlatticeFilm=spotlight -PlatticeRendererMod
 
 ### When masks exceed buffer capacity
 
-The renderer reserves five texels per visible light first, then packs complete masks in collection order. It skips a mask that does not fit for that view. The light retains its intensity, direction, cone and scattering settings. Smaller masks later in the list can still use the remaining space. If the records alone exceed capacity, the renderer keeps as many complete records as fit, starting with the first.
+The renderer reserves six texels per visible light first, then packs complete masks in collection order. It skips a mask that does not fit for that view. The light retains its intensity, direction, cone and scattering settings. Smaller masks later in the list can still use the remaining space. If the records alone exceed capacity, the renderer keeps as many complete records as fit, starting with the first.
 
-A 64³ volume mask takes 65,537 texels including its header. With one light, a 65,536-texel buffer yields the original spherical volume. A 65,542-texel buffer fits the entire mask and light. Spots revert to their original cones. Multiple carriages can share storage by reusing one `LightMask` instance.
+A 64³ volume mask takes 65,538 texels including its two-texel header. With one light, a 65,536-texel buffer yields the original spherical volume. A 65,544-texel buffer fits the entire mask and light. Spots revert to their original cones. Multiple carriages can share storage by reusing one `LightMask` instance.
 
 ### Model and train window shadows
 
@@ -122,6 +123,8 @@ Area lights preserve full rotation (including roll) and panel scale. Under non-u
 | `rotation(yaw, pitch)` | Degrees; zero faces `+Z` and pitch `+90` points downward. The rectangle's width axis rotates with yaw |
 | `twoSided(true)` | Emits from both faces of the rectangle (single-sided by default); creates no visible fixture geometry |
 | `medium(density, anisotropy)` | Non-negative scattering/extinction coefficient for spotlights and volumes. Anisotropy in `[-0.9, 0.9]` |
+| `baseRadius(radius)` | Spotlight aperture radius at the emitter in blocks, default 0 (point apex). Match the lamp lens to turn the cone into a truncated frustum with pure ALU cost, no 3D mask and no voxel undersampling |
+| `surfaceLighting(bool)` | Whether the light shades surfaces, default true. Set false to keep only volumetric scattering and avoid blowing out nearby surfaces on HDR displays |
 
 `LightSource` is immutable; replace it atomically on update so ticking and rendering never observe partially mutated state:
 
@@ -149,7 +152,8 @@ Scene color approximates surface albedo without separate PBR channels or indirec
 Spotlight casters include Lattice models and cached block meshes submitted to the shadow pass. Static vanilla chunks can receive shadows but do not cast them. An active Iris shader pack disables this shadow pass.
 These lights do not change vanilla block lighting values and do not affect mob spawning or game logic. When a shader pack is enabled, its depth and color conventions must be verified separately.
 
-By default, volumetric lights integrate across 48 steps through a spherical medium with smooth radial density, extinction, and the Henyey–Greenstein phase function; the integration range is clamped to the visible scene depth along each ray and supports the camera being inside the medium. It is not a billboard.
+By default, volumetric lights integrate across 24 steps at half resolution through a spherical medium with smooth radial density, extinction, and the Henyey–Greenstein phase function; the integration range is clamped to the visible scene depth along each ray and supports the camera being inside the medium. It is not a billboard.
+Step starts are jittered per pixel with interleaved gradient noise, keeping low step counts smooth. Volumes with 3D masks clip each ray to the tight bounds of their non-zero voxels first, so sparse masks skip the empty majority of the sphere.
 Multiple volumes add their scattered light and optical depths without solving multi-scattering between overlapping media.
 Area lights use 16 samples. With at least eight visible lights or any volume with positive density, the renderer tries 64×64 pixel tiles, preserving light order within each tile. Point lights, spots and volumes use the projected sphere silhouette. Spotlights also clip the ray to a pyramid enclosing the cone before integration. Area lights project both transformed half axes and include the light range on each clip axis. Lights crossing the eye plane cover every tile. Dense lists or lists exceeding texture buffer capacity fall back to direct iteration.
 
@@ -159,7 +163,7 @@ Area lights use 16 samples. With at least eight visible lights or any volume wit
 WorldLights.setVolumeQuality(new WorldLights.VolumeQuality(24, true));
 ```
 
-This setting applies to every view. The first argument selects 1–128 integration steps per ray. The second enables a scattering buffer at half width and half height. The composite filters nearby samples by depth and integrates again when an edge has no suitable neighbors. Surface lighting stays at full resolution. Lower step counts and half resolution can soften details. Pass `new WorldLights.VolumeQuality(48, false)` to restore the default. Add `-PlatticeTestHalfVolume=true` to the client command below to try the example settings.
+This setting applies to every view. The first argument selects 1–128 integration steps per ray. The second enables a scattering buffer at half width and half height. The composite filters nearby samples by depth and integrates again when an edge has no suitable neighbors. Surface lighting stays at full resolution. Lower step counts and half resolution can soften details. The default is `new WorldLights.VolumeQuality(24, true)`; pass `new WorldLights.VolumeQuality(48, false)` for the full-quality path. Add `-PlatticeTestHalfVolume=true` to the client command below to try the example settings.
 
 ## Demo and Verification
 

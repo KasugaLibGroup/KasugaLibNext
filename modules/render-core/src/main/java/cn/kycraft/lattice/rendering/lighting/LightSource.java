@@ -35,13 +35,18 @@ import java.util.Objects;
  * @param anisotropy Henyey-Greenstein scattering anisotropy in [-0.9, 0.9]
  * @param innerAngle half-angle of the fully lit spot in degrees
  * @param outerAngle half-angle of the spot cutoff in degrees
+ * @param baseRadius spot aperture radius at the emitter in blocks; zero keeps the cone apex at
+ *        the light position, positive values turn the cone into a truncated frustum
  * @param mask optional projected spot mask or volumetric density field
+ * @param surfaceLighting whether a spot or volumetric light also shades surfaces; {@code false}
+ *        restricts it to volumetric scattering
  * @param shadows whether the spot requests model shadows
  */
 public record LightSource(Type type, double x, double y, double z, float range,
                           LightColor color, float intensity, float width, float height,
                           float yaw, float pitch, boolean twoSided, float density, float anisotropy,
-                          float innerAngle, float outerAngle, LightMask mask, boolean shadows) {
+                          float innerAngle, float outerAngle, float baseRadius, LightMask mask,
+                          boolean surfaceLighting, boolean shadows) {
     /** Supported light shapes. */
     public enum Type {
         /** Omnidirectional emitter located at one point. */
@@ -60,7 +65,7 @@ public record LightSource(Type type, double x, double y, double z, float range,
                        boolean twoSided, float density, float anisotropy, float innerAngle, float outerAngle,
                        LightMask mask) {
         this(type, x, y, z, range, color, intensity, width, height, yaw, pitch, twoSided,
-                density, anisotropy, innerAngle, outerAngle, mask, type == Type.SPOT);
+                density, anisotropy, innerAngle, outerAngle, 0, mask, true, type == Type.SPOT);
     }
 
     /** Creates an unmasked light with the default spot half-angles of 15 and 25 degrees. */
@@ -90,6 +95,7 @@ public record LightSource(Type type, double x, double y, double z, float range,
         if (!(innerAngle >= 0 && innerAngle <= outerAngle && outerAngle > 0 && outerAngle < 90)) {
             throw new IllegalArgumentException("Expected 0 <= innerAngle <= outerAngle < 90 and outerAngle > 0");
         }
+        nonnegative(baseRadius, "baseRadius");
         if (mask != null) {
             Type required = mask.projected() ? Type.SPOT : Type.VOLUMETRIC;
             if (type != required) throw new IllegalArgumentException("This light mask requires type " + required);
@@ -160,7 +166,8 @@ public record LightSource(Type type, double x, double y, double z, float range,
     public Builder toBuilder() {
         return new Builder(type, x, y, z).range(range).color(color).intensity(intensity)
                 .size(width, height).rotation(yaw, pitch).twoSided(twoSided).medium(density, anisotropy)
-                .cone(innerAngle, outerAngle).mask(mask).shadows(shadows);
+                .cone(innerAngle, outerAngle).baseRadius(baseRadius).mask(mask)
+                .surfaceLighting(surfaceLighting).shadows(shadows);
     }
 
     /** @return whether this source uses the volume integration pass */
@@ -204,7 +211,9 @@ public record LightSource(Type type, double x, double y, double z, float range,
         private float anisotropy;
         private float innerAngle = 15;
         private float outerAngle = 25;
+        private float baseRadius;
         private LightMask mask;
+        private boolean surfaceLighting = true;
         private boolean shadows;
 
         private Builder(Type type, double x, double y, double z) {
@@ -293,6 +302,24 @@ public record LightSource(Type type, double x, double y, double z, float range,
         }
 
         /**
+         * Sets the spot aperture radius at the emitter in blocks, turning the cone into a
+         * truncated frustum that matches a lamp lens instead of collapsing to a point.
+         *
+         * @param value finite, nonnegative radius; validated when {@link #build()} is called
+         * @return this builder
+         */
+        public Builder baseRadius(float value) { baseRadius = value; return this; }
+
+        /**
+         * Sets whether a spot or volumetric light shades surfaces in addition to scattering.
+         * Disable it for beams that should brighten only the air.
+         *
+         * @param value {@code true} to light surfaces (default), {@code false} for scatter-only
+         * @return this builder
+         */
+        public Builder surfaceLighting(boolean value) { surfaceLighting = value; return this; }
+
+        /**
          * Shapes both direct light and scattering in the local frame.
          *
          * @param value projected mask for a spot or density field for a volume, null to remove it
@@ -337,7 +364,8 @@ public record LightSource(Type type, double x, double y, double z, float range,
          */
         public LightSource build() {
             return new LightSource(type, x, y, z, range, color, intensity, width, height,
-                    yaw, pitch, twoSided, density, anisotropy, innerAngle, outerAngle, mask, shadows);
+                    yaw, pitch, twoSided, density, anisotropy, innerAngle, outerAngle, baseRadius,
+                    mask, surfaceLighting, shadows);
         }
     }
 }

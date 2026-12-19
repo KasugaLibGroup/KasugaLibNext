@@ -290,13 +290,15 @@ public final class ScriptSceneNode implements ReusableScriptHandle, ScriptHostRe
                     .rotation(options.number("yaw", 0, -360, 360), options.number("pitch", 0, -360, 360))
                     .shadows(options.flag("shadows", true))
                     .cone(options.number("innerAngle", 15, 0, 90), options.number("outerAngle", 25, 0, 90))
+                    .baseRadius(options.number("baseRadius", 0, 0, 1024))
                     .medium(options.number("density", .08F, 0, 4), options.number("anisotropy", 0, -.9F, .9F));
             default -> throw new IllegalArgumentException("Unknown world light type");
         };
         int rgb = options.integer("color", 0xffffff, 0, 0xffffff);
         float kelvin = options.number("temperature", 0, 1000, 40000);
         light.range(options.number("range", 16, .01F, 1024))
-                .intensity(options.number("intensity", 4, 0, 1024));
+                .intensity(options.number("intensity", 4, 0, 1024))
+                .surfaceLighting(options.flag("surfaceLighting", true));
         if (kelvin != 0) light.temperature(kelvin);
         else light.color(LightColor.srgb((rgb >> 16 & 255) / 255F, (rgb >> 8 & 255) / 255F, (rgb & 255) / 255F));
         options.finish();

@@ -10,22 +10,23 @@ import org.joml.Vector3f;
 import org.joml.Vector3d;
 
 /**
- * Writes the shared five-vec4 light record used by the world-light shaders.
+ * Writes the shared six-vec4 light record used by the world-light shaders.
  *
  * <p>The slots contain camera-relative position/range, RGB/intensity, the first oriented
- * emitter axis/half-width, the second axis/half-height, and type/flags/medium settings.
- * Spots and masked volumes use the two axis slots for their oriented basis and cone slopes,
- * and the flag slot for a mask texel address. Camera subtraction precedes float conversion.</p>
+ * emitter axis/half-width, the second axis/half-height, type/flags/medium settings, and
+ * spot aperture/settings. Spots and masked volumes use the two axis slots for their oriented
+ * basis and cone slopes, and the flag slot for a mask texel address. Camera subtraction precedes float conversion.</p>
  */
 public final class LightBuffer {
     /** Number of bytes in one packed light record. */
-    public static final int BYTES_PER_LIGHT = 5 * 4 * Float.BYTES;
+    public static final int BYTES_PER_LIGHT = 6 * 4 * Float.BYTES;
+    /** Number of RGBA32F texels in one packed light record. */
+    public static final int RECORD_TEXELS = BYTES_PER_LIGHT / 16;
 
     private LightBuffer() {}
 
     /** Reusable record-first allocation. Shader addresses are represented as exact floats. */
     public static final class Layout {
-        private static final int RECORD_TEXELS = BYTES_PER_LIGHT / 16;
         private final Map<LightMask, Integer> addresses = new LinkedHashMap<>();
         private int count;
         private int texels;
@@ -150,5 +151,7 @@ public final class LightBuffer {
         output.putFloat((float) axisV.x).putFloat((float) axisV.y).putFloat((float) axisV.z).putFloat(v);
         output.putFloat(light.type().ordinal()).putFloat(flags)
                 .putFloat(light.density()).putFloat(light.anisotropy());
+        output.putFloat(light.baseRadius()).putFloat(light.surfaceLighting() ? 1f : 0f)
+                .putFloat(0).putFloat(0);
     }
 }

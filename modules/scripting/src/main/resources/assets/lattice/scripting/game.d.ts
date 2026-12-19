@@ -958,6 +958,10 @@ export interface WorldLightDefinition {
     readonly innerAngle?: number;
     /** Spot cutoff half-angle in degrees, default 25. */
     readonly outerAngle?: number;
+    /** Spot aperture radius at the lamp in blocks, default 0 (point apex). */
+    readonly baseRadius?: number;
+    /** Emit surface diffuse lighting for this light, default true. */
+    readonly surfaceLighting?: boolean;
     readonly x?: number;
     readonly y?: number;
     readonly z?: number;
