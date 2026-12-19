@@ -118,13 +118,18 @@ public final class SimurailDriveAdapter {
                         cn.kycraft.lattice.create.content.train.circuit.TrainCircuitSystem.Resolution>();
         for (var entry : local.entrySet()) {
             var manager = entry.getValue().get();
-            if (tick != Long.MIN_VALUE) manager.prepareControl(null, tick);
+            if (tick != Long.MIN_VALUE) manager.prepareControl(controlLevel(group), tick);
             var carrier = CARRIERS.get(entry.getKey());
             var resolved = manager.circuit().resolution(carrier.location());
             if (resolved.controlled()) active.add(resolved);
         }
         // A connected bogey group is one shared actuator: no implicit last body wins.
         return active.size() == 1 ? Optional.of(active.getFirst()) : Optional.empty();
+    }
+
+    /** Bogey callbacks can precede the server carrier tick, so they must also sample inputs. */
+    private static net.minecraft.world.level.Level controlLevel(PhysicsBogeyGroup group) {
+        return group.bogeys.isEmpty() ? null : group.getFirst().getLevel();
     }
 
     public static synchronized Optional<CabCommand> command(PhysicsBogeyGroup group, long tick) {
@@ -144,7 +149,7 @@ public final class SimurailDriveAdapter {
                             : r.command());
         }
         var manager = MANAGERS.get(group);
-        if (manager != null) manager.prepareControl(null, tick);
+        if (manager != null) manager.prepareControl(controlLevel(group), tick);
         var controls = GROUPS.get(group);
         if (controls == null) return Optional.empty();
         var command =

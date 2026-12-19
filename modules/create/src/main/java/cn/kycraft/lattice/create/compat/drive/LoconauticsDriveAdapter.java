@@ -82,9 +82,11 @@ public final class LoconauticsDriveAdapter {
 
     public static Optional<SelectedCab> selected(SableTrain cart) {
         Train shadow = CreateTrainShadow.of(cart.id());
-        if (shadow == null || controls(cart).isEmpty()) return Optional.empty();
+        if (shadow == null) return Optional.empty();
         var manager = TrainDeviceManager.getManager(shadow);
+        // Acquisition remains live when derailment disables the driving controls.
         manager.prepareControl(cart.level(), cart.level().getGameTime());
+        if (controls(cart).isEmpty()) return Optional.empty();
         var resolved = manager.circuit().resolution();
         if (!resolved.controlled()) return Optional.empty();
         CabCommand command = resolved.command();
