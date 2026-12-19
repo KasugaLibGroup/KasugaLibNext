@@ -38,7 +38,6 @@ final class WorldLightRenderer implements EffectRenderer<WorldLight> {
             .colorAttachments(PostProcessTargetDescriptor.ColorFormat.RGBA16F).build();
     final SpotShadows shadows;
     private final LightTiles tiles = new LightTiles();
-    private boolean hasVolume;
     private boolean pointsOnly;
     private int maxTexels;
     private final List<LightFrame> lights = new ArrayList<>();
@@ -77,7 +76,6 @@ final class WorldLightRenderer implements EffectRenderer<WorldLight> {
         shadows.endCapture(context);
         lights.clear();
         collected = context;
-        hasVolume = false;
         pointsOnly = true;
     }
 
@@ -86,7 +84,6 @@ final class WorldLightRenderer implements EffectRenderer<WorldLight> {
         lights.add(frame);
         LightSource source = frame.source();
         if (source.type() != LightSource.Type.POINT) pointsOnly = false;
-        if (source.hasVolume()) hasVolume = true;
     }
 
     private void draw(PostProcessGraphContext context) {
@@ -115,13 +112,25 @@ final class WorldLightRenderer implements EffectRenderer<WorldLight> {
         inverse.invert();
         WorldLights.VolumeQuality quality = WorldLights.volumeQuality();
         int tileSize = suffix == 0 ? 0 : LightTiles.TILE_SIZE;
-        if (hasVolume && quality.halfResolution()) {
+        float partialTick = world.partialTick().getGameTimeDeltaPartialTick(false);
+        float rain = world.level().getRainLevel(partialTick);
+        if (quality.halfResolution() && !pointsOnly && hasScattering(lights, layout.count(), rain)) {
             RenderTarget fog = context.raw().acquire(VOLUME);
-            illuminate(context, scene, scene, fog, tileSize, quality.steps(), 1);
-            illuminate(context, scene, fog, context.write(MAIN), tileSize, quality.steps(), 2);
+            illuminate(context, scene, scene, fog, tileSize, quality.steps(), 1, rain);
+            illuminate(context, scene, fog, context.write(MAIN), tileSize, quality.steps(), 2, rain);
         } else {
-            illuminate(context, scene, scene, context.write(MAIN), tileSize, quality.steps(), 0);
+            illuminate(context, scene, scene, context.write(MAIN), tileSize, quality.steps(), 0, rain);
         }
+    }
+
+    static boolean hasScattering(List<LightFrame> lights, int count, float rain) {
+        for (int i = 0; i < count; i++) {
+            LightSource light = lights.get(i).source();
+            if (!light.hasVolume() || light.intensity() == 0f) continue;
+            // The shader mixes two nonnegative densities. Skip only when neither endpoint contributes.
+            if ((rain < 1f && light.density() > 0f) || (rain > 0f && light.rainDensity() > 0f)) return true;
+        }
+        return false;
     }
 
     private void resizeData(int bytes) {
@@ -134,7 +143,7 @@ final class WorldLightRenderer implements EffectRenderer<WorldLight> {
     }
 
     private void illuminate(PostProcessGraphContext context, RenderTarget scene, RenderTarget fog,
-                            RenderTarget output, int tileSize, int steps, int mode) {
+                            RenderTarget output, int tileSize, int steps, int mode, float rain) {
         context.raw().fullscreen(output, shader)
                 .colorSampler("SceneSampler", scene)
                 .depthSampler("DepthSampler", scene)
@@ -152,9 +161,7 @@ final class WorldLightRenderer implements EffectRenderer<WorldLight> {
                     instance.safeGetUniform("PointLightsOnly").set(pointsOnly ? 1 : 0);
                     instance.safeGetUniform("VolumeSteps").set(steps);
                     instance.safeGetUniform("VolumeMode").set(mode);
-                    WorldRenderPipelineContext world = context.world();
-                    float partialTick = world.partialTick().getGameTimeDeltaPartialTick(false);
-                    instance.safeGetUniform("RainLevel").set(world.level().getRainLevel(partialTick));
+                    instance.safeGetUniform("RainLevel").set(rain);
                 }).draw(false);
     }
 
