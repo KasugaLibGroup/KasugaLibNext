@@ -16,7 +16,7 @@
 ```sh
 ./gradlew :modules:modelling:modelUnitTest
 ./gradlew :modules:formula:test
-./gradlew :modules:shader-graal:check :modules:shader-graal:assemble :modules:shader:test
+./gradlew :modules:shader-v8:check :modules:shader-v8:assemble :modules:shader:test
 ./gradlew renderingReleaseCheck
 ```
 
@@ -24,9 +24,9 @@
 配置了本平台 CMake 时包含 Box3D 原生测试；没有原生构建能力时会排除相应标签。
 本地 PMX/glTF 资产测试还依赖本机 fixture，可选资产缺失时的 skipped 不能算作真实资产验证。
 
-`shader-graal:check` 在 Java 21 普通 JVM 中使用真实 GraalJS，比较脚本与 Java 构造的 IR、GLSL、JSON 和参数 schema，并检查错误、访问限制、语句预算及上下文独立性；无需启动 Minecraft。
+`shader-v8:check` 在 Java 21 下通过 Javet 使用真实 V8 引擎，比较脚本与 Java 构造的 IR、GLSL、JSON 和参数 schema，并检查错误、访问限制、执行超时及运行时独立性；无需启动 Minecraft。
 
-`renderingReleaseCheck` 包含 Gradle 插件测试、shader 测试/assemble、shader-graal check/assemble、render-core/render-opengl assemble、
+`renderingReleaseCheck` 包含 Gradle 插件测试、shader 测试/assemble、shader-v8 check/assemble、render-core/render-opengl assemble、
 modelling JVM 测试、contentTesting 编译及 jar/source/javadoc 产物，以及 library assemble。
 该任务不等于运行真实 Minecraft 世界或执行全部独立 GL 回归。
 
@@ -106,7 +106,7 @@ Quick Play 的存档需预先存在于隔离目录 `saves/` 下，使用专用�
 | 摄像机、共享时间轴与窗口 | [Camera Animation](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.rendering.output.camera.CameraAnimationPlayer)、[多机位](https://lib.kycraft.cn/docs/reference/README) |
 | Alpha/OIT 提交顺序与调试缓冲 | [Alpha/OIT](https://lib.kycraft.cn/docs/reference/README) |
 | 世界 UI 自由光标、文本、滚轮和拖拽 | [World UI Input](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.rendering.models.mc.backend.ui.WorldUiInputRouter) |
-| GraalJS shader 生成、真实世界像素与参数面板 | [Shader DSL](shader-dsl.md)，`-PlatticeTestGraalShader=true`；检查 `debug/graal-shader/report.json` |
+| V8 shader 生成、真实世界像素与参数面板 | [Shader DSL](shader-dsl.md)，`-PlatticeTestV8Shader=true`；检查 `debug/v8-shader/report.json` |
 | 多层天空与单云 | [体积云](https://lib.kycraft.cn/docs/reference/README?type=cn.kycraft.lattice.rendering.cloud.SkyCloudSettings) |
 
 ## 记录验证范围

@@ -340,11 +340,11 @@ neoForge {
             if (resourceSmoke.isPresent()) systemProperty 'lattice.testResources', resourceSmoke.get()
             def skeletonRelaxationSmoke = providers.gradleProperty('latticeTestSkeletonRelaxation')
             if (skeletonRelaxationSmoke.isPresent()) systemProperty 'lattice.smokeSkeletonRelaxation', skeletonRelaxationSmoke.get()
-            def graalShaderSmoke = providers.gradleProperty('latticeTestGraalShader')
-            if (graalShaderSmoke.isPresent()) {
-                systemProperty 'lattice.testGraalShader', graalShaderSmoke.get()
-                systemProperty 'lattice.testGraalShader.script', rootProject.file(
-                        'modules/shader-graal/src/test/resources/shaders/screen-tint.js').absolutePath
+            def v8ShaderSmoke = providers.gradleProperty('latticeTestV8Shader')
+            if (v8ShaderSmoke.isPresent()) {
+                systemProperty 'lattice.testV8Shader', v8ShaderSmoke.get()
+                systemProperty 'lattice.testV8Shader.script', rootProject.file(
+                        'modules/shader-v8/src/test/resources/shaders/screen-tint.js').absolutePath
             }
             if (providers.gradleProperty('latticeShaderShowcase').map { it.toBoolean() }.getOrElse(false)) {
                 systemProperty 'lattice.shaderShowcase', 'true'
@@ -471,10 +471,11 @@ configurations {
 }
 
 dependencies {
-    contentTestingImplementation project(':modules:shader-graal')
-    if (providers.gradleProperty('latticeTestGraalShader').map { it.toBoolean() }.getOrElse(false)
+    contentTestingImplementation project(':modules:shader-v8')
+    if (providers.gradleProperty('latticeTestV8Shader').map { it.toBoolean() }.getOrElse(false)
             || providers.gradleProperty('latticeShaderShowcase').map { it.toBoolean() }.getOrElse(false)) {
-        additionalRuntimeClasspath project(':modules:shader-graal')
+        additionalRuntimeClasspath project(':modules:shader-v8')
+        additionalRuntimeClasspath rootProject.javetV8Native
     }
 
     api project(":modules:shader")

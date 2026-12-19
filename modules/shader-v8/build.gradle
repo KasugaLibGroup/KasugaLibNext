@@ -16,16 +16,10 @@ repositories {
     mavenCentral()
 }
 
-def graalVersion = graal_version
-
 dependencies {
     api project(':modules:shader')
-    implementation "org.graalvm.polyglot:polyglot:${graalVersion}"
-    // The js-community aggregator resolves to these two runtime jars. Depending on them
-    // directly keeps POM files off NeoForge's classpath, whose union filesystem scans
-    // every runtime entry as a jar. It also publishes ordinary jar dependencies to Maven.
-    runtimeOnly "org.graalvm.js:js-language:${graalVersion}"
-    runtimeOnly "org.graalvm.truffle:truffle-runtime:${graalVersion}"
+    implementation "com.caoccao.javet:javet:${javet_version}"
+    testRuntimeOnly rootProject.javetV8Native
 
     testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
@@ -41,6 +35,10 @@ sourceSets {
         compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
         runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
     }
+}
+
+dependencies {
+    showcaseRuntimeOnly rootProject.javetV8Native
 }
 
 tasks.register('exportShowcase', JavaExec) {

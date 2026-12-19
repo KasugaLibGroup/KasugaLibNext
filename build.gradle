@@ -8,6 +8,19 @@ plugins {
 
 apply from: 'gradle/publication-channel.gradle'
 
+// Resolve the host native only for local V8 runs. Published Java libraries remain platform-neutral.
+def javetVersion = providers.gradleProperty('javet_version').get()
+ext.javetV8Native = providers.systemProperty('os.name').zip(providers.systemProperty('os.arch')) { name, arch ->
+    String platform = name.toLowerCase(Locale.ROOT)
+    String os = platform.contains('mac') || platform.contains('darwin') ? 'macos' :
+            platform.contains('windows') ? 'windows' : platform.contains('linux') ? 'linux' : null
+    String cpu = arch in ['aarch64', 'arm64'] ? 'arm64' : arch in ['amd64', 'x86_64'] ? 'x86_64' : null
+    if (!os || !cpu || (os == 'windows' && cpu != 'x86_64')) {
+        throw new GradleException("Unsupported Javet V8 platform: ${name} ${arch}")
+    }
+    "com.caoccao.javet:javet-v8-${os}-${cpu}:${javetVersion}".toString()
+}
+
 // CI reads the same publication policy as Gradle instead of duplicating version rules.
 def ciPublicationPlan = [version: latticePublicationVersion.toString(),
         channel: latticePublicationChannel.toString(), repository: latticePublicationRepository.toString()]
@@ -99,8 +112,8 @@ tasks.register('renderingReleaseCheck') {
             ':modules:shader:assemble',
             ':modules:geometry:test',
             ':modules:geometry:assemble',
-            ':modules:shader-graal:check',
-            ':modules:shader-graal:assemble',
+            ':modules:shader-v8:check',
+            ':modules:shader-v8:assemble',
             ':modules:render-core:assemble',
             ':modules:render-opengl:assemble',
             ':modules:modelling:modelUnitTest',

@@ -21,7 +21,7 @@ import cn.kycraft.lattice.rendering.output.FrameTexture;
 import cn.kycraft.lattice.rendering.output.gl.RgbaReadback;
 import cn.kycraft.lattice.shader.ShaderParameterType;
 import cn.kycraft.lattice.shader.compiler.ShaderResourceCompiler;
-import cn.kycraft.lattice.shader.graal.GraalShaderCompiler;
+import cn.kycraft.lattice.shader.v8.V8ShaderCompiler;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractSliderButton;
@@ -47,8 +47,8 @@ import java.util.Map;
 
 /** Opt-in full Minecraft test of the shipped JS definition, GPU output and real parameter widgets. */
 @EventBusSubscriber(modid = Lattice.MODID, value = Dist.CLIENT)
-public final class GraalShaderClientSmokeTest {
-    private static final boolean ENABLED = Boolean.getBoolean("lattice.testGraalShader");
+public final class V8ShaderClientSmokeTest {
+    private static final boolean ENABLED = Boolean.getBoolean("lattice.testV8Shader");
     private static final long START = System.nanoTime();
     private static final Map<String, Object> REPORT = new LinkedHashMap<>();
     private static final List<Map<String, Object>> CAPTURES = new ArrayList<>();
@@ -66,15 +66,15 @@ public final class GraalShaderClientSmokeTest {
     private static int warmup, stage, drawFrames, uiFrames, programId;
     private static long generation;
 
-    private GraalShaderClientSmokeTest() {}
+    private V8ShaderClientSmokeTest() {}
 
     @SubscribeEvent
     public static void register(RegisterRenderPipelinesEvent event) {
         if (!ENABLED) return;
         try {
-            Path source = Path.of(System.getProperty("lattice.testGraalShader.script"));
+            Path source = Path.of(System.getProperty("lattice.testV8Shader.script"));
             long start = System.nanoTime();
-            var program = new GraalShaderCompiler().compile(source);
+            var program = new V8ShaderCompiler().compile(source);
             REPORT.put("scriptCompileNanos", System.nanoTime() - start);
             REPORT.put("source", source.toString());
             REPORT.put("sourceSha256", HexFormat.of().formatHex(
@@ -111,7 +111,7 @@ public final class GraalShaderClientSmokeTest {
                 .pass(PostProcessGraphPassDescriptor.builder(id("paint_probe"), context ->
                                 context.write(PROBE).clear(Minecraft.ON_OSX))
                         .writes(PROBE).build())
-                .pass(PostProcessGraphPassDescriptor.builder(id("filter"), GraalShaderClientSmokeTest::draw)
+                .pass(PostProcessGraphPassDescriptor.builder(id("filter"), V8ShaderClientSmokeTest::draw)
                         .reads(SCENE, PROBE).writes(MAIN, RESULT).build())
                 .build();
     }
@@ -122,7 +122,7 @@ public final class GraalShaderClientSmokeTest {
         var mc = Minecraft.getInstance();
         if (failure != null) { finish(failure); return; }
         if (System.nanoTime() - START > 180_000_000_000L) {
-            finish(new IllegalStateException("Graal shader client timeout at stage " + stage)); return;
+            finish(new IllegalStateException("V8 shader client timeout at stage " + stage)); return;
         }
         if (started || mc.level == null || mc.player == null || mc.getOverlay() != null) return;
         if (shader == null || shader.status().state() == ShaderLoadState.FAILED) {
@@ -192,7 +192,7 @@ public final class GraalShaderClientSmokeTest {
                     "Parameter change recompiled the shader");
             check(GL11.glGetError() == GL11.GL_NO_ERROR, "Shader draw/readback raised a GL error");
             captured = true;
-            LogUtils.getLogger().info("GRAAL_SHADER_CAPTURE {} {}", name, result);
+            LogUtils.getLogger().info("V8_SHADER_CAPTURE {} {}", name, result);
         } catch (Exception problem) { failure = problem; }
     }
 
@@ -334,11 +334,11 @@ public final class GraalShaderClientSmokeTest {
     }
 
     private static Path output() {
-        return Minecraft.getInstance().gameDirectory.toPath().resolve("debug/graal-shader");
+        return Minecraft.getInstance().gameDirectory.toPath().resolve("debug/v8-shader");
     }
 
     private static ResourceLocation id(String path) {
-        return ResourceLocation.fromNamespaceAndPath("graal_shader_smoke", path);
+        return ResourceLocation.fromNamespaceAndPath("v8_shader_smoke", path);
     }
 
     private static void check(boolean condition, String message) {
@@ -363,9 +363,9 @@ public final class GraalShaderClientSmokeTest {
             Files.createDirectories(output());
             Path report = output().resolve("report.json");
             Files.writeString(report, new GsonBuilder().setPrettyPrinting().create().toJson(REPORT));
-            if (problem == null) LogUtils.getLogger().info("GRAAL_SHADER_CLIENT_SMOKE_PASS {}", report);
-            else LogUtils.getLogger().error("GRAAL_SHADER_CLIENT_SMOKE_FAIL", problem);
-        } catch (Exception cleanup) { LogUtils.getLogger().error("Graal shader test cleanup/report failed", cleanup); }
+            if (problem == null) LogUtils.getLogger().info("V8_SHADER_CLIENT_SMOKE_PASS {}", report);
+            else LogUtils.getLogger().error("V8_SHADER_CLIENT_SMOKE_FAIL", problem);
+        } catch (Exception cleanup) { LogUtils.getLogger().error("V8 shader test cleanup/report failed", cleanup); }
         Minecraft.getInstance().stop();
     }
 }

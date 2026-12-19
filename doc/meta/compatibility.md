@@ -33,7 +33,7 @@
 | `modules/library` | `zxing:core:3.5.3`、Micronaut `4.9.10`、CC:Tweaked `1.116.1`、Create 生态依赖 | `shadowJar`（`-all`）聚合各子模块与 `jgltf`、`caliko`、`zxing`、`formula`、`shader` 等（注意 `jgrapht-core` 声明在 `modules/core` 而非 `modules/library` 的 `shadowLibrary` 中） |
 | `modules/generator` | `javaparser-core:3.27.1`、`javaparser-symbol-solver-core:3.27.1` | 仅构建期代码生成使用 |
 | `modules/resource-compiler` | `night-config:toml:3.6.7`、`gson:2.10.1` | 仅构建期 `compileResources` 使用 |
-| `modules/shader-graal` | `graalvm.polyglot` / `js-language` / `truffle-runtime` `24.1.2` | 可选模块；无需启动 Minecraft 即可在 JVM 验证 |
+| `modules/shader-v8` | `javet` / `javet-v8-<os>-<arch>` `5.0.1` | 可选 JavaScript 前端；Java 21 搭配对应平台的 V8 原生库即可验证，无需启动 Minecraft |
 | `external/slp/graalpy` | `polyglot` / `python-language` / `truffle-runtime` `24.1.2`，加 `python-isolate-<os>-<arch>` | 可选 Python 引擎后端；运行 Python 3.11.7（GraalVM Interpreted 模式），无需启动 Minecraft 即可在 JVM 验证 |
 
 ## 可选模组与适配兼容矩阵

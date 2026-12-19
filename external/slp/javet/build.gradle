@@ -146,13 +146,13 @@ dependencies {
         }
     }
 
-    implementation 'com.caoccao.javet:javet:5.0.1'
-    additionalRuntimeClasspath 'com.caoccao.javet:javet:5.0.1'
-    additionalRuntimeClasspath 'com.caoccao.javet:javet-v8-windows-x86_64:5.0.1'
+    implementation "com.caoccao.javet:javet:${javet_version}"
+    additionalRuntimeClasspath "com.caoccao.javet:javet:${javet_version}"
+    additionalRuntimeClasspath rootProject.javetV8Native
     // JavetDownloader (the V8-native fetcher, eagerly new'd in LatticeJavet's @Mod) uses Apache HttpClient
     // 4.x (org.apache.http.*). It's a class-load requirement even when the native is already cached.
     additionalRuntimeClasspath 'org.apache.httpcomponents:httpclient:4.5.13'
-    testRuntimeOnly 'com.caoccao.javet:javet-v8-windows-x86_64:5.0.1'
+    testRuntimeOnly rootProject.javetV8Native
 
     annotationProcessor 'io.micronaut:micronaut-inject-java:4.9.10'
 

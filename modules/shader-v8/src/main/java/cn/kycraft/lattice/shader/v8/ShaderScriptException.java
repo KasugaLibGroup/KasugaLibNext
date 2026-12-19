@@ -1,7 +1,9 @@
-package cn.kycraft.lattice.shader.graal;
+package cn.kycraft.lattice.shader.v8;
 
-import org.graalvm.polyglot.PolyglotException;
-import org.graalvm.polyglot.SourceSection;
+import com.caoccao.javet.exceptions.BaseJavetScriptingException;
+import com.caoccao.javet.exceptions.JavetException;
+import com.caoccao.javet.exceptions.JavetScriptingError;
+import com.caoccao.javet.exceptions.JavetTerminatedException;
 
 /** A JavaScript or DSL-construction failure with the original source and cause. */
 public final class ShaderScriptException extends RuntimeException {
@@ -21,23 +23,23 @@ public final class ShaderScriptException extends RuntimeException {
         this.column = column;
     }
 
-    static ShaderScriptException from(String sourceName, PolyglotException cause) {
-        SourceSection location = cause.getSourceLocation();
-        if (location == null || !location.getSource().getName().equals(sourceName)) {
-            for (var frame : cause.getPolyglotStackTrace()) {
-                SourceSection candidate = frame.getSourceLocation();
-                if (frame.isGuestFrame() && candidate != null
-                        && candidate.getSource().getName().equals(sourceName)) {
+    static ShaderScriptException from(String sourceName, JavetException cause) {
+        // A builder may call back into JS several times. Prefer the innermost failing call site.
+        JavetScriptingError location = null;
+        for (Throwable error = cause; error != null; error = error.getCause()) {
+            if (error instanceof JavetTerminatedException) {
+                return new ShaderScriptException(sourceName, 0, 0, "V8 execution timed out", error);
+            }
+            if (error instanceof BaseJavetScriptingException script) {
+                JavetScriptingError candidate = script.getScriptingError();
+                if (sourceName.equals(candidate.getResourceName()) && candidate.getLineNumber() > 0) {
                     location = candidate;
-                    break;
                 }
             }
         }
-        boolean located = location != null && location.getSource().getName().equals(sourceName);
-        return new ShaderScriptException(sourceName,
-                located ? location.getStartLine() : 0,
-                located ? location.getStartColumn() : 0,
-                cause.getMessage(), cause);
+        if (location == null) return new ShaderScriptException(sourceName, 0, 0, cause.getMessage(), cause);
+        return new ShaderScriptException(sourceName, location.getLineNumber(), location.getStartColumn() + 1,
+                location.getDetailedMessage(), cause);
     }
 
     /**

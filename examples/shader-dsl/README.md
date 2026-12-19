@@ -6,7 +6,7 @@
 
 | 源码 | 接入方式 |
 | --- | --- |
-| [JavaScript](prism-scan.js) | 项目内置的可选 GraalJS 前端 `GraalShaderCompiler` |
+| [JavaScript](prism-scan.js) | 项目内置的可选 V8 前端 `V8ShaderCompiler` |
 | [Kotlin](prism-scan.main.kts) | `kotlinc -script` 直接调用类型化 JVM DSL |
 | [Python](prism-scan.py) | JPype 在本地 JVM 中调用相同 API；这是受信任宿主桥接示例，不是项目内置的 Python 引擎或沙箱 |
 
@@ -24,7 +24,7 @@
 
 原世界会复制到输出目录下的独立客户端，演示只修改副本的时间、天气和玩家视角。默认输出到仓库根目录的 `build/shader-showcase/`，可用 `--output /absolute/path` 修改。`--fps` 默认 30，`--seconds` 默认 24，限定录制 16–120 秒。视频前半段展示源码与产物，后半段完整播放游戏采集，因此成片时长为游戏录制的两倍。视频无音轨。
 
-macOS 使用项目已有的隐藏窗口 OpenGL 后端，仍需正常图形会话。Linux 使用现有 EGL 启动器；显卡驱动与 patched GLFW 的要求见 [无头运行脚本](../../scripts/run-headless-client.sh)。本示例不会给 modelling 的普通运行或发布依赖增加 Graal 运行时。
+macOS 使用项目已有的隐藏窗口 OpenGL 后端，仍需正常图形会话。Linux 使用现有 EGL 启动器；显卡驱动与 patched GLFW 的要求见 [无头运行脚本](../../scripts/run-headless-client.sh)。本示例不会给 modelling 的普通运行或发布依赖增加 V8 运行时。
 
 ## 输出内容
 
@@ -56,7 +56,7 @@ build/shader-showcase/
 只编译 JavaScript 和导出其 IR/资源，不需要启动 Minecraft：
 
 ```bash
-./gradlew :modules:shader-graal:exportShowcase
+./gradlew :modules:shader-v8:exportShowcase
 ```
 
 Kotlin/Python 所需的完整 JVM classpath 会写到输出目录的 `jvm-classpath.txt`。完整启动器会直接执行两份源码，并调用共用的 `ShowcaseExport.write` 导出。

@@ -29,9 +29,9 @@
 
 | 场景 | 命令 | 说明 |
 | --- | --- | --- |
-| 完整编译与发布检查 | `./gradlew build renderingReleaseCheck` | 包含 `gradle-plugin` 测试、shader / shader-graal / render-core / render-opengl / modelling / iris-compat / library 的组装与纯 JVM 检查 |
+| 完整编译与发布检查 | `./gradlew build renderingReleaseCheck` | 包含 `gradle-plugin` 测试、shader / shader-v8 / render-core / render-opengl / modelling / iris-compat / library 的组装与非游戏环境检查 |
 | Modelling 纯 JVM 单测 | `./gradlew :modules:modelling:modelUnitTest` | 绕开 NeoForge dedicated-server 启动器；若 `PATH` 存在 `cmake`，会先编译并测试 `lattice_box3d`，否则自动排除 `box3d` 标签 |
-| 其他核心模块纯 JVM 单测 | `./gradlew :modules:formula:test :modules:shader:test :modules:shader-graal:check :modules:scripting:scriptUnitTest` | 不需要启动 Minecraft 或图形界面 |
+| 其他核心模块独立单测 | `./gradlew :modules:formula:test :modules:shader:test :modules:shader-v8:check :modules:scripting:scriptUnitTest` | 不需要启动 Minecraft 或图形界面 |
 | 数据驱动与 Core 测试 | `./gradlew :modules:data-driven:test :modules:core:test` | 运行数据驱动解析、v2 构建管线与 FML JUnit 门控测试 |
 | 独立 OpenGL 回归 | `./gradlew :modules:modelling:renderGlTest` | 启动独立 LWJGL/OpenGL 上下文运行渲染核心测试；另有 `renderPreview`、`renderBench` |
 | 本地 Box3D 原生编译 | `./gradlew :modules:modelling:buildBox3D` | 需要 `cmake` 在 `PATH` 中；产物输出到 `modules/modelling/build/native/box3d/resources/native/<os>-<arch>/` |
