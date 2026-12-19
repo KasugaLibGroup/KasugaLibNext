@@ -124,4 +124,34 @@ class TrainSecuritySystemTest {
         s.sample(11);
         assertFalse(valid.getLast());
     }
+
+    @Test
+    void releaseProviderImmediatelyPublishesNullSelectionForLateSubscribers() {
+        var s = new TrainSecuritySystem(null);
+        var l = location(UUID.randomUUID());
+        UUID id = UUID.randomUUID();
+        var p = provider(s, l, id);
+        s.selectProvider(l, id);
+        p.emit(TrainInputEvents.SPEED, new TrainInputEvents.Speed(5), 5);
+        s.sample(5);
+
+        // Queue a pulse before release to ensure old port invalidation still discards it.
+        p.emit(TrainInputEvents.JOINT, new TrainInputEvents.JointPassage(UUID.randomUUID(), 1), 5);
+        s.releaseProvider(l);
+        assertTrue(s.providers(l).stream().noneMatch(TrainSecuritySystem.ProviderStatus::selected));
+        s.dispatch(l, 5);
+
+        var late =
+                s.register(l, UUID.randomUUID(), TrainSecuritySystem.Capability.endpoint("late"));
+        List<TrainInputEvents.SourceValidity> replayed = new ArrayList<>();
+        List<TrainInputEvents.JointPassage> joints = new ArrayList<>();
+        late.subscribe(TrainInputEvents.VALIDITY, m -> replayed.add(m.payload()));
+        late.subscribe(TrainInputEvents.JOINT, m -> joints.add(m.payload()));
+        s.dispatch(l, 5);
+
+        assertEquals(1, replayed.size());
+        assertFalse(replayed.getFirst().valid());
+        assertNull(replayed.getFirst().selectedSource());
+        assertTrue(joints.isEmpty());
+    }
 }

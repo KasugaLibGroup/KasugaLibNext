@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.OptionalDouble;
 import java.util.UUID;
+import java.util.function.ToDoubleFunction;
 
 /** Live equipment snapshots supplied by the rolling stock. Re-enumerate equipment on load. */
 public final class TrainDynamicsSystem extends TrainDeviceSystem {
@@ -125,16 +126,30 @@ public final class TrainDynamicsSystem extends TrainDeviceSystem {
 
     /** One block = one metre. At 20 ticks/s, acceleration in m/s² changes blocks/tick by a/400. */
     public OptionalDouble step(long tick, List<UUID> consist, CabCommand command, double speed) {
-        return step(tick, consist, command, speed, false);
+        return step(tick, consist, command, id -> command.brake(), speed, false);
     }
 
     public OptionalDouble stepWithBasicVehicle(
             long tick, List<UUID> consist, CabCommand command, double speed) {
-        return step(tick, consist, command, speed, true);
+        return step(tick, consist, command, id -> command.brake(), speed, true);
+    }
+
+    public OptionalDouble stepWithBasicVehicle(
+            long tick,
+            List<UUID> consist,
+            CabCommand command,
+            ToDoubleFunction<UUID> carriageBrake,
+            double speed) {
+        return step(tick, consist, command, Objects.requireNonNull(carriageBrake), speed, true);
     }
 
     private OptionalDouble step(
-            long tick, List<UUID> consist, CabCommand command, double speed, boolean allowBasic) {
+            long tick,
+            List<UUID> consist,
+            CabCommand command,
+            ToDoubleFunction<UUID> carriageBrake,
+            double speed,
+            boolean allowBasic) {
         if (lastStep == tick) return result;
         lastStep = tick;
         result = OptionalDouble.empty();
@@ -150,6 +165,7 @@ public final class TrainDynamicsSystem extends TrainDeviceSystem {
                 usedBasic = true;
             } else if (car != null) usedReported = true;
             if (car == null) return result;
+            double carBrake = Math.clamp(carriageBrake.applyAsDouble(id), 0d, 1d);
             mass += car.massKg();
             // Sum each car's gravity force before dividing by total mass. Different grades
             // are thereby mass-weighted, while other external forces are added exactly once.
@@ -157,7 +173,7 @@ public final class TrainDynamicsSystem extends TrainDeviceSystem {
             resistance += car.rollingResistanceN();
             for (Axle axle : car.axles()) {
                 drive += command.signedTraction() * axle.tractionNewtons();
-                resistance += command.brake() * axle.brakeNewtons();
+                resistance += carBrake * axle.brakeNewtons();
             }
         }
         if (mass > 0) {

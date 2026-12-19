@@ -49,7 +49,8 @@ public final class LoconauticsDriveAdapter {
         return CreateTrainShadow.isShadow(train);
     }
 
-    public static Optional<TrainDrivingControl> controls(SableTrain cart) {
+    private static Optional<cn.kycraft.lattice.create.content.train.device.TrainDeviceLocation>
+            carriageLocation(SableTrain cart) {
         Train shadow = CreateTrainShadow.of(cart.id());
         if (shadow == null
                 || cart.isDerailed()
@@ -64,17 +65,19 @@ public final class LoconauticsDriveAdapter {
                                 .lattice$carriageId();
                 if (identity == null) return Optional.empty();
                 return Optional.of(
-                        TrainDeviceManager.getManager(shadow)
-                                .drivingControl()
-                                .at(
-                                        new cn.kycraft.lattice.create.content.train.device
-                                                .TrainDeviceLocation(
-                                                shadow.id,
-                                                i,
-                                                identity,
-                                                net.minecraft.core.BlockPos.ZERO)));
+                        new cn.kycraft.lattice.create.content.train.device.TrainDeviceLocation(
+                                shadow.id, i, identity, net.minecraft.core.BlockPos.ZERO));
             }
         return Optional.empty();
+    }
+
+    public static Optional<TrainDrivingControl> controls(SableTrain cart) {
+        return carriageLocation(cart)
+                .map(
+                        location ->
+                                TrainDeviceManager.getManager(CreateTrainShadow.of(cart.id()))
+                                        .drivingControl()
+                                        .at(location));
     }
 
     public record SelectedCab(
@@ -86,8 +89,12 @@ public final class LoconauticsDriveAdapter {
         var manager = TrainDeviceManager.getManager(shadow);
         // Acquisition remains live when derailment disables the driving controls.
         manager.prepareControl(cart.level(), cart.level().getGameTime());
-        if (controls(cart).isEmpty()) return Optional.empty();
-        var resolved = manager.circuit().resolution();
+        var location = carriageLocation(cart);
+        if (location.isEmpty()) return Optional.empty();
+        var resolved =
+                cart.isGhost()
+                        ? manager.circuit().resolution()
+                        : manager.circuit().effectiveResolution(location.get());
         if (!resolved.controlled()) return Optional.empty();
         CabCommand command = resolved.command();
         // A native-mode surrogate scales effort only; native target/direction stays untouched.

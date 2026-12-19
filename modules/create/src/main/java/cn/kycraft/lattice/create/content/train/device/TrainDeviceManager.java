@@ -43,6 +43,8 @@ public class TrainDeviceManager {
 
     private final Train train;
     private TrainDrivingControl drivingControl;
+    private cn.kycraft.lattice.create.content.train.circuit.TrainCircuitSystem fallbackCircuit;
+    private cn.kycraft.lattice.create.content.train.security.TrainSecuritySystem fallbackSecurity;
     private long preparedControlTick = Long.MIN_VALUE;
     private boolean preparingControl;
 
@@ -75,11 +77,37 @@ public class TrainDeviceManager {
     }
 
     public cn.kycraft.lattice.create.content.train.circuit.TrainCircuitSystem circuit() {
-        return getOrCreateSystem(cn.kycraft.lattice.create.content.train.circuit.TrainCircuitSystem.TYPE);
+        var type = cn.kycraft.lattice.create.content.train.circuit.TrainCircuitSystem.TYPE;
+        if (this.unreadableTypes.contains(type)) {
+            logFailure(
+                    type,
+                    "circuit",
+                    new IllegalStateException(
+                            "存档中的 TrainCircuitSystem 条目读档失败，已原样保留并降级为脱离控制副本"));
+            if (fallbackCircuit == null)
+                fallbackCircuit =
+                        new cn.kycraft.lattice.create.content.train.circuit.TrainCircuitSystem(
+                                null);
+            return fallbackCircuit;
+        }
+        return getOrCreateSystem(type);
     }
 
     public cn.kycraft.lattice.create.content.train.security.TrainSecuritySystem security() {
-        return getOrCreateSystem(cn.kycraft.lattice.create.content.train.security.TrainSecuritySystem.TYPE);
+        var type = cn.kycraft.lattice.create.content.train.security.TrainSecuritySystem.TYPE;
+        if (this.unreadableTypes.contains(type)) {
+            logFailure(
+                    type,
+                    "security",
+                    new IllegalStateException(
+                            "存档中的 TrainSecuritySystem 条目读档失败，已原样保留并降级为隔离空副本"));
+            if (fallbackSecurity == null)
+                fallbackSecurity =
+                        new cn.kycraft.lattice.create.content.train.security.TrainSecuritySystem(
+                                null);
+            return fallbackSecurity;
+        }
+        return getOrCreateSystem(type);
     }
 
     /**
@@ -91,22 +119,26 @@ public class TrainDeviceManager {
                 || (level != null && level.isClientSide)) return;
         preparingControl = true;
         try {
-            var circuit = circuit();
-            var security = security();
-            if (train != null) circuit.observeSpeed(train.speed);
+            var circuitType =
+                    cn.kycraft.lattice.create.content.train.circuit.TrainCircuitSystem.TYPE;
+            var securityType =
+                    cn.kycraft.lattice.create.content.train.security.TrainSecuritySystem.TYPE;
+            var circuit = safeInvoke(circuitType, "circuit", this::circuit, null);
+            var security = safeInvoke(securityType, "security", this::security, null);
+            if (circuit != null && !this.unreadableTypes.contains(circuitType) && train != null)
+                safeInvoke(circuitType, "observeSpeed", () -> circuit.observeSpeed(train.speed));
             for (var entry : List.copyOf(systems.entrySet()))
                 safeInvoke(
                         entry.getKey(), "updateInputs", () -> entry.getValue().updateInputs(level));
-            safeInvoke(
-                    cn.kycraft.lattice.create.content.train.security.TrainSecuritySystem.TYPE,
-                    "sample",
-                    () -> security.sample(tick));
+            if (security != null && !this.unreadableTypes.contains(securityType))
+                safeInvoke(securityType, "sample", () -> security.sample(tick));
             for (var entry : List.copyOf(systems.entrySet()))
                 safeInvoke(
                         entry.getKey(),
                         "updateMonitors",
                         () -> entry.getValue().updateMonitors(level));
-            circuit.resolve();
+            if (circuit != null && !this.unreadableTypes.contains(circuitType))
+                safeInvoke(circuitType, "resolve", circuit::resolve);
             preparedControlTick = tick;
         } finally {
             preparingControl = false;
@@ -182,6 +214,8 @@ public class TrainDeviceManager {
      */
     public void read(CompoundTag tag) {
         drivingControl = null;
+        fallbackCircuit = null;
+        fallbackSecurity = null;
         preparedControlTick = Long.MIN_VALUE;
         Map<TrainDeviceSystemType<?>, TrainDeviceSystem> existing =
                 new LinkedHashMap<>(this.systems);

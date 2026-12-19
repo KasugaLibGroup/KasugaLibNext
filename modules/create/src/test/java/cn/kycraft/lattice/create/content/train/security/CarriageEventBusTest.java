@@ -104,4 +104,44 @@ class CarriageEventBusTest {
         assertEquals(List.of(true, false), levels);
         assertTrue(pulses.isEmpty());
     }
+
+    @Test
+    void subscriberFailuresAreIsolatedAcrossLiveAndReplayDelivery() {
+        UUID c = UUID.randomUUID();
+        var bus = new CarriageEventBus(c);
+        var l = new TrainDeviceLocation(UUID.randomUUID(), 0, c, BlockPos.ZERO);
+        var sourceA = bus.attach(l, UUID.randomUUID());
+        var sourceB = bus.attach(l, UUID.randomUUID());
+        var broken = bus.attach(l, UUID.randomUUID());
+        var healthy = bus.attach(l, UUID.randomUUID());
+
+        // Publish a retained state first so late subscribers exercise replay delivery too.
+        sourceA.emit(TrainInputEvents.JOINT_LEVEL, new TrainInputEvents.JointLevel(true), 1);
+        bus.dispatch(1);
+
+        List<String> delivered = new ArrayList<>();
+        broken.subscribe(
+                TrainInputEvents.JOINT_LEVEL,
+                m -> {
+                    throw new IllegalStateException("broken replay subscriber");
+                });
+        healthy.subscribe(
+                TrainInputEvents.JOINT_LEVEL,
+                m -> delivered.add("replay:" + m.payload().high()));
+
+        broken.subscribe(
+                TrainInputEvents.SPEED,
+                m -> {
+                    throw new RuntimeException("broken live subscriber");
+                });
+        healthy.subscribe(
+                TrainInputEvents.SPEED,
+                m -> delivered.add("speed:" + (int) m.payload().metersPerSecond()));
+
+        sourceA.emit(TrainInputEvents.SPEED, new TrainInputEvents.Speed(12), 2);
+        sourceB.emit(TrainInputEvents.SPEED, new TrainInputEvents.Speed(34), 2);
+
+        assertDoesNotThrow(() -> bus.dispatch(2));
+        assertEquals(List.of("replay:true", "speed:12", "speed:34"), delivered);
+    }
 }

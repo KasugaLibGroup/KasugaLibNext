@@ -1,5 +1,7 @@
 package cn.kycraft.lattice.create.content.train.circuit;
 
+import com.mojang.logging.LogUtils;
+
 import cn.kycraft.lattice.create.compat.createconsist.CarriageIdentity;
 import cn.kycraft.lattice.create.compat.createconsist.TrainAssemblyChanged;
 import cn.kycraft.lattice.create.content.train.device.*;
@@ -9,11 +11,14 @@ import cn.kycraft.lattice.create.content.train.security.TrainSecuritySystem;
 import net.minecraft.nbt.*;
 import net.minecraft.resources.ResourceLocation;
 
+import org.slf4j.Logger;
+
 import java.util.*;
 
 /** One train-registered system, isolated circuit state for each stable carriage. */
 public final class TrainCircuitSystem extends TrainDeviceSystem
         implements ITrainDeviceRegistration<TrainCircuitSystem.Capability> {
+    private static final Logger LOGGER = LogUtils.getLogger();
     public static final TrainDeviceSystemType<TrainCircuitSystem> TYPE =
             TrainDeviceSystemType.of(
                     ResourceLocation.fromNamespaceAndPath("lattice", "train_circuit"),
@@ -77,29 +82,101 @@ public final class TrainCircuitSystem extends TrainDeviceSystem
 
     public record CabPlacement(UUID id, TrainDeviceLocation location, net.minecraft.core.Direction facing) {}
 
+    public record ArbitratedInput(boolean cabAuthority, Resolution resolution) {}
+
+    public static Resolution uncontrolledResolution() {
+        return new Resolution(
+                false,
+                TractionMode.NATIVE,
+                new CabCommand(CabCommand.Reverser.NEUTRAL, 0d, 0d, 0d),
+                false,
+                false,
+                List.of());
+    }
+
+    /**
+     * Combines multiple carriage/body resolutions into one shared actuator/consist resolution:
+     * suppresses traction when cab authority is ambiguous, while OR-ing {@code emergency} and
+     * {@code tractionBlocked} and taking the maximum {@code brakeD} demand across all controlled
+     * inputs.
+     */
+    public static Resolution combineResolutions(List<ArbitratedInput> inputs) {
+        var controlled = inputs.stream().filter(i -> i.resolution().controlled()).toList();
+        if (controlled.isEmpty()) return uncontrolledResolution();
+        if (controlled.size() == 1) return controlled.getFirst().resolution();
+
+        var authorities = controlled.stream().filter(ArbitratedInput::cabAuthority).toList();
+        boolean authorityConflict = authorities.size() > 1;
+        boolean emergency = false;
+        boolean blocked = authorityConflict;
+        double brakeD = 0d;
+        double maxBrakeI = 0d;
+        Set<UUID> activeMonitors = new LinkedHashSet<>();
+        for (ArbitratedInput item : controlled) {
+            Resolution r = item.resolution();
+            emergency |= r.emergency();
+            blocked |= r.tractionBlocked();
+            brakeD = Math.max(brakeD, r.command().brakeD());
+            maxBrakeI = Math.max(maxBrakeI, r.command().brakeI());
+            activeMonitors.addAll(r.activeMonitors());
+        }
+        if (emergency) {
+            brakeD = 1d;
+            blocked = true;
+        }
+
+        TractionMode mode;
+        CabCommand.Reverser reverser;
+        double brakeI;
+        double traction;
+        if (authorities.size() == 1) {
+            Resolution master = authorities.getFirst().resolution();
+            mode = master.mode();
+            reverser = master.command().reverser();
+            brakeI = master.command().brakeI();
+            if (brakeD > 0 || brakeI > 0) blocked = true;
+            traction = blocked ? 0d : master.command().traction();
+        } else {
+            List<ArbitratedInput> modeSources = authorities.isEmpty() ? controlled : authorities;
+            TractionMode firstMode = modeSources.getFirst().resolution().mode();
+            boolean uniformMode =
+                    modeSources.stream().allMatch(i -> i.resolution().mode() == firstMode);
+            mode = uniformMode ? firstMode : TractionMode.NATIVE;
+            reverser = CabCommand.Reverser.NEUTRAL;
+            brakeI = authorities.isEmpty() ? 0d : maxBrakeI;
+            if (brakeD > 0 || brakeI > 0) blocked = true;
+            traction = 0d;
+        }
+        return new Resolution(
+                true,
+                mode,
+                new CabCommand(reverser, traction, brakeI, brakeD),
+                emergency,
+                blocked,
+                List.copyOf(activeMonitors));
+    }
+
     /** Only the selected, connected cab in this carriage; placement is independent of handles. */
     public Optional<CabPlacement> selectedCab(TrainDeviceLocation location) {
         Context context = context(location);
         var device = context.devices.get(context.selected);
         if (device == null || !device.connected || context.bypassed.contains(device.id))
             return Optional.empty();
-        return Optional.ofNullable(placements.get(device.id));
+        return Optional.ofNullable(context.placements.get(device.id));
     }
 
     public List<CabPlacement> cabPlacements(TrainDeviceLocation location) {
         Context context = context(location);
         return context.devices.values().stream()
                 .filter(d -> d.connected && d.role == Role.CAB)
-                .map(d -> placements.get(d.id)).filter(Objects::nonNull)
-                .filter(p -> p.location().carriageId().equals(location.carriageId())).toList();
+                .map(d -> context.placements.get(d.id))
+                .filter(Objects::nonNull)
+                .filter(p -> p.location().carriageId().equals(location.carriageId()))
+                .toList();
     }
-
-    private final Map<UUID, CabPlacement> placements = new HashMap<>();
-    private final Map<UUID, CabConnection> cabOwners = new HashMap<>();
 
     private final Map<UUID, Context> contexts = new LinkedHashMap<>();
     private final Map<UUID, CompoundTag> pendingRestore = new LinkedHashMap<>();
-    private final Map<UUID, TrainDeviceLocation> locations = new HashMap<>();
     private final Context detached = new Context();
     private Resolution execution = detached.resolution();
 
@@ -143,8 +220,8 @@ public final class TrainCircuitSystem extends TrainDeviceSystem
             if (context.owner != this) {
                 if (context.owner != null) {
                     context.owner.contexts.remove(location.carriageId());
-                    context.epoch++;
                 }
+                context.retireLiveOwnership();
                 context.owner = this;
                 contexts.put(location.carriageId(), context);
             }
@@ -152,7 +229,18 @@ public final class TrainCircuitSystem extends TrainDeviceSystem
         Context result = contexts.computeIfAbsent(location.carriageId(), id -> new Context());
         CompoundTag restored = pendingRestore.remove(location.carriageId());
         if (restored != null) result.readData(restored, 0);
+        refreshRouting(result, location);
         return result;
+    }
+
+    private void refreshRouting(Context c, TrainDeviceLocation location) {
+        c.relocate(location);
+        if (manager != null
+                && manager.getTrain() != null
+                && c.receiver != null
+                && c.receiver.active()) {
+            c.receiver.relocate(c.location);
+        }
     }
 
     private Context single() {
@@ -172,26 +260,24 @@ public final class TrainCircuitSystem extends TrainDeviceSystem
 
     public CabConnection registerCab(TrainDeviceLocation location, UUID id, String label) {
         Context c = context(location);
-        locations.put(id, location);
         connectBus(c, location);
         return new CabConnection(location, id, c, c.registerCab(id, label));
     }
 
     public MonitorConnection registerMonitor(TrainDeviceLocation location, UUID id, String label) {
         Context c = context(location);
-        locations.put(id, location);
         connectBus(c, location);
         return new MonitorConnection(location, id, c, c.registerMonitor(id, label));
     }
 
     private void connectBus(Context c, TrainDeviceLocation location) {
         if (manager == null || manager.getTrain() == null) return;
-        c.location = location;
+        refreshRouting(c, location);
         if (c.receiver != null && c.receiver.active()) return;
         c.receiver =
                 manager.security()
                         .register(
-                                location,
+                                c.location,
                                 UUID.nameUUIDFromBytes(
                                         (location.carriageId() + "/tcs")
                                                 .getBytes(java.nio.charset.StandardCharsets.UTF_8)),
@@ -231,11 +317,7 @@ public final class TrainCircuitSystem extends TrainDeviceSystem
     private TrainSecuritySystem.DeviceConnection publisher(TrainDeviceLocation location, UUID id) {
         return location == null || manager == null || manager.getTrain() == null
                 ? null
-                : manager.security()
-                        .register(
-                                location,
-                                id,
-                                TrainSecuritySystem.Capability.endpoint("Circuit device"));
+                : manager.security().registerCircuitPublisher(location, id);
     }
 
     public CabConnection registerCab(UUID id, String label) {
@@ -256,6 +338,7 @@ public final class TrainCircuitSystem extends TrainDeviceSystem
         private final Context.CabConnection delegate;
         private final TrainSecuritySystem.DeviceConnection publisher;
         private CabInput pending;
+        private boolean leaseActive;
         private boolean closed;
 
         private CabConnection(TrainDeviceLocation l, UUID id, Context c, Context.CabConnection d) {
@@ -265,44 +348,73 @@ public final class TrainCircuitSystem extends TrainDeviceSystem
             epoch = c.epoch;
             delegate = d;
             publisher = publisher(l, id);
-            cabOwners.put(id, this);
+            leaseActive = publisher != null;
+            CabConnection previous = c.cabOwners.put(id, this);
+            if (previous != null) previous.releaseLeaseOnly();
+        }
+
+        private TrainDeviceLocation currentLocation() {
+            if (location == null || context.location == null) return location;
+            return new TrainDeviceLocation(
+                    context.location.trainId(),
+                    context.location.carriageIndex(),
+                    location.carriageId(),
+                    location.position());
         }
 
         public TrainDeviceLocation location() {
-            return location;
+            return currentLocation();
         }
 
         public UUID deviceId() {
             return id;
         }
 
+        void releaseLeaseOnly() {
+            if (leaseActive) {
+                leaseActive = false;
+                if (publisher != null) publisher.releaseCircuitPublisher(null);
+            }
+        }
+
         public void placement(net.minecraft.core.Direction facing) {
-            if (!closed && cabOwners.get(id) == this && epoch == context.epoch && location != null)
-                placements.put(id, new CabPlacement(id, location, Objects.requireNonNull(facing)));
+            TrainDeviceLocation current = currentLocation();
+            if (!closed
+                    && context.cabOwners.get(id) == this
+                    && epoch == context.epoch
+                    && current != null)
+                context.placements.put(
+                        id, new CabPlacement(id, current, Objects.requireNonNull(facing)));
         }
 
         public void submit(CabInput input) {
-            if (closed || cabOwners.get(id) != this || epoch != context.epoch) return;
+            if (closed || context.cabOwners.get(id) != this || epoch != context.epoch) return;
             pending = Objects.requireNonNull(input);
             if (publisher == null) delegate.submit(input);
             else if (publisher.active())
                 publisher.emit(
-                        TrainControlEvents.CAB, input, manager.security().currentTick(location));
+                        TrainControlEvents.CAB,
+                        input,
+                        manager.security().currentTick(currentLocation()));
         }
 
         public void close() {
-            if (cabOwners.remove(id, this)) {
-                placements.remove(id);
-            } else {
+            if (!context.cabOwners.remove(id, this)) {
+                releaseLeaseOnly();
                 closed = true;
                 return;
             }
+            context.placements.remove(id);
             if (!closed && epoch == context.epoch && (publisher == null || publisher.active())) {
                 // Removal must retain an emergency submitted in this phase even though closing
-                // the physical port discards its pending messages.
+                // the circuit attachment discards its pending control messages.
                 if (pending != null) delegate.submit(pending);
                 delegate.close();
-                if (publisher != null) publisher.close();
+            }
+            if (leaseActive) {
+                leaseActive = false;
+                if (publisher != null)
+                    publisher.releaseCircuitPublisher(TrainControlEvents.CAB);
             }
             closed = true;
         }
@@ -316,6 +428,7 @@ public final class TrainCircuitSystem extends TrainDeviceSystem
         private final Context.MonitorConnection delegate;
         private final TrainSecuritySystem.DeviceConnection publisher;
         private MonitorOutput pending;
+        private boolean leaseActive;
         private boolean closed;
 
         private MonitorConnection(
@@ -326,32 +439,60 @@ public final class TrainCircuitSystem extends TrainDeviceSystem
             epoch = c.epoch;
             delegate = d;
             publisher = publisher(l, id);
+            leaseActive = publisher != null;
+            MonitorConnection previous = c.monitorOwners.put(id, this);
+            if (previous != null) previous.releaseLeaseOnly();
+        }
+
+        private TrainDeviceLocation currentLocation() {
+            if (location == null || context.location == null) return location;
+            return new TrainDeviceLocation(
+                    context.location.trainId(),
+                    context.location.carriageIndex(),
+                    location.carriageId(),
+                    location.position());
         }
 
         public TrainDeviceLocation location() {
-            return location;
+            return currentLocation();
         }
 
         public UUID deviceId() {
             return id;
         }
 
+        void releaseLeaseOnly() {
+            if (leaseActive) {
+                leaseActive = false;
+                if (publisher != null) publisher.releaseCircuitPublisher(null);
+            }
+        }
+
         public void drive(MonitorOutput output) {
-            if (closed || epoch != context.epoch) return;
+            if (closed || context.monitorOwners.get(id) != this || epoch != context.epoch) return;
             pending = Objects.requireNonNull(output);
             if (publisher == null) delegate.drive(output);
             else if (publisher.active())
                 publisher.emit(
                         TrainControlEvents.CONSTRAINT,
                         output,
-                        manager.security().currentTick(location));
+                        manager.security().currentTick(currentLocation()));
         }
 
         public void close() {
+            if (!context.monitorOwners.remove(id, this)) {
+                releaseLeaseOnly();
+                closed = true;
+                return;
+            }
             if (!closed && epoch == context.epoch && (publisher == null || publisher.active())) {
                 if (pending != null) delegate.drive(pending);
                 delegate.close();
-                if (publisher != null) publisher.close();
+            }
+            if (leaseActive) {
+                leaseActive = false;
+                if (publisher != null)
+                    publisher.releaseCircuitPublisher(TrainControlEvents.CONSTRAINT);
             }
             closed = true;
         }
@@ -395,6 +536,50 @@ public final class TrainCircuitSystem extends TrainDeviceSystem
 
     public Resolution resolution(TrainDeviceLocation l) {
         return context(l).resolution();
+    }
+
+    public boolean hasCabAuthority(TrainDeviceLocation l) {
+        return context(l).hasActiveSelectedCab();
+    }
+
+    /**
+     * Effective execution resolution for a specific carriage: combines consist-wide traction
+     * arbitration and trainline safety/{@code brakeD} constraints with this carriage's own
+     * independent {@code brakeI}.
+     */
+    public Resolution effectiveResolution(TrainDeviceLocation l) {
+        Context localContext = context(l);
+        Resolution local = localContext.resolution();
+        if (contexts.size() <= 1) return execution.controlled() ? execution : local;
+        if (!execution.controlled() && !local.controlled()) return execution;
+        double localBrakeI = local.command().brakeI();
+        double trainBrakeD = Math.max(execution.command().brakeD(), local.command().brakeD());
+        boolean emergency = execution.emergency() || local.emergency();
+        if (emergency) trainBrakeD = 1d;
+        boolean blocked =
+                execution.tractionBlocked()
+                        || local.tractionBlocked()
+                        || emergency
+                        || trainBrakeD > 0
+                        || localBrakeI > 0;
+        CabCommand command =
+                new CabCommand(
+                        execution.command().reverser(),
+                        blocked ? 0d : execution.command().traction(),
+                        localBrakeI,
+                        trainBrakeD);
+        Set<UUID> monitors = new LinkedHashSet<>(execution.activeMonitors());
+        monitors.addAll(local.activeMonitors());
+        return new Resolution(
+                true, execution.mode(), command, emergency, blocked, List.copyOf(monitors));
+    }
+
+    public double carriageBrake(UUID carriageId) {
+        if (!execution.controlled()) return 0d;
+        if (contexts.isEmpty()) return execution.command().brake();
+        Context local = contexts.get(carriageId);
+        double localBrakeI = local == null ? 0d : local.resolution().command().brakeI();
+        return Math.max(localBrakeI, execution.command().brakeD());
     }
 
     public void selectCab(UUID id) {
@@ -458,14 +643,17 @@ public final class TrainCircuitSystem extends TrainDeviceSystem
     }
 
     public boolean sharedExecutionConflict() {
-        return outputs().stream().filter(o -> o.resolution().controlled()).count() > 1;
+        return contexts.values().stream().filter(Context::hasActiveSelectedCab).count() > 1;
     }
 
     public Resolution resolution() {
         return execution;
     }
 
-    /** Shared native backend executes only an unambiguous single controlling carriage. */
+    /**
+     * Shared consist arbitration: suppresses traction when cab authority is ambiguous, while
+     * preserving consist-wide {@code emergency}, {@code tractionBlocked}, and {@code brakeD}.
+     */
     public Resolution resolve() {
         if (!pendingRestore.isEmpty() && manager != null && manager.getTrain() != null) {
             boolean reliable =
@@ -480,7 +668,7 @@ public final class TrainCircuitSystem extends TrainDeviceSystem
             execution = detached.resolve();
             return execution;
         }
-        var outputs = new ArrayList<Resolution>();
+        var inputs = new ArrayList<ArbitratedInput>();
         for (var c : List.copyOf(contexts.values())) {
             if (c.receiver != null && c.receiver.active())
                 manager.security().dispatch(c.location, manager.security().currentTick(c.location));
@@ -490,18 +678,9 @@ public final class TrainCircuitSystem extends TrainDeviceSystem
                         TrainControlEvents.RESOLUTION,
                         r,
                         manager.security().currentTick(c.location));
-            if (r.controlled()) outputs.add(r);
+            if (r.controlled()) inputs.add(new ArbitratedInput(c.hasActiveSelectedCab(), r));
         }
-        execution =
-                outputs.size() == 1
-                        ? outputs.getFirst()
-                        : new Resolution(
-                                false,
-                                TractionMode.NATIVE,
-                                new CabCommand(CabCommand.Reverser.NEUTRAL, 0d, 0d, 0d),
-                                false,
-                                false,
-                                List.of());
+        execution = combineResolutions(inputs);
         return execution;
     }
 
@@ -547,9 +726,7 @@ public final class TrainCircuitSystem extends TrainDeviceSystem
 
     private void retire(Context context) {
         if (context.owner != null && context.owner != this) return;
-        context.epoch++;
-        if (context.receiver != null) context.receiver.close();
-        context.receiver = null;
+        context.retireLiveOwnership();
         context.owner = null;
     }
 
@@ -572,7 +749,6 @@ public final class TrainCircuitSystem extends TrainDeviceSystem
     protected void readData(CompoundTag tag, int version) {
         for (Context context : List.copyOf(contexts.values())) retire(context);
         contexts.clear();
-        locations.clear();
         pendingRestore.clear();
         for (Tag entry : tag.getList("Carriages", Tag.TAG_COMPOUND)) {
             CompoundTag saved = (CompoundTag) entry;
@@ -615,6 +791,10 @@ public final class TrainCircuitSystem extends TrainDeviceSystem
         }
 
         private final Map<UUID, Device> devices = new LinkedHashMap<>();
+        private final Map<UUID, TrainCircuitSystem.CabConnection> cabOwners = new HashMap<>();
+        private final Map<UUID, TrainCircuitSystem.MonitorConnection> monitorOwners =
+                new HashMap<>();
+        private final Map<UUID, CabPlacement> placements = new HashMap<>();
         private final Set<UUID> bypassed = new HashSet<>();
         private boolean engaged;
         private ResourceLocation profileId = TrainCircuitProfiles.BASIC;
@@ -630,6 +810,70 @@ public final class TrainCircuitSystem extends TrainDeviceSystem
                         false,
                         false,
                         List.of());
+
+        boolean hasActiveSelectedCab() {
+            Device cab = devices.get(selected);
+            return cab != null
+                    && cab.role == Role.CAB
+                    && cab.connected
+                    && !bypassed.contains(cab.id);
+        }
+
+        void relocate(TrainDeviceLocation next) {
+            net.minecraft.core.BlockPos pos =
+                    location != null && net.minecraft.core.BlockPos.ZERO.equals(next.position())
+                            ? location.position()
+                            : next.position();
+            location =
+                    new TrainDeviceLocation(
+                            next.trainId(), next.carriageIndex(), next.carriageId(), pos);
+            if (!placements.isEmpty()) {
+                for (var entry : List.copyOf(placements.entrySet())) {
+                    CabPlacement p = entry.getValue();
+                    TrainDeviceLocation updated =
+                            new TrainDeviceLocation(
+                                    next.trainId(),
+                                    next.carriageIndex(),
+                                    next.carriageId(),
+                                    p.location().position());
+                    if (!p.location().sameRouting(updated)) {
+                        placements.put(
+                                entry.getKey(), new CabPlacement(p.id(), updated, p.facing()));
+                    }
+                }
+            }
+        }
+
+        void retireLiveOwnership() {
+            epoch++;
+            if (receiver != null) {
+                receiver.close();
+                receiver = null;
+            }
+            for (var cab : List.copyOf(cabOwners.values())) {
+                if (cab.pending != null && cab.pending.emergency()) cab.delegate.device.latched = true;
+                cab.releaseLeaseOnly();
+            }
+            cabOwners.clear();
+            for (var mon : List.copyOf(monitorOwners.values())) {
+                if (mon.pending != null
+                        && (mon.pending.emergency()
+                                || mon.pending.minimumBrake() > 0
+                                || mon.pending.tractionBlocked())) {
+                    mon.delegate.drive(mon.pending);
+                }
+                mon.releaseLeaseOnly();
+            }
+            monitorOwners.clear();
+            placements.clear();
+            for (Device d : devices.values()) {
+                if (d.role == Role.CAB) {
+                    d.latched |= d.input.emergency();
+                    d.input = CabInput.idle();
+                    d.connected = false;
+                }
+            }
+        }
 
         private Device register(UUID id, String label, Role role) {
             Objects.requireNonNull(id);
@@ -867,39 +1111,77 @@ public final class TrainCircuitSystem extends TrainDeviceSystem
         }
 
         void readData(CompoundTag tag, int version) {
+            for (var cab : List.copyOf(cabOwners.values())) cab.releaseLeaseOnly();
+            cabOwners.clear();
+            for (var mon : List.copyOf(monitorOwners.values())) mon.releaseLeaseOnly();
+            monitorOwners.clear();
+            placements.clear();
             devices.clear();
             bypassed.clear();
-            mode =
-                    tag.contains("TractionMode")
-                            ? TractionMode.valueOf(tag.getString("TractionMode"))
-                            : TractionMode.LATTICE;
+            mode = parseTractionMode(tag);
             engaged = tag.getBoolean("Engaged");
-            profileId =
-                    tag.contains("Profile")
-                            ? ResourceLocation.parse(tag.getString("Profile"))
-                            : TrainCircuitProfiles.BASIC;
-            TrainCircuitProfiles.get(profileId);
+            profileId = parseProfileId(tag);
             profileEmergency = tag.getBoolean("ProfileEmergency");
             profileOutput = MonitorOutput.clear();
             selected = tag.hasUUID("SelectedCab") ? tag.getUUID("SelectedCab") : null;
             for (Tag entry : tag.getList("Devices", Tag.TAG_COMPOUND)) {
                 CompoundTag t = (CompoundTag) entry;
+                if (!t.hasUUID("Id")) continue;
                 UUID id = t.getUUID("Id");
                 if (t.getBoolean("Bypassed")) bypassed.add(id);
-                if (t.contains("Role")) {
-                    Device d =
-                            new Device(id, t.getString("Label"), Role.valueOf(t.getString("Role")));
+                if (t.contains("Role", Tag.TAG_STRING)) {
+                    Role role = parseRole(t.getString("Role"), id);
+                    if (role == null) continue;
+                    Device d = new Device(id, t.getString("Label"), role);
                     d.connected = false;
                     d.latched = t.getBoolean("Emergency");
+                    double minBrake = t.getDouble("MinimumBrake");
+                    if (!Double.isFinite(minBrake)) minBrake = 0d;
+                    minBrake = Math.clamp(minBrake, 0d, 1d);
                     d.output =
                             new MonitorOutput(
                                     t.getBoolean("TractionBlocked"),
-                                    t.getDouble("MinimumBrake"),
+                                    minBrake,
                                     t.getBoolean("RequestedEmergency"));
                     devices.put(id, d);
                 }
             }
             resolve();
+        }
+
+        private static TractionMode parseTractionMode(CompoundTag tag) {
+            if (!tag.contains("TractionMode", Tag.TAG_STRING)) return TractionMode.LATTICE;
+            String raw = tag.getString("TractionMode");
+            if ("KASUGA".equalsIgnoreCase(raw)) return TractionMode.LATTICE;
+            try {
+                return TractionMode.valueOf(raw);
+            } catch (IllegalArgumentException e) {
+                LOGGER.warn("未知牵引模式 '{}'，已降级为 LATTICE", raw);
+                return TractionMode.LATTICE;
+            }
+        }
+
+        private static ResourceLocation parseProfileId(CompoundTag tag) {
+            if (!tag.contains("Profile", Tag.TAG_STRING)) return TrainCircuitProfiles.BASIC;
+            String raw = tag.getString("Profile");
+            ResourceLocation parsed = ResourceLocation.tryParse(raw);
+            if (parsed != null && "kasuga".equals(parsed.getNamespace())) {
+                parsed = ResourceLocation.fromNamespaceAndPath("lattice", parsed.getPath());
+            }
+            if (parsed != null && TrainCircuitProfiles.ids().contains(parsed)) {
+                return parsed;
+            }
+            LOGGER.warn("未知或非法的列车电路配置 '{}'，已降级为 {}", raw, TrainCircuitProfiles.BASIC);
+            return TrainCircuitProfiles.BASIC;
+        }
+
+        private static Role parseRole(String raw, UUID id) {
+            try {
+                return Role.valueOf(raw);
+            } catch (IllegalArgumentException e) {
+                LOGGER.warn("未知列车电路设备角色 '{}'（设备 {}），已跳过该设备状态恢复", raw, id);
+                return null;
+            }
         }
     }
 }

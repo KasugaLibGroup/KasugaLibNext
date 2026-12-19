@@ -290,4 +290,212 @@ class CarriageTransferTest {
         assertFalse(manager.circuit().resolution(here).emergency());
         assertEquals(List.of(hostId), manager.circuit().resolution(here).activeMonitors());
     }
+
+    @Test
+    void sameTrainCarriageReorderUpdatesCircuitLocationAndReceiverRouting() {
+        Carriage first = carriage(), second = carriage();
+        Train train =
+                new Train(
+                        UUID.randomUUID(),
+                        null,
+                        null,
+                        new ArrayList<>(List.of(first, second)),
+                        List.of(4),
+                        true,
+                        0);
+        var manager = TrainDeviceManager.getManager(train);
+        var loc0 = location(train, 0, new BlockPos(1, 2, 3));
+        var loc1 = location(train, 1, new BlockPos(4, 5, 6));
+        UUID cabId = UUID.randomUUID(), monitorId = UUID.randomUUID();
+
+        var cab = manager.circuit().registerCab(loc0, cabId, "cab");
+        cab.placement(net.minecraft.core.Direction.NORTH);
+        manager.circuit().selectCab(loc0, cabId);
+        cab.submit(
+                new TrainCircuitSystem.CabInput(
+                        cn.kycraft.lattice.create.content.train.drive.CabCommand.Reverser.FORWARD,
+                        0.5,
+                        0,
+                        0,
+                        false));
+        var monitor = manager.circuit().registerMonitor(loc1, monitorId, "monitor");
+        monitor.drive(new TrainCircuitSystem.MonitorOutput(false, 0.25, false));
+        assertDoesNotThrow(() -> manager.prepareControl(null, 1));
+
+        // Swap carriage order in-place on the SAME train.
+        Collections.swap(train.carriages, 0, 1);
+        manager.remapConsistIfNeeded();
+
+        assertDoesNotThrow(() -> cab.submit(
+                new TrainCircuitSystem.CabInput(
+                        cn.kycraft.lattice.create.content.train.drive.CabCommand.Reverser.FORWARD,
+                        0.7,
+                        0,
+                        0,
+                        false)));
+        assertDoesNotThrow(() -> monitor.drive(new TrainCircuitSystem.MonitorOutput(false, 0.3, false)));
+        assertDoesNotThrow(() -> manager.prepareControl(null, 2));
+
+        var reorderedCabLoc = location(train, 1, new BlockPos(1, 2, 3));
+        assertEquals(1, cab.location().carriageIndex());
+        assertEquals(0, monitor.location().carriageIndex());
+        assertEquals(
+                1,
+                manager.circuit()
+                        .selectedCab(reorderedCabLoc)
+                        .orElseThrow()
+                        .location()
+                        .carriageIndex());
+        assertEquals(0.3, manager.circuit().resolution().command().brakeD(), 1e-12);
+    }
+
+    @Test
+    void transferredCarriageRetiresLiveCabInputInBothRemapOrdersUntilFreshCommand() {
+        for (boolean oldRemapsFirst : new boolean[] {true, false}) {
+            Carriage moving = carriage(), other = carriage();
+            Train a = train(moving), b = train(other);
+            var old = TrainDeviceManager.getManager(a);
+            var next = TrainDeviceManager.getManager(b);
+            UUID cabId = UUID.randomUUID();
+            var before = location(a, 0, new BlockPos(2, 3, 4));
+            var oldCab = old.circuit().registerCab(before, cabId, "cab");
+            old.circuit().selectCab(before, cabId);
+            oldCab.submit(
+                    new TrainCircuitSystem.CabInput(
+                            cn.kycraft.lattice.create.content.train.drive.CabCommand.Reverser
+                                    .FORWARD,
+                            0.75,
+                            0,
+                            0,
+                            false));
+            old.prepareControl(null, 10);
+            assertEquals(0.75, old.circuit().resolution().command().traction(), 1e-12);
+
+            a.carriages.clear();
+            b.carriages.add(moving);
+            moving.setTrain(b);
+            if (oldRemapsFirst) {
+                old.remapConsistIfNeeded();
+                next.remapConsistIfNeeded();
+            } else {
+                next.remapConsistIfNeeded();
+                old.remapConsistIfNeeded();
+            }
+
+            oldCab.submit(TrainCircuitSystem.CabInput.idle());
+            oldCab.close();
+
+            // Without a live cab registered on B, B must stay stationary from rest.
+            double stepped =
+                    cn.kycraft.lattice.create.content.train.drive.CreateDriveAdapter.step(
+                                    next, 20, 0.0)
+                            .orElse(0.0);
+            assertEquals(0.0, stepped, 1e-12, "oldRemapsFirst=" + oldRemapsFirst);
+
+            // Selection survives: registering a fresh cab handle on B restores selected status,
+            // still outputs 0 traction until a fresh command is submitted, then powers B.
+            var after = location(b, 1, new BlockPos(2, 3, 4));
+            var freshCab = next.circuit().registerCab(after, cabId, "cab");
+            assertTrue(
+                    next.circuit().devices(after).stream()
+                            .anyMatch(d -> d.id().equals(cabId) && d.selected() && d.connected()));
+            assertEquals(
+                    0.0,
+                    cn.kycraft.lattice.create.content.train.drive.CreateDriveAdapter.step(
+                                    next, 21, 0.0)
+                            .orElse(0.0),
+                    1e-12);
+            freshCab.submit(
+                    new TrainCircuitSystem.CabInput(
+                            cn.kycraft.lattice.create.content.train.drive.CabCommand.Reverser
+                                    .FORWARD,
+                            0.75,
+                            0,
+                            0,
+                            false));
+            assertTrue(
+                    cn.kycraft.lattice.create.content.train.drive.CreateDriveAdapter.step(
+                                            next, 22, 0.0)
+                                    .orElseThrow()
+                            > 0.0);
+        }
+    }
+
+    @Test
+    void staleMonitorHandlesAreIgnoredCarriagesStayIsolatedAndSharedEndpointSurvivesClose() {
+        Carriage carA = carriage(), carB = carriage();
+        Train train =
+                new Train(
+                        UUID.randomUUID(),
+                        null,
+                        null,
+                        new ArrayList<>(List.of(carA, carB)),
+                        List.of(4),
+                        true,
+                        0);
+        var manager = TrainDeviceManager.getManager(train);
+        var locA = location(train, 0, BlockPos.ZERO);
+        var locB = location(train, 1, BlockPos.ZERO);
+        UUID sharedMonitorId = UUID.randomUUID();
+        UUID sharedCabId = UUID.randomUUID();
+
+        // External endpoint sharing the same UUID as the monitor on carriage A.
+        var endpoint =
+                manager.security()
+                        .register(
+                                locA,
+                                sharedMonitorId,
+                                TrainSecuritySystem.Capability.endpoint("observer"));
+        List<TrainCircuitSystem.Resolution> observed = new ArrayList<>();
+        endpoint.subscribe(TrainControlEvents.RESOLUTION, m -> observed.add(m.payload()));
+
+        // 1. Stale monitor handle cannot clear replacement's brake.
+        var first = manager.circuit().registerMonitor(locA, sharedMonitorId, "monitor");
+        var second = manager.circuit().registerMonitor(locA, sharedMonitorId, "monitor");
+        second.drive(new TrainCircuitSystem.MonitorOutput(false, 0.6, false));
+        manager.circuit().resolve();
+        assertEquals(0.6, manager.circuit().resolution(locA).command().brakeD(), 1e-12);
+
+        first.drive(TrainCircuitSystem.MonitorOutput.clear());
+        manager.circuit().resolve();
+        assertEquals(0.6, manager.circuit().resolution(locA).command().brakeD(), 1e-12);
+
+        // 2. Late close on first handle must neither disconnect second nor close shared endpoint.
+        first.close();
+        assertTrue(endpoint.active());
+        second.drive(new TrainCircuitSystem.MonitorOutput(true, 1.0, true));
+        manager.circuit().resolve();
+        manager.security().dispatch(locA, 1);
+        assertTrue(manager.circuit().resolution(locA).emergency());
+        assertTrue(endpoint.active());
+        assertTrue(observed.getLast().emergency());
+
+        // 3. Cross-carriage isolation with the SAME device UUIDs on carriage B.
+        var cabA = manager.circuit().registerCab(locA, sharedCabId, "cab-A");
+        cabA.placement(net.minecraft.core.Direction.NORTH);
+        manager.circuit().selectCab(locA, sharedCabId);
+        var cabB = manager.circuit().registerCab(locB, sharedCabId, "cab-B");
+        cabB.placement(net.minecraft.core.Direction.SOUTH);
+        cabB.close();
+        assertEquals(
+                net.minecraft.core.Direction.NORTH,
+                manager.circuit().selectedCab(locA).orElseThrow().facing());
+
+        var monitorOnB = manager.circuit().registerMonitor(locB, sharedMonitorId, "monitor-B");
+        monitorOnB.drive(TrainCircuitSystem.MonitorOutput.clear());
+        monitorOnB.close();
+        assertTrue(
+                manager.circuit().devices(locA).stream()
+                        .anyMatch(d -> d.id().equals(sharedMonitorId) && d.connected()),
+                "Closing same-UUID monitor on carriage B must not disconnect carriage A's monitor");
+
+        // 4. Even when the active monitor on carriage A closes, the shared external endpoint stays
+        // active and continues receiving resolutions.
+        second.close();
+        assertTrue(endpoint.active(), "Shared external endpoint must survive monitor close");
+        manager.circuit().resolve();
+        manager.security().dispatch(locA, 2);
+        assertTrue(endpoint.active());
+        assertTrue(observed.size() >= 2);
+    }
 }

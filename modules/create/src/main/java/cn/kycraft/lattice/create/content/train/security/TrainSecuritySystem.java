@@ -106,11 +106,30 @@ public final class TrainSecuritySystem extends TrainDeviceSystem
 
     @Override
     public DeviceConnection register(TrainDeviceLocation location, UUID id, Capability capability) {
+        DeviceConnection connection = registerInternal(location, id, capability);
+        connection.externallyRegistered = true;
+        return connection;
+    }
+
+    /**
+     * Acquires an internal bus publisher lease for {@code TrainCircuitSystem}. Releasing all
+     * circuit leases closes the port only when no external endpoint registered the same device ID.
+     */
+    public DeviceConnection registerCircuitPublisher(TrainDeviceLocation location, UUID id) {
+        DeviceConnection connection =
+                registerInternal(location, id, Capability.endpoint("Circuit device"));
+        connection.circuitPublishers++;
+        return connection;
+    }
+
+    private DeviceConnection registerInternal(
+            TrainDeviceLocation location, UUID id, Capability capability) {
         Context c = context(location);
         var old = c.devices.get(id);
         if (old != null
                 && old.active()
-                && old.location().sameRouting(location)
+                && old.location().equals(location)
+                && old.location().trainId().equals(location.trainId())
                 && (old.capability.equals(capability)
                         || (old.capability.provider() == null && capability.provider() == null))) {
             old.port.relocate(location);
@@ -126,6 +145,8 @@ public final class TrainSecuritySystem extends TrainDeviceSystem
         private final Context context;
         private final Capability capability;
         private final CarriageEventBus.Port port;
+        private boolean externallyRegistered;
+        private int circuitPublishers;
 
         private DeviceConnection(Context c, Capability capability, CarriageEventBus.Port port) {
             this.context = c;
@@ -143,6 +164,22 @@ public final class TrainSecuritySystem extends TrainDeviceSystem
 
         public boolean active() {
             return port.active() && context.owner == TrainSecuritySystem.this;
+        }
+
+        public void relocate(TrainDeviceLocation next) {
+            if (!active()) throw new IllegalStateException("Stale device connection");
+            if (TrainSecuritySystem.this.context(next) != context)
+                throw new IllegalArgumentException("Wrong carriage");
+            port.relocate(next);
+        }
+
+        public void releaseCircuitPublisher(CarriageEventBus.Type<?> controlEventType) {
+            if (!active()) return;
+            if (controlEventType != null) port.discardQueued(controlEventType);
+            if (circuitPublishers > 0) circuitPublishers--;
+            if (circuitPublishers == 0 && !externallyRegistered) {
+                close();
+            }
         }
 
         public <T> AutoCloseable subscribe(
@@ -194,6 +231,10 @@ public final class TrainSecuritySystem extends TrainDeviceSystem
     }
 
     private void invalidate(Context c, String reason) {
+        invalidate(c, c.selected, reason);
+    }
+
+    private void invalidate(Context c, UUID reportedSelection, String reason) {
         var old = c.devices.get(c.selected);
         if (old != null) {
             old.port.invalidate();
@@ -202,7 +243,7 @@ public final class TrainSecuritySystem extends TrainDeviceSystem
         c.lastSample = Long.MIN_VALUE;
         c.control.emit(
                 TrainInputEvents.VALIDITY,
-                new TrainInputEvents.SourceValidity(c.selected, false, reason),
+                new TrainInputEvents.SourceValidity(reportedSelection, false, reason),
                 c.tick);
     }
 
@@ -233,7 +274,7 @@ public final class TrainSecuritySystem extends TrainDeviceSystem
 
     public void releaseProvider(TrainDeviceLocation l) {
         Context c = context(l);
-        invalidate(c, "未选择采集来源");
+        invalidate(c, null, "未选择采集来源");
         c.selected = null;
     }
 

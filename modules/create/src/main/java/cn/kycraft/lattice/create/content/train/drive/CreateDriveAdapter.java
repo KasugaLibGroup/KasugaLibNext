@@ -20,12 +20,18 @@ public final class CreateDriveAdapter {
     public static OptionalDouble step(
             TrainDeviceManager manager, long gameTick, double speedAtTickStart) {
         manager.prepareControl(null, gameTick);
-        var resolved = manager.circuit().resolution();
+        var circuit = manager.circuit();
+        var resolved = circuit.resolution();
         if (!resolved.controlled()
                 || resolved.mode()
                         != cn.kycraft.lattice.create.content.train.circuit.TrainCircuitSystem.TractionMode
                                 .LATTICE) return OptionalDouble.empty();
-        TrainDynamicsSystem dynamics = manager.getOrCreateSystem(TrainDynamicsSystem.TYPE);
+        TrainDynamicsSystem dynamics;
+        try {
+            dynamics = manager.getOrCreateSystem(TrainDynamicsSystem.TYPE);
+        } catch (IllegalStateException unreadable) {
+            return OptionalDouble.empty();
+        }
         if (dynamics == null) return OptionalDouble.empty();
         var command = resolved.command();
         Train train = manager.getTrain();
@@ -33,7 +39,11 @@ public final class CreateDriveAdapter {
             return OptionalDouble.empty();
         }
         return dynamics.stepWithBasicVehicle(
-                gameTick, TrainAssemblies.carriageIds(train), command, speedAtTickStart);
+                gameTick,
+                TrainAssemblies.carriageIds(train),
+                command,
+                circuit::carriageBrake,
+                speedAtTickStart);
     }
 
     /**

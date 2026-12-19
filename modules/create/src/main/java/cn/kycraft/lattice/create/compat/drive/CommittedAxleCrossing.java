@@ -6,6 +6,11 @@ import com.simibubi.create.content.trains.graph.TrackGraph;
 
 import cn.kycraft.lattice.create.content.train.device.*;
 
+import java.util.ArrayList;
+import java.util.Comparator;
+
+import javax.annotation.Nullable;
+
 /** Tracks only committed native axle positions. Probe cursors never enter this adapter. */
 public final class CommittedAxleCrossing {
     private TrackGraph graph;
@@ -78,24 +83,58 @@ public final class CommittedAxleCrossing {
         tick = reference.tick();
     }
 
+    private record CrossedSensor(
+            double cut, int index, AxlePassageSensor sensor, boolean towardsPrimary) {}
+
     private static void cross(
             TrackEdge edge,
             double from,
             double to,
             TrainDeviceManager owner,
             AxleReference reference) {
-        if (from == to || owner == null || reference == null) return;
+        if (reference == null) return;
+        emitCrossings(edge, from, to, owner, reference);
+    }
+
+    /**
+     * Emits crossed {@link AxlePassageSensor}s along {@code edge} strictly in traversal order from
+     * {@code from} to {@code to}.
+     */
+    public static void emitCrossings(
+            TrackEdge edge,
+            double from,
+            double to,
+            TrainDeviceManager owner,
+            @Nullable AxleReference reference) {
+        if (edge == null || from == to || owner == null) return;
+        double length = edge.getLength();
+        if (length == 0) return;
+        var crossed = new ArrayList<CrossedSensor>();
+        int index = 0;
         for (var point : edge.getEdgeData().getPoints()) {
             if (!(point instanceof AxlePassageSensor sensor)) continue;
             double cut = point.getLocationOn(edge);
             boolean primary = point.isPrimary(edge.node2);
-            boolean inclusive = cut == edge.getLength() || (cut != 0 && primary);
+            // At a node only the selected edge holds this sensor. Treat its endpoint as outside
+            // that edge, so entering and leaving it each report exactly one transition.
+            boolean inclusive = cut == length || (cut != 0 && primary);
             boolean before = inclusive ? from >= cut : from > cut;
             boolean after = inclusive ? to >= cut : to > cut;
-            if (before != after)
-                owner.notifyAxlePassage(
-                        (manager, towards) -> sensor.onAxlePassage(manager, towards, reference),
-                        after == primary);
+            if (before != after) {
+                crossed.add(new CrossedSensor(cut, index++, sensor, after == primary));
+            }
+        }
+        if (crossed.size() > 1) {
+            Comparator<CrossedSensor> order =
+                    Comparator.comparingDouble(CrossedSensor::cut)
+                            .thenComparingInt(CrossedSensor::index);
+            crossed.sort(from < to ? order : order.reversed());
+        }
+        for (var hit : crossed) {
+            var sensor = hit.sensor();
+            owner.notifyAxlePassage(
+                    (manager, towards) -> sensor.onAxlePassage(manager, towards, reference),
+                    hit.towardsPrimary());
         }
     }
 }

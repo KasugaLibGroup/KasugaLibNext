@@ -7,8 +7,8 @@ import com.simibubi.create.content.trains.graph.TrackEdge;
 import com.simibubi.create.content.trains.graph.TrackGraph;
 import com.simibubi.create.content.trains.graph.TrackNode;
 
+import cn.kycraft.lattice.create.compat.drive.CommittedAxleCrossing;
 import cn.kycraft.lattice.create.content.train.device.AxleJunction;
-import cn.kycraft.lattice.create.content.train.device.AxlePassageSensor;
 import cn.kycraft.lattice.create.content.train.device.AxleTravel;
 import cn.kycraft.lattice.create.content.train.device.TrainDeviceManager;
 
@@ -106,21 +106,6 @@ public abstract class AxleTravelMixin implements AxleTravel {
         double length = edge.getLength();
         if (length == 0) return;
         end = Math.clamp(end, 0, length);
-        for (var point : edge.getEdgeData().getPoints()) {
-            if (!(point instanceof AxlePassageSensor sensor)) continue;
-            double cut = point.getLocationOn(edge);
-            boolean primaryAtEnd = point.isPrimary(edge.node2);
-            // At a node only the selected edge holds this sensor. Treat its endpoint as outside
-            // that edge, so entering and leaving it each report exactly one transition.
-            boolean includeCutOnRight = cut == length || (cut != 0 && primaryAtEnd);
-            boolean before = includeCutOnRight ? start >= cut : start > cut;
-            boolean after = includeCutOnRight ? end >= cut : end > cut;
-            if (before != after) {
-                var reference = lattice$reference;
-                lattice$owner.notifyAxlePassage(
-                        (owner, towards) -> sensor.onAxlePassage(owner, towards, reference),
-                        after == primaryAtEnd);
-            }
-        }
+        CommittedAxleCrossing.emitCrossings(edge, start, end, lattice$owner, lattice$reference);
     }
 }

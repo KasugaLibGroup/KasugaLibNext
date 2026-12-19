@@ -113,18 +113,28 @@ public final class SimurailDriveAdapter {
                                 e.getValue().get() == null
                                         || !CARRIERS.containsKey(e.getKey())
                                         || CARRIERS.get(e.getKey()).group().get() != group);
-        var active =
+        var inputs =
                 new java.util.ArrayList<
-                        cn.kycraft.lattice.create.content.train.circuit.TrainCircuitSystem.Resolution>();
+                        cn.kycraft.lattice.create.content.train.circuit.TrainCircuitSystem
+                                .ArbitratedInput>();
         for (var entry : local.entrySet()) {
             var manager = entry.getValue().get();
             if (tick != Long.MIN_VALUE) manager.prepareControl(controlLevel(group), tick);
             var carrier = CARRIERS.get(entry.getKey());
-            var resolved = manager.circuit().resolution(carrier.location());
-            if (resolved.controlled()) active.add(resolved);
+            var circuit = manager.circuit();
+            var resolved = circuit.effectiveResolution(carrier.location());
+            if (resolved.controlled())
+                inputs.add(
+                        new cn.kycraft.lattice.create.content.train.circuit.TrainCircuitSystem
+                                .ArbitratedInput(
+                                circuit.hasCabAuthority(carrier.location()), resolved));
         }
-        // A connected bogey group is one shared actuator: no implicit last body wins.
-        return active.size() == 1 ? Optional.of(active.getFirst()) : Optional.empty();
+        // A connected bogey group is one shared actuator: suppress ambiguous traction authority,
+        // while preserving safety restrictions across every coupled carriage.
+        var combined =
+                cn.kycraft.lattice.create.content.train.circuit.TrainCircuitSystem
+                        .combineResolutions(inputs);
+        return combined.controlled() ? Optional.of(combined) : Optional.empty();
     }
 
     /** Bogey callbacks can precede the server carrier tick, so they must also sample inputs. */

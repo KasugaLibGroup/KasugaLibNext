@@ -1,15 +1,20 @@
 package cn.kycraft.lattice.create.content.train.security;
 
+import com.mojang.logging.LogUtils;
+
 import cn.kycraft.lattice.create.content.train.device.ITrainDeviceRegistration;
 import cn.kycraft.lattice.create.content.train.device.TrainDeviceLocation;
 
 import net.minecraft.resources.ResourceLocation;
+
+import org.slf4j.Logger;
 
 import java.util.*;
 import java.util.function.Consumer;
 
 /** Server-thread, phased device bus. Each instance belongs to exactly one stable carriage. */
 public final class CarriageEventBus {
+    private static final Logger LOGGER = LogUtils.getLogger();
     public record Type<T>(ResourceLocation id, Class<T> payloadClass, boolean retained) {
         public Type {
             Objects.requireNonNull(id);
@@ -153,6 +158,14 @@ public final class CarriageEventBus {
             replays.removeIf(r -> r.state.source == this);
         }
 
+        /** Discards queued and retained messages of a single event type without closing this port. */
+        public void discardQueued(Type<?> type) {
+            Objects.requireNonNull(type);
+            queue.removeIf(p -> p.source == this && p.type.equals(type));
+            latest.remove(new Key(type, id));
+            replays.removeIf(r -> r.state.source == this && r.state.type.equals(type));
+        }
+
         @Override
         public void close() {
             if (!active) return;
@@ -175,17 +188,32 @@ public final class CarriageEventBus {
             queue.clear();
             for (var r : replayBatch)
                 if (r.state.source.active && r.state.generation == r.state.source.generation)
-                    r.listener.deliver(r.state, tick);
+                    safeDeliver(r.listener, r.state, tick, true);
             for (Pending p : batch) {
                 if (!p.source.active || p.generation != p.source.generation) continue;
                 if (p.type.retained) latest.put(new Key(p.type, p.source.id), p);
                 for (var listener : List.copyOf(listeners)) {
                     if (!p.source.active || p.generation != p.source.generation) break;
-                    listener.deliver(p, tick);
+                    safeDeliver(listener, p, tick, false);
                 }
             }
         } finally {
             dispatching = false;
+        }
+    }
+
+    private void safeDeliver(Listener<?> listener, Pending pending, long tick, boolean replay) {
+        try {
+            listener.deliver(pending, tick);
+        } catch (Exception e) {
+            LOGGER.warn(
+                    "Carriage {} event bus {} delivery failed on subscriber {} for event {} from {}",
+                    carriageId,
+                    replay ? "replay" : "live",
+                    listener.owner.id,
+                    pending.type.id(),
+                    pending.source.id,
+                    e);
         }
     }
 
