@@ -278,92 +278,240 @@ public final class SkeletonRagdoll implements AutoCloseable {
         return new Frames.Pose(body.animationTargetCache.position, body.animationTargetCache.rotation);
     }
 
-    /** Applies a world-space impulse at the body's center of mass. */
+    /**
+     * Applies an instantaneous impulse at the center of mass.
+     *
+     * @param body target body in this physics world
+     * @param impulse finite impulse vector in simulation axes
+     * @return whether the backend accepts the input for a dynamic body in this physics world
+     */
     public boolean applyImpulse(Body body, Vector3f impulse) {
         return world.applyImpulse(body, impulse);
     }
 
-    /** Applies an impulse at an origin-local simulation point, including torque. */
+    /**
+     * Applies an instantaneous impulse at a point, including its angular effect.
+     *
+     * @param body target body in this physics world
+     * @param impulse finite impulse vector in simulation axes
+     * @param simulationPoint finite application point relative to the simulation origin
+     * @return whether the backend accepts the input for a dynamic body in this physics world
+     */
     public boolean applyImpulse(Body body, Vector3f impulse, Vector3f simulationPoint) {
         return world.applyImpulse(body, impulse, simulationPoint);
     }
 
+    /**
+     * Applies an impulse at a host-world point, translating the point in double precision
+     * before submitting it in simulation coordinates.
+     *
+     * @param body target body in this physics world
+     * @param impulse finite impulse vector in simulation axes
+     * @param pointX host-world X coordinate of the application point
+     * @param pointY host-world Y coordinate of the application point
+     * @param pointZ host-world Z coordinate of the application point
+     * @return whether the backend accepts the input for a dynamic body in this physics world
+     */
     public boolean applyImpulseWorld(Body body, Vector3f impulse,
                                      double pointX, double pointY, double pointZ) {
         return world.applyImpulse(body, impulse, world.worldToLocal(pointX, pointY, pointZ));
     }
 
-    /** Applies a world-space angular impulse through the body's inertia tensor. */
+    /**
+     * Applies an instantaneous angular impulse through the body's inertia tensor.
+     *
+     * @param body target body in this physics world
+     * @param impulse finite angular impulse vector in simulation axes
+     * @return whether the backend accepts the input for a dynamic body in this physics world
+     */
     public boolean applyAngularImpulse(Body body, Vector3f impulse) {
         return world.applyAngularImpulse(body, impulse);
     }
 
+    /**
+     * Applies a force at the body's center of mass for the next Box3D step.
+     *
+     * @param body target body in this physics world
+     * @param force finite force vector in simulation axes
+     * @return whether the backend accepts the input for a dynamic body in this physics world
+     */
     public boolean applyForce(Body body, Vector3f force) {
         return world.applyForce(body, force);
     }
 
+    /**
+     * Applies a force for the next Box3D step at a point, including its torque.
+     *
+     * @param body target body in this physics world
+     * @param force finite force vector in simulation axes
+     * @param simulationPoint finite application point relative to the simulation origin
+     * @return whether the backend accepts the input for a dynamic body in this physics world
+     */
     public boolean applyForce(Body body, Vector3f force, Vector3f simulationPoint) {
         return world.applyForce(body, force, simulationPoint);
     }
 
+    /**
+     * Applies a force for the next Box3D step at a host-world point.
+     *
+     * @param body target body in this physics world
+     * @param force finite force vector in simulation axes
+     * @param pointX host-world X coordinate of the application point
+     * @param pointY host-world Y coordinate of the application point
+     * @param pointZ host-world Z coordinate of the application point
+     * @return whether the backend accepts the input for a dynamic body in this physics world
+     */
     public boolean applyForceWorld(Body body, Vector3f force,
                                    double pointX, double pointY, double pointZ) {
         return world.applyForce(body, force, world.worldToLocal(pointX, pointY, pointZ));
     }
 
+    /**
+     * Applies a torque for the next Box3D step.
+     *
+     * @param body target body in this physics world
+     * @param torque finite torque vector in simulation axes
+     * @return whether the backend accepts the input for a dynamic body in this physics world
+     */
     public boolean applyTorque(Body body, Vector3f torque) {
         return world.applyTorque(body, torque);
     }
 
+    /**
+     * Changes the native gravity multiplier for one dynamic body.
+     *
+     * @param body target body in this physics world
+     * @param scale finite multiplier; zero disables gravity and negative values reverse it
+     * @return whether the backend accepts the input for a dynamic body in this physics world
+     */
     public boolean setGravityScale(Body body, float scale) {
         return world.setGravityScale(body, scale);
     }
 
+    /**
+     * Reads the body's native gravity multiplier.
+     *
+     * @param body target body in this physics world
+     * @return the gravity multiplier, or {@link Float#NaN} if the body is absent from the world
+     */
     public float gravityScale(Body body) {
         return world.gravityScale(body);
     }
 
-    /** Finds the closest shape intersected by an origin-local simulation ray. */
+    /**
+     * Queries the nearest shape in this physics world, including other bodies in a shared scene.
+     * The world normalizes the ray direction; hit positions are relative to the simulation origin.
+     *
+     * @param origin ray origin relative to the simulation origin
+     * @param direction finite, nonzero ray direction in simulation axes
+     * @param maximumDistance finite positive search distance in simulation units
+     * @return the hit when the nearest shape maps to a simulation body; otherwise empty
+     * @throws NullPointerException if {@code origin} or {@code direction} is null
+     */
     public Optional<RayHit> raycast(Vector3f origin, Vector3f direction, float maximumDistance) {
         return world.raycast(origin, direction, maximumDistance);
     }
 
-    /** Raycasts from a double-precision world position without a large float cast. */
+    /**
+     * Raycasts from a double-precision host-world position. Hit positions use the
+     * simulation origin; convert with {@link #simulationToWorld(Vector3f)} for host coordinates.
+     *
+     * @param originX host-world X coordinate of the ray origin
+     * @param originY host-world Y coordinate of the ray origin
+     * @param originZ host-world Z coordinate of the ray origin
+     * @param direction finite, nonzero ray direction in simulation axes
+     * @param maximumDistance finite positive search distance in simulation units
+     * @return the hit when the nearest shape maps to a simulation body; otherwise empty
+     * @throws NullPointerException if {@code direction} is null
+     */
     public Optional<RayHit> raycastWorld(double originX, double originY, double originZ,
                                          Vector3f direction, float maximumDistance) {
         return world.raycast(world.worldToLocal(originX, originY, originZ), direction, maximumDistance);
     }
 
-    /** Starts a soft constraint at an origin-local point on a dynamic body. */
+    /**
+     * Creates a soft drag constraint at a point on a dynamic body. The physics world,
+     * including a shared scene, supports one active drag at a time.
+     *
+     * @param body target body in this physics world
+     * @param simulationPoint finite attachment point relative to the simulation origin
+     * @return whether the world started a drag for this body
+     * @throws NullPointerException if either argument is null
+     */
     public boolean beginDrag(Body body, Vector3f simulationPoint) {
         return world.beginDrag(body, simulationPoint);
     }
 
+    /**
+     * Starts a soft drag constraint using a double-precision host-world attachment point.
+     *
+     * @param body target body in this physics world
+     * @param x host-world X coordinate of the attachment point
+     * @param y host-world Y coordinate of the attachment point
+     * @param z host-world Z coordinate of the attachment point
+     * @return whether the world started a drag for this body
+     * @throws NullPointerException if {@code body} is null
+     */
     public boolean beginDragWorld(Body body, double x, double y, double z) {
         return world.beginDrag(body, world.worldToLocal(x, y, z));
     }
 
+    /**
+     * Starts a soft drag constraint at a simulation ray hit's point.
+     *
+     * @param hit hit from this physics world, or null when there is no hit
+     * @return whether a drag started on the hit body
+     */
     public boolean beginDrag(RayHit hit) {
         return world.beginDrag(hit);
     }
 
-    /** Updates the world-space mouse target and derives a bounded target velocity. */
+    /**
+     * Moves the active drag target in simulation coordinates. Pass the time since the
+     * previous target update; Box3D receives a minimum interval of one millisecond.
+     *
+     * @param worldTarget finite target point relative to the simulation origin
+     * @param frameSeconds elapsed time in seconds between target updates
+     * @throws NullPointerException if {@code worldTarget} is null
+     */
     public void updateDragTarget(Vector3f worldTarget, float frameSeconds) {
         world.updateDragTarget(worldTarget, frameSeconds);
     }
 
+    /**
+     * Moves the active drag target using a double-precision host-world point.
+     *
+     * @param x host-world X coordinate of the drag target
+     * @param y host-world Y coordinate of the drag target
+     * @param z host-world Z coordinate of the drag target
+     * @param frameSeconds elapsed time in seconds between target updates
+     */
     public void updateDragTargetWorld(double x, double y, double z, float frameSeconds) {
         world.updateDragTarget(world.worldToLocal(x, y, z), frameSeconds);
     }
 
+    /**
+     * Ends the physics world's active drag, including in a shared scene.
+     */
     public void endDrag() {
         world.endDrag();
     }
 
+    /**
+     * Reports the active drag state of the physics world, including in a shared scene.
+     *
+     * @return whether the world has an active drag
+     */
     public boolean dragging() {
         return world.dragging();
     }
 
+    /**
+     * Reads the active drag's body from the physics world.
+     *
+     * @return the dragged {@link Body}, including one belonging to another ragdoll in the same scene,
+     *     or null when no drag is active or the dragged body is a different simulation body type
+     */
     public Body draggedBody() {
         SimBody dragged = world.draggedBody();
         try {
@@ -373,10 +521,21 @@ public final class SkeletonRagdoll implements AutoCloseable {
         }
     }
 
+    /**
+     * Reads the settings the physics world applies when creating a drag.
+     *
+     * @return shared world settings for future drag constraints
+     */
     public DragSettings dragSettings() {
         return world.dragSettings();
     }
 
+    /**
+     * Sets the settings used for the next drag created by this physics world.
+     *
+     * @param dragSettings settings for future drag constraints
+     * @throws NullPointerException if {@code dragSettings} is null
+     */
     public void setDragSettings(DragSettings dragSettings) {
         world.setDragSettings(dragSettings);
     }
