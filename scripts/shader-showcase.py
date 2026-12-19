@@ -104,7 +104,7 @@ def main():
     if not args.skip_compile:
         if not shutil.which("kotlinc"):
             parser.error("Install kotlinc to execute the Kotlin example")
-        run("./gradlew", ":modules:shader-graal:exportShowcase", f"-PlatticeShowcaseOutput={output}", "--console=plain", env=env)
+        run("./gradlew", ":modules:shader-v8:exportShowcase", f"-PlatticeShowcaseOutput={output}", "--console=plain", env=env)
         classpath = (output / "jvm-classpath.txt").read_text()
         run("kotlinc", "-script", ROOT / "examples/shader-dsl/prism-scan.main.kts", "-classpath", classpath, "--", output, env=env)
         run(sys.executable, ROOT / "examples/shader-dsl/prism-scan.py", output, env=env)

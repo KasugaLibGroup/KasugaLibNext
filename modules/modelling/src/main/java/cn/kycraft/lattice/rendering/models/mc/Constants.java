@@ -6,7 +6,6 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import cn.kycraft.lattice.Lattice;
-import cn.kycraft.lattice.client.loading.LoadingIndicator;
 import cn.kycraft.lattice.mixins.client.AccessorOnRegisterRenderTypesEvent;
 import cn.kycraft.lattice.rendering.effect.WorldRenderPipelineContext;
 import cn.kycraft.lattice.rendering.effect.WorldRenderPipelineDispatcher;
@@ -472,7 +471,7 @@ public class Constants {
         // Resource reload builds models before their new atlas sprites exist.
         // Keep the currently published generation untouched and skip custom
         // rendering until textures and models are atomically swapped.
-        if (LoadingIndicator.snapshot().active()) return;
+        if (!cn.kycraft.lattice.rendering.models.mc.source.model.ModelResourceReadiness.isReady()) return;
         MCBackend mcBackend = PipelineRegistry.backend();
         if (mcBackend == null) return;
 

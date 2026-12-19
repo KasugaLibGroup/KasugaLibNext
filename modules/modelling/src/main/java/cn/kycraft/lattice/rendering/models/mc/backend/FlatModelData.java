@@ -45,6 +45,9 @@ public class FlatModelData implements AutoCloseable {
 
     public static final boolean IS_LITTLE_ENDIAN = ByteOrder.nativeOrder().equals(ByteOrder.LITTLE_ENDIAN);
 
+    private static final Set<String> WARNED_MISSING_SPRITES = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger(FlatModelData.class);
+
     @Nullable
     private final ModelRenderPass renderPass;
 
@@ -1135,10 +1138,22 @@ public class FlatModelData implements AutoCloseable {
         if (umlSprite.getTexture() != null &&
                 umlSprite.getTexture().getData() instanceof SpriteHolder textureData) {
             TextureAtlasSprite sprite = textureData.getSprite();
-            u0 = flipU ? sprite.getU1() : sprite.getU0();
-            v0 = flipV ? sprite.getV1() : sprite.getV0();
-            u1 = flipU ? sprite.getU0() : sprite.getU1();
-            v1 = flipV ? sprite.getV0() : sprite.getV1();
+            if (sprite == null) {
+                // Normally CombinedTextureManager returns the current atlas missing sprite, so
+                // this only happens before the atlas is initialized. Never NPE on missing UVs.
+                String key = textureData instanceof cn.kycraft.lattice.rendering.models.mc.java_and_bedrock.data.MCTextureData mc
+                        ? String.valueOf(mc.getIdentifier()) : textureData.getClass().getName();
+                if (WARNED_MISSING_SPRITES.add(key)) {
+                    LOGGER.warn("FlatModelData: texture {} has no atlas sprite; using placeholder UV bounds", key);
+                }
+                u0 = 0f; v0 = 0f;
+                u1 = 1f; v1 = 1f;
+            } else {
+                u0 = flipU ? sprite.getU1() : sprite.getU0();
+                v0 = flipV ? sprite.getV1() : sprite.getV0();
+                u1 = flipU ? sprite.getU0() : sprite.getU1();
+                v1 = flipV ? sprite.getV0() : sprite.getV1();
+            }
         } else {
             u0 = 0f; v0 = 0f;
             u1 = 1f; v1 = 1f;

@@ -188,7 +188,7 @@ public final class LiveModelSync {
                 else {
                     completedReloads++;
                     lastError = null;
-                    LOGGER.info("KASUGA_LIVE_MODEL_RELOAD_COMPLETE generation={}", completedReloads);
+                    LOGGER.info("LATTICE_LIVE_MODEL_RELOAD_COMPLETE generation={}", completedReloads);
                     message("Blockbench 模型已自动重载");
                 }
             }));

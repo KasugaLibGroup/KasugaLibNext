@@ -16,7 +16,7 @@ A standalone JVM checks missing-Create Mixin skipping, curve API selection and a
 ```sh
 ./gradlew :modules:modelling:modelUnitTest
 ./gradlew :modules:formula:test
-./gradlew :modules:shader-graal:check :modules:shader-graal:assemble :modules:shader:test
+./gradlew :modules:shader-v8:check :modules:shader-v8:assemble :modules:shader:test
 ./gradlew renderingReleaseCheck
 ```
 
@@ -24,9 +24,9 @@ A standalone JVM checks missing-Create Mixin skipping, curve API selection and a
 When CMake is configured for the current platform, the Box3D native tests are included; without native build capability the matching tags are excluded.
 Local PMX/glTF asset tests also depend on a local fixture, so a skipped result for a missing optional asset cannot count as real-asset verification.
 
-`shader-graal:check` runs real GraalJS on a plain Java 21 JVM. It compares scripted and Java-built IR, GLSL, JSON, and parameter schemas, and checks diagnostics, access restrictions, statement limits, and context isolation without starting Minecraft.
+`shader-v8:check` runs JavaScript on V8 via Javet on Java 21. It compares scripted and Java-built IR, GLSL, JSON, and parameter schemas, and checks diagnostics, access restrictions, execution timeouts, and runtime isolation without starting Minecraft.
 
-`renderingReleaseCheck` covers Gradle plugin tests, shader tests/assemble, shader-graal check/assemble, render-core/render-opengl assemble, the modelling JVM tests, contentTesting compilation and the jar/source/javadoc artifacts, plus library assemble.
+`renderingReleaseCheck` covers Gradle plugin tests, shader tests/assemble, shader-v8 check/assemble, render-core/render-opengl assemble, the modelling JVM tests, contentTesting compilation and the jar/source/javadoc artifacts, plus library assemble.
 That task is not the same as running a real Minecraft world or running every standalone GL regression.
 
 ## Animation logic benchmarks
@@ -104,7 +104,7 @@ A Quick Play save must already exist under `saves/` in the isolated directory; u
 | Cameras, shared timeline and windows | [Camera Animation](https://lib.kycraft.cn/en/docs/reference/README?type=cn.kycraft.lattice.rendering.output.camera.CameraAnimationPlayer), [multi-camera](https://lib.kycraft.cn/en/docs/reference/README) |
 | Alpha/OIT submit order and debug buffers | [Alpha/OIT](https://lib.kycraft.cn/en/docs/reference/README) |
 | World UI free cursor, text, scrolling, and dragging | [World UI Input](https://lib.kycraft.cn/en/docs/reference/README?type=cn.kycraft.lattice.rendering.models.mc.backend.ui.WorldUiInputRouter) |
-| GraalJS shader generation, world pixels, and parameter editor | [Shader DSL](shader-dsl.md), `-PlatticeTestGraalShader=true`; check `debug/graal-shader/report.json` |
+| V8 shader generation, world pixels, and parameter editor | [Shader DSL](shader-dsl.md), `-PlatticeTestV8Shader=true`; check `debug/v8-shader/report.json` |
 | Multi-layer sky and a single cloud | [Volumetric clouds](https://lib.kycraft.cn/en/docs/reference/README?type=cn.kycraft.lattice.rendering.cloud.SkyCloudSettings) |
 
 ## Recording The Verification Scope

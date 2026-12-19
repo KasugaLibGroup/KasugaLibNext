@@ -28,7 +28,7 @@
 | 分类 | 子模块 | 打包机制 / Manifest 属性 | 消费方式与 JPMS 隔离原因 |
 | --- | --- | --- | --- |
 | 主发行聚合 mod | `:modules:library` | `useModProject` 合并 9 个子项目源集 + `shadowJar`（`classifier = 'all'`） | 最终单 JAR 分发包，统一承载 `lattice` mod 层 |
-| 纯 JVM 独立库 | `:modules:shader`、`:modules:shader-graal`、`:modules:render-core`、`:modules:render-opengl` | 普通 `java-library` JAR（`render-core` 打入 `caliko-1.3.8.jar` 并运行 `checkGraphicsApiIsolation` / `checkModelFormatIsolation`） | 无 Minecraft/LWJGL 绑定（`render-opengl` 含 LWJGL/OpenGL）；通过 `useModProject` 或 `api` 进入 mod 层 |
+| 独立 Java 库 | `:modules:shader`、`:modules:shader-v8`、`:modules:render-core`、`:modules:render-opengl` | 普通 `java-library` JAR（`render-core` 打入 `caliko-1.3.8.jar` 并运行 `checkGraphicsApiIsolation` / `checkModelFormatIsolation`） | 不依赖 Minecraft（`shader-v8` 需要 Javet 和 V8 原生库，`render-opengl` 需要 LWJGL/OpenGL）；通过 `useModProject` 或 `api` 进入 mod 层 |
 | NeoForge `GAMELIBRARY` | `:modules:utils`、`:modules:inject`、`:modules:formula`、`:modules:data-driven`、`:modules:annotations` | JAR manifest 写入 `FMLModType: "GAMELIBRARY"` | 被下游 mod 层使用时通常由 `shadowLibrary` 嵌入或经 `useModProject(..., false)` 并入类输出，避免同一包名同时出现在 `GAMELIBRARY` 模块和 `lattice` mod 层中导致 JPMS split-package 失败 |
 | 可选独立配套 mod | `:external:slp:javet` | 独立 mod ID `lattice_javet`；`runtimeOnly` 消费 `:modules:library` 的 `Bundling.SHADOWED` 产物 | 运行期与 `lattice` 保持单模块边界，自带 Javet 5.0.1 与 `httpclient:4.5.13` |
 | 内部工具与构建期模块 | `./modules/gradle-plugin`、`:modules:generator`、`:modules:resource-compiler` | 仅构建期 / JavaExec 工具 | 不进入运行期模组包 |

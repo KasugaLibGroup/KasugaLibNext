@@ -1,0 +1,5 @@
+{
+  "lattice_reload_test": [
+    "models/je/reload_cube.json"
+  ]
+}

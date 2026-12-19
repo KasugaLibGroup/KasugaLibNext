@@ -29,6 +29,7 @@ import cn.kycraft.lattice.testkit.Vec3;
 import cn.kycraft.lattice.testkit.report.ReportModels;
 import cn.kycraft.lattice.testkit.internal.ExecutionSink;
 import cn.kycraft.lattice.testkit.internal.GameOperations;
+import cn.kycraft.lattice.testkit.internal.IrisSettingsBridge;
 import cn.kycraft.lattice.testkit.internal.ExceptionRelay;
 import cn.kycraft.lattice.testkit.internal.TestLaunchConfig;
 import cn.kycraft.lattice.testkit.internal.ThreadBridgeRuntime;
@@ -420,6 +421,59 @@ final class ClientServerBackend implements GameOperations, ThreadBridgeRuntime.D
         releaseRequested = false;
     }
     private static void requireNonZero(Vec3 v) { if (v.x() == 0 && v.y() == 0 && v.z() == 0) throw new IllegalArgumentException("direction must not be zero"); }
+    @Override public int mipmapLevels(int timeoutTicks) {
+        return callClient(() -> minecraft.options.mipmapLevels().get(), timeoutTicks);
+    }
+
+    @Override public void setMipmapLevels(int levels, int timeoutTicks) {
+        callClient(() -> { minecraft.options.mipmapLevels().set(levels); minecraft.options.save(); return null; }, timeoutTicks);
+    }
+
+    @Override public void reloadResources(int timeoutTicks) {
+        long budgetNanos = TimeUnit.MILLISECONDS.toNanos(Math.max(5_000L, (long) timeoutTicks * 250L));
+        long deadline = System.nanoTime() + budgetNanos;
+        CompletableFuture<Void> reload = callClient(minecraft::reloadResourcePacks, timeoutTicks);
+        try {
+            reload.get(remainingMillis(deadline), TimeUnit.MILLISECONDS);
+        } catch (java.util.concurrent.TimeoutException timeout) {
+            throw new TestFailure("RESOURCE_RELOAD_TIMEOUT: resource reload did not finish within " + timeoutTicks + " ticks");
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new TestFailure("RESOURCE_RELOAD_INTERRUPTED: " + interrupted);
+        } catch (java.util.concurrent.ExecutionException failure) {
+            Throwable cause = failure.getCause() == null ? failure : failure.getCause();
+            throw new TestFailure("RESOURCE_RELOAD_FAILED: " + cause);
+        }
+        // The reload future completes before LoadingOverlay's ~2s fade-out; wait for the overlay
+        // so subsequent render/tick steps observe the normal world again.
+        while (true) {
+            long remaining = deadline - System.nanoTime();
+            if (remaining <= 0) {
+                throw new TestFailure("RESOURCE_RELOAD_TIMEOUT: resource reload completed but the loading overlay did not clear within " + timeoutTicks + " ticks");
+            }
+            boolean cleared = callClient(() -> Minecraft.getInstance().getOverlay() == null, 1);
+            if (cleared) return;
+            try {
+                Thread.sleep(25L);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new TestFailure("RESOURCE_RELOAD_INTERRUPTED: " + interrupted);
+            }
+        }
+    }
+
+    private static long remainingMillis(long deadlineNanos) {
+        return Math.max(1L, TimeUnit.NANOSECONDS.toMillis(deadlineNanos - System.nanoTime()));
+    }
+
+    @Override public ShaderState shaderState(int timeoutTicks) {
+        return callClient(IrisSettingsBridge::state, timeoutTicks);
+    }
+
+    @Override public void setShadersEnabled(boolean enabled, int timeoutTicks) {
+        callClient(() -> { IrisSettingsBridge.setShadersEnabled(enabled); return null; }, timeoutTicks);
+    }
+
     @Override public EvidenceRef capture(String stepName) {
         if (screenshotPath != null) return new EvidenceRef(screenshotPath);
         try {

@@ -223,3 +223,5 @@ launcher 从不代写参与者的步骤或判定。它做三件事：用自己�
 - 多人的 `screenshots` 字段：`ReportV2` 的 participant schema 保留了这个字段，但没有任何多人后端会填它。
 - 屏障期间的世界状态同步：屏障只对齐执行点，不传输或快照世界状态；跨参与者比较状态必须依靠各自的观察与显式断言。
 - 并行拓扑组：`MultiplayerExecution` 的注释写的是「串行拓扑、并发参与者」，没有实现同时运行多个 group。
+- 客户端设置、资源重载与光影能力只在单实例形态提供：`TestCapability.CLIENT_SETTINGS`、`RESOURCE_RELOAD`、`SHADERS` 由 `TestClient`（`TestSettings` / `TestResources` / `TestShaders`）实现，通过 `ClientServerBackend` 的客户端线程桥读写 `Options`、触发 `Minecraft.reloadResourcePacks()` 并等待完成、以反射调用可选的 Iris API。多人形态的 `ParticipantCapability` 保留了同名枚举值，但不在 `SERVER_NAMES` / `CLIENT_NAMES` 策略内，也在 `ReportV2` 的参与者能力集合之外，因此多人测试声明它们会在注解处理/启动校验阶段被 `ROLE_CAPABILITY_NOT_AVAILABLE` 拒绝，不会静默通过。Iris 是可选运行时依赖（`-PlatticeRendererMods=true`），缺失时 `state()` 返回 `available=false`，`setEnabled` 给出 `SHADERS_UNAVAILABLE`。
+- 设置与光影的恢复不是自动的：`TestSettings.restore()` / `TestShaders.restore()` 由测试显式调用；每个测试 run 的 `gameDirectory` 虽已隔离，同一 run 内后续步骤仍会看到修改后的选项与光影开关。

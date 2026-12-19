@@ -17,7 +17,7 @@ import cn.kycraft.lattice.rendering.output.gl.RgbaReadback;
 import cn.kycraft.lattice.rendering.output.mc.HeadlessClient;
 import cn.kycraft.lattice.rendering.output.mc.MinecraftFrameOutputs;
 import cn.kycraft.lattice.shader.compiler.ShaderResourceCompiler;
-import cn.kycraft.lattice.shader.graal.GraalShaderCompiler;
+import cn.kycraft.lattice.shader.v8.V8ShaderCompiler;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.ResourceLocation;
@@ -68,7 +68,7 @@ public final class ShaderDslShowcase {
         try {
             check(fps() >= 1 && fps() <= 120, "FPS must be in 1..120");
             check(frames() >= fps() * 16 && frames() <= fps() * 120, "Record 16..120 seconds");
-            var program = new GraalShaderCompiler().compile(Path.of(System.getProperty("lattice.shaderShowcase.script")));
+            var program = new V8ShaderCompiler().compile(Path.of(System.getProperty("lattice.shaderShowcase.script")));
             ShaderResourceCompiler.compile(List.of(program), directory().resolve("client-generated"));
             var registrar = event.registrar(id("owner"));
             registration = registrar.shader(program);
@@ -139,7 +139,7 @@ public final class ShaderDslShowcase {
         try {
             check(shader.generation() == generation && shader.require().getId() == programId, "GPU program changed during capture");
             var source = context.read(SCENE);
-            // As in the existing Graal client smoke, prime managed target allocation and shader binds.
+            // As in the existing V8 client smoke, prime managed target allocation and shader binds.
             if (++primingDraws <= 12) {
                 drawTo(context, MAIN, source);
                 return;

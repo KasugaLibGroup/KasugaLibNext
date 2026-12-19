@@ -1,0 +1,68 @@
+plugins {
+    id 'java-library'
+    id 'maven-publish'
+}
+
+group = mod_group_id
+version = mod_version
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(21)
+    withSourcesJar()
+    withJavadocJar()
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    api project(':modules:shader')
+    implementation "com.caoccao.javet:javet:${javet_version}"
+    testRuntimeOnly rootProject.javetV8Native
+
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+test {
+    useJUnitPlatform()
+}
+
+// Development-only exporters; these classes do not enter the published library.
+sourceSets {
+    showcase {
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+        runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
+    }
+}
+
+dependencies {
+    showcaseRuntimeOnly rootProject.javetV8Native
+}
+
+tasks.register('exportShowcase', JavaExec) {
+    group = 'application'
+    description = 'Compiles the Prism Scan JavaScript example and exports typed IR and Minecraft shader resources.'
+    mainClass = 'cn.kycraft.lattice.shader.showcase.ShowcaseExport'
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+    classpath = sourceSets.showcase.runtimeClasspath
+    args rootProject.file('examples/shader-dsl/prism-scan.js').absolutePath,
+            rootProject.file(providers.gradleProperty('latticeShowcaseOutput').getOrElse('build/shader-showcase')).absolutePath
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+tasks.withType(Javadoc).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+publishing {
+    publications {
+        register('mavenJava', MavenPublication) {
+            from components.java
+        }
+    }
+}

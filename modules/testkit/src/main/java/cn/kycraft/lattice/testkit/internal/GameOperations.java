@@ -14,6 +14,7 @@ import cn.kycraft.lattice.testkit.PlayerRotation;
 import cn.kycraft.lattice.testkit.PlayerSnapshot;
 import cn.kycraft.lattice.testkit.SaveRef;
 import cn.kycraft.lattice.testkit.ServerReadQuery;
+import cn.kycraft.lattice.testkit.ShaderState;
 import cn.kycraft.lattice.testkit.TestValue;
 import cn.kycraft.lattice.testkit.Vec3;
 
@@ -60,4 +61,9 @@ public interface GameOperations {
     void release(MouseButton button, int timeoutTicks);
     void moveMouse(int dx, int dy, int timeoutTicks);
     EvidenceRef capture(String stepName);
+    int mipmapLevels(int timeoutTicks);
+    void setMipmapLevels(int levels, int timeoutTicks);
+    void reloadResources(int timeoutTicks);
+    ShaderState shaderState(int timeoutTicks);
+    void setShadersEnabled(boolean enabled, int timeoutTicks);
 }

@@ -21,7 +21,8 @@ public final class ReportModels {
   /** Contains the complete closed set of schema-v1 test capability names. */
   public static final Set<String> TEST_CAPABILITIES = Set.of(
       "WORLD_TICK", "SERVER_INTERACTION", "PLAYER_STATE", "PLAYER_MOVEMENT",
-      "SAVE_LOADING", "SERVER_READ", "CLIENT_RENDERING", "CLIENT_INPUT");
+      "SAVE_LOADING", "SERVER_READ", "CLIENT_RENDERING", "CLIENT_INPUT",
+      "CLIENT_SETTINGS", "RESOURCE_RELOAD", "SHADERS");
 
   private ReportModels() {
     throw new AssertionError("no instances");

@@ -53,6 +53,16 @@ class LibraryModMetadataTest {
         assertTrue(config.contains("client.BezierConnectionMixin"));
     }
 
+    @Test
+    void createPluginControlsOptionalTrainMixins() throws IOException {
+        String config = resource("lattice_create.mixins.json");
+        assertTrue(config.contains("cn.kycraft.lattice.create.compat.CreateMixinPlugin"));
+        assertTrue(config.contains("drive.LoconauticsGhostMixin"));
+        assertTrue(config.contains("drive.SimurailBogeyMixin"));
+        String metadata = resource("META-INF/neoforge.mods.toml").replace("\r\n", "\n");
+        assertTrue(metadata.contains("config=\"lattice_create.mixins.json\"\nrequiredMods=[\"create\"]"));
+    }
+
     private static String resource(String path) throws IOException {
         try (InputStream stream = LibraryModMetadataTest.class.getClassLoader().getResourceAsStream(path)) {
             if (stream == null) {

@@ -2,7 +2,7 @@ package cn.kycraft.lattice.core.saved;
 
 import com.mojang.datafixers.DataFixer;
 import jakarta.inject.Named;
-import jakarta.inject.Singleton;
+import io.micronaut.context.annotation.Context;
 import cn.kycraft.lattice.mixins.MinecraftServerAccess;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.server.MinecraftServer;
@@ -11,17 +11,19 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.event.level.LevelEvent;
 import net.neoforged.neoforge.event.server.ServerStartingEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 
 import java.nio.file.Path;
 import java.util.HashMap;
 
-@Singleton()
+@Context
 public class CustomSavedDataManager {
     private MinecraftServer server;
 
     public CustomSavedDataManager(@Named("forgeEventBus") IEventBus eventBus) {
         eventBus.addListener(EventPriority.HIGHEST, this::onServerStarting);
         eventBus.addListener(EventPriority.LOWEST,this::onLevelSaving);
+        eventBus.addListener(EventPriority.HIGHEST, ServerStoppingEvent.class, event -> saveAll(event.getServer()));
         eventBus.addListener(EventPriority.LOWEST, this::onServerStopped);
     }
 
@@ -33,6 +35,10 @@ public class CustomSavedDataManager {
 
     public void onLevelSaving(LevelEvent.Save event) {
         MinecraftServer server = event.getLevel().getServer();
+        saveAll(server);
+    }
+
+    private void saveAll(MinecraftServer server) {
         if (server == null || server != this.server) return;
         Path levelPath = getLevelPath(server);
         for (CustomSavedData savedDatum : this.savedData.values()) {

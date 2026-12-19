@@ -1,4 +1,4 @@
-// GraalJS frontend. Every expression below constructs typed shader IR.
+// V8 frontend. Every expression below constructs typed shader IR.
 Shader.fullscreen("showcase:prism_scan", s => {
     const time = s.uniformFloat("Time", 0);
     const aspect = s.uniformFloat("Aspect", 1.7777778);

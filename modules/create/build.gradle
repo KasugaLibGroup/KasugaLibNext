@@ -90,15 +90,26 @@ configurations {
 test {
     useJUnitPlatform()
     // NeoForge loads the Create addon registries inside the test worker JVM.
-    maxHeapSize = '2g'
+    maxHeapSize = '3g'
+    exclude '**/testing/mixins/**'
+    if (providers.environmentVariable('TDS_ADAPTER_CSV').isPresent()) {
+        outputs.upToDateWhen { false }
+        outputs.doNotCacheIf('The adapter scenario writes an external CSV') { true }
+    }
     timeout = java.time.Duration.ofMinutes(5)
 }
 
-// NeoForge's ephemeral JUnit server has no overworld. Loconautics' persistence
-// listener assumes a real level and aborts that server before the registration
-// tests can receive it. Keep the addon in development runs, outside this fixture.
-configurations.testRuntimeClasspath {
-    exclude group: 'curse.maven', module: 'createloconautics-1793084'
+// The native adapter tests need Loconautics loaded. Its persistence listener assumes a
+// real overworld, so only this JUnit fixture skips that listener on the level-less server.
+tasks.named('test') {
+    def nativeTestArgs = layout.buildDirectory.file('moddev/junit/nativeAdapterTestArgs.txt')
+    doFirst {
+        def args = new File(systemProperties['fml.junit.argsfile']).readLines('UTF-8')
+        args += ['--mixin', 'lattice_native_adapter_test.mixins.json']
+        def target = nativeTestArgs.get().asFile
+        target.setText(args.join('\n') + '\n', 'UTF-8')
+        systemProperty 'fml.junit.argsfile', target.absolutePath
+    }
 }
 
 // Exercise optional Mixin selection without bootstrapping the FML test engine.

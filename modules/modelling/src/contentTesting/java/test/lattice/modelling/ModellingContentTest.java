@@ -78,7 +78,7 @@ public class ModellingContentTest {
         ).withDefaultBlockItem("example_fan")
                 .setParent(ModellingTestApplication.registry);
 
-        // v2.0 FSM registrations (code-constructed; no data/<modid>/kasugalib JSON).
+        // v2.0 FSM registrations (code-constructed; no data/<modid>/lattice/data_driven JSON).
         FsmRegistries.GLOBAL.vars().register(FanFixtures.CYCLE);
         FsmRegistries.GLOBAL.vars().register(FanVarProvider.CURRENT_SPEED);
         FsmRegistries.GLOBAL.vars().register(FanVarProvider.ANGLE);

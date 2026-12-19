@@ -155,8 +155,8 @@ def compose(output):
     glsl = generated / "assets/showcase/shaders/core/prism_scan.fsh"
     stages = [
         intro_overlay(),
-        code_card("01  JavaScript", "GraalJS 直接构造类型化 shader IR", "prism-scan.js",
-                  code_lines(source / "prism-scan.js", 2, 24), ["GraalJS frontend", "Typed expressions", "GPU loop"]),
+        code_card("01  JavaScript", "V8 直接构造类型化 shader IR", "prism-scan.js",
+                  code_lines(source / "prism-scan.js", 2, 24), ["V8 frontend", "Typed expressions", "GPU loop"]),
         code_card("02  Kotlin", "Kotlin/JVM 调用同一份 DSL，编译产物逐字节一致", "prism-scan.main.kts",
                   code_lines(source / "prism-scan.main.kts", 7, 28), ["Kotlin / JVM", "Same ShaderProgram", "Same backend"]),
         code_card("03  Python", "JPype 本地宿主桥接 · 此示例通过 JVM API 生成 shader", "prism-scan.py",

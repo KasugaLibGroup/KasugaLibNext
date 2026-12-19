@@ -49,6 +49,32 @@ class CreateMixinPluginTest {
                 () -> broken.shouldApplyMixin("curve", "client.BezierConnectionMixin"));
     }
 
+    @Test void optionalRailwayMixinsRequireTheirTargetClasses() {
+        byte[] curve = curveClass("()[Lcom/simibubi/create/content/trains/track/BezierConnection$SegmentAngles;");
+        String target = "example.railway.Train";
+        String mixin = "cn.kycraft.lattice.create.mixins.drive.LoconauticsDriverMixin";
+        var missing = new CreateMixinPlugin(name -> name.endsWith("/BezierConnection.class")
+                ? new ByteArrayInputStream(curve) : null);
+        assertFalse(missing.shouldApplyMixin(target, mixin));
+        var installed = new CreateMixinPlugin(name -> name.endsWith("/BezierConnection.class")
+                ? new ByteArrayInputStream(curve)
+                : name.equals("example/railway/Train.class") ? new ByteArrayInputStream(new byte[] {1}) : null);
+        assertTrue(installed.shouldApplyMixin(target, mixin));
+        var noCreate = new CreateMixinPlugin(name -> name.equals("example/railway/Train.class")
+                ? new ByteArrayInputStream(new byte[] {1}) : null);
+        assertFalse(noCreate.shouldApplyMixin(target, mixin));
+    }
+
+    @Test void optionalRailwayResourceFailuresRemainVisible() {
+        byte[] curve = curveClass("()[Lcom/simibubi/create/content/trains/track/BezierConnection$SegmentAngles;");
+        var plugin = new CreateMixinPlugin(name -> {
+            if (name.endsWith("/BezierConnection.class")) return new ByteArrayInputStream(curve);
+            throw new java.io.IOException("test resource failure");
+        });
+        assertThrows(IllegalStateException.class, () -> plugin.shouldApplyMixin("example.Train",
+                "cn.kycraft.lattice.create.mixins.drive.LoconauticsDriverMixin"));
+    }
+
     private static byte[] curveClass(String descriptor) {
         var writer = new ClassWriter(0);
         writer.visit(Opcodes.V21, Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT,
