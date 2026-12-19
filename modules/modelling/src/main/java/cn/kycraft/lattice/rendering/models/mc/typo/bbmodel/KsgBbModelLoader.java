@@ -7,7 +7,7 @@ import cn.kycraft.lattice.rendering.models.mc.backend.RenderState;
 import cn.kycraft.lattice.rendering.models.mc.java_and_bedrock.IdentifierHelper;
 import cn.kycraft.lattice.rendering.models.mc.java_and_bedrock.data.MCTexture;
 import cn.kycraft.lattice.rendering.models.mc.java_and_bedrock.data.MCTextureData;
-import cn.kycraft.lattice.rendering.models.mc.source.texture.LatticeTextureManager;
+import cn.kycraft.lattice.rendering.models.mc.source.texture.CombinedTextureManager;
 import cn.kycraft.lattice.rendering.models.uml.loaders.MaterialSetBuilder;
 import cn.kycraft.lattice.rendering.models.uml.loaders.ModelLoader;
 import cn.kycraft.lattice.rendering.models.uml.loaders.sources.SourceManager;
@@ -73,6 +73,8 @@ public final class KsgBbModelLoader implements ModelLoader<String, ResourceLocat
      * UVs are normalized using the declared UV canvas, not the decoded image size. A face
      * without a resolvable texture index uses a white fallback material.
      *
+     * <p>For textures with {@code render_mode} set to {@code emissive}, alpha zero is a cutout.
+     * Alpha 1 through 255 gives solid coverage and an emission strength of {@code (255 - alpha) / 255}.
      *
      * @param identifier resource key to use for the model
      * @param input complete Blockbench model JSON
@@ -224,7 +226,13 @@ public final class KsgBbModelLoader implements ModelLoader<String, ResourceLocat
         for (BbModelDefinition.Texture texture : definition.textures()) {
             int textureReference = textureReference(texture);
             BufferedImage image = textureImage(identifier, texture);
-            MCTexture modelTexture = createTexture(identifier, texture, definition, image);
+            BufferedImage specular = null;
+            if (texture.emissive() && image != null) {
+                BbModelMaterialData.EmissiveMaps maps = BbModelMaterialData.splitEmission(image);
+                image = maps.albedo();
+                specular = maps.specular();
+            }
+            MCTexture modelTexture = createTexture(identifier, texture, definition, image, specular);
             materialSetBuilder.registerTexture(textureReference, modelTexture)
                     .useTexture(textureReference)
                     .setMaterialData(BbModelMaterialData.from(image))
@@ -270,19 +278,21 @@ public final class KsgBbModelLoader implements ModelLoader<String, ResourceLocat
     }
 
     private MCTexture createTexture(ResourceLocation modelIdentifier, BbModelDefinition.Texture texture,
-                                    BbModelDefinition definition, @Nullable BufferedImage image) {
-        LatticeTextureManager textureManager = Constants.TEXTURE_BASIC;
+                                    BbModelDefinition definition, @Nullable BufferedImage image,
+                                    @Nullable BufferedImage specular) {
+        CombinedTextureManager textureManager = Constants.TEXTURE_BASIC;
         Object sourceIdentifier;
         ResourceLocation textureIdentifier;
         int[] canvas = uvCanvas(texture, definition);
-        if (texture.source().startsWith("data:image/")) {
+        if (specular != null || texture.source().startsWith("data:image/")) {
             textureIdentifier = embeddedTextureLocation(modelIdentifier, texture.index());
             sourceIdentifier = Pair.of(textureIdentifier, image);
         } else {
             textureIdentifier = resolveTextureLocation(modelIdentifier, texture.source(), texture.name());
             sourceIdentifier = textureIdentifier;
         }
-        textureManager.load(sourceIdentifier);
+        // Keep all atlas layers on the same sprite key, including model-local variants of shared images.
+        textureManager.load(sourceIdentifier, null, specular == null ? null : Pair.of(textureIdentifier, specular));
         net.minecraft.client.resources.model.Material material =
                 new net.minecraft.client.resources.model.Material(RenderState.KSG_LAYER_0, textureIdentifier);
         // The MCTexture size is the divisor normalizePixelUv() uses, so it must be the UV canvas — never the

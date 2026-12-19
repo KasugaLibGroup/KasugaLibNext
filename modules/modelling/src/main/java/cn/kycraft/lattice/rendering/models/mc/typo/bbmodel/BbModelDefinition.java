@@ -79,7 +79,8 @@ public record BbModelDefinition(
             textures.add(new Texture(index, texture.id == null ? Integer.toString(index) : texture.id,
                     texture.name == null ? "texture_" + index : texture.name, texture.source,
                     texture.width == null ? width : texture.width, texture.height == null ? height : texture.height,
-                    texture.uvWidth == null ? width : texture.uvWidth, texture.uvHeight == null ? height : texture.uvHeight));
+                    texture.uvWidth == null ? width : texture.uvWidth, texture.uvHeight == null ? height : texture.uvHeight,
+                    "emissive".equals(texture.renderMode)));
         }
         Map<String, Element> elements = new HashMap<>();
         for (JsonObject value : root.elements) {
@@ -136,6 +137,7 @@ public record BbModelDefinition(
     private static final class Resolution { Integer width = 16, height = 16; }
     private static final class TextureInput {
         String id, name, source = "";
+        @SerializedName("render_mode") String renderMode;
         Integer width, height, uvWidth, uvHeight;
     }
     private static final class ElementInput {
@@ -182,8 +184,19 @@ public record BbModelDefinition(
      * @param height declared image height in pixels, defaulting to the project height
      * @param uvWidth horizontal UV-canvas span in pixels, defaulting to the project width
      * @param uvHeight vertical UV-canvas span in pixels, defaulting to the project height
+     * @param emissive whether nonzero alpha stores inverse emission in the Blockbench texture
      */
-    public record Texture(int index, String id, String name, String source, int width, int height, int uvWidth, int uvHeight) {}
+    public record Texture(int index, String id, String name, String source, int width, int height,
+                          int uvWidth, int uvHeight, boolean emissive) {
+        /**
+         * Creates a texture with ordinary alpha coverage. All arguments follow the canonical
+         * texture constructor, with {@code emissive} defaulting to {@code false}.
+         */
+        public Texture(int index, String id, String name, String source, int width, int height,
+                       int uvWidth, int uvHeight) {
+            this(index, id, name, source, width, height, uvWidth, uvHeight, false);
+        }
+    }
 
     /**
      * A cube-style or mesh element in the model's authored coordinate system.
