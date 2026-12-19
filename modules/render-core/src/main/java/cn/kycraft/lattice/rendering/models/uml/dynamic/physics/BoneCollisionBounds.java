@@ -14,10 +14,25 @@ import org.joml.Vector3f;
 import java.util.ArrayList;
 import java.util.List;
 
-/** One rigid collision box per bone with geometry, shared by every instance of the model. */
+/**
+ * Bind-pose collision bounds shared by instances of one model. Each bone with
+ * contributing geometry has its own axis-aligned box in bone-local coordinates.
+ */
 public final class BoneCollisionBounds {
     private static final float MINIMUM_HALF_THICKNESS = 0.00005f;
 
+    /**
+     * An axis-aligned box. The coordinate space is supplied by the producer:
+     * {@link Entry#localBounds()} uses bone-local coordinates, while sampled
+     * boxes use world coordinates.
+     *
+     * @param minX lower X extent
+     * @param minY lower Y extent
+     * @param minZ lower Z extent
+     * @param maxX upper X extent
+     * @param maxY upper Y extent
+     * @param maxZ upper Z extent
+     */
     public record Box(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
         private boolean matches(double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
             return Double.compare(this.minX, minX) == 0 && Double.compare(this.minY, minY) == 0
@@ -26,6 +41,12 @@ public final class BoneCollisionBounds {
         }
     }
 
+    /**
+     * Associates a bone with the bounds of its contributing bind-pose geometry.
+     *
+     * @param bone bone whose inverse bind transform defines the local space
+     * @param localBounds box in that bone's local coordinates
+     */
     public record Entry(Bone bone, Box localBounds) {}
 
     private final Skeleton skeleton;
@@ -36,7 +57,15 @@ public final class BoneCollisionBounds {
         this.entries = List.copyOf(entries);
     }
 
-    /** Every positive skin weight associates that vertex with its bone. Rigid unweighted geometry follows the root. */
+    /**
+     * Builds one local box for each bone with contributing vertices. A vertex
+     * contributes in full to every bone for which its skin weight is positive;
+     * vertices with no weights contribute to the root.
+     *
+     * @param model model supplying the vertices, skeleton and inverse bind transforms
+     * @return reusable collision bounds for instances of the model's skeleton
+     * @throws IllegalArgumentException if a contributing vertex transforms to a non-finite position
+     */
     public static BoneCollisionBounds from(Model model) {
         Skeleton skeleton = model.getSkeleton();
         Vector3f local = new Vector3f();
@@ -79,15 +108,26 @@ public final class BoneCollisionBounds {
         return new Box(minimum.x, minimum.y, minimum.z, maximum.x, maximum.y, maximum.z);
     }
 
+    /** @return immutable list of bones with collision geometry, in the source skeleton's bone order */
     public List<Entry> entries() {
         return entries;
     }
 
-    /** Encloses each posed box in Minecraft's world axes, after parent transforms, animation and IK. */
+    /**
+     * Encloses each local box in world axes using the pose's current absolute
+     * bone transforms and world origin. This method does not evaluate animation
+     * or IK. For repeated samples, reuse a {@link WorldSampler}.
+     *
+     * @param pose pose using the same skeleton object as the source model
+     * @return immutable world-space boxes in {@link #entries()} order
+     * @throws IllegalArgumentException if the pose uses a different skeleton
+     * @throws IllegalStateException if a transformed box has non-finite bounds
+     */
     public List<Box> worldBounds(SkeletonInstance pose) {
         return newWorldSampler().sample(pose);
     }
 
+    /** @return independent sampler with reusable scratch storage for repeated pose sampling */
     public WorldSampler newWorldSampler() {
         return new WorldSampler();
     }
@@ -101,6 +141,16 @@ public final class BoneCollisionBounds {
 
         private WorldSampler() {}
 
+        /**
+         * Samples the current pose and adds the world origin. Thin axes are
+         * padded after the box is transformed to keep planar geometry collidable.
+         * An unchanged sample returns the previous immutable list.
+         *
+         * @param pose pose using the same skeleton object as the source model
+         * @return immutable world-space boxes in {@link BoneCollisionBounds#entries()} order
+         * @throws IllegalArgumentException if the pose uses a different skeleton
+         * @throws IllegalStateException if a transformed box has non-finite bounds
+         */
         public List<Box> sample(SkeletonInstance pose) {
             if (pose.getSkeleton() != skeleton) throw new IllegalArgumentException("Pose belongs to a different skeleton");
             pose.getWorldOrigin(origin);

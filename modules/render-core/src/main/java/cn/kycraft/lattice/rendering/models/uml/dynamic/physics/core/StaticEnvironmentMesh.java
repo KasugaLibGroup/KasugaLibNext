@@ -8,8 +8,10 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * Stable collision handle whose cells can be diffed independently. The native
- * backend compiles the retained cells into one replaceable triangle mesh.
+ * A static collision mesh whose source geometry is stored as keyed cells.
+ * Obtain a handle with {@link RigidBodyWorld#addEnvironmentMesh(float, float)}.
+ * Cell mutations update the retained source boxes; the native backend compiles
+ * the retained cells into a replacement mesh when it next synchronizes the colliders.
  */
 public final class StaticEnvironmentMesh {
     private final Map<Long, ColliderCell> cells = new HashMap<>();
@@ -23,6 +25,14 @@ public final class StaticEnvironmentMesh {
         this.restitution = restitution;
     }
 
+    /**
+     * Replaces the boxes for a key. An empty cell removes that key. An equal box
+     * list leaves the existing cell and mesh revision unchanged.
+     *
+     * @param key caller-assigned cell identifier, scoped to this mesh
+     * @param cell cell supplying the replacement boxes
+     * @throws NullPointerException if {@code cell} is null
+     */
     public void putCell(long key, EnvironmentCell cell) {
         EnvironmentCell value = Objects.requireNonNull(cell, "cell");
         ColliderCell previous = cells.get(key);
@@ -38,6 +48,11 @@ public final class StaticEnvironmentMesh {
         revision++;
     }
 
+    /**
+     * Removes the boxes for a key; an absent key is a no-op.
+     *
+     * @param key cell identifier previously supplied to {@link #putCell(long, EnvironmentCell)}
+     */
     public void removeCell(long key) {
         ColliderCell removed = cells.remove(key);
         if (removed == null) return;
@@ -45,6 +60,7 @@ public final class StaticEnvironmentMesh {
         revision++;
     }
 
+    /** Drops every cell without detaching this handle from the world. */
     public void clear() {
         if (cells.isEmpty()) return;
         cells.clear();
@@ -52,7 +68,9 @@ public final class StaticEnvironmentMesh {
         revision++;
     }
 
+    /** @return number of retained nonempty cells */
     public int cellCount() { return cells.size(); }
+    /** @return total number of retained source boxes, before mesh compilation */
     public int solidCount() { return solidCount; }
 
     long revision() { return revision; }
