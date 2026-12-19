@@ -69,6 +69,18 @@ public record AnimationClip(
         this(id, durationSeconds, bones, morphs, frames, cameras, List.of(), List.of(), List.of());
     }
 
+    /**
+     * Creates a clip with the supplied tracks and no bone visibility overrides.
+     *
+     * @param id clip identifier
+     * @param durationSeconds clip duration in seconds
+     * @param bones bone transform tracks
+     * @param morphs morph value tracks
+     * @param frames material-frame tracks
+     * @param cameras named camera tracks
+     * @param variables formula variables in evaluation order
+     * @param formulaTransforms formula-driven rigid-part and bone tracks
+     */
     public AnimationClip(Id id, float durationSeconds, List<BoneTrack> bones, List<MorphTrack> morphs,
                          List<FrameTrack> frames, List<CameraTrack> cameras, List<FormulaVariable> variables,
                          List<FormulaTransformTrack> formulaTransforms) {
@@ -143,14 +155,28 @@ public record AnimationClip(
     }, clip -> new Data(clip.id(), clip.durationSeconds(), clip.bones(), clip.morphs(), clip.frames(),
             clip.cameras(), clip.variables(), clip.formulaTransforms(), clip.boneVisibility()));
 
-    /** Camera names are logical binding targets; they need not equal the output view ID. */
+    /**
+     * Groups channel tracks for a logical camera target, independent of the output view ID.
+     *
+     * @param camera non-blank logical camera target name
+     * @param tracks camera channel tracks copied in supplied order
+     */
     public record CameraTrack(String camera, List<CameraAnimationClip.Track> tracks) {
+        /**
+         * Copies the channel list; clip-level timing validation occurs when the clip is built.
+         *
+         * @throws NullPointerException if the name, list, or a track is null
+         * @throws IllegalArgumentException if the camera name is blank
+         */
         public CameraTrack {
             Objects.requireNonNull(camera, "camera");
             if (camera.isBlank()) throw new IllegalArgumentException("Camera target must not be blank");
             tracks = List.copyOf(tracks);
         }
 
+        /**
+         * Codec requiring a camera name and a list of channel tracks.
+         */
         public static final Codec<CameraTrack> CODEC = RecordCodecBuilder.create(instance -> instance.group(
                 Codec.STRING.validate(name -> name.isBlank() ? DataResult.error(() -> "Camera target must not be blank")
                         : DataResult.success(name)).fieldOf("camera").forGetter(CameraTrack::camera),
@@ -158,21 +184,42 @@ public record AnimationClip(
         ).apply(instance, CameraTrack::new));
     }
 
-    /** One bone's keyframe track: {@code time → transform}, interpolated with the segment's easing. */
+    /**
+     * One bone's transform track. Supply keys in increasing time order for sampling.
+     *
+     * @param bone target bone name
+     * @param keyframes transform keys retained without a defensive copy
+     */
     public record BoneTrack(String bone, List<Keyframe> keyframes) {
 
+        /**
+         * Codec requiring a bone name and transform keyframe list.
+         */
         public static final Codec<BoneTrack> CODEC = RecordCodecBuilder.create(instance -> instance.group(
                 Codec.STRING.fieldOf("bone").forGetter(BoneTrack::bone),
                 Keyframe.CODEC.listOf().fieldOf("keyframes").forGetter(BoneTrack::keyframes)
         ).apply(instance, BoneTrack::new));
     }
 
+    /**
+     * One transform key. Its easing controls the outgoing segment to the next key.
+     *
+     * @param time clip-local time in seconds
+     * @param transform local transform at this key
+     * @param easing outgoing easing, with null normalized to linear
+     */
     public record Keyframe(float time, TransformDefinition transform, Easing easing) {
 
+        /**
+         * Creates a key, replacing null easing with linear easing.
+         */
         public Keyframe {
             easing = easing != null ? easing : Easing.linear();
         }
 
+        /**
+         * Codec requiring time and transform; omitted easing defaults to linear.
+         */
         public static final Codec<Keyframe> CODEC = RecordCodecBuilder.create(instance -> instance.group(
                 Codec.FLOAT.fieldOf("time").forGetter(Keyframe::time),
                 TransformDefinition.CODEC.fieldOf("transform").forGetter(Keyframe::transform),
@@ -180,8 +227,19 @@ public record AnimationClip(
         ).apply(instance, Keyframe::new));
     }
 
-    /** Boolean track. Each keyframe holds until the next keyframe's time. */
+    /**
+     * A stepwise bone visibility track. Each key holds until the next key's time.
+     *
+     * @param bone non-blank target bone name
+     * @param keyframes copied visibility keys, ordered by strictly increasing clip-local time
+     */
     public record VisibilityTrack(String bone, List<VisibilityKeyframe> keyframes) {
+        /**
+         * Copies the keys and validates that their times are finite, non-negative and strictly increasing.
+         *
+         * @throws NullPointerException if the bone name, list, or a key is null
+         * @throws IllegalArgumentException if the name is blank, the list is empty, or the times are invalid
+         */
         public VisibilityTrack {
             if (Objects.requireNonNull(bone, "bone").isBlank()) {
                 throw new IllegalArgumentException("Visibility track bone must not be blank");
@@ -197,6 +255,9 @@ public record AnimationClip(
             }
         }
 
+        /**
+         * Codec requiring a bone name and visibility keys; invalid tracks become decode errors.
+         */
         public static final Codec<VisibilityTrack> CODEC = RecordCodecBuilder.<VisibilityTrackData>create(instance ->
                 instance.group(
                         Codec.STRING.fieldOf("bone").forGetter(VisibilityTrackData::bone),
@@ -212,28 +273,58 @@ public record AnimationClip(
         private record VisibilityTrackData(String bone, List<VisibilityKeyframe> keyframes) {}
     }
 
+    /**
+     * One discrete visibility state. Time validation belongs to the visibility track.
+     *
+     * @param time clip-local time in seconds
+     * @param visible whether the target bone is visible
+     */
     public record VisibilityKeyframe(float time, boolean visible) {
+        /**
+         * Codec requiring a time and a Boolean visibility value.
+         */
         public static final Codec<VisibilityKeyframe> CODEC = RecordCodecBuilder.create(instance -> instance.group(
                 Codec.FLOAT.fieldOf("time").forGetter(VisibilityKeyframe::time),
                 Codec.BOOL.fieldOf("visible").forGetter(VisibilityKeyframe::visible)
         ).apply(instance, VisibilityKeyframe::new));
     }
 
-    /** One morph's value track; interpolated linearly (time axis shaped by easing). */
+    /**
+     * One morph track. Between keys, interpolation is linear in the eased fraction.
+     *
+     * @param morph target morph name
+     * @param keyframes morph keys in sampling order, retained without a defensive copy
+     */
     public record MorphTrack(String morph, List<MorphKeyframe> keyframes) {
 
+        /**
+         * Codec requiring a morph name and morph keyframe list.
+         */
         public static final Codec<MorphTrack> CODEC = RecordCodecBuilder.create(instance -> instance.group(
                 Codec.STRING.fieldOf("morph").forGetter(MorphTrack::morph),
                 MorphKeyframe.CODEC.listOf().fieldOf("keyframes").forGetter(MorphTrack::keyframes)
         ).apply(instance, MorphTrack::new));
     }
 
+    /**
+     * One scalar morph key with easing for its outgoing segment.
+     *
+     * @param time clip-local time in seconds
+     * @param value morph value at this key
+     * @param easing outgoing easing, with null normalized to linear
+     */
     public record MorphKeyframe(float time, float value, Easing easing) {
 
+        /**
+         * Creates a key, replacing null easing with linear easing.
+         */
         public MorphKeyframe {
             easing = easing != null ? easing : Easing.linear();
         }
 
+        /**
+         * Codec requiring time and value; omitted easing defaults to linear.
+         */
         public static final Codec<MorphKeyframe> CODEC = RecordCodecBuilder.create(instance -> instance.group(
                 Codec.FLOAT.fieldOf("time").forGetter(MorphKeyframe::time),
                 Codec.FLOAT.fieldOf("value").forGetter(MorphKeyframe::value),
@@ -241,17 +332,34 @@ public record AnimationClip(
         ).apply(instance, MorphKeyframe::new));
     }
 
-    /** One material's sprite-frame track; snaps to the nearer keyframe (frame indices have no meaning to lerp). */
+    /**
+     * One material's discrete sprite-frame track. Sampling switches to the later frame at the midpoint between keys.
+     *
+     * @param material target material name
+     * @param keyframes frame keys in sampling order, retained without a defensive copy
+     */
     public record FrameTrack(String material, List<FrameKeyframe> keyframes) {
 
+        /**
+         * Codec requiring a material name and frame keyframe list.
+         */
         public static final Codec<FrameTrack> CODEC = RecordCodecBuilder.create(instance -> instance.group(
                 Codec.STRING.fieldOf("material").forGetter(FrameTrack::material),
                 FrameKeyframe.CODEC.listOf().fieldOf("keyframes").forGetter(FrameTrack::keyframes)
         ).apply(instance, FrameTrack::new));
     }
 
+    /**
+     * One discrete material sprite frame.
+     *
+     * @param time clip-local time in seconds
+     * @param frame sprite frame index
+     */
     public record FrameKeyframe(float time, int frame) {
 
+        /**
+         * Codec requiring a time and an integer frame index.
+         */
         public static final Codec<FrameKeyframe> CODEC = RecordCodecBuilder.create(instance -> instance.group(
                 Codec.FLOAT.fieldOf("time").forGetter(FrameKeyframe::time),
                 Codec.INT.fieldOf("frame").forGetter(FrameKeyframe::frame)
@@ -297,10 +405,11 @@ public record AnimationClip(
     }
 
     /**
-     * Three optional formula expressions for one transform vector.
+     * Optional per-axis expressions. Blank axes use the identity for the containing channel.
      *
-     * <p>A blank axis uses the identity value of its containing channel: zero for translation and
-     * rotation, one for scale.
+     * @param x X-axis expression, or blank to use the channel identity
+     * @param y Y-axis expression, or blank to use the channel identity
+     * @param z Z-axis expression, or blank to use the channel identity
      */
     public record FormulaVector(String x, String y, String z) {
 
