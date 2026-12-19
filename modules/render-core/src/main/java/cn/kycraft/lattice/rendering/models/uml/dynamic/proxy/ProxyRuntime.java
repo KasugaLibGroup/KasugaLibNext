@@ -19,6 +19,9 @@ import java.util.Set;
  */
 public final class ProxyRuntime {
 
+    /**
+     * Shared runtime for adapters that use the default registry.
+     */
     public static final ProxyRuntime GLOBAL = new ProxyRuntime();
 
     private final Object lock = new Object();
@@ -29,6 +32,17 @@ public final class ProxyRuntime {
     private final IdentityHashMap<Object, ProxyAttachToken> owners = new IdentityHashMap<>();
     private final Set<ProxyAttachToken> pendingTokens = new HashSet<>();
 
+    /**
+     * Registers an exact definition key without replacing any existing entry.
+     * @param <T> host element type
+     * @param <I> observed input type
+     * @param <O> committed output type
+     * @param <C> command type
+     * @param <F> frame input type
+     * @param definition definition to register
+     * @throws IllegalStateException if its key is already registered
+     * @throws NullPointerException if the definition is null
+     */
     public <T, I, O, C, F> void register(ProxyDefinition<T, I, O, C, F> definition) {
         Objects.requireNonNull(definition, "definition");
         synchronized (lock) {
@@ -40,6 +54,19 @@ public final class ProxyRuntime {
         }
     }
 
+    /**
+     * Attaches through the exact registered definition object, not merely an equal key.
+     * @param <T> host element type
+     * @param <I> observed input type
+     * @param <O> committed output type
+     * @param <C> command type
+     * @param <F> frame input type
+     * @param definition registered definition instance
+     * @param element host; ownership is checked by object identity
+     * @param token token not reserved by another attachment
+     * @return nonempty optional containing the newly published session if attachment succeeds
+     * @throws IllegalStateException if the definition or reservation is invalid
+     */
     public <T, I, O, C, F> Optional<ProxySession<T, I, O, C, F>> attach(
             ProxyDefinition<T, I, O, C, F> definition,
             T element,
@@ -59,6 +86,15 @@ public final class ProxyRuntime {
         return Optional.of(createAndPublish(definition, element, token));
     }
 
+    /**
+     * Looks up an exact key and attaches the matching definition. The caller must supply an element
+     * of the definition's expected type because this overload erases the host type.
+     * @param key registered definition key
+     * @param element host; ownership is checked by object identity
+     * @param token token not reserved by another attachment
+     * @return empty if the key is unregistered, otherwise the newly published session on success
+     * @throws IllegalStateException if the definition or reservation changes or is already in use
+     */
     @SuppressWarnings({"unchecked", "rawtypes"})
     public Optional<ProxySession<?, ?, ?, ?, ?>> attach(
             ProxyKey<?> key,
@@ -80,10 +116,20 @@ public final class ProxyRuntime {
                 (ProxyDefinition) definition, element, token));
     }
 
+    /**
+     * Looks up an exact registered key.
+     * @param key definition key
+     * @return registered definition, or empty if absent
+     */
     public Optional<ProxyDefinition<?, ?, ?, ?, ?>> definition(ProxyKey<?> key) {
         return lockedLookup(definitions, key);
     }
 
+    /**
+     * Looks up a published session; pending reservations are not visible.
+     * @param token attachment token
+     * @return published session, or empty if none
+     */
     public Optional<ProxySession<?, ?, ?, ?, ?>> session(ProxyAttachToken token) {
         return lockedLookup(sessions, token);
     }
@@ -94,18 +140,31 @@ public final class ProxyRuntime {
         }
     }
 
+    /**
+     * Returns an unmodifiable snapshot of the published sessions in insertion order.
+     * The session objects themselves remain live.
+     * @return snapshot of token-to-session associations
+     */
     public Map<ProxyAttachToken, ProxySession<?, ?, ?, ?, ?>> sessions() {
         synchronized (lock) {
             return Collections.unmodifiableMap(new LinkedHashMap<>(sessions));
         }
     }
 
+    /**
+     * Removes the definition for future attachments. Does not close existing sessions.
+     * @param key definition key to remove
+     */
     public void unregister(ProxyKey<?> key) {
         synchronized (lock) {
             definitions.remove(key);
         }
     }
 
+    /**
+     * Closes the currently published sessions on a best-effort basis and clears the runtime's
+     * registrations and reservations. Intended for teardown and tests, not concurrent attachment.
+     */
     public void clear() {
         List<ProxySession<?, ?, ?, ?, ?>> snapshot;
         synchronized (lock) {
