@@ -1697,7 +1697,12 @@ public final class SkeletonRagdoll implements AutoCloseable {
     // Body and joint views
     // ------------------------------------------------------------------
 
-    /** One simulated rigid body backed by a common skeleton definition or generated profile shape. */
+    /**
+     * One simulated rigid body backed by a skeleton definition or a generated profile shape.
+     * Pose and velocity getters return snapshots of the fixed-step state. The {@code *Ref} methods
+     * expose live solver storage; use the snapshot getters to inspect state and the setters or
+     * {@link #teleport(Vector3f, Quaternionf)} to update it while waking the simulation.
+     */
     public static final class Body implements SimBody {
         private final RigidBody source;
         private final Bone bone;
@@ -1754,23 +1759,52 @@ public final class SkeletonRagdoll implements AutoCloseable {
             this.inverseLinearMass = source.mode() == 0 ? 0f : inverseMass;
         }
 
+        /** @return the body definition used to create this simulation body */
         public RigidBody source() { return source; }
+        /** @return the associated skeleton bone, or {@code null} for an unbound body */
         public Bone bone() { return bone; }
+        /** @return a copy of the current physics position relative to the simulation origin */
         public Vector3f position() { return new Vector3f(pose.position); }
+        /** @return a copy of the current rotation from body-local to simulation axes */
         public Quaternionf rotation() { return new Quaternionf(pose.rotation); }
+        /** @return a copy of the primitive dimensions in the layout described by {@link SimBody#shapeSizeRef()} */
         public Vector3f shapeSize() { return new Vector3f(shapeSize); }
+        /** @return a copy of the current linear velocity in simulation axes, in simulation units per second */
         public Vector3f linearVelocity() { return new Vector3f(linearVelocityRef()); }
+        /** @return a copy of the current angular velocity in simulation axes, in radians per second */
         public Vector3f angularVelocity() { return new Vector3f(angularVelocityRef()); }
 
+        /**
+         * Transforms a body-local point by the current physics pose. The result uses the
+         * simulation origin; use {@link SkeletonRagdoll#simulationToWorld(Vector3f)} to get host coordinates.
+         *
+         * @param localPoint point relative to the body
+         * @return a new origin-relative simulation point
+         */
         public Vector3f toWorldPoint(Vector3f localPoint) {
             return pose.rotation.transform(new Vector3f(localPoint)).add(pose.position);
         }
 
+        /**
+         * Applies the inverse of the current physics pose to an origin-relative point.
+         * Use {@link SkeletonRagdoll#worldToSimulation(double, double, double)} to convert host coordinates first.
+         *
+         * @param worldPoint point in origin-relative simulation coordinates
+         * @return a new point relative to this body
+         */
         public Vector3f toLocalPoint(Vector3f worldPoint) {
             return new Quaternionf(pose.rotation).invert()
                     .transform(new Vector3f(worldPoint).sub(pose.position));
         }
 
+        /**
+         * Wakes the simulation, moves this body and its kinematic followers, and aligns
+         * their previous and interpolation poses with the new poses. Their velocities reset to zero.
+         *
+         * @param position new body origin in simulation coordinates
+         * @param rotation new body-to-simulation orientation
+         * @throws NullPointerException if either argument is null
+         */
         public void teleport(Vector3f position, Quaternionf rotation) {
             wake.run();
             teleportPose(new Frames.Pose(Objects.requireNonNull(position, "position"),
@@ -1788,11 +1822,23 @@ public final class SkeletonRagdoll implements AutoCloseable {
             angularVelocity.zero();
         }
 
+        /**
+         * Wakes the simulation and copies a new linear velocity into this body.
+         *
+         * @param velocity velocity in simulation axes, in simulation units per second
+         * @throws NullPointerException if {@code velocity} is null
+         */
         public void setLinearVelocity(Vector3f velocity) {
             wake.run();
             linearVelocity.set(Objects.requireNonNull(velocity, "velocity"));
         }
 
+        /**
+         * Wakes the simulation and copies a new angular velocity into this body.
+         *
+         * @param velocity angular velocity in simulation axes, in radians per second
+         * @throws NullPointerException if {@code velocity} is null
+         */
         public void setAngularVelocity(Vector3f velocity) {
             wake.run();
             angularVelocity.set(Objects.requireNonNull(velocity, "velocity"));
@@ -1815,13 +1861,21 @@ public final class SkeletonRagdoll implements AutoCloseable {
         @Override public float angularDamping() { return source.angularDamping(); }
         @Override public float inverseLinearMass() { return inverseLinearMass; }
 
+        /** @return live solver storage for the body's current origin-relative position */
         @Override public Vector3f positionRef() { return pose.position; }
+        /** @return live solver storage for the origin-relative position at the previous physics state */
         @Override public Vector3f previousPositionRef() { return previousPose.position; }
+        /** @return live solver storage for the current body-to-simulation orientation */
         @Override public Quaternionf rotationRef() { return pose.rotation; }
+        /** @return live solver storage for the body-to-simulation orientation at the previous physics state */
         @Override public Quaternionf previousRotationRef() { return previousPose.rotation; }
+        /** @return live storage for the origin-relative position at the start of render interpolation */
         @Override public Vector3f interpolationPositionRef() { return interpolationPose.position; }
+        /** @return live storage for the orientation at the start of render interpolation */
         @Override public Quaternionf interpolationRotationRef() { return interpolationPose.rotation; }
+        /** @return live solver storage for linear velocity in simulation axes */
         @Override public Vector3f linearVelocityRef() { return linearVelocity; }
+        /** @return live solver storage for angular velocity in simulation axes */
         @Override public Vector3f angularVelocityRef() { return angularVelocity; }
 
         void wireWake(Runnable wakeCallback) {
