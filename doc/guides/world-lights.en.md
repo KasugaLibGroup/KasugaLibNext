@@ -126,6 +126,8 @@ Area lights preserve full rotation (including roll) and panel scale. Under non-u
 | `rotation(yaw, pitch)` | Degrees; zero faces `+Z` and pitch `+90` points downward. The rectangle's width axis rotates with yaw |
 | `twoSided(true)` | Emits from both faces of the rectangle (single-sided by default); creates no visible fixture geometry |
 | `medium(density, anisotropy)` | Non-negative scattering/extinction coefficient for spotlights and volumes. Anisotropy in `[-0.9, 0.9]` |
+| `rainDensity(value)` | Medium density at full world rain strength. Defaults to the density set by `medium`. Rain affects scattering and extinction only |
+| `gaussianBeam(true)` | Gaussian radial falloff for the spot footprint and shaft, with a five-block softening radius for near-source scattering |
 | `baseRadius(radius)` | Spotlight aperture radius at the emitter in blocks, default 0 (point apex). Match the lamp lens to turn the cone into a truncated frustum with pure ALU cost, no 3D mask and no voxel undersampling |
 | `surfaceLighting(bool)` | Whether the light shades surfaces, default true. Set false to keep only volumetric scattering and avoid blowing out nearby surfaces on HDR displays |
 

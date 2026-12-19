@@ -128,6 +128,8 @@ models.close();                           // 关闭挂载、scene 和全部子�
 | `rotation(yaw, pitch)` | 度数，零角度面朝 +Z，pitch +90 向下；矩形宽度轴随 yaw 旋转 |
 | `twoSided(true)` | 矩形两面发光，默认单面；不创建可见的灯具模型 |
 | `medium(density, anisotropy)` | 聚光灯和体积光的非负散射/消光系数。各向异性范围 -0.9–0.9 |
+| `rainDensity(value)` | 世界降雨强度达到 1 时的介质密度，默认与 `medium` 设置的密度相同。降雨强度只影响空气散射和消光 |
+| `gaussianBeam(true)` | 聚光灯光斑和光柱从轴线向外按高斯曲线衰减，灯口附近的散射使用 5 方块的平滑半径 |
 | `baseRadius(radius)` | 聚光灯灯口半径（方块），默认 0（锥点）。设为灯罩半径把光锥变成截头锥体，纯 ALU 计算，无 3D 遮罩开销与体素欠采样 |
 | `surfaceLighting(bool)` | 是否照亮表面，默认 true。设为 false 只保留体积散射，避免 HDR 显示器上光柱过曝周围表面 |
 

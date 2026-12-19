@@ -152,6 +152,9 @@ final class WorldLightRenderer implements EffectRenderer<WorldLight> {
                     instance.safeGetUniform("PointLightsOnly").set(pointsOnly ? 1 : 0);
                     instance.safeGetUniform("VolumeSteps").set(steps);
                     instance.safeGetUniform("VolumeMode").set(mode);
+                    WorldRenderPipelineContext world = context.world();
+                    float partialTick = world.partialTick().getGameTimeDeltaPartialTick(false);
+                    instance.safeGetUniform("RainLevel").set(world.level().getRainLevel(partialTick));
                 }).draw(false);
     }
 
