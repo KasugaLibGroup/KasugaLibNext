@@ -5,13 +5,12 @@ import cn.kycraft.lattice.rendering.models.uml.dynamic.fsm.Pose;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Pure pose evaluator: interpolation from arbitrary animation data to a {@link Pose}.
+ * Pose evaluator that maps animation data and source time to a {@link Pose}.
  *
  * <p>The pipeline separates the two concerns:
  * <ul>
- *   <li><b>{@link AnimationSampler} — interpolation only.</b> Stateless (repeated calls with equal
- *       arguments return equivalent results), no clock, no skeleton writes, no {@code ModelInstance}
- *       dependency — name resolution (if any) is held as an immutable map captured at construction.</li>
+ *   <li><b>{@link AnimationSampler} supplies poses.</b> It does not own the clock or write to a
+ *       skeleton. Formula-aware implementations may update the caller-provided namespace.</li>
  *   <li><b>{@link AnimationPlayer} — playback + write end.</b> Standalone playback uses a private
  *       Scope to sample this source at fixed logical substeps; render sampling only resolves the
  *       committed poses. Loop and endpoint normalization still happen before this sampler is called,
