@@ -1466,9 +1466,21 @@ public final class SkeletonRagdoll implements AutoCloseable {
         }
     }
 
-    /** Cone swing plus signed axial twist limit, expressed in radians. */
+    /**
+     * Cone swing and signed twist limits for a joint's relative rotation.
+     *
+     * @param maxSwing maximum cone angle in radians, from zero through pi
+     * @param minTwist signed lower twist bound in radians
+     * @param maxTwist signed upper twist bound in radians; the ordered twist interval lies within [-pi, pi]
+     * @param stiffness correction weight from zero through one; not used to blend the result of {@link #clamp}
+     */
     public record SwingTwistLimit(float maxSwing, float minTwist, float maxTwist,
                                   float stiffness) implements BallJoint.RotationLimiter {
+        /**
+         * Validates the angular bounds and correction weight.
+         *
+         * @throws IllegalArgumentException if a component is non-finite or outside its documented range
+         */
         public SwingTwistLimit {
             if (!Float.isFinite(maxSwing) || maxSwing < 0f || maxSwing > Math.PI
                     || !Float.isFinite(minTwist) || !Float.isFinite(maxTwist)
@@ -1478,6 +1490,13 @@ public final class SkeletonRagdoll implements AutoCloseable {
             }
         }
 
+        /**
+         * Clamps swing and signed twist separately and recomposes the rotation.
+         *
+         * @param relativeRotation relative joint rotation to constrain
+         * @param twistAxis unit axis in the same joint frame
+         * @return new constrained quaternion; neither input is modified
+         */
         @Override
         public Quaternionf clamp(Quaternionf relativeRotation, Vector3f twistAxis) {
             Quaternionf deviation = Frames.canonical(relativeRotation);
@@ -1494,6 +1513,13 @@ public final class SkeletonRagdoll implements AutoCloseable {
             return Frames.canonical(swing.mul(new Quaternionf().rotationAxis(clampedTwist, twistAxis)));
         }
 
+        /**
+         * Measures the largest excess over the swing and twist bounds.
+         *
+         * @param relativeRotation relative joint rotation to measure
+         * @param twistAxis unit axis in the same joint frame
+         * @return angular excess in radians, or zero when the rotation is within both limits
+         */
         @Override
         public float violation(Quaternionf relativeRotation, Vector3f twistAxis) {
             Quaternionf canonical = Frames.canonical(relativeRotation);
@@ -1505,20 +1531,41 @@ public final class SkeletonRagdoll implements AutoCloseable {
                     Math.max(minTwist - twistAngle, twistAngle - maxTwist));
         }
 
+        /** @return maximum native cone angle in radians */
         @Override public float box3dConeAngle() { return maxSwing; }
+        /** @return lower native twist limit in radians */
         @Override public float box3dLowerTwistAngle() { return minTwist; }
+        /** @return upper native twist limit in radians */
         @Override public float box3dUpperTwistAngle() { return maxTwist; }
 
+        /** @return configured correction weight, in the interval from zero to one */
         @Override
         public float stiffness() {
             return stiffness;
         }
     }
 
-    /** One explicitly authored primary humanoid body. */
+    /**
+     * Selects one primary rigid body by its index in the physics definition
+     * and configures its connection to the parent.
+     *
+     * @param rigidBodyIndex nonnegative index of the selected body
+     * @param parentRigidBodyIndex fallback parent body index, or -1 if none is specified
+     * @param role anatomical role used to choose default limits
+     * @param rotationMinimum lower Euler bounds in radians, copied on construction
+     * @param rotationMaximum upper Euler bounds in radians, copied on construction
+     * @param swingTwistLimit optional cone and axial limit; {@code null} retains the Euler-box limit
+     */
     public record Registration(int rigidBodyIndex, int parentRigidBodyIndex, BodyRole role,
                                Vector3f rotationMinimum, Vector3f rotationMaximum,
                                SwingTwistLimit swingTwistLimit) {
+        /**
+         * Copies the Euler limits and validates the registration's local fields.
+         * Model membership is checked when building the ragdoll.
+         *
+         * @throws NullPointerException if the role or either Euler limit is null
+         * @throws IllegalArgumentException if an index is invalid or an Euler bound is non-finite
+         */
         public Registration {
             if (rigidBodyIndex < 0) throw new IllegalArgumentException("rigidBodyIndex must be non-negative");
             if (parentRigidBodyIndex < -1 || parentRigidBodyIndex == rigidBodyIndex) {
@@ -1532,18 +1579,41 @@ public final class SkeletonRagdoll implements AutoCloseable {
             }
         }
 
+        /**
+         * Uses the role's default angular limits.
+         *
+         * @param rigidBodyIndex index of the selected body
+         * @param parentRigidBodyIndex fallback parent body index, or -1
+         * @param role anatomical role supplying the limit defaults
+         */
         public Registration(int rigidBodyIndex, int parentRigidBodyIndex, BodyRole role) {
             this(rigidBodyIndex, parentRigidBodyIndex, role,
                     role.rotationMinimum(), role.rotationMaximum(), role.swingTwistLimit());
         }
 
-        /** Backwards-compatible authored Euler-box limit. */
+        /**
+         * Uses authored Euler bounds without a swing/twist constraint.
+         *
+         * @param rigidBodyIndex index of the selected body
+         * @param parentRigidBodyIndex fallback parent body index, or -1
+         * @param role anatomical role of the selected body
+         * @param rotationMinimum lower Euler bounds in radians
+         * @param rotationMaximum upper Euler bounds in radians
+         */
         public Registration(int rigidBodyIndex, int parentRigidBodyIndex, BodyRole role,
                             Vector3f rotationMinimum, Vector3f rotationMaximum) {
             this(rigidBodyIndex, parentRigidBodyIndex, role,
                     rotationMinimum, rotationMaximum, null);
         }
 
+        /**
+         * Uses role defaults for Euler bounds and an explicit cone and axial limit.
+         *
+         * @param rigidBodyIndex index of the selected body
+         * @param parentRigidBodyIndex fallback parent body index, or -1
+         * @param role anatomical role supplying the Euler defaults
+         * @param swingTwistLimit non-null angular limit for the joint
+         */
         public Registration(int rigidBodyIndex, int parentRigidBodyIndex, BodyRole role,
                             SwingTwistLimit swingTwistLimit) {
             this(rigidBodyIndex, parentRigidBodyIndex, role,
@@ -1551,11 +1621,19 @@ public final class SkeletonRagdoll implements AutoCloseable {
                     Objects.requireNonNull(swingTwistLimit, "swingTwistLimit"));
         }
 
+        /**
+         * Uses role defaults without supplying a fallback parent.
+         *
+         * @param rigidBodyIndex index of the selected body
+         * @param role anatomical role supplying the limit defaults
+         */
         public Registration(int rigidBodyIndex, BodyRole role) {
             this(rigidBodyIndex, -1, role);
         }
 
+        /** @return an independent copy of the lower Euler bounds in radians */
         @Override public Vector3f rotationMinimum() { return new Vector3f(rotationMinimum); }
+        /** @return an independent copy of the upper Euler bounds in radians */
         @Override public Vector3f rotationMaximum() { return new Vector3f(rotationMaximum); }
     }
 
@@ -1564,21 +1642,47 @@ public final class SkeletonRagdoll implements AutoCloseable {
      * every unregistered authored body/joint as secondary cloth, hair and
      * accessory motion. glTF profiles ignore that flag because glTF itself
      * does not define rigid-body physics.
+     *
+     * @param bodies nonempty list of primary registrations, copied into an unmodifiable list
+     * @param includeSecondaryBodies whether to keep compatible unregistered authored bodies and joints
      */
     public record Profile(List<Registration> bodies, boolean includeSecondaryBodies) {
+        /**
+         * Copies the registration list; model-specific validation is deferred
+         * until constructing the ragdoll.
+         *
+         * @throws NullPointerException if the list or an entry is null
+         * @throws IllegalArgumentException if the list is empty
+         */
         public Profile {
             bodies = List.copyOf(Objects.requireNonNull(bodies, "bodies"));
             if (bodies.isEmpty()) throw new IllegalArgumentException("profile must register at least one body");
         }
 
+        /**
+         * Creates a profile that simulates only the selected primary bodies.
+         *
+         * @param bodies nonempty list of primary registrations
+         */
         public Profile(List<Registration> bodies) {
             this(bodies, false);
         }
 
+        /**
+         * Creates a primary-only profile from one or more registrations.
+         *
+         * @param bodies registrations to snapshot
+         * @return profile with secondary bodies disabled
+         * @throws NullPointerException if the array or an entry is null
+         * @throws IllegalArgumentException if no registrations are supplied
+         */
         public static Profile of(Registration... bodies) {
             return new Profile(List.of(bodies));
         }
 
+        /**
+         * @return profile retaining compatible secondary bodies, or this instance if already enabled
+         */
         public Profile withSecondaryBodies() {
             return includeSecondaryBodies ? this : new Profile(bodies, true);
         }
