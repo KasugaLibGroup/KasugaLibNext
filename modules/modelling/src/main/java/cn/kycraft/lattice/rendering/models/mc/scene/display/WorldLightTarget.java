@@ -8,7 +8,11 @@ import org.joml.Matrix4f;
 import java.util.List;
 import java.util.Objects;
 
-/** An owned light node in a WorldDisplayScene. Position and transform are relative to its parent. */
+/**
+ * A light node owned by a {@link WorldDisplayScene} or mounted directly in the world. The source's
+ * position is in node-local blocks. The node transform maps those coordinates into the parent
+ * frame, and scene placement maps them into world space. Edit the node on the client render thread.
+ */
 public final class WorldLightTarget extends WorldDisplayTarget {
     private LightSource source;
 
@@ -41,12 +45,13 @@ public final class WorldLightTarget extends WorldDisplayTarget {
     public WorldLightTarget source(LightSource value) { requireOpen(); source = Objects.requireNonNull(value); return this; }
 
     /**
-     * Sets the light's absolute position in this target's local coordinates.
+     * Sets the light origin in this target's local coordinates.
      *
-     * @param value target-local position
+     * @param value finite target-local position in blocks
      * @return this target
      * @throws IllegalStateException if this target has been closed
      * @throws NullPointerException if {@code value} is {@code null}
+     * @throws IllegalArgumentException if the position is non-finite
      */
     public WorldLightTarget position(Vec3 value) {
         return source(source.toBuilder().position(value.x, value.y, value.z).build());
@@ -55,11 +60,12 @@ public final class WorldLightTarget extends WorldDisplayTarget {
     /**
      * Translates the light by an offset in this target's local coordinates.
      *
-     * @param x local X offset
-     * @param y local Y offset
-     * @param z local Z offset
+     * @param x node-local X offset in blocks
+     * @param y node-local Y offset in blocks
+     * @param z node-local Z offset in blocks
      * @return this target
      * @throws IllegalStateException if this target has been closed
+     * @throws IllegalArgumentException if the resulting position is non-finite
      */
     public WorldLightTarget moveBy(double x, double y, double z) {
         return source(source.toBuilder().position(source.x() + x, source.y() + y, source.z() + z).build());

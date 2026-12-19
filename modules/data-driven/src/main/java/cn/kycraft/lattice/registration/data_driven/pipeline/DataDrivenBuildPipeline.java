@@ -47,9 +47,10 @@ import java.util.stream.Collectors;
 /**
  * Multi-source data-driven prepare/build session.
  *
- * <p>Sources are supplied in ascending priority order: later sources override earlier sources for
- * non-registration definitions. Registration definitions keep all candidates in strict mode so
- * registry claims can be checked before any handler runs.
+ * <p>Sources are processed in ascending precedence by explicit resource rank, or by input
+ * index when no resource rank is present. Ties are resolved by input order. Higher-precedence
+ * sources override non-registration definitions. Strict mode retains registration candidates
+ * so claims can be checked before any definition is applied.
  */
 public final class DataDrivenBuildPipeline {
     private static final Set<String> MANIFEST_FIELDS = Set.of("on_register", "on_reload");
@@ -108,14 +109,22 @@ public final class DataDrivenBuildPipeline {
         }
     }
 
+    /**
+     * Preflights sources without additional owner dependencies or shared assets.
+     *
+     * @param sources content sources to rank, parse and validate
+     * @param options build policy to apply during preparation
+     * @return prepared definitions and diagnostics; no registrations have been applied
+     */
     public PreparedContent prepare(Collection<? extends ContentSource> sources, BuildOptions options) {
         return prepare(sources, options, Map.of());
     }
 
     /**
-     * Discovers and validates all sources without calling any handler.
+     * Discovers and preflights sources without applying definitions or running finalizers.
+     * Preparation can invoke handler validation, artifact preparation and registry-claim hooks.
      *
-     * @param sources      sources in ascending priority order
+     * @param sources      sources; input order breaks ties in explicit priority
      * @param options      legacy or strict policy
      * @param dependencies direct owner dependencies, keyed by owner id
      */
@@ -128,9 +137,10 @@ public final class DataDrivenBuildPipeline {
     }
 
     /**
-     * Discovers and validates all sources while exposing selected owners' assets to every source.
+     * Discovers and preflights sources while exposing selected owners' assets to every source.
+     * Handler preparation hooks run, but definitions and finalizers are not applied.
      *
-     * @param sources            sources in ascending priority order
+     * @param sources            sources; input order breaks ties in explicit priority
      * @param options            legacy or strict policy
      * @param dependencies       direct owner dependencies, keyed by owner id
      * @param sharedAssetOwners  owners whose ASSETS resources are available to every definition

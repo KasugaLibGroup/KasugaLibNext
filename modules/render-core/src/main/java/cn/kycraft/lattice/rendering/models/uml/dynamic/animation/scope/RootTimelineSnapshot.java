@@ -1,6 +1,14 @@
 package cn.kycraft.lattice.rendering.models.uml.dynamic.animation.scope;
 
-/** Immutable root timeline state after a plan is committed. */
+/**
+ * Immutable root timeline state represented by a plan or installed by a commit.
+ *
+ * @param previousTime previous logical timeline time in seconds
+ * @param currentTime current logical timeline time in seconds
+ * @param accumulatorSeconds unconsumed advance time in seconds
+ * @param paused whether future advance plans leave the timeline unchanged
+ * @param closed whether the timeline rejects further planning and commits
+ */
 public record RootTimelineSnapshot(
         double previousTime,
         double currentTime,
@@ -9,6 +17,11 @@ public record RootTimelineSnapshot(
         boolean closed
 ) {
 
+    /**
+     * Creates a snapshot with the supplied flags and times.
+     *
+     * @throws IllegalArgumentException if any time value is not finite or is negative
+     */
     public RootTimelineSnapshot {
         if (!Double.isFinite(previousTime) || !Double.isFinite(currentTime)
                 || !Double.isFinite(accumulatorSeconds)) {

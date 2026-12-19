@@ -56,6 +56,9 @@ public final class FormulaTransformSampler {
      *
      * @param clip      animation clip containing variables and formula transforms
      * @param namespace formula namespace used to compile and evaluate expressions
+     * @throws NullPointerException if the clip or namespace is null
+     * @throws IllegalArgumentException if a variable conflicts with a registered static
+     *         symbol or a formula cannot be compiled
      */
     public FormulaTransformSampler(AnimationClip clip, Namespace namespace) {
         Objects.requireNonNull(clip, "clip");
@@ -155,6 +158,10 @@ public final class FormulaTransformSampler {
 
     /**
      * Evaluates the current variables and every formula transform.
+     *
+     * <p>Unchanged inputs reuse the cached snapshot. Blank, failed, or non-finite
+     * transform axes use the channel identity; failed or non-finite variable
+     * evaluations assign zero.
      *
      * @return an immutable snapshot of part and bone transforms
      */

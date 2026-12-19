@@ -3,13 +3,15 @@ package cn.kycraft.lattice.rendering.lighting;
 import java.util.Objects;
 
 /**
- * Immutable world-space light settings, independent of Minecraft and graphics APIs.
+ * Immutable light settings in their containing frame, independent of Minecraft and graphics APIs.
  *
  * <p>Use {@link #point(double, double, double)}, {@link #spot(double, double, double)}, {@link #area(double, double, double, float, float)}
- * or {@link #volumetric(double, double, double)} to start a builder. Coordinates are world blocks
+ * or {@link #volumetric(double, double, double)} to start a builder. Coordinates are in blocks
  * (doubles), {@code range} is in blocks, and intensity is a relative artistic value rather than
  * a physical photometric unit. Color temperature is optional through
- * {@link LightColor#temperature(float)}.</p>
+ * {@link LightColor#temperature(float)}. {@link LightFrame#world(LightSource)}
+ * interprets positions as world coordinates; a transformed {@link LightFrame} interprets
+ * them in its local space.</p>
  *
  * <pre>{@code
  * LightSource lamp = LightSource.point(0, 3, 0)
@@ -20,9 +22,9 @@ import java.util.Objects;
  * }</pre>
  *
  * @param type point, rectangular area, volumetric or spot emitter
- * @param x world-space X coordinate
- * @param y world-space Y coordinate
- * @param z world-space Z coordinate
+ * @param x X coordinate in the containing frame
+ * @param y Y coordinate in the containing frame
+ * @param z Z coordinate in the containing frame
  * @param range maximum influence radius in blocks
  * @param color linear RGB tint
  * @param intensity relative emission strength; zero disables the light
@@ -101,11 +103,11 @@ public record LightSource(Type type, double x, double y, double z, float range,
     }
 
     /**
-     * Starts a point-light builder at a world-space position.
+     * Starts a point-light builder at a position in its containing frame.
      *
-     * @param x world-space X coordinate in blocks
-     * @param y world-space Y coordinate in blocks
-     * @param z world-space Z coordinate in blocks
+     * @param x X coordinate in the containing frame in blocks
+     * @param y Y coordinate in the containing frame in blocks
+     * @param z Z coordinate in the containing frame in blocks
      * @return a builder configured for a point light
      */
     public static Builder point(double x, double y, double z) {
@@ -127,11 +129,11 @@ public record LightSource(Type type, double x, double y, double z, float range,
     }
 
     /**
-     * Starts a rectangular area-light builder at a world-space position.
+     * Starts a rectangular area-light builder at a position in its containing frame.
      *
-     * @param x world-space X coordinate in blocks
-     * @param y world-space Y coordinate in blocks
-     * @param z world-space Z coordinate in blocks
+     * @param x X coordinate in the containing frame in blocks
+     * @param y Y coordinate in the containing frame in blocks
+     * @param z Z coordinate in the containing frame in blocks
      * @param width emitting width in blocks
      * @param height emitting height in blocks
      * @return a builder configured for an area light
@@ -141,11 +143,11 @@ public record LightSource(Type type, double x, double y, double z, float range,
     }
 
     /**
-     * Starts a volumetric-light builder at a world-space position.
+     * Starts a volumetric-light builder at a position in its containing frame.
      *
-     * @param x world-space X coordinate in blocks
-     * @param y world-space Y coordinate in blocks
-     * @param z world-space Z coordinate in blocks
+     * @param x X coordinate in the containing frame in blocks
+     * @param y Y coordinate in the containing frame in blocks
+     * @param z Z coordinate in the containing frame in blocks
      * @return a builder configured for a volumetric light
      */
     public static Builder volumetric(double x, double y, double z) {
@@ -216,11 +218,11 @@ public record LightSource(Type type, double x, double y, double z, float range,
         }
 
         /**
-         * Sets the light's world-space position.
+         * Sets the light's position in its containing frame.
          *
-         * @param x world-space X coordinate in blocks
-         * @param y world-space Y coordinate in blocks
-         * @param z world-space Z coordinate in blocks
+         * @param x X coordinate in the containing frame in blocks
+         * @param y Y coordinate in the containing frame in blocks
+         * @param z Z coordinate in the containing frame in blocks
          * @return this builder
          */
         public Builder position(double x, double y, double z) {

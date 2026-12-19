@@ -11,6 +11,20 @@ import java.util.Objects;
 /**
  * One indivisible machine/model/parts composition for an element. All ports are declared together
  * so a session cannot choose a machine and visual from unrelated owners.
+ * @param <T> host element type
+ * @param <I> observed input type
+ * @param <O> committed output type
+ * @param <C> host command type
+ * @param <F> visual frame input type
+ * @param policy logical step policy for the session's scope
+ * @param inputPort reads the host after queued commands
+ * @param controllerPort prepares input and exposes committed output
+ * @param writebackPort applies non-null output to the host after advancement
+ * @param commandPort handles queued host commands before observation
+ * @param visualPort owns visual binding, maintenance and frame input
+ * @param targets logical target bindings, copied in iteration order
+ * @param playbackRoots playback root definitions installed when constructing the scope; copied
+ * @param playbackCommandApplierFactory custom playback command applier factory, or null to use the scope default
  */
 public record ProxyComposition<T, I, O, C, F>(
         LogicalStepPolicy policy,
@@ -24,6 +38,10 @@ public record ProxyComposition<T, I, O, C, F>(
         @Nullable PlaybackCommandApplierFactory playbackCommandApplierFactory
 ) {
 
+    /**
+     * Creates a composition and snapshots both lists. Port instances are retained.
+     * @throws NullPointerException if a required component or either list's entries are null
+     */
     public ProxyComposition {
         policy = Objects.requireNonNull(policy, "policy");
         inputPort = Objects.requireNonNull(inputPort, "inputPort");
@@ -35,7 +53,16 @@ public record ProxyComposition<T, I, O, C, F>(
         playbackRoots = List.copyOf(Objects.requireNonNull(playbackRoots, "playbackRoots"));
     }
 
-    /** Binary-compatible constructor for compositions created before playback wiring was exposed. */
+    /**
+     * Creates a composition without playback roots or a custom command applier.
+     * @param policy logical step policy for the session's scope
+     * @param inputPort reads the host after queued commands
+     * @param controllerPort prepares input and exposes committed output
+     * @param writebackPort applies non-null output to the host after advancement
+     * @param commandPort handles queued host commands before observation
+     * @param visualPort owns visual binding, maintenance and frame input
+     * @param targets logical target bindings, copied in iteration order
+     */
     public ProxyComposition(
             LogicalStepPolicy policy,
             ProxyInputPort<T, I> inputPort,
@@ -58,6 +85,22 @@ public record ProxyComposition<T, I, O, C, F>(
         );
     }
 
+    /**
+     * Creates a composition without playback roots or a custom command applier.
+     * @param <T> host element type
+     * @param <I> observed input type
+     * @param <O> committed output type
+     * @param <C> host command type
+     * @param <F> visual frame input type
+     * @param policy logical step policy for the session's scope
+     * @param inputPort reads the host after queued commands
+     * @param controllerPort prepares input and exposes committed output
+     * @param writebackPort applies non-null output to the host after advancement
+     * @param commandPort handles queued host commands before observation
+     * @param visualPort owns visual binding, maintenance and frame input
+     * @param targets logical target bindings, copied in iteration order
+     * @return composition for one host
+     */
     public static <T, I, O, C, F> ProxyComposition<T, I, O, C, F> of(
             LogicalStepPolicy policy,
             ProxyInputPort<T, I> inputPort,
@@ -72,6 +115,24 @@ public record ProxyComposition<T, I, O, C, F>(
                 targets, List.of(), null);
     }
 
+    /**
+     * Creates a composition with explicit playback wiring.
+     * @param <T> host element type
+     * @param <I> observed input type
+     * @param <O> committed output type
+     * @param <C> host command type
+     * @param <F> visual frame input type
+     * @param policy logical step policy for the session's scope
+     * @param inputPort reads the host after queued commands
+     * @param controllerPort prepares input and exposes committed output
+     * @param writebackPort applies non-null output to the host after advancement
+     * @param commandPort handles queued host commands before observation
+     * @param visualPort owns visual binding, maintenance and frame input
+     * @param targets logical target bindings, copied in iteration order
+     * @param playbackRoots playback root definitions installed when constructing the scope; copied
+     * @param playbackCommandApplierFactory custom playback command applier factory, or null to use the scope default
+     * @return composition for one host
+     */
     public static <T, I, O, C, F> ProxyComposition<T, I, O, C, F> of(
             LogicalStepPolicy policy,
             ProxyInputPort<T, I> inputPort,

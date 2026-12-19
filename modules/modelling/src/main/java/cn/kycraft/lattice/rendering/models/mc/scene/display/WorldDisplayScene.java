@@ -3,7 +3,11 @@ package cn.kycraft.lattice.rendering.models.mc.scene.display;
 import cn.kycraft.lattice.rendering.models.mc.scene.*;
 import java.util.*;
 
-/** Composite display, itself a target; owns children and composes model and UI transforms together. */
+/**
+ * Owns a subtree of model, panel, light, weather-filter and scene targets. Each child inherits the
+ * scene's transform and visibility. Use the scene on the client render thread and close it to close
+ * all its children.
+ */
 public final class WorldDisplayScene extends WorldDisplayTarget {
     private final List<WorldDisplayTarget> children = new ArrayList<>();
 
@@ -14,6 +18,8 @@ public final class WorldDisplayScene extends WorldDisplayTarget {
      * @param <T> the target type
      * @return the same target for chaining
      * @throws IllegalArgumentException if the addition would form an ownership cycle
+     * @throws IllegalStateException if this scene is closed, or the target is closed or already owned
+     * @throws NullPointerException if {@code target} is {@code null}
      */
     public <T extends WorldDisplayTarget> T add(T target) {
         requireOpen(); Objects.requireNonNull(target);
@@ -22,9 +28,18 @@ public final class WorldDisplayScene extends WorldDisplayTarget {
         target.claim(this);children.add(target);return target;
     }
 
-    /** Returns an immutable snapshot of the direct children. */
+    /**
+     * Lists the targets currently owned directly by this scene.
+     *
+     * @return an immutable snapshot in insertion order containing the live target references
+     */
     public List<WorldDisplayTarget> children() { return List.copyOf(children); }
-    /** Removal destroys the entire owned subtree. */
+    /**
+     * Detaches and closes a direct child, including any targets it owns. A target outside the
+     * direct children is ignored.
+     *
+     * @param target child to remove
+     */
     public void remove(WorldDisplayTarget target) { if(children.remove(target)) target.close(); }
     @Override protected void tickChildren(long tick,double dt) { for(var child:List.copyOf(children)) child.tick(tick,dt); }
     @Override protected Snapshot contentSnapshot(LayerLayout layout,float partial) {

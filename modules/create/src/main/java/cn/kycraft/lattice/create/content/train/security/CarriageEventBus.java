@@ -12,9 +12,21 @@ import org.slf4j.Logger;
 import java.util.*;
 import java.util.function.Consumer;
 
-/** Server-thread, phased device bus. Each instance belongs to exactly one stable carriage. */
+/**
+ * Server-thread device bus for one stable carriage. Attach a port to queue events and subscribe
+ * during the train's update phases. Retained event types replay their latest delivered values to
+ * new subscribers on the next dispatch.
+ */
 public final class CarriageEventBus {
     private static final Logger LOGGER = LogUtils.getLogger();
+    /**
+     * Describes the payload and retention policy of a carriage event.
+     *
+     * @param id event identifier
+     * @param payloadClass runtime class used to check payloads
+     * @param retained whether to retain the latest delivered value per source for replay
+     * @param <T> payload type
+     */
     public record Type<T>(ResourceLocation id, Class<T> payloadClass, boolean retained) {
         public Type {
             Objects.requireNonNull(id);
@@ -22,6 +34,17 @@ public final class CarriageEventBus {
         }
     }
 
+    /**
+     * A delivered event with its carriage, source and timing.
+     *
+     * @param carriageId stable carriage identity
+     * @param sourceId identifier of the emitting device
+     * @param occurredTick tick supplied by the emitter
+     * @param receivedTick tick of this dispatch, including when replaying a retained event
+     * @param sequence sequence number assigned by the emitting port
+     * @param payload value supplied by the emitter
+     * @param <T> payload type
+     */
     public record Message<T>(
             UUID carriageId,
             UUID sourceId,
@@ -80,10 +103,23 @@ public final class CarriageEventBus {
     private final ArrayDeque<Replay> replays = new ArrayDeque<>();
     private boolean dispatching;
 
+    /**
+     * Creates an empty bus for a carriage.
+     *
+     * @param carriageId stable carriage identity used by all attached ports
+     */
     public CarriageEventBus(UUID carriageId) {
         this.carriageId = Objects.requireNonNull(carriageId);
     }
 
+    /**
+     * Attaches a device and closes any previous port for the same ID on this bus.
+     *
+     * @param location device location within this carriage
+     * @param id device identity
+     * @return the attached port
+     * @throws IllegalArgumentException if the location belongs to another carriage
+     */
     public Port attach(TrainDeviceLocation location, UUID id) {
         if (!carriageId.equals(location.carriageId()))
             throw new IllegalArgumentException("Wrong carriage");
@@ -94,6 +130,7 @@ public final class CarriageEventBus {
         return port;
     }
 
+    /** Device attachment for publishing to and subscribing on this carriage's bus. */
     public final class Port implements ITrainDeviceRegistration.Connection {
         private TrainDeviceLocation location;
         private final UUID id;
@@ -114,23 +151,49 @@ public final class CarriageEventBus {
             return id;
         }
 
+        /** @return whether this port remains attached to the bus */
         public boolean active() {
             return active;
         }
 
+        /**
+         * Updates the device location while preserving the port and its subscriptions.
+         *
+         * @param next new location on the same stable carriage
+         * @throws IllegalArgumentException if the location belongs to another carriage
+         */
         public void relocate(TrainDeviceLocation next) {
             if (!carriageId.equals(next.carriageId()))
                 throw new IllegalArgumentException("Wrong carriage");
             location = next;
         }
 
+        /**
+         * Queues an event for dispatch. Pass an immutable payload or a snapshot owned by the event.
+         *
+         * @param type event type
+         * @param value non-null payload matching the event type
+         * @param occurredTick server tick at which the event originated
+         * @param <T> payload type
+         * @throws IllegalStateException if this port has been disconnected
+         */
         public <T> void emit(Type<T> type, T value, long occurredTick) {
             if (!active) throw new IllegalStateException("Device disconnected");
             Objects.requireNonNull(type.payloadClass.cast(value));
             queue.add(new Pending(this, type, value, occurredTick, ++sequence, generation));
         }
 
-        /** Null source subscribes to all devices within this carriage, never another carriage. */
+        /**
+         * Subscribes to an event, optionally from one device. Retained values are queued for replay
+         * during the next dispatch.
+         *
+         * @param type event type
+         * @param source device ID filter, or {@code null} for all devices on this carriage
+         * @param callback server-thread callback, called during dispatch
+         * @param <T> payload type
+         * @return a subscription to close to unsubscribe early; closing the port also unsubscribes it
+         * @throws IllegalStateException if this port has been disconnected
+         */
         public <T> AutoCloseable subscribe(
                 Type<T> type, UUID source, Consumer<Message<T>> callback) {
             if (!active) throw new IllegalStateException("Device disconnected");
@@ -144,13 +207,20 @@ public final class CarriageEventBus {
             return listener;
         }
 
+        /**
+         * Subscribes to an event from any device attached to this carriage.
+         *
+         * @param type event type
+         * @param callback server-thread callback, called during dispatch
+         * @param <T> payload type
+         * @return a subscription owned by this port
+         * @throws IllegalStateException if this port has been disconnected
+         */
         public <T> AutoCloseable subscribe(Type<T> type, Consumer<Message<T>> callback) {
             return subscribe(type, null, callback);
         }
 
-        /**
-         * Source changes discard queued pulses AND retained samples before publishing invalidity.
-         */
+        /** Discards queued publications, retained samples and scheduled replays from this port. */
         public void invalidate() {
             generation++;
             queue.removeIf(p -> p.source == this);
@@ -158,7 +228,11 @@ public final class CarriageEventBus {
             replays.removeIf(r -> r.state.source == this);
         }
 
-        /** Discards queued and retained messages of a single event type without closing this port. */
+        /**
+         * Discards queued messages, retained samples and scheduled replays from this port for one type.
+         *
+         * @param type event type to discard
+         */
         public void discardQueued(Type<?> type) {
             Objects.requireNonNull(type);
             queue.removeIf(p -> p.source == this && p.type.equals(type));
@@ -166,6 +240,7 @@ public final class CarriageEventBus {
             replays.removeIf(r -> r.state.source == this && r.state.type.equals(type));
         }
 
+        /** Detaches the port, drops its pending and retained events and closes its subscriptions. */
         @Override
         public void close() {
             if (!active) return;
@@ -177,7 +252,13 @@ public final class CarriageEventBus {
         }
     }
 
-    /** Publications made by listeners wait for the next phase; no recursive device execution. */
+    /**
+     * Delivers scheduled replays and then queued events. Events emitted by callbacks are queued for
+     * the next dispatch.
+     *
+     * @param tick server tick recorded as the receipt time
+     * @throws IllegalStateException if called recursively
+     */
     public void dispatch(long tick) {
         if (dispatching) throw new IllegalStateException("Recursive dispatch");
         dispatching = true;

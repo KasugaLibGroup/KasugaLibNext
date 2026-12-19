@@ -16,6 +16,15 @@ public final class RegistryClaimSnapshot {
     private RegistryClaimSnapshot() {
     }
 
+    /**
+     * Walks the registration tree and collects deferred Minecraft registry keys
+     * using the entries' resolved IDs. Dispatch-disabled groups and their descendants
+     * are skipped; this does not query the live Minecraft registries.
+     *
+     * @param root root of the host registration tree
+     * @return an unmodifiable, deduplicated set with unspecified iteration order
+     * @throws NullPointerException if the root is null
+     */
     public static Set<RegistryClaim.RegistryKey> collect(Reg<?, ?> root) {
         Objects.requireNonNull(root, "root");
         Set<RegistryClaim.RegistryKey> claims = new LinkedHashSet<>();

@@ -9,7 +9,25 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * Immutable output of discovery, parsing, selection, validation, and registry-claim checks.
+ * Output of discovery, parsing, selection, validation, and registry-claim checks.
+ *
+ * <p>The session collections and dependency sets are copied, but their entries
+ * and the parsed definition values are not deep-copied. Preparation may report
+ * blocking diagnostics; having a prepared result does not imply it can be applied.
+ *
+ * @param hostModId mod that owns the registration session
+ * @param options strict or legacy build policy
+ * @param sources descriptors of the prepared sources
+ * @param definitions definitions selected for apply, before apply ordering
+ * @param allDefinitions parsed candidates, including definitions not selected
+ * @param registerFiles discovered registration files with their source provenance
+ * @param reloadFiles discovered reload files with their source provenance
+ * @param indexFiles discovered content index files with their source provenance
+ * @param claims final registry entries claimed by selected definitions
+ * @param diagnostics collected preparation diagnostics
+ * @param dependencies owner IDs mapped to their declared dependencies
+ * @param reservedSymbols symbol names reserved by the host
+ * @param artifacts prepared objects available to the apply phase
  */
 public record PreparedContent(
         String hostModId,
@@ -26,6 +44,9 @@ public record PreparedContent(
         Set<String> reservedSymbols,
         PreparedArtifacts artifacts
 ) {
+    /**
+     * Creates prepared content without index-file provenance or compiled artifacts.
+     */
     public PreparedContent(
             String hostModId,
             BuildOptions options,
@@ -56,6 +77,9 @@ public record PreparedContent(
         );
     }
 
+    /**
+     * Creates prepared content with index-file provenance but no compiled artifacts.
+     */
     public PreparedContent(
             String hostModId,
             BuildOptions options,
@@ -87,6 +111,11 @@ public record PreparedContent(
         );
     }
 
+    /**
+     * Copies the collection containers and checks required values.
+     *
+     * @throws NullPointerException if a component is null or a copied collection contains null
+     */
     public PreparedContent {
         Objects.requireNonNull(hostModId, "hostModId");
         Objects.requireNonNull(options, "options");
@@ -103,6 +132,11 @@ public record PreparedContent(
         Objects.requireNonNull(artifacts, "artifacts");
     }
 
+    /**
+     * Checks the diagnostic severities without applying the build policy.
+     *
+     * @return whether any preparation diagnostic is blocking
+     */
     public boolean hasBlockingDiagnostics() {
         return diagnostics.stream().anyMatch(BuildDiagnostic::blocking);
     }

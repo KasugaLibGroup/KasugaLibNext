@@ -18,6 +18,12 @@ public final class ScriptTasks implements ReusableScriptHandle {
 
     ScriptTasks(ScriptGame game) { this.game = game; }
 
+    /**
+     * Returns the reusable handle for a named workflow in this package.
+     *
+     * @param id workflow identifier
+     * @return the workflow handle
+     */
     @Api public ScriptWorkflow workflow(String id) {
         game.requireOwner();
         game.runtime.server();
@@ -39,14 +45,42 @@ public final class ScriptTasks implements ReusableScriptHandle {
         return true;
     }
 
+    /**
+     * Schedules a single callback after the package is ready. The callback receives
+     * an object with the task {@code id} and its dispatch {@code tick}, followed by
+     * a null error argument on successful completion.
+     *
+     * @param ticks delay in host ticks, from 1 to 72,000 inclusive
+     * @param callback function to retain until it fires or is cancelled
+     * @return the package-owned task ID
+     * @throws IllegalArgumentException if the delay is out of bounds
+     * @throws ScriptException if the callback cannot be retained
+     */
     @Api public int after(int ticks, ScriptFunction callback) throws ScriptException {
         return schedule(ticks, false, callback);
     }
 
+    /**
+     * Schedules a repeating callback after the package is ready. The next interval
+     * is measured from the dispatch tick; missed intervals are not replayed.
+     * The listener receives the task {@code id} and dispatch {@code tick}.
+     *
+     * @param ticks interval in host ticks, from 1 to 72,000 inclusive
+     * @param listener function to retain until the task is cancelled or its owner closes
+     * @return the package-owned task ID
+     * @throws IllegalArgumentException if the interval is out of bounds
+     * @throws ScriptException if the listener cannot be retained
+     */
     @Api public int every(int ticks, ScriptFunction listener) throws ScriptException {
         return schedule(ticks, true, listener);
     }
 
+    /**
+     * Removes a scheduled task and releases its retained callback.
+     *
+     * @param id package-owned task ID returned by a scheduling method
+     * @return whether the task was still registered
+     */
     @Api public boolean cancel(int id) {
         game.requireOwner();
         Task task = tasks.remove(id);

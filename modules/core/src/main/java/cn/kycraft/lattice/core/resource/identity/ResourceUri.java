@@ -7,7 +7,16 @@ import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 
-/** Concrete provider identity. Resolution always requires an explicit resource scope. */
+/**
+ * Identifies a concrete provider file or one of its children, not a resolved resource. The {@code
+ * ksg://source/roots/root/path#child} form omits the fragment for a file. Resolution requires an
+ * explicit resource scope.
+ *
+ * @param sourceId concrete source identifier
+ * @param rootId root identifier within the source
+ * @param path unencoded provider-relative file path
+ * @param childKey unencoded child path within the file, or an empty string for the file itself
+ */
 public record ResourceUri(String sourceId, String rootId, String path, String childKey)
         implements Comparable<ResourceUri> {
     public ResourceUri {
@@ -24,13 +33,32 @@ public record ResourceUri(String sourceId, String rootId, String path, String ch
         return new ResourceUri(source, root, path, "");
     }
 
+    /**
+     * Identifies a child of this provider file without checking whether it exists.
+     *
+     * @param key nonempty, unencoded child path
+     * @return the same provider file with the specified child
+     * @throws IllegalArgumentException if this URI already names a child or the key is invalid
+     */
     public ResourceUri child(String key) {
         if (!childKey.isEmpty()) throw new IllegalArgumentException("Child must reference a file parent");
         return new ResourceUri(sourceId, rootId, path, ResourcePaths.path(key, false));
     }
 
+    /**
+     * @return the file identity with no child fragment, also when called on a file identity
+     */
     public ResourceUri parent() { return file(sourceId, rootId, path); }
 
+    /**
+     * Parses the canonical text emitted by {@link #toString()} without resolving the identity.
+     * Queries, empty fragments, encoded separators and non-canonical escapes are rejected.
+     *
+     * @param text canonical {@code ksg} URI text
+     * @return concrete provider identity
+     * @throws NullPointerException if text is null
+     * @throws IllegalArgumentException if the text is invalid or not canonical
+     */
     public static ResourceUri parse(String text) {
         Objects.requireNonNull(text, "uri");
         if (!text.startsWith("ksg://") || text.indexOf('?') >= 0)

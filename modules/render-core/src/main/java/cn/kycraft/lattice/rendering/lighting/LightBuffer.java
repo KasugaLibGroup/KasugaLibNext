@@ -30,7 +30,15 @@ public final class LightBuffer {
         private int count;
         private int texels;
 
-        /** Reserve all possible records, then admit whole shared masks in collection order. */
+        /**
+         * Reserves light records in input order, then admits whole mask grids in that order.
+         * Reused mask instances take only one slot. A dropped mask leaves its light unmasked;
+         * if the records alone exceed capacity, trailing lights are omitted.
+         *
+         * @param lights ordered frames to pack
+         * @param maxTexels capacity in RGBA32F texels, clamped to the exact-address range
+         * @return required output bytes, excluding any tile suffix
+         */
         public int prepare(List<LightFrame> lights, int maxTexels) {
             addresses.clear();
             int limit = Math.clamp(maxTexels, 0, 1 << 24);
@@ -51,7 +59,15 @@ public final class LightBuffer {
         /** Actual mask storage, excluding dropped grids and duplicate references. */
         public int maskTexels() { return texels - count * RECORD_TEXELS; }
 
-        /** Write the prepared frame. Address zero retains the light's unmasked cone or sphere. */
+        /**
+         * Writes records followed by mask grids. Address zero retains the unmasked cone or sphere.
+         *
+         * @param output buffer positioned at the start of this texture-buffer slice, with enough bytes remaining
+         * @param lights the same ordered light list passed to the most recent preparation
+         * @param eyeX camera world-space X coordinate
+         * @param eyeY camera world-space Y coordinate
+         * @param eyeZ camera world-space Z coordinate
+         */
         public void write(ByteBuffer output, List<LightFrame> lights, double eyeX, double eyeY, double eyeZ) {
             for (int i = 0; i < count; i++) {
                 LightFrame frame = lights.get(i);

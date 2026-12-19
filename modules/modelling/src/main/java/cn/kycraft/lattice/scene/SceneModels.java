@@ -46,7 +46,11 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 
-/** The same native/composed model sources in world scenes, before the shared post-process stages. */
+/**
+ * Owns client-side placements of models and display subtrees in one level. Display subtrees can
+ * contain models, UI panels, lights and weather filters. Create and manage the scene on the client
+ * render thread. Close it to release its entries, or let the client tick close it on a level change.
+ */
 @EventBusSubscriber(modid = Lattice.MODID, value = Dist.CLIENT)
 public final class SceneModels implements AutoCloseable {
     private static final Set<SceneModels> ACTIVE = new LinkedHashSet<>();
@@ -74,6 +78,8 @@ public final class SceneModels implements AutoCloseable {
      * Opens a world model scene on the render thread.
      *
      * @param level the client level whose coordinate space the scene uses
+     * @return the scene, with its world render pass registered
+     * @throws NullPointerException if {@code level} is {@code null}
      */
     public static SceneModels open(ClientLevel level) { RenderSystem.assertOnRenderThread(); return new SceneModels(level); }
 
@@ -99,7 +105,16 @@ public final class SceneModels implements AutoCloseable {
     public boolean occludesWeather() {
         return occludeWeather;
     }
-    /** Takes ownership. Position stays double precision until the camera has been subtracted. */
+    /**
+     * Mounts a source at a fixed position and transfers ownership to this scene. The returned
+     * entry manages the placement independently of the source's own local transforms.
+     *
+     * @param source model source or display subtree to own and close
+     * @param position initial world-space origin in blocks
+     * @return the owned placement
+     * @throws IllegalArgumentException if the origin is not finite or this scene already owns the source
+     * @throws IllegalStateException if this scene is closed or a display target is closed or owned
+     */
     public Entry add(MinecraftModelSource source, Vec3 position) {
         if (closed) throw new IllegalStateException("Model scene is closed");
         if (models.stream().anyMatch(model -> model.source == source)) throw new IllegalArgumentException("Source is already owned by this scene");
@@ -107,16 +122,38 @@ public final class SceneModels implements AutoCloseable {
         if (source instanceof cn.kycraft.lattice.rendering.models.mc.scene.display.WorldDisplayTarget display) display.claim(this);
         models.add(entry); return entry;
     }
-    /** Takes ownership of the source, borrowing the host. Coordinates are host-local. */
+    /**
+     * Mounts a source at the origin of a moving host. The scene owns the source and borrows the host.
+     * The placement closes when the host expires.
+     *
+     * @param source model source or display subtree to own and close
+     * @param host moving frame that supplies the world pose
+     * @return the owned placement, with placement updates expressed in host coordinates
+     * @throws IllegalArgumentException if this scene already owns the source
+     * @throws IllegalStateException if this scene is closed or a display target is closed or owned
+     */
     public Entry add(MinecraftModelSource source, SceneHost host) {
         java.util.Objects.requireNonNull(host);
         return add(source, Vec3.ZERO).follow(host);
     }
-    /** Removes and closes an entry owned by this scene. */
+    /**
+     * Closes a placement owned by this scene. Passing a previously removed or foreign entry has
+     * no effect.
+     *
+     * @param entry placement to remove
+     */
     public void remove(Entry entry) {
         if (models.contains(entry)) entry.close();
     }
-    /** Read-only model picking. Rays and hit locations are world-space; block positions remain source-local. */
+    /**
+     * Finds the nearest block hit among visible models on the render thread.
+     * Picking may refresh attachments or retire entries whose placement is no longer alive.
+     *
+     * @param from world-space start of the segment
+     * @param to world-space end of the segment
+     * @param partialTick interpolation fraction used for the picked pose
+     * @return the nearest hit with a world-space location and source-local block position, or empty
+     */
     public java.util.Optional<MinecraftModelSource.BlockHit> pick(Vec3 from, Vec3 to, float partialTick) {
         RenderSystem.assertOnRenderThread();
         if (closed) return java.util.Optional.empty();
@@ -304,6 +341,10 @@ public final class SceneModels implements AutoCloseable {
         }
     }
     record Frame(ScenePose pose, MinecraftModelSource.Snapshot snapshot) {}
+    /**
+     * A render-thread handle to one owned placement. Closing the entry removes its attachments and
+     * closes its source. The scene also closes the entry when the scene closes or its host expires.
+     */
     public static final class Entry implements AutoCloseable {
         private final SceneModels owner;
         private final MinecraftModelSource source;
@@ -319,18 +360,54 @@ public final class SceneModels implements AutoCloseable {
         Entry(SceneModels owner, MinecraftModelSource source, Vec3 position) {
             this.owner = owner; this.source = source; placement = new ScenePlacement(position);
         }
-        /** With a moving host, this offset is expressed in host-local blocks. */
+        /**
+         * Sets the placement origin. With a moving host, this offset is expressed in host-local blocks.
+         *
+         * @param value world-space origin or host-local offset in blocks
+         * @return this entry
+         * @throws IllegalArgumentException if the origin is not finite
+         * @throws IllegalStateException if the entry is closed
+         */
         public Entry position(Vec3 value) {
             requireOpen(); placement.position(value); return this;
         }
+        /**
+         * Replaces the source-to-placement transform with a copy of the supplied matrix.
+         *
+         * @param value finite, affine, invertible transform
+         * @return this entry
+         * @throws IllegalArgumentException if the matrix is non-finite, non-affine or non-invertible
+         * @throws IllegalStateException if the entry is closed
+         */
         public Entry transform(Matrix4fc value) {
             requireOpen(); placement.transform(value); return this;
         }
+        /**
+         * Borrows a moving host and interprets the existing position and transform in its local
+         * coordinates. Clears the cached pose and snapshot so the next frame can sample the new host.
+         *
+         * @param host host to follow
+         * @return this entry
+         * @throws IllegalStateException if the entry is closed or its placement has expired
+         * @throws NullPointerException if {@code host} is {@code null}
+         */
         public Entry follow(SceneHost host) { requireOpen(); placement.follow(host); lastSnapshot = null; return this; }
-        /** Samples the current host transform without replacing the frame used by drawing and picking. */
+        /**
+         * Samples the placement without advancing the host or replacing the main-view pose used
+         * for picking. A sample can mark the placement expired when the host goes away.
+         *
+         * @param partialTick finite interpolation fraction for the view being sampled
+         * @return the sampled world pose, or {@code null} if closed or expired
+         * @throws IllegalArgumentException if the entry is open and {@code partialTick} is non-finite
+         */
         public @org.jetbrains.annotations.Nullable ScenePose samplePose(float partialTick) {
             return closed ? null : placement.sample(partialTick);
         }
+        /**
+         * Reads the main-view pose from the most recent capture.
+         *
+         * @return the captured pose, or {@code null} before capture, after rebinding, or after expiration
+         */
         public ScenePose lastPose() { return placement.lastFrame(); }
         Frame frame(float partialTick, boolean mainView) {
             if (closed) return null;
@@ -362,13 +439,30 @@ public final class SceneModels implements AutoCloseable {
             if (!placement.followsHost() || placement.lastFrame() == null) return frame(partialTick, true);
             return new Frame(placement.lastFrame(), lastSnapshot);
         }
+        /**
+         * Selects the layer layout used for subsequent source snapshots.
+         *
+         * @param value requested model layer layout
+         * @return this entry
+         * @throws IllegalStateException if the entry is closed
+         * @throws NullPointerException if {@code value} is {@code null}
+         */
         public Entry layers(LayerLayout value) { requireOpen(); layout = java.util.Objects.requireNonNull(value); return this; }
+        /**
+         * Shows or hides the placement. Hiding removes its mounted panels, lights and weather
+         * filters immediately. Showing allows subsequent frames to mount them again.
+         *
+         * @param value whether the placement participates in rendering and picking
+         * @return this entry
+         * @throws IllegalStateException if the entry is closed
+         */
         public Entry visible(boolean value) {
             requireOpen(); visible = value;
             if (!visible) { removePanels(); removeLights(); removeWeatherFilters(); }
             return this;
         }
         private void requireOpen() { if (closed) throw new IllegalStateException("Scene entry is closed"); }
+        /** Removes this placement, releases its attachments and closes its source once. */
         @Override public void close() {
             if (closed) return;
             closed = true; placement.expire(); lastSnapshot = null;

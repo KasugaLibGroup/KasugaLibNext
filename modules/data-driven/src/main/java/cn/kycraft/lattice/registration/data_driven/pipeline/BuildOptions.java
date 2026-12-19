@@ -14,6 +14,11 @@ public enum BuildOptions {
      */
     STRICT;
 
+    /**
+     * Tests whether blocking preparation diagnostics reject the session before apply.
+     *
+     * @return {@code true} for {@link #STRICT}, {@code false} for {@link #LEGACY}
+     */
     public boolean isStrict() {
         return this == STRICT;
     }

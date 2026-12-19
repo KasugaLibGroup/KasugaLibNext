@@ -9,5 +9,10 @@ package cn.kycraft.lattice.rendering.models.uml.dynamic.animation.scope;
 @FunctionalInterface
 public interface AnimationRenderPort {
 
+    /**
+     * Samples the latest committed batch into render targets without advancing playback.
+     *
+     * @param context frame identity, interpolation fraction and frame-only inputs
+     */
     void sample(RenderSampleContext context);
 }

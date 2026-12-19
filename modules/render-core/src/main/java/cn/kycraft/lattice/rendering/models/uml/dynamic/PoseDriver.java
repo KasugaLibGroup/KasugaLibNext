@@ -2,7 +2,7 @@ package cn.kycraft.lattice.rendering.models.uml.dynamic;
 
 /**
  * Drives the pose of a {@link ModelInstance}. The pluggable animation source the model pipeline consumes: the
- * FSM ({@code FsmPoseDriver}) is one implementation; future keyframe / procedural drivers can share the same slot.
+ * FSM ({@code FsmPoseDriver}) and standalone keyframe player share the same slot.
  *
  * <p>A driver advances on one of two cadences — override the method(s) it needs:
  * <ul>

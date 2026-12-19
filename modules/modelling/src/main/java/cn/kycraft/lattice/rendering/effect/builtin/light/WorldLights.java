@@ -29,6 +29,16 @@ public final class WorldLights {
     /** Supplies moving baked block geometry using the interpolated pose of the current view. */
     @FunctionalInterface
     public interface ShadowProvider {
+        /**
+         * Supplies posed block meshes for this view's spotlight shadow pass. Test
+         * conservative world-space bounds before building an expensive snapshot.
+         *
+         * @param level client level rendered by this view
+         * @param intersects broad-phase overlap test against the selected lights' world-space bounds
+         * @param partialTick interpolation fraction for this view
+         * @param submit accepts world-space poses and local geometry snapshots during this call;
+         *               do not subtract the camera position
+         */
         void collect(ClientLevel level, Predicate<AABB> intersects, float partialTick,
                      BiConsumer<ScenePose, MinecraftModelSource.Snapshot> submit);
     }
@@ -136,7 +146,9 @@ public final class WorldLights {
      * @return visible light count, or zero before initialization
      */
     public static int visibleCount() { return pipeline == null ? 0 : pipeline.lastVisibleCount(); }
-    /** Removes every active world light from the pipeline. */
+    /**
+     * Clears all active effects in the world-light pipeline; does nothing before initialization.
+     */
     public static void clear() { if (pipeline != null) pipeline.clear(); }
 
     /**

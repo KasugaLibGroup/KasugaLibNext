@@ -14,7 +14,11 @@ import net.minecraft.world.phys.Vec3;
 
 import java.util.Optional;
 
-/** One detached-view query. Positions are in world space. An entity refers to the camera's client-side copy. */
+/**
+ * The result of a usable detached-view ray, including a miss. Positions are in world space. A miss
+ * uses the ray endpoint as its location. Entity results refer to live client-side entities; this
+ * object does not freeze their state.
+ */
 public final class GodViewPickResult {
     private final HitResult hit;
     private final BlockPos pos;
@@ -34,20 +38,41 @@ public final class GodViewPickResult {
         entity = hit instanceof EntityHitResult e ? Holder.direct(e.getEntity()) : null;
     }
 
+    /**
+     * @return whether the ray hit a block or an entity
+     */
     public boolean isHit() { return hit.getType() != HitResult.Type.MISS; }
+    /**
+     * @return the native Minecraft hit result, including a possible MISS
+     */
     public HitResult hitResult() { return hit; }
     /** A miss points at the end of the ray, like a native BlockHitResult.miss. */
     public Vec3 location() { return hit.getLocation(); }
     /** The selected block, not the adjacent cell on its face. For entities/misses, the cell containing location(). */
     public BlockPos blockPos() { return pos; }
+    /**
+     * @return the world-space ray start on the near plane, not the camera eye
+     */
     public Vec3 rayStart() { return start; }
+    /**
+     * @return the world-space segment endpoint, not the hit point
+     */
     public Vec3 rayEnd() { return end; }
     /** Hit point minus the true player camera, not the detached camera or the player's feet. */
     public Vec3 playerCameraOffset() { return playerOffset; }
+    /**
+     * @return the block registry holder or direct live entity holder, or empty for a miss
+     */
     public Optional<Holder<?>> holder() { return Optional.ofNullable(block != null ? block : entity); }
+    /**
+     * @return the registry holder of the selected block type, or empty for other outcomes
+     */
     public Optional<Holder<Block>> blockHolder() { return Optional.ofNullable(block); }
     /** Live instances have no registry entry; the direct holder preserves the exact entity. */
     public Optional<Holder<Entity>> entityHolder() { return Optional.ofNullable(entity); }
+    /**
+     * @return the registry holder of the selected entity type, or empty for other outcomes
+     */
     public Optional<Holder<EntityType<?>>> entityTypeHolder() {
         return entityHolder().map(h -> BuiltInRegistries.ENTITY_TYPE.wrapAsHolder(h.value().getType()));
     }

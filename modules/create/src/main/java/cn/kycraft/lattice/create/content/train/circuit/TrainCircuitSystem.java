@@ -15,7 +15,11 @@ import org.slf4j.Logger;
 
 import java.util.*;
 
-/** One train-registered system, isolated circuit state for each stable carriage. */
+/**
+ * Resolves cab inputs and monitoring constraints in isolated circuits keyed by stable carriage ID.
+ * Obtain the train's instance from {@link TrainDeviceManager#circuit()} and manage its connections
+ * on the server thread.
+ */
 public final class TrainCircuitSystem extends TrainDeviceSystem
         implements ITrainDeviceRegistration<TrainCircuitSystem.Capability> {
     private static final Logger LOGGER = LogUtils.getLogger();
@@ -258,12 +262,28 @@ public final class TrainCircuitSystem extends TrainDeviceSystem
                 : registerMonitor(location, id, capability.label());
     }
 
+    /**
+     * Connects a cab to the circuit for its carriage.
+     *
+     * @param location cab position and current route
+     * @param id cab device identifier
+     * @param label display label for status queries
+     * @return a connection for submitting cab input and releasing the registration
+     */
     public CabConnection registerCab(TrainDeviceLocation location, UUID id, String label) {
         Context c = context(location);
         connectBus(c, location);
         return new CabConnection(location, id, c, c.registerCab(id, label));
     }
 
+    /**
+     * Connects a protection monitor to the circuit for its carriage.
+     *
+     * @param location monitor position and current route
+     * @param id monitor device identifier
+     * @param label display label for status queries
+     * @return a connection for publishing constraints and releasing the registration
+     */
     public MonitorConnection registerMonitor(TrainDeviceLocation location, UUID id, String label) {
         Context c = context(location);
         connectBus(c, location);
@@ -330,6 +350,7 @@ public final class TrainCircuitSystem extends TrainDeviceSystem
         return new MonitorConnection(null, id, c, c.registerMonitor(id, label));
     }
 
+    /** A cab attachment. Keep the connection open while the cab is available on its carriage. */
     public final class CabConnection implements ITrainDeviceRegistration.Connection {
         private final TrainDeviceLocation location;
         private final UUID id;
@@ -377,6 +398,12 @@ public final class TrainCircuitSystem extends TrainDeviceSystem
             }
         }
 
+        /**
+         * Records the cab's physical facing for the active connection. Call when cab placement is
+         * established or changes so acquisition can determine its longitudinal orientation.
+         *
+         * @param facing cab's facing in the carriage frame
+         */
         public void placement(net.minecraft.core.Direction facing) {
             TrainDeviceLocation current = currentLocation();
             if (!closed
@@ -387,6 +414,12 @@ public final class TrainCircuitSystem extends TrainDeviceSystem
                         id, new CabPlacement(id, current, Objects.requireNonNull(facing)));
         }
 
+        /**
+         * Publishes a cab request for circuit resolution. Submit through the current connection;
+         * calls through expired, closed or replaced connections are ignored.
+         *
+         * @param input requested reverser, traction and braking settings
+         */
         public void submit(CabInput input) {
             if (closed || context.cabOwners.get(id) != this || epoch != context.epoch) return;
             pending = Objects.requireNonNull(input);
@@ -420,6 +453,7 @@ public final class TrainCircuitSystem extends TrainDeviceSystem
         }
     }
 
+    /** A protection monitor attachment that publishes constraints to its carriage circuit. */
     public final class MonitorConnection implements ITrainDeviceRegistration.Connection {
         private final TrainDeviceLocation location;
         private final UUID id;
@@ -468,6 +502,12 @@ public final class TrainCircuitSystem extends TrainDeviceSystem
             }
         }
 
+        /**
+         * Publishes the monitor's latest constraints for circuit resolution. Calls through expired,
+         * closed or replaced connections are ignored.
+         *
+         * @param output constraints to contribute from this monitor
+         */
         public void drive(MonitorOutput output) {
             if (closed || context.monitorOwners.get(id) != this || epoch != context.epoch) return;
             pending = Objects.requireNonNull(output);

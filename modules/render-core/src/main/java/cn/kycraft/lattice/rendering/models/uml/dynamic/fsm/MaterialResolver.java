@@ -14,10 +14,27 @@ import org.slf4j.Logger;
 @FunctionalInterface
 public interface MaterialResolver {
 
+    /** Logger used by the default resolver for unresolved references. */
     Logger LOGGER = LogUtils.getLogger();
 
+    /**
+     * Resolves a frame's material reference for the receiving model.
+     *
+     * @param ref key recorded by the animation or pose
+     * @return matching material, or null to skip this frame command
+     */
     @Nullable Material resolve(Object ref);
 
+    /**
+     * Creates the default material resolver using the instance's current material set.
+     *
+     * <p>Accepts a material already in that set, an in-range {@link Number#intValue()
+     * numeric index}, or a key whose string representation is an in-range decimal index.
+     * Named materials require a custom resolver.
+     *
+     * @param model instance whose current material set should be used
+     * @return resolver for the captured material set; unresolved keys return null
+     */
     static MaterialResolver forInstance(ModelInstance model) {
         MaterialSetInstance set = model.getMaterialInstance();
         final Material[] materials = set != null ? set.getMaterials().getMaterials() : new Material[0];

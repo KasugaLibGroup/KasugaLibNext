@@ -12,7 +12,7 @@ import net.neoforged.neoforge.registries.NewRegistryEvent;
  * @param <T> the event or context payload delivered at this stage
  */
 public class RegistrationStage<T> {
-    /** Client menu-screen binding stage for {@link MenuReg} entries. */
+    /** Client menu-screen binding stage for {@link cn.kycraft.lattice.registration.minecraft.menu.MenuReg} entries. */
     public static final RegistrationStage<MenuScreenBindingStage> MENU_SCREEN_BINDING = new RegistrationStage<>();
     /** NeoForge capability registration stage. */
     public static final RegistrationStage<CapabilityRegistration> REGISTER_CAPABILITIES = new RegistrationStage<CapabilityRegistration>();

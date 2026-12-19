@@ -19,13 +19,26 @@ public final class AnimationTimeline {
     private final CopyOnWriteArrayList<ObserverRegistration> observers =
             new CopyOnWriteArrayList<>();
 
+    /**
+     * Creates an idle clock that its host advances with {@link #tick(float)}.
+     */
     public AnimationTimeline() { this(false); }
     private AnimationTimeline(boolean owned) { this.owned = owned; }
     /** Creates a compatibility view whose ticks belong to an owning Scope adapter. */
     public static AnimationTimeline owned() { return new AnimationTimeline(true); }
+    /**
+     * Returns whether an owning adapter advances this clock rather than calls to {@link #tick(float)}.
+     */
     public boolean isOwned() { return owned; }
 
-    /** Observes committed clock changes; the callback runs on the thread that changed the timeline. */
+    /**
+     * Registers a listener for subsequent notifications, without an immediate replay. The callback
+     * runs synchronously on the notifying thread, under the timeline lock, and may receive a
+     * {@code null} snapshot or a state equal to the previous one.
+     *
+     * @param observer listener for published clock snapshots
+     * @return a handle that unregisters this listener when closed
+     */
     public AutoCloseable observe(Consumer<Snapshot> observer) {
         Objects.requireNonNull(observer, "observer");
         ObserverRegistration registration =
@@ -34,6 +47,13 @@ public final class AnimationTimeline {
         return registration;
     }
 
+    /**
+     * Starts playback from zero at normal speed, replacing any prior snapshot.
+     *
+     * @param duration clip duration in seconds
+     * @param loop whether sample time wraps at the clip duration
+     * @throws IllegalArgumentException if the duration is negative or not finite
+     */
     public synchronized void play(float duration, boolean loop) {
         if (!Float.isFinite(duration) || duration < 0)
             throw new IllegalArgumentException("Duration must be finite and non-negative");
@@ -41,12 +61,34 @@ public final class AnimationTimeline {
         notifyObservers();
     }
 
+    /**
+     * Clears playback and notifies observers with a {@code null} snapshot.
+     */
     public synchronized void stop() { snapshot = null; notifyObservers(); }
+    /**
+     * Returns the last published clock state, or {@code null} before playback starts or after it stops.
+     */
     public Snapshot snapshot() { return snapshot; }
+    /**
+     * Returns whether the current snapshot is marked playing. A speed of zero does not pause it.
+     */
     public boolean isPlaying() { var current = snapshot; return current != null && current.playing(); }
+    /**
+     * Returns the current elapsed time in seconds, or zero when idle. Looping time is not wrapped.
+     */
     public double currentTime() { var current = snapshot; return current == null ? 0 : current.seconds(); }
 
-    /** Updates an owned compatibility view from its Scope. */
+    /**
+     * Publishes an owning Scope's clock state without advancing or normalizing it.
+     *
+     * @param previous elapsed seconds at the start of the interpolation interval
+     * @param seconds elapsed seconds at its end
+     * @param duration clip duration in seconds
+     * @param speed playback rate
+     * @param loop whether clip-local sampling wraps
+     * @param playing whether the Scope clock is active
+     * @throws IllegalStateException if this is not an owned timeline
+     */
     public synchronized void mirrorOwned(
             double previous,
             double seconds,
@@ -62,17 +104,30 @@ public final class AnimationTimeline {
         notifyObservers();
     }
 
+    /**
+     * Pauses at the current elapsed time and discards the previous interpolation interval.
+     */
     public synchronized void pause() {
         if (snapshot != null) snapshot = snapshot.at(snapshot.seconds(), false);
         notifyObservers();
     }
 
+    /**
+     * Resumes an existing clock unless it is non-looping and already at its endpoint.
+     */
     public synchronized void resume() {
         if (snapshot != null && (snapshot.loop() || snapshot.seconds() < snapshot.duration()))
             snapshot = snapshot.at(snapshot.seconds(), true);
         notifyObservers();
     }
 
+    /**
+     * Moves an existing clock without interpolating from the old position. Non-looping time is
+     * clamped at the endpoint and stops there; seeking a paused clock does not resume it.
+     *
+     * @param seconds elapsed time in seconds, unwrapped for looping playback
+     * @throws IllegalArgumentException if the time is negative or not finite, even when idle
+     */
     public synchronized void seek(float seconds) {
         if (!Float.isFinite(seconds) || seconds < 0)
             throw new IllegalArgumentException("Seek time must be finite and non-negative");
@@ -82,6 +137,13 @@ public final class AnimationTimeline {
         notifyObservers();
     }
 
+    /**
+     * Changes the rate of an existing clock and discards the previous interpolation interval.
+     * A zero rate freezes elapsed time without changing the playing flag.
+     *
+     * @param speed playback rate, where one is normal speed
+     * @throws IllegalArgumentException if the rate is negative or not finite, even when idle
+     */
     public synchronized void setSpeed(float speed) {
         if (!Float.isFinite(speed) || speed < 0)
             throw new IllegalArgumentException("Speed must be finite and non-negative");
@@ -90,7 +152,12 @@ public final class AnimationTimeline {
         notifyObservers();
     }
 
-    /** Invalid deltas are ignored, preserving the model driver's tick contract. */
+    /**
+     * Advances a host-driven clock. Negative and non-finite deltas are ignored.
+     *
+     * @param dt elapsed host time in seconds
+     * @throws IllegalStateException if this is an owned timeline
+     */
     public void tick(float dt) {
         if (owned) throw new IllegalStateException("A standalone player owns this timeline's ticks");
         advance(dt);
@@ -161,9 +228,26 @@ public final class AnimationTimeline {
         }
     }
 
+    /**
+     * Immutable endpoints and playback settings for one published clock state.
+     *
+     * @param previous elapsed seconds at the start of the interpolation interval
+     * @param seconds elapsed seconds at the end of the interval
+     * @param duration clip duration in seconds
+     * @param speed elapsed seconds advanced per second of host time
+     * @param loop whether the sampled time wraps at the clip duration
+     * @param playing whether the clock remains active
+     */
     public record Snapshot(double previous, double seconds, float duration, float speed, boolean loop, boolean playing) {
         private Snapshot at(double time, boolean playing) { return new Snapshot(time, time, duration, speed, loop, playing); }
 
+        /**
+         * Interpolates elapsed time before wrapping or clamping it to the clip, without advancing the clock.
+         *
+         * @param partialTick fraction of the interval, clamped to zero through one
+         * @return clip-local seconds, or zero for a zero-duration clip
+         * @throws IllegalArgumentException if the fraction is not finite
+         */
         public float sampleTime(float partialTick) {
             if (!Float.isFinite(partialTick)) throw new IllegalArgumentException("Partial tick must be finite");
             double elapsed = Math.fma(seconds - previous, Math.clamp(partialTick, 0, 1), previous);

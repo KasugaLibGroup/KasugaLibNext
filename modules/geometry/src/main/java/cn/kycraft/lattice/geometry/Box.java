@@ -6,6 +6,17 @@ package cn.kycraft.lattice.geometry;
  * <p>Every extent is positive. Use {@link #fromPixels} for authoring coordinates.</p>
  */
 public record Box(float minX, float minY, float minZ, float maxX, float maxY, float maxZ) {
+    /**
+     * Creates a solid using block coordinates; signed zero is normalized.
+     *
+     * @param minX lower X face
+     * @param minY lower Y face
+     * @param minZ lower Z face
+     * @param maxX upper X face
+     * @param maxY upper Y face
+     * @param maxZ upper Z face
+     * @throws GeometryException if a coordinate is nonfinite, outside ±4096 blocks, or if any extent is not strictly positive
+     */
     public Box {
         minX = GeometrySupport.blockCoordinate(minX, "minX");
         minY = GeometrySupport.blockCoordinate(minY, "minY");
@@ -63,12 +74,19 @@ public record Box(float minX, float minY, float minZ, float maxX, float maxY, fl
         return contains(point.x(), point.y(), point.z());
     }
 
+    /**
+     * @param other the solid to compare against
+     * @return whether the interiors overlap on all three axes; contact at a face, edge or point does not count
+     */
     public boolean overlapsVolume(Box other) {
         return minX < other.maxX && maxX > other.minX
                 && minY < other.maxY && maxY > other.minY
                 && minZ < other.maxZ && maxZ > other.minZ;
     }
 
+    /**
+     * @return the nonempty envelope of this solid
+     */
     public Bounds bounds() {
         return Bounds.of(this);
     }

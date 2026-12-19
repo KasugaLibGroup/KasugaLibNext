@@ -22,33 +22,93 @@ public final class ContentSourceFactory {
     private ContentSourceFactory() {
     }
 
+    /**
+     * Opens an unpacked directory using {@link SourceLimits#DEFAULT}.
+     *
+     * @param root unpacked directory root
+     * @param descriptor source identity and diagnostic metadata
+     * @return an open content view; the caller must close it
+     * @throws IOException if the source cannot be read or validated
+     */
     public static ContentSource directory(Path root, SourceDescriptor descriptor) throws IOException {
         return DirectoryContentSource.open(root, descriptor);
     }
 
+    /**
+     * Opens an unpacked directory with explicit limits.
+     *
+     * @param root unpacked directory root
+     * @param descriptor source identity and diagnostic metadata
+     * @param limits byte and entry bounds
+     * @return an open content view; the caller must close it
+     * @throws IOException if the source cannot be read or validated
+     */
     public static ContentSource directory(Path root, SourceDescriptor descriptor, SourceLimits limits)
             throws IOException {
         return DirectoryContentSource.open(root, descriptor, limits);
     }
 
+    /**
+     * Opens a ZIP-compatible archive using {@link SourceLimits#DEFAULT}.
+     *
+     * @param archive ZIP-compatible archive file
+     * @param descriptor source identity and diagnostic metadata
+     * @return an open content view; the caller must close it
+     * @throws IOException if the source cannot be read or validated
+     */
     public static ContentSource zip(Path archive, SourceDescriptor descriptor) throws IOException {
         return ZipContentSource.open(archive, descriptor);
     }
 
+    /**
+     * Opens a ZIP-compatible archive with explicit limits.
+     *
+     * @param archive ZIP-compatible archive file
+     * @param descriptor source identity and diagnostic metadata
+     * @param limits byte and entry bounds
+     * @return an open content view; the caller must close it
+     * @throws IOException if the source cannot be read or validated
+     */
     public static ContentSource zip(Path archive, SourceDescriptor descriptor, SourceLimits limits)
             throws IOException {
         return ZipContentSource.open(archive, descriptor, limits);
     }
 
+    /**
+     * Opens a NeoForge mod JAR root using {@link SourceLimits#DEFAULT}.
+     *
+     * @param modFile NeoForge mod file
+     * @param descriptor source identity and diagnostic metadata
+     * @return an open content view; the caller must close it
+     * @throws IOException if the source cannot be read or validated
+     */
     public static ContentSource modJar(IModFile modFile, SourceDescriptor descriptor) throws IOException {
         return ModJarContentSource.open(modFile, descriptor);
     }
 
+    /**
+     * Opens a NeoForge mod JAR root with explicit limits.
+     *
+     * @param modFile NeoForge mod file
+     * @param descriptor source identity and diagnostic metadata
+     * @param limits byte and entry bounds
+     * @return an open content view; the caller must close it
+     * @throws IOException if the source cannot be read or validated
+     */
     public static ContentSource modJar(IModFile modFile, SourceDescriptor descriptor, SourceLimits limits)
             throws IOException {
         return ModJarContentSource.open(modFile, descriptor, limits);
     }
 
+    /**
+     * Creates a view that owns the snapshot on success and uses the default index search.
+     *
+     * @param snapshot captured snapshot; the caller retains it if this factory throws
+     * @param resource identity and rank of the represented provider root
+     * @param namespaces namespaces used for default index discovery
+     * @param diagnosticLabel display label for diagnostics
+     * @return an open content view that closes the snapshot
+     */
     public static ContentSource snapshot(
             ResourceSnapshot snapshot,
             ResourceSourceDescriptor resource,
@@ -58,6 +118,18 @@ public final class ContentSourceFactory {
         return SnapshotContentSource.open(snapshot, resource, namespaces, diagnosticLabel);
     }
 
+    /**
+     * Creates a view that owns the snapshot on success. Explicit index paths are
+     * matched literally against its file list, not resolved from other providers.
+     *
+     * @param snapshot captured snapshot; the caller retains it if this factory throws
+     * @param resource identity and rank of the represented provider root
+     * @param namespaces namespaces used for default index discovery
+     * @param diagnosticLabel display label for diagnostics
+     * @param declaredIndexes exact paths to expose as indexes; {@code null} restores
+     *                        the default search and an empty collection hides all indexes
+     * @return an open content view that closes the snapshot
+     */
     public static ContentSource snapshot(
             ResourceSnapshot snapshot,
             ResourceSourceDescriptor resource,
@@ -75,12 +147,28 @@ public final class ContentSourceFactory {
     }
 
     /**
-     * Opens a directory or a ZIP/JAR archive selected from the physical path.
+     * Opens a directory or a ZIP/JAR archive using {@link SourceLimits#DEFAULT}.
+     *
+     * @param path source directory or archive
+     * @param descriptor source identity and diagnostic metadata
+     * @return an open content view; the caller must close it
+     * @throws IOException if the source cannot be selected, opened, or validated
      */
     public static ContentSource open(Path path, SourceDescriptor descriptor) throws IOException {
         return open(path, descriptor, SourceLimits.DEFAULT);
     }
 
+    /**
+     * Selects a directory adapter or, for a regular file ending in {@code .zip}
+     * or {@code .jar} (case-insensitively), the ZIP adapter. It does not select
+     * the NeoForge mod-file adapter. A symbolic link at the supplied path is rejected.
+     *
+     * @param path source directory or archive
+     * @param descriptor source identity and diagnostic metadata
+     * @param limits byte and entry bounds
+     * @return an open content view; the caller must close it
+     * @throws IOException if the source cannot be selected, opened, or validated
+     */
     public static ContentSource open(Path path, SourceDescriptor descriptor, SourceLimits limits)
             throws IOException {
         Objects.requireNonNull(path, "path");

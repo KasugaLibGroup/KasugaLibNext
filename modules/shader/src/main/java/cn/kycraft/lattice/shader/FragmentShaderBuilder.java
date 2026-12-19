@@ -16,7 +16,12 @@ public final class FragmentShaderBuilder extends ShaderStageBuilder {
         fragmentColor = output(FRAGMENT_COLOR, ShaderType.VEC4, Vec4Expr::new).get();
     }
 
-    /** Built-in texture coordinate supplied by {@link ShaderProgram#fullscreen}. */
+    /**
+     * Returns the built-in texture coordinate for a {@link ShaderProgram#fullscreen fullscreen program}.
+     *
+     * @return shader reference to the built-in two-component texture coordinate
+     * @throws IllegalStateException if this is a graphics fragment stage with custom inputs
+     */
     public Vec2Expr texCoord() {
         if (texCoord == null) {
             throw new IllegalStateException("Graphics fragment shaders must declare their own stage inputs");
@@ -24,6 +29,15 @@ public final class FragmentShaderBuilder extends ShaderStageBuilder {
         return texCoord;
     }
 
+    /**
+     * Records a write to the stage's {@code fragColor} output.
+     *
+     * <p>The builder checks that a write was recorded, not that it executes on all branches.
+     *
+     * @param value four-component color expression
+     * @throws NullPointerException if the value is null
+     * @throws IllegalStateException if the stage is already built
+     */
     public void fragmentColor(Vec4Expr value) {
         assign(fragmentColor, Objects.requireNonNull(value, "value"));
         wroteFragmentColor = true;

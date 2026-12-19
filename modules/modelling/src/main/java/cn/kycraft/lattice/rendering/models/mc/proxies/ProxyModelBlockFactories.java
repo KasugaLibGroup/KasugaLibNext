@@ -37,9 +37,18 @@ import java.util.function.Supplier;
  */
 @Context
 public final class ProxyModelBlockFactories {
+    /**
+     * Data-driven stateful block factory ID.
+     */
     public static final String BLOCK_TYPE = "proxy_model";
+    /**
+     * Data-driven block entity factory ID for proxy model hosts.
+     */
     public static final String BLOCK_ENTITY_TYPE = "proxy_model_be";
 
+    /**
+     * Registers the built-in factories when the context starts.
+     */
     @PostConstruct
     public void init() {
         registerBuiltin();
@@ -116,6 +125,11 @@ public final class ProxyModelBlockFactories {
 
     /**
      * Public registration-time model configuration for consuming-mod proxy-model hosts.
+     * Direct construction retains the supplied facing map; parsing produces an unmodifiable map.
+     * @param selection default group and ordered state-driven selection rules
+     * @param yawOffset configured base yaw offset in degrees
+     * @param facingYaw configured yaw angles in degrees keyed by serialized facing name
+     * @param lightingMode override for all model parts, or null to keep their defaults
      */
     public record ModelSettings(
             ProxyModelSelection selection,
@@ -123,11 +137,24 @@ public final class ProxyModelBlockFactories {
             Map<String, Float> facingYaw,
             @Nullable ModelLightingMode lightingMode
     ) {
+        /**
+         * Creates settings without a lighting override.
+         * @param selection default group and state-driven selection rules
+         * @param yawOffset base yaw offset in degrees
+         * @param facingYaw yaw table keyed by serialized facing name, retained by reference
+         */
         public ModelSettings(ProxyModelSelection selection, float yawOffset, Map<String, Float> facingYaw) {
             this(selection, yawOffset, facingYaw, null);
         }
     }
 
+    /**
+     * Compiles model declarations without registering a block or validating its actual state properties.
+     * A named {@code default_model} takes precedence over {@code model}, then the first declared group.
+     * @param params model declarations and optional placement and lighting settings
+     * @return parsed settings; absent yaw and facing overrides become zero and an empty map
+     * @throws IllegalArgumentException if no model is declared or a model declaration is rejected
+     */
     public static ModelSettings parseModelSettings(@Nullable JsonObject params) {
         ModelParams parsed = ModelParams.parse(params);
         return new ModelSettings(parsed.selection, parsed.yawOffset, parsed.facingYaw, parsed.lightingMode);

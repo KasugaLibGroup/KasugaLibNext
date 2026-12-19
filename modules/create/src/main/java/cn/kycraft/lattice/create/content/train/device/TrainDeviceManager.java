@@ -76,6 +76,12 @@ public class TrainDeviceManager {
         return drivingControl;
     }
 
+    /**
+     * Accesses the train's carriage-local circuit system, creating it on first use. If stored
+     * circuit data could not be read, the manager preserves it and returns a detached circuit.
+     *
+     * @return circuit to use for cab and protection monitor connections
+     */
     public cn.kycraft.lattice.create.content.train.circuit.TrainCircuitSystem circuit() {
         var type = cn.kycraft.lattice.create.content.train.circuit.TrainCircuitSystem.TYPE;
         if (this.unreadableTypes.contains(type)) {
@@ -93,6 +99,12 @@ public class TrainDeviceManager {
         return getOrCreateSystem(type);
     }
 
+    /**
+     * Accesses the train's acquisition and device bus system, creating it on first use. If stored
+     * acquisition data could not be read, the manager preserves it and returns an isolated system.
+     *
+     * @return system to use for carriage-local providers and event endpoints
+     */
     public cn.kycraft.lattice.create.content.train.security.TrainSecuritySystem security() {
         var type = cn.kycraft.lattice.create.content.train.security.TrainSecuritySystem.TYPE;
         if (this.unreadableTypes.contains(type)) {

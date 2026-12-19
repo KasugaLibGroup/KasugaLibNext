@@ -26,6 +26,12 @@ import java.util.function.Consumer;
  * or returns its failure through {@link ProxyTickOutcome}; a post-commit visual failure is
  * reported as both {@code advanced} and {@code aborted}. Rebind only rebuilds while the session is
  * waiting for a resource, so repeated calls after recovery are idempotent.
+ *
+ * @param <T> host element type
+ * @param <I> observed input type
+ * @param <O> committed output type
+ * @param <C> queued command type
+ * @param <F> visual frame input type
  */
 public final class ProxySession<T, I, O, C, F> implements AutoCloseable {
 
@@ -87,26 +93,50 @@ public final class ProxySession<T, I, O, C, F> implements AutoCloseable {
         }
     }
 
+    /**
+     * Returns the token reserved for this attachment.
+     * @return attachment token, unchanged across visual rebinds
+     */
     public ProxyAttachToken token() {
         return token;
     }
 
+    /**
+     * Returns the registered definition key.
+     * @return typed key, unchanged across visual rebinds
+     */
     public ProxyKey<T> key() {
         return key;
     }
 
+    /**
+     * Reads the current lifecycle state.
+     * @return lifecycle state when read
+     */
     public synchronized ProxyLifecycleState state() {
         return state;
     }
 
+    /**
+     * Reads the revision of the logical scope, not a render frame counter.
+     * @return current scope revision
+     */
     public synchronized long revision() {
         return scope.currentRevision();
     }
 
+    /**
+     * Reports whether this session has reached its terminal state.
+     * @return true after closure starts, even if cleanup fails
+     */
     public synchronized boolean isClosed() {
         return state == ProxyLifecycleState.CLOSED;
     }
 
+    /**
+     * Starts the session or attempts recovery if resources are missing. Does not resume a suspended session.
+     * @return true if the session is active on return
+     */
     public synchronized boolean activate() {
         if (state == ProxyLifecycleState.CLOSED || state == ProxyLifecycleState.ACTIVE) {
             return state == ProxyLifecycleState.ACTIVE;
@@ -120,6 +150,14 @@ public final class ProxySession<T, I, O, C, F> implements AutoCloseable {
         return startVisual();
     }
 
+    /**
+     * Submits an observed game tick. Commands precede observation, and writeback follows scope advancement.
+     * An inactive session or a repeated processed game time can return without advancing. A committed step
+     * may still report a failure, and retrying that same game time does not replay the committed step.
+     * @param gameTime host game-time value used for duplicate suppression, not as a step duration
+     * @param deltaSeconds elapsed time submitted to the scope's step policy
+     * @return lifecycle, advancement, revision and any reported failure
+     */
     public synchronized ProxyTickOutcome tick(long gameTime, double deltaSeconds) {
         if (!ensureActive()) {
             return outcome(false, false, null);
@@ -200,6 +238,11 @@ public final class ProxySession<T, I, O, C, F> implements AutoCloseable {
         }
     }
 
+    /**
+     * Forwards visual input without advancing the logical scope. Also accepted before the first activation.
+     * @param frame frame input forwarded to the visual port
+     * @return false if suspended, waiting, closed, or the visual port throws a runtime exception
+     */
     public synchronized boolean publishFrame(F frame) {
         if (state == ProxyLifecycleState.CLOSED
                 || state == ProxyLifecycleState.SUSPENDED
@@ -215,6 +258,12 @@ public final class ProxySession<T, I, O, C, F> implements AutoCloseable {
         }
     }
 
+    /**
+     * Queues a command in FIFO order for the next observed logical step. A failing command stays at the
+     * head of the queue; commands successfully applied before it are not replayed. A closed session ignores commands.
+     * @param command non-null command to queue
+     * @throws NullPointerException if the command is null, including on a closed session
+     */
     public synchronized void submitCommand(C command) {
         Objects.requireNonNull(command, "command");
         if (state == ProxyLifecycleState.CLOSED) {
@@ -223,6 +272,10 @@ public final class ProxySession<T, I, O, C, F> implements AutoCloseable {
         commands.addLast(command);
     }
 
+    /**
+     * Quiesces the logical scope and visual subtree without closing them. If awaiting resources,
+     * records that a later recovery should leave the session suspended.
+     */
     public synchronized void suspend() {
         if (state == ProxyLifecycleState.CLOSED || state == ProxyLifecycleState.SUSPENDED) {
             return;
@@ -234,6 +287,10 @@ public final class ProxySession<T, I, O, C, F> implements AutoCloseable {
         transitionToQuiesced(ProxyLifecycleState.SUSPENDED, false);
     }
 
+    /**
+     * Starts or resumes the visual subtree and scope, attempting visual recovery when needed.
+     * @return true when active on return, false if closed or unable to resume
+     */
     public synchronized boolean resume() {
         if (state == ProxyLifecycleState.CLOSED) {
             return false;
@@ -251,6 +308,10 @@ public final class ProxySession<T, I, O, C, F> implements AutoCloseable {
         return startVisual();
     }
 
+    /**
+     * Quiesces the session pending visual resources while retaining its logical scope. If already
+     * suspended, recovery retains that suspension unless the owner requests a resume.
+     */
     public synchronized void waitForResource() {
         if (state == ProxyLifecycleState.CLOSED
                 || state == ProxyLifecycleState.RESOURCE_WAIT) {
@@ -287,6 +348,11 @@ public final class ProxySession<T, I, O, C, F> implements AutoCloseable {
         return element;
     }
 
+    /**
+     * Closes the scope and visuals, discards queued commands and releases the runtime reservation.
+     * Repeated calls do nothing, even when the first call reported a cleanup failure.
+     * @throws RuntimeException if a cleanup operation fails
+     */
     @Override
     public synchronized void close() {
         if (state == ProxyLifecycleState.CLOSED) {

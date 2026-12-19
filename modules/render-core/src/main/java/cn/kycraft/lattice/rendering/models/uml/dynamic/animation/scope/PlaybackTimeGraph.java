@@ -16,6 +16,16 @@ import java.util.Set;
  */
 public final class PlaybackTimeGraph {
 
+    /**
+     * Resolves one time step using a snapshot taken from the registry for this call.
+     *
+     * @param registry registry to snapshot
+     * @param previousRootLocalTime previous finite root time in seconds
+     * @param currentRootLocalTime current finite root time in seconds
+     * @return immutable resolutions in snapshot order, including inactive instances
+     * @throws NullPointerException if {@code registry} is null
+     * @throws IllegalArgumentException if either time is not finite or a parent is missing or cyclic
+     */
     public List<PlaybackTimeResolution> resolve(
             PlaybackRegistry registry,
             double previousRootLocalTime,
@@ -25,6 +35,20 @@ public final class PlaybackTimeGraph {
         return resolve(registry.snapshot(), previousRootLocalTime, currentRootLocalTime);
     }
 
+    /**
+     * Maps a root time step to each playback's source time and status.
+     *
+     * <p>Nested instances use their parent's resolved source time. Pausing freezes the
+     * instance's effective root input and makes it inactive. Neither time is advanced
+     * and no lifecycle changes are written back to the registry.
+     *
+     * @param snapshot immutable set of playback instances
+     * @param previousRootLocalTime previous finite root time in seconds
+     * @param currentRootLocalTime current finite root time in seconds
+     * @return immutable resolutions in snapshot order, including inactive instances
+     * @throws NullPointerException if {@code snapshot} is null
+     * @throws IllegalArgumentException if either time is not finite or a parent is missing or cyclic
+     */
     public List<PlaybackTimeResolution> resolve(
             PlaybackRegistrySnapshot snapshot,
             double previousRootLocalTime,

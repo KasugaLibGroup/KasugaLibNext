@@ -11,28 +11,47 @@ import java.util.Optional;
  * A stable, read-only logical view of one content source.
  *
  * <p>The file list is fixed when the source is opened. Callers own every returned stream and must
- * close it before closing the source. A source must not be reopened after {@link #close()}.
+ * close it before closing the source. Adapters may read file bytes on demand; the fixed listing
+ * does not guarantee that backing files cannot change. Use an open source for file operations.
  */
 public interface ContentSource extends AutoCloseable {
+    /**
+     * Returns the identity and provenance of this source.
+     *
+     * @return source metadata
+     */
     SourceDescriptor descriptor();
 
     /**
      * Opens a file from the source's fixed file list.
      *
-     * @return the stream, or empty when the logical path is not present in this source
+     * @param path logical file path
+     * @return a caller-owned stream, or empty when the path is not listed
+     * @throws IOException if opening a listed file fails
      */
     Optional<InputStream> open(LogicalPath path) throws IOException;
 
+    /**
+     * Checks membership in the source's captured file list without opening a stream.
+     *
+     * @param path logical file path
+     * @return whether the file is listed
+     */
     boolean exists(LogicalPath path);
 
     /**
-     * Returns the immutable, path-sorted logical file list.
+     * Lists the logical files captured at open time.
+     *
+     * @return the immutable file list sorted by logical path
      */
     List<LocatedFile> files();
 
     /**
-     * Returns index manifests directly below
-     * {@code data/<declared-namespace>/lattice/data_driven/}.
+     * Finds JSON index manifests directly below
+     * {@code data/<declared-namespace>/lattice/data_driven/}; nested files are excluded
+     * and the suffix match is case-insensitive. Snapshot adapters may override selection.
+     *
+     * @return the immutable manifest list sorted by logical path
      */
     default List<LocatedFile> indexes() {
         return files().stream()
@@ -41,6 +60,15 @@ public interface ContentSource extends AutoCloseable {
                 .toList();
     }
 
+    /**
+     * Opens a listed file, treating absence as an error.
+     *
+     * @param path logical file path
+     * @return a stream that the caller must close before closing the source
+     * @throws IOException if opening fails
+     * @throws SourceAccessException if the path is absent, with reason
+     *                               {@link SourceAccessException.Reason#NOT_FOUND}
+     */
     default InputStream requireOpen(LogicalPath path) throws IOException {
         return open(path).orElseThrow(() -> new SourceAccessException(
                 SourceAccessException.Reason.NOT_FOUND,
@@ -50,6 +78,11 @@ public interface ContentSource extends AutoCloseable {
         ));
     }
 
+    /**
+     * Releases resources owned by this source; the default implementation owns none.
+     *
+     * @throws IOException if a backing resource cannot be closed
+     */
     @Override
     default void close() throws IOException {
     }

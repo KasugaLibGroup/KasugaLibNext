@@ -45,8 +45,7 @@ import cn.kycraft.lattice.rendering.models.uml.structure.skeleton.Skeleton;
  *
  * <p>能力检查通过 {@link IkSolverRegistry} 注册时快照的 provider 能力完成：只有被某 provider 声明
  * 且覆盖链形态与目标任务的 algorithm/joint/terminal/offset/reference/frame/mask 才接受，否则
- * UNSUPPORTED。registry 重载允许调用方提供自定义 provider；默认 registry 只注册
- * {@code lattice:caliko} 位置后端。</p>
+ * UNSUPPORTED。registry 重载允许调用方提供自定义 provider；默认后端见 {@link IkSolverRegistry#defaults()}。</p>
  */
 public final class IkRigBinder {
 

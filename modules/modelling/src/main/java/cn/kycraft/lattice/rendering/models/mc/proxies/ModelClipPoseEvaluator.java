@@ -24,6 +24,13 @@ public final class ModelClipPoseEvaluator implements TargetOutputEvaluator<PoseO
     private final Supplier<@Nullable ModelInstance> model;
     private final Map<String, String> clipByDefinition;
 
+    /**
+     * Creates an evaluator using a live model supplier and a defensive copy of the definition map.
+     *
+     * @param model supplier of the current model instance, which may return null
+     * @param clipByDefinition mapping from playback definition ID to native clip name
+     * @throws NullPointerException if the supplier, map, or a map entry is null
+     */
     public ModelClipPoseEvaluator(
             Supplier<@Nullable ModelInstance> model,
             Map<String, String> clipByDefinition
@@ -32,6 +39,15 @@ public final class ModelClipPoseEvaluator implements TargetOutputEvaluator<PoseO
         this.clipByDefinition = Map.copyOf(clipByDefinition);
     }
 
+    /**
+     * Samples the last matching playback resolution in list order. This selection
+     * does not filter by active status. The resolved clip-local source time is
+     * clamped to the native clip's duration before sampling.
+     *
+     * @param context committed step data, including resolved playback times
+     * @return sampled pose output, or null if no resolution matches, the model is absent,
+     *         or the selected definition's clip does not exist
+     */
     @Override
     public @Nullable PoseOutput evaluate(TargetEvaluationContext context) {
         PlaybackTimeResolution selected = null;

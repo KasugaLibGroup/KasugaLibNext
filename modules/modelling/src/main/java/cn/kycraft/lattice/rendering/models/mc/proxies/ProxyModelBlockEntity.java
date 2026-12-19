@@ -32,6 +32,16 @@ public class ProxyModelBlockEntity extends BlockEntity implements ProxySessionHo
     @Nullable
     private Transform visualHostTransform;
 
+    /**
+     * Creates a host that always selects a single default model.
+     * @param type registered block entity type
+     * @param pos block position in the host's level
+     * @param state initial block state
+     * @param model model resource key
+     * @param modelName optional name inside the model resource
+     * @param yawOffset base yaw offset in degrees
+     * @param facingYaw serialized facing names to yaw angles in degrees; copied
+     */
     public ProxyModelBlockEntity(
             BlockEntityType<?> type,
             BlockPos pos,
@@ -73,6 +83,15 @@ public class ProxyModelBlockEntity extends BlockEntity implements ProxySessionHo
         );
     }
 
+    /**
+     * Creates a host with compiled state selection and no lighting override.
+     * @param type registered block entity type
+     * @param pos block position in the host's level
+     * @param state initial block state
+     * @param selection compiled group selection
+     * @param yawOffset base yaw offset in degrees
+     * @param facingYaw serialized facing names to yaw angles in degrees; copied
+     */
     public ProxyModelBlockEntity(
             BlockEntityType<?> type,
             BlockPos pos,
@@ -84,6 +103,16 @@ public class ProxyModelBlockEntity extends BlockEntity implements ProxySessionHo
         this(type, pos, state, selection, yawOffset, facingYaw, null);
     }
 
+    /**
+     * Creates a host with compiled state selection and an optional lighting override.
+     * @param type registered block entity type
+     * @param pos block position in the host's level
+     * @param state initial block state
+     * @param selection compiled group selection
+     * @param yawOffset base yaw offset in degrees
+     * @param facingYaw serialized facing names to yaw angles in degrees; copied
+     * @param lightingMode override for all visual parts, or null to retain model defaults
+     */
     public ProxyModelBlockEntity(
             BlockEntityType<?> type,
             BlockPos pos,
@@ -100,18 +129,34 @@ public class ProxyModelBlockEntity extends BlockEntity implements ProxySessionHo
         this.lightingMode = lightingMode;
     }
 
+    /**
+     * Returns the resource key of the default group's first part, not the current state's selection.
+     * @return default first-part model key
+     */
     public ResourceLocation model() {
         return selection.defaultGroup().parts().getFirst().model();
     }
 
+    /**
+     * Returns the optional name inside the default group's first model resource.
+     * @return model name, or null if unspecified
+     */
     public @Nullable String modelName() {
         return selection.defaultGroup().parts().getFirst().modelName();
     }
 
+    /**
+     * Returns the configured base yaw offset.
+     * @return yaw offset in degrees
+     */
     public float yawOffset() {
         return yawOffset;
     }
 
+    /**
+     * Returns the configured yaw overrides by serialized facing name.
+     * @return unmodifiable map of angles in degrees
+     */
     public Map<String, Float> facingYaw() {
         return facingYaw;
     }
@@ -121,6 +166,10 @@ public class ProxyModelBlockEntity extends BlockEntity implements ProxySessionHo
         return lightingMode;
     }
 
+    /**
+     * Returns the compiled group selector used by this host.
+     * @return state-driven model group selection
+     */
     public ProxyModelSelection selection() {
         return selection;
     }
@@ -149,16 +198,31 @@ public class ProxyModelBlockEntity extends BlockEntity implements ProxySessionHo
         visualHostTransform = null;
     }
 
+    /**
+     * Returns the external host identity while bound, otherwise derives the key from level and position.
+     * @return visual attachment key
+     * @throws NullPointerException if unbound and not attached to a level
+     */
     public ResourceLocation visualIdentity() {
         return visualHostIdentity != null
                 ? visualHostIdentity
                 : ProxyIdentity.ofBlock(Objects.requireNonNull(getLevel(), "level"), getBlockPos()).key();
     }
 
+    /**
+     * Returns a copy of the external anchor pose, when bound.
+     * @return independent transform copy, or null when unbound
+     */
     public @Nullable Transform visualHostTransform() {
         return visualHostTransform == null ? null : visualHostTransform.copy();
     }
 
+    /**
+     * Selects geometry for the supplied state without changing the host or its session.
+     * @param state state to resolve
+     * @return matching group, or the configured default
+     * @throws IllegalStateException if an evaluated rule refers to a missing property
+     */
     public CompiledModelGroup resolveGroup(BlockState state) {
         return selection.resolve(state);
     }

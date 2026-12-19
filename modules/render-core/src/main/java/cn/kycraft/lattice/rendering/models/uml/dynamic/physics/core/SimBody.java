@@ -14,8 +14,17 @@ import java.util.List;
  * transforms and velocities with Box3D without allocating every fixed step.
  */
 public interface SimBody {
+    /**
+     * Legacy shape ID for a sphere.
+     */
     int SHAPE_SPHERE = 0;
+    /**
+     * Legacy shape ID for a box.
+     */
     int SHAPE_BOX = 1;
+    /**
+     * Legacy shape ID for a capsule.
+     */
     int SHAPE_CAPSULE = 2;
 
     /** PMX/Box3D shape id: {@link #SHAPE_SPHERE}, {@link #SHAPE_BOX} or {@link #SHAPE_CAPSULE}. */
@@ -39,8 +48,16 @@ public interface SimBody {
         };
     }
 
+    /**
+     * Returns the contact friction coefficient.
+     * @return configured friction
+     */
     float friction();
 
+    /**
+     * Returns the bounce coefficient used for contacts.
+     * @return configured restitution
+     */
     float restitution();
 
     /** Rolling resistance for sphere/capsule contacts. Boxes ignore this value. */
@@ -83,23 +100,55 @@ public interface SimBody {
     /** Per-second rate of first-order angular damping (0 = none). */
     float angularDamping();
 
+    /**
+     * Returns the reciprocal mass used for translation.
+     * @return inverse linear mass; zero denotes no inverse linear mass
+     */
     float inverseLinearMass();
 
+    /**
+     * Returns the live current body position relative to the simulation origin.
+     * @return mutable position storage
+     */
     Vector3f positionRef();
 
+    /**
+     * Returns the live position history saved by the physics adapter.
+     * @return mutable previous position storage in simulation coordinates
+     */
     Vector3f previousPositionRef();
 
+    /**
+     * Returns the live orientation from body-local axes to simulation axes.
+     * @return mutable orientation storage
+     */
     Quaternionf rotationRef();
 
+    /**
+     * Returns the live orientation history saved by the physics adapter.
+     * @return mutable previous orientation storage
+     */
     Quaternionf previousRotationRef();
 
     /** Render-interpolation start pose written at the beginning of every fixed step. */
     Vector3f interpolationPositionRef();
 
+    /**
+     * Returns the render-interpolation start orientation, paired with {@link #interpolationPositionRef()}.
+     * @return mutable orientation storage
+     */
     Quaternionf interpolationRotationRef();
 
+    /**
+     * Returns the live linear velocity in simulation axes.
+     * @return mutable velocity in simulation units per second
+     */
     Vector3f linearVelocityRef();
 
+    /**
+     * Returns the live angular velocity vector in simulation axes.
+     * @return mutable velocity in radians per second
+     */
     Vector3f angularVelocityRef();
 
 }

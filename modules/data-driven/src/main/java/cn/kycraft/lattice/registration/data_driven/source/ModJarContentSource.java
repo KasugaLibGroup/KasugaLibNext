@@ -22,10 +22,27 @@ public final class ModJarContentSource implements ContentSource {
         this.delegate = delegate;
     }
 
+    /**
+     * Opens a NeoForge mod JAR root using {@link SourceLimits#DEFAULT}.
+     *
+     * @param modFile NeoForge mod file
+     * @param descriptor source identity and diagnostic metadata
+     * @return an open content view; the caller must close it
+     * @throws IOException if the source cannot be read or validated
+     */
     public static ModJarContentSource open(IModFile modFile, SourceDescriptor descriptor) throws IOException {
         return open(modFile, descriptor, SourceLimits.DEFAULT);
     }
 
+    /**
+     * Opens a NeoForge mod JAR root with explicit limits. Lists the secure JAR's logical root without taking ownership of NeoForge's filesystem.
+     *
+     * @param modFile NeoForge mod file
+     * @param descriptor source identity and diagnostic metadata
+     * @param limits byte and entry bounds
+     * @return an open content view; the caller must close it
+     * @throws IOException if the source cannot be read or validated
+     */
     public static ModJarContentSource open(
             IModFile modFile,
             SourceDescriptor descriptor,

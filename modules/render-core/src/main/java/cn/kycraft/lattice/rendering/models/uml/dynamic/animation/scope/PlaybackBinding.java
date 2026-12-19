@@ -9,6 +9,13 @@ import java.util.Objects;
  *
  * <p>The two ranges and the speed are independent. This type validates their values but never
  * derives one field from another.
+ *
+ * @param placementStart parent-local start in seconds; may be negative
+ * @param placementDuration positive length of the parent placement in seconds
+ * @param sourceStart non-negative child source start in seconds
+ * @param sourceDuration positive length of the child source range in seconds
+ * @param speed non-negative rate of source seconds per placement second
+ * @param boundaryPolicy policy for resolving source time at the source boundary
  */
 public record PlaybackBinding(
         double placementStart,
@@ -19,6 +26,17 @@ public record PlaybackBinding(
         PlaybackBoundaryPolicy boundaryPolicy
 ) {
 
+    /**
+     * Validates the individual fields without deriving one range from the other.
+     *
+     * @param placementStart finite placement start in parent-local seconds
+     * @param placementDuration positive finite placement duration in seconds
+     * @param sourceStart finite, non-negative source start in seconds
+     * @param sourceDuration positive finite source duration in seconds
+     * @param speed finite, non-negative playback rate
+     * @param boundaryPolicy non-null source boundary policy
+     * @throws IllegalArgumentException if a numeric argument is outside its accepted range
+     */
     public PlaybackBinding {
         requireFinite(placementStart, "placementStart");
         requirePositiveFinite(placementDuration, "placementDuration");
@@ -30,14 +48,26 @@ public record PlaybackBinding(
         Objects.requireNonNull(boundaryPolicy, "boundaryPolicy");
     }
 
+    /**
+     * Returns the exclusive end of the parent-local placement window in seconds.
+     */
     public double placementEnd() {
         return placementStart + placementDuration;
     }
 
+    /**
+     * Returns the end of the child source window in seconds, before applying the boundary policy.
+     */
     public double sourceEnd() {
         return sourceStart + sourceDuration;
     }
 
+    /**
+     * Replaces the playback rate, leaving both windows unchanged.
+     *
+     * @param newSpeed finite, non-negative rate
+     * @return the updated binding
+     */
     public PlaybackBinding withSpeed(double newSpeed) {
         return new PlaybackBinding(
                 placementStart,
@@ -48,6 +78,12 @@ public record PlaybackBinding(
                 boundaryPolicy);
     }
 
+    /**
+     * Moves the placement window without resizing it or changing the source range.
+     *
+     * @param newPlacementStart finite parent-local start time in seconds
+     * @return the updated binding
+     */
     public PlaybackBinding withPlacementStart(double newPlacementStart) {
         return new PlaybackBinding(
                 newPlacementStart,
@@ -58,6 +94,12 @@ public record PlaybackBinding(
                 boundaryPolicy);
     }
 
+    /**
+     * Moves the child source window without resizing it or changing the placement.
+     *
+     * @param newSourceStart finite, non-negative source start in seconds
+     * @return the updated binding
+     */
     public PlaybackBinding withSourceStart(double newSourceStart) {
         return new PlaybackBinding(
                 placementStart,
@@ -68,6 +110,12 @@ public record PlaybackBinding(
                 boundaryPolicy);
     }
 
+    /**
+     * Replaces the policy without editing either window or the rate.
+     *
+     * @param newBoundaryPolicy non-null source boundary policy
+     * @return the updated binding
+     */
     public PlaybackBinding withBoundaryPolicy(PlaybackBoundaryPolicy newBoundaryPolicy) {
         return new PlaybackBinding(
                 placementStart,

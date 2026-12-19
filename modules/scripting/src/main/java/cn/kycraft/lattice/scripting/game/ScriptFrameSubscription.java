@@ -36,6 +36,11 @@ public final class ScriptFrameSubscription implements ReusableScriptHandle, Scri
         if (!queued) pending.set(false);
     }
 
+    /**
+     * Stops the frame feed without closing its camera.
+     *
+     * @param callback completion receiving whether the subscription was removed
+     */
     @Api public void remove(ScriptFunction callback) throws ScriptException {
         game.call(callback, () -> {
             if (isClosed()) return false;

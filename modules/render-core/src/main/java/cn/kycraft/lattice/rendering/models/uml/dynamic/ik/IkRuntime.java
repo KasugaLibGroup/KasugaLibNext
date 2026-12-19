@@ -171,7 +171,15 @@ public final class IkRuntime implements AutoCloseable {
     // Inputs
     // ------------------------------------------------------------------
 
-    /** 单位：solve space。写 persistent target 输入；未知 target ID 或不被任何链 provider 支持时返回 false。 */
+    /**
+     * 设置持久目标。引用同一个目标的链都必须支持请求的分量。
+     *
+     * @param targetId 定义中的原始目标 ID
+     * @param input 可用于该目标的求解空间输入
+     * @return 若接受并替换旧值则为 true；目标未知或链能力不足则为 false
+     * @throws IllegalStateException 若 runtime 已关闭
+     * @throws IllegalArgumentException 若 ID 已识别，但输入为空或无启用的正权重分量
+     */
     public boolean setTarget(String targetId, IkTargetInput input) {
         requireOpen();
         if (targetId == null || declaredTarget(targetId) == null) {
@@ -184,7 +192,15 @@ public final class IkRuntime implements AutoCloseable {
         return true;
     }
 
-    /** 单位：solve space。写只作用于单链的 persistent override；未知 chain ID 或能力不支持时 false。 */
+    /**
+     * 设置单条链的持久覆盖，不改变共享目标。
+     *
+     * @param chainId 绑定后的有效链 ID
+     * @param input 该链的求解空间输入
+     * @return 若接受并替换旧值则为 true；链未知或能力不足则为 false
+     * @throws IllegalStateException 若 runtime 已关闭
+     * @throws IllegalArgumentException 若 ID 已识别，但输入为空或无启用的正权重分量
+     */
     public boolean setChainTarget(String chainId, IkTargetInput input) {
         requireOpen();
         ChainState state = state(chainId);
@@ -195,7 +211,15 @@ public final class IkRuntime implements AutoCloseable {
         return true;
     }
 
-    /** 单位：solve space。写本帧 target 输入；不自动清除，直到 {@link #clearFrameTargets()}。 */
+    /**
+     * 设置一批评估可见的共享目标覆盖。不会随着评估自动清除，须调用 {@link #clearFrameTargets()}。
+     *
+     * @param targetId 定义中的原始目标 ID
+     * @param input 可用于目标的求解空间输入
+     * @return 接受时为 true；目标未知或引用链能力不足则为 false
+     * @throws IllegalStateException 若 runtime 已关闭
+     * @throws IllegalArgumentException 若 ID 已识别，但输入为空或无启用的正权重分量
+     */
     public boolean setFrameTarget(String targetId, IkTargetInput input) {
         requireOpen();
         if (targetId == null || declaredTarget(targetId) == null) {
@@ -208,7 +232,15 @@ public final class IkRuntime implements AutoCloseable {
         return true;
     }
 
-    /** 单位：solve space。写本帧单链 override；不自动清除，直到 {@link #clearFrameTargets()}。 */
+    /**
+     * 设置优先级最高的单链覆盖。不会随着评估自动清除，须调用 {@link #clearFrameTargets()}。
+     *
+     * @param chainId 绑定后的有效链 ID
+     * @param input 该链的求解空间输入
+     * @return 接受时为 true；链未知或能力不足则为 false
+     * @throws IllegalStateException 若 runtime 已关闭
+     * @throws IllegalArgumentException 若 ID 已识别，但输入为空或无启用的正权重分量
+     */
     public boolean setFrameChainTarget(String chainId, IkTargetInput input) {
         requireOpen();
         ChainState state = state(chainId);
@@ -424,7 +456,15 @@ public final class IkRuntime implements AutoCloseable {
         return evaluate(pose, writer);
     }
 
-    /** 单位：无。读取只读输入并只通过 output 提交 correction 的显式两参数入口。 */
+    /**
+     * 从只读输入冻结本批姿势和目标，并仅通过 writer 提交校验后的 correction。
+     *
+     * @param pose 当前基础姿势的只读访问器
+     * @param output 本批校验后 correction 的写入端，不要求与 pose 是同一对象
+     * @return 本批求解结果及诊断，包括输入无效或无法写回的情况
+     * @throws IllegalStateException 若 runtime 已关闭
+     * @throws NullPointerException 若 pose 或 output 为 null
+     */
     public IkEvaluationResult evaluate(IkPoseAccess pose, IkPoseWriter output) {
         requireOpen();
         Objects.requireNonNull(pose, "pose");
@@ -1596,7 +1636,10 @@ public final class IkRuntime implements AutoCloseable {
         }
     }
 
-    /** 关闭本实例独占的 solver；幂等，且不影响其它 runtime。 */
+    /**
+     * 关闭本实例独占的所有 solver。重复调用无效，不影响其它 runtime。
+     * 若某个 solver 关闭失败，仍会尝试关闭剩余实例，再抛出第一个异常；后续异常附在其上。
+     */
     @Override
     public void close() {
         if (closed) {

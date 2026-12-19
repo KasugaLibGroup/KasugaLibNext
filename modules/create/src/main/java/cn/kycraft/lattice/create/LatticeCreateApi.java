@@ -25,10 +25,22 @@ public final class LatticeCreateApi {
         multiBogeyCarriageDefault = enabled;
     }
 
+    /**
+     * Sets the default for {@code enable_carriage_y_offset}. Call before common config
+     * loads; an explicit value in the config file takes precedence.
+     *
+     * @param enabled whether carriages may use the Y offset by default
+     */
     public static void setCarriageYOffsetDefault(boolean enabled) {
         carriageYOffsetDefault = enabled;
     }
 
+    /**
+     * Sets the default for {@code derailed_on_bogey_offset_overflow}. Call before common
+     * config loads; an explicit value in the config file takes precedence.
+     *
+     * @param enabled whether bogey offset overflow causes derailment by default
+     */
     public static void setDerailedOnBogeyOffsetDefault(boolean enabled) {
         derailedOnBogeyOffsetDefault = enabled;
     }
@@ -46,10 +58,19 @@ public final class LatticeCreateApi {
         return multiBogeyCarriageDefault;
     }
 
+    /**
+     * @return the configured default, initially false, not the active common config value
+     */
     public static boolean getCarriageYOffsetDefault() {return carriageYOffsetDefault;}
 
+    /**
+     * @return the configured default, initially false, not the active common config value
+     */
     public static boolean getDerailedOnBogeyOffsetDefault() { return derailedOnBogeyOffsetDefault; }
 
+    /**
+     * @return the configured default, initially true, not the active common config value
+     */
     public static boolean getContraptionWeatherFilterDefault() {
         return contraptionWeatherFilterDefault;
     }

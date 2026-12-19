@@ -120,33 +120,88 @@ public final class ModelComponents {
                     vector(light, "rotation", new Vector3f()), !light.has("enabled") || light.get("enabled").getAsBoolean(), builder.build()));
         }
     }
+    /**
+     * Decodes a model extension object and makes a defensive copy of the input.
+     *
+     * @param value model extension object, or Java/JSON null when absent
+     * @return validated metadata or an empty extension
+     * @throws IllegalArgumentException if the extension is malformed
+     */
     public static ModelComponents parse(JsonElement value) {
         if (value == null || value.isJsonNull()) return new ModelComponents(null);
         try { return new ModelComponents(value.getAsJsonObject().deepCopy()); }
         catch (IllegalStateException | ClassCastException exception) { throw new IllegalArgumentException(KEY + ": invalid JSON structure", exception); }
     }
+    /**
+     * @return whether the extension was absent, rather than whether its individual lists are empty
+     */
     public boolean isEmpty() { return source == null; }
 
+    /**
+     * @return an immutable list of authored emitter definitions
+     */
     public List<EmitterDefinition> emitters() { return List.copyOf(emitters); }
+    /**
+     * @return an immutable list of authored light definitions
+     */
     public List<LightDefinition> lights() { return List.copyOf(lights); }
+    /**
+     * @return diagnostics collected while reading the model's IK metadata
+     */
     public List<cn.kycraft.lattice.rendering.models.uml.dynamic.ik.codec.IkDiagnostic> ikDiagnostics() { return ikDiagnostics; }
 
+    /**
+     * Describes an authored light locator and its emission settings.
+     *
+     * @param id stable locator identifier
+     * @param boneId parent component ID, or null to use the skeleton root
+     * @param position offset in model pixels relative to the parent
+     * @param rotation local ZYX Euler angles in degrees
+     * @param enabled whether instances initially emit this light
+     * @param source emission settings with range and dimensions expressed in blocks
+     */
     public record LightDefinition(String id, String boneId, Vector3f position, Vector3f rotation,
                                   boolean enabled, LightSource source) {
+        /** Creates the definition and copies its mutable position and rotation. */
         public LightDefinition { position = new Vector3f(position); rotation = new Vector3f(rotation); }
+        /** @return an independent copy of the locator offset */
         @Override public Vector3f position() { return new Vector3f(position); }
+        /** @return an independent copy of the locator rotation */
         @Override public Vector3f rotation() { return new Vector3f(rotation); }
+        /** @return the skeleton anchor name used by the model light module */
         public String anchorName() { return "lattice_light:" + id; }
     }
 
+    /**
+     * Describes an authored particle emitter and its local locator transform.
+     *
+     * @param id stable locator identifier
+     * @param name authored display name
+     * @param boneId parent component ID, or null to use the skeleton root
+     * @param position locator offset in model pixels
+     * @param rotation local ZYX Euler angles in degrees
+     * @param enabled whether the emitter starts enabled
+     * @param rate particles emitted per second
+     * @param maxParticles limit on live particles for this emitter
+     * @param localSpace whether emitted particles continue following the locator
+     * @param texture particle texture identifier
+     * @param lifetimeSeconds particle lifetime in seconds
+     * @param speedPixelsPerSecond initial speed in model pixels per second
+     * @param spreadDegrees emission cone half-angle in degrees
+     * @param sizePixels particle size in model pixels
+     * @param color particle tint and opacity
+     * @param gravityPixelsPerSecondSquared acceleration in model pixels per second squared
+     */
     public record EmitterDefinition(
             String id, String name, String boneId, Vector3f position, Vector3f rotation,
             boolean enabled, float rate, int maxParticles, boolean localSpace,
             String texture, float lifetimeSeconds, float speedPixelsPerSecond,
             float spreadDegrees, float sizePixels, Vector4f color, Vector3f gravityPixelsPerSecondSquared
     ) {
+        /** @return the skeleton anchor name used by the particle emitter module */
         public String anchorName() { return "lattice_emitter:" + id; }
 
+        /** Creates the definition and copies the vector arguments. */
         public EmitterDefinition {
             position = new Vector3f(position);
             rotation = new Vector3f(rotation);
@@ -154,18 +209,37 @@ public final class ModelComponents {
             gravityPixelsPerSecondSquared = new Vector3f(gravityPixelsPerSecondSquared);
         }
 
+        /** @return an independent copy of the locator offset */
         @Override public Vector3f position() { return new Vector3f(position); }
+        /** @return an independent copy of the locator rotation */
         @Override public Vector3f rotation() { return new Vector3f(rotation); }
+        /** @return an independent copy of the particle tint */
         @Override public Vector4f color() { return new Vector4f(color); }
+        /** @return an independent copy of the particle acceleration */
         @Override public Vector3f gravityPixelsPerSecondSquared() { return new Vector3f(gravityPixelsPerSecondSquared); }
     }
+    /**
+     * Resolves an exported element binding to an authored bone name, not a component ID.
+     *
+     * @param index zero-based index into the exported model elements
+     * @return the authored bone name or null if the element has no bone binding
+     */
     public String elementBone(int index) {
         String id = bindings.get(index);
         return id == null ? null : string(definition(id), "name", "");
     }
+    /**
+     * Rejects bindings that refer past the end of the exported element array.
+     *
+     * @param count total element count
+     * @throws IllegalArgumentException if a binding is out of bounds
+     */
     public void validateElementCount(int count) {
         if (bindings.keySet().stream().anyMatch(index -> index >= count)) throw error("bindings.element: outside model elements");
     }
+    /**
+     * @return the synthetic root name, chosen to avoid collisions with declared bone names
+     */
     public String rootName() {
         String name = "__lattice_root";
         Set<String> names = new HashSet<>();
@@ -186,7 +260,14 @@ public final class ModelComponents {
                     parent == null ? rootName() : string(definition(parent), "name", ""), null);
         }
     }
-    /** Java models have no native bones; build translation pivots and bind the exported element indices. */
+    /**
+     * Builds a fresh skeleton from the declared bones and a collision-free synthetic root.
+     * Converts absolute model-pixel pivots to parent-relative block offsets at 16 pixels per block.
+     * Resolve element bindings separately with {@link #elementBone(int)} and install extension
+     * metadata with {@link #apply(Skeleton)}.
+     *
+     * @return the new skeleton
+     */
     public Skeleton createSkeleton() {
         Bone root = new Bone(rootName(), new Transform(), null);
         Map<String, Bone> bones = new LinkedHashMap<>();
@@ -203,6 +284,14 @@ public final class ModelComponents {
         for (Bone bone : all) bone.setChildren(all.stream().filter(child -> child.getParent() == bone).toArray(Bone[]::new));
         return new Skeleton(all.toArray(Bone[]::new), root, new Anchor[0], null, new Transform());
     }
+    /**
+     * Attaches metadata to a skeleton that already contains each declared bone exactly once.
+     * Applies visibility constraints and installs locators, dynamics and available IK rigs;
+     * does not spawn lights or particles.
+     *
+     * @param skeleton skeleton to modify
+     * @throws IllegalArgumentException if a required bone or component binding is invalid
+     */
     public void apply(Skeleton skeleton) {
         if (isEmpty()) return;
         Map<String, Bone> bones = new LinkedHashMap<>();

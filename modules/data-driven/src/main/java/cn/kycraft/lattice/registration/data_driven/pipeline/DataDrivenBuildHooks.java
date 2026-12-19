@@ -13,6 +13,15 @@ public final class DataDrivenBuildHooks {
     private static final Map<String, List<BuildFinalizer>> FINALIZERS =
             new ConcurrentHashMap<>();
 
+    /**
+     * Appends a process-wide finalizer for the exact host ID. Registering the same
+     * callback twice adds two entries. Existing snapshots do not change.
+     *
+     * @param hostModId host mod ID used to scope the callback
+     * @param finalizer callback to append
+     * @throws IllegalArgumentException if the host ID is null or blank
+     * @throws NullPointerException if the callback is null
+     */
     public static void registerFinalizer(String hostModId, BuildFinalizer finalizer) {
         String host = requireHost(hostModId);
         Objects.requireNonNull(finalizer, "finalizer");
@@ -20,6 +29,13 @@ public final class DataDrivenBuildHooks {
                 .add(finalizer);
     }
 
+    /**
+     * Takes a snapshot of the finalizers registered for this host.
+     *
+     * @param hostModId host mod ID to look up
+     * @return an unmodifiable list in registration order, or an empty list
+     * @throws IllegalArgumentException if the host ID is null or blank
+     */
     public static List<BuildFinalizer> finalizersFor(String hostModId) {
         return List.copyOf(FINALIZERS.getOrDefault(requireHost(hostModId), List.of()));
     }

@@ -8,6 +8,20 @@ import java.util.Optional;
  *
  * <p>Unwrapped source time is retained for event scanning. Source local time is the value passed
  * to content sampling after the selected boundary policy.
+ *
+ * @param instanceId playback instance identity
+ * @param definitionId source definition identity
+ * @param parentId parent instance, or empty for a root placement
+ * @param previousParentLocalTime previous parent-local time in seconds
+ * @param currentParentLocalTime current parent-local time in seconds
+ * @param previousSourceLocalTime previous source time in seconds after the boundary policy
+ * @param currentSourceLocalTime current source time in seconds after the boundary policy
+ * @param previousUnwrappedSourceTime previous source time in seconds before the boundary policy
+ * @param currentUnwrappedSourceTime current source time in seconds before the boundary policy
+ * @param active whether the instance is eligible to be sampled at the current step
+ * @param loopCrossings number of crossed repeat or ping-pong boundaries
+ * @param direction current source traversal direction, one forward or minus one backward
+ * @param completed whether placement, its parent, or a stopping source boundary has completed
  */
 public record PlaybackTimeResolution(
         PlaybackInstanceId instanceId,
@@ -25,6 +39,9 @@ public record PlaybackTimeResolution(
         boolean completed
 ) {
 
+    /**
+     * Creates a resolved step with finite times, a non-negative boundary count and direction of one or minus one.
+     */
     public PlaybackTimeResolution {
         Objects.requireNonNull(instanceId, "instanceId");
         Objects.requireNonNull(definitionId, "definitionId");
@@ -43,14 +60,23 @@ public record PlaybackTimeResolution(
         }
     }
 
+    /**
+     * Returns this playback instance's identity.
+     */
     public PlaybackInstanceId id() {
         return instanceId;
     }
 
+    /**
+     * Returns the previous parent-local time in seconds.
+     */
     public double previousParentLocal() {
         return previousParentLocalTime;
     }
 
+    /**
+     * Returns the current parent-local time in seconds.
+     */
     public double currentParentLocal() {
         return currentParentLocalTime;
     }

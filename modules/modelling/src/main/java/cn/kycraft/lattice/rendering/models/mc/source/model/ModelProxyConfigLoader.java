@@ -11,11 +11,21 @@ import org.slf4j.Logger;
 import java.io.BufferedReader;
 import java.util.*;
 
+/**
+ * Loads model selection rules contributed by resource packs.
+ */
 public class ModelProxyConfigLoader {
 
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final String PROXY_FILENAME = "models/model_proxy.json";
     
+    /**
+     * Reads {@code models/model_proxy.json} from each namespace's full resource stack.
+     * Successful contributions are combined by appending patterns per namespace; higher packs do not
+     * replace the lower pack's rules. Unreadable or malformed contributions are logged and skipped.
+     * @param resourceManager active resource manager supplying namespaces and pack stacks
+     * @return loaded configuration, or null if no contribution was successfully read
+     */
     public static ModelProxyConfig loadConfig(ResourceManager resourceManager) {
         List<ModelProxyConfig> configs = new ArrayList<>();
         

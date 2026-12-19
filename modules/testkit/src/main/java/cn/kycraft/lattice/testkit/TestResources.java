@@ -23,16 +23,25 @@ public final class TestResources {
         return context.currentStepTimeoutTicks();
     }
 
-    /** Triggers a manual reload and blocks until the reload future completes and the overlay clears. */
+    /**
+     * Triggers a manual reload and waits for the reload future and loading overlay to finish within
+     * the current step's budget.
+     *
+     * @throws TestFailure if the capability is missing, the call is outside a step, or the reload fails
+     */
     @RequiresCapability(TestCapability.RESOURCE_RELOAD)
     public void reloadAndWait() {
         operations.reloadResources(stepBudget(TestCapability.RESOURCE_RELOAD));
     }
 
     /**
-     * Same as {@link #reloadAndWait()} but capped to {@code timeoutTicks}. Both the tick budget
-     * (server ticks) and wall clock {@code max(5s, timeoutTicks * 250ms)} apply; a reload usually
-     * needs one or two seconds plus the overlay fade, so pass a generous budget.
+     * Triggers a reload using the smaller of the requested budget and the current step's budget.
+     * The wait observes both that server-tick budget and a wall-clock limit of 250 milliseconds
+     * per budgeted tick, with a floor of five seconds.
+     *
+     * @param timeoutTicks positive reload budget in server ticks
+     * @throws IllegalArgumentException if {@code timeoutTicks} is nonpositive
+     * @throws TestFailure if the capability is missing, the call is outside a step, or the reload fails
      */
     @RequiresCapability(TestCapability.RESOURCE_RELOAD)
     public void reloadAndWait(int timeoutTicks) {

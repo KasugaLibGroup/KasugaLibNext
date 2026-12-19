@@ -181,20 +181,24 @@ public final class SkeletonRagdoll implements AutoCloseable {
         reset();
     }
 
+    /** @return the construction profile, or {@code null} for all authored bodies */
     public Profile profile() {
         return profile;
     }
 
+    /** @return the shared scene, or {@code null} for a standalone simulation */
     public ModelPhysicsScene physicsScene() { return physicsScene; }
 
     List<Body> allBodies() { return bodies; }
     List<Joint> allJoints() { return joints; }
     ModelInstance modelInstance() { return instance; }
 
+    /** @return the unmodifiable list of exposed bodies, excluding secondary anchor bodies */
     public List<Body> bodies() {
         return exposedBodies;
     }
 
+    /** @return an unmodifiable view of the ragdoll's internal joints, not scene-added joints */
     public List<Joint> joints() {
         return Collections.unmodifiableList(joints);
     }
@@ -204,14 +208,38 @@ public final class SkeletonRagdoll implements AutoCloseable {
         return world.worldOrigin();
     }
 
+    /**
+     * Converts a host-world point to the current origin-relative simulation space.
+     *
+     * @param x host-world X coordinate
+     * @param y host-world Y coordinate
+     * @param z host-world Z coordinate
+     * @return new float vector relative to the current world origin
+     */
     public Vector3f worldToSimulation(double x, double y, double z) {
         return world.worldToLocal(x, y, z);
     }
 
+    /**
+     * Converts a local point using the current double-precision world origin.
+     *
+     * @param local simulation-relative position
+     * @return new host-world position
+     * @throws NullPointerException if {@code local} is null
+     */
     public Vector3d simulationToWorld(Vector3f local) {
         return world.localToWorld(local);
     }
 
+    /**
+     * Reads a body owned by this ragdoll using the current physics pose, not
+     * the interpolated render pose.
+     *
+     * @param body body whose position is requested
+     * @return new double-precision host-world position
+     * @throws NullPointerException if {@code body} is null
+     * @throws IllegalArgumentException if the body belongs to another ragdoll
+     */
     public Vector3d worldPosition(Body body) {
         if (!bodySet.contains(Objects.requireNonNull(body, "body"))) {
             throw new IllegalArgumentException("body does not belong to this ragdoll");
@@ -236,98 +264,254 @@ public final class SkeletonRagdoll implements AutoCloseable {
                 .findFirst();
     }
 
-    /** Same-frame animated/IK target of a body before physical writeback. */
+    /**
+     * Reads the cached target without evaluating the model pipeline. Ordinary
+     * bone targets come from the sampled animation and IK pose; follower
+     * targets are built from the followed body's pose and the follow offset.
+     *
+     * @param body body owned by this ragdoll
+     * @return independent copy of the cached target in simulation-local coordinates
+     * @throws IllegalArgumentException if the body is null or not owned by this ragdoll
+     */
     public Frames.Pose animationTarget(Body body) {
         if (!bodySet.contains(body)) throw new IllegalArgumentException("body does not belong to this ragdoll");
         return new Frames.Pose(body.animationTargetCache.position, body.animationTargetCache.rotation);
     }
 
-    /** Applies a world-space impulse at the body's center of mass. */
+    /**
+     * Applies an instantaneous impulse at the center of mass.
+     *
+     * @param body target body in this physics world
+     * @param impulse finite impulse vector in simulation axes
+     * @return whether the backend accepts the input for a dynamic body in this physics world
+     */
     public boolean applyImpulse(Body body, Vector3f impulse) {
         return world.applyImpulse(body, impulse);
     }
 
-    /** Applies an impulse at an origin-local simulation point, including torque. */
+    /**
+     * Applies an instantaneous impulse at a point, including its angular effect.
+     *
+     * @param body target body in this physics world
+     * @param impulse finite impulse vector in simulation axes
+     * @param simulationPoint finite application point relative to the simulation origin
+     * @return whether the backend accepts the input for a dynamic body in this physics world
+     */
     public boolean applyImpulse(Body body, Vector3f impulse, Vector3f simulationPoint) {
         return world.applyImpulse(body, impulse, simulationPoint);
     }
 
+    /**
+     * Applies an impulse at a host-world point, translating the point in double precision
+     * before submitting it in simulation coordinates.
+     *
+     * @param body target body in this physics world
+     * @param impulse finite impulse vector in simulation axes
+     * @param pointX host-world X coordinate of the application point
+     * @param pointY host-world Y coordinate of the application point
+     * @param pointZ host-world Z coordinate of the application point
+     * @return whether the backend accepts the input for a dynamic body in this physics world
+     */
     public boolean applyImpulseWorld(Body body, Vector3f impulse,
                                      double pointX, double pointY, double pointZ) {
         return world.applyImpulse(body, impulse, world.worldToLocal(pointX, pointY, pointZ));
     }
 
-    /** Applies a world-space angular impulse through the body's inertia tensor. */
+    /**
+     * Applies an instantaneous angular impulse through the body's inertia tensor.
+     *
+     * @param body target body in this physics world
+     * @param impulse finite angular impulse vector in simulation axes
+     * @return whether the backend accepts the input for a dynamic body in this physics world
+     */
     public boolean applyAngularImpulse(Body body, Vector3f impulse) {
         return world.applyAngularImpulse(body, impulse);
     }
 
+    /**
+     * Applies a force at the body's center of mass for the next Box3D step.
+     *
+     * @param body target body in this physics world
+     * @param force finite force vector in simulation axes
+     * @return whether the backend accepts the input for a dynamic body in this physics world
+     */
     public boolean applyForce(Body body, Vector3f force) {
         return world.applyForce(body, force);
     }
 
+    /**
+     * Applies a force for the next Box3D step at a point, including its torque.
+     *
+     * @param body target body in this physics world
+     * @param force finite force vector in simulation axes
+     * @param simulationPoint finite application point relative to the simulation origin
+     * @return whether the backend accepts the input for a dynamic body in this physics world
+     */
     public boolean applyForce(Body body, Vector3f force, Vector3f simulationPoint) {
         return world.applyForce(body, force, simulationPoint);
     }
 
+    /**
+     * Applies a force for the next Box3D step at a host-world point.
+     *
+     * @param body target body in this physics world
+     * @param force finite force vector in simulation axes
+     * @param pointX host-world X coordinate of the application point
+     * @param pointY host-world Y coordinate of the application point
+     * @param pointZ host-world Z coordinate of the application point
+     * @return whether the backend accepts the input for a dynamic body in this physics world
+     */
     public boolean applyForceWorld(Body body, Vector3f force,
                                    double pointX, double pointY, double pointZ) {
         return world.applyForce(body, force, world.worldToLocal(pointX, pointY, pointZ));
     }
 
+    /**
+     * Applies a torque for the next Box3D step.
+     *
+     * @param body target body in this physics world
+     * @param torque finite torque vector in simulation axes
+     * @return whether the backend accepts the input for a dynamic body in this physics world
+     */
     public boolean applyTorque(Body body, Vector3f torque) {
         return world.applyTorque(body, torque);
     }
 
+    /**
+     * Changes the native gravity multiplier for one dynamic body.
+     *
+     * @param body target body in this physics world
+     * @param scale finite multiplier; zero disables gravity and negative values reverse it
+     * @return whether the backend accepts the input for a dynamic body in this physics world
+     */
     public boolean setGravityScale(Body body, float scale) {
         return world.setGravityScale(body, scale);
     }
 
+    /**
+     * Reads the body's native gravity multiplier.
+     *
+     * @param body target body in this physics world
+     * @return the gravity multiplier, or {@link Float#NaN} if the body is absent from the world
+     */
     public float gravityScale(Body body) {
         return world.gravityScale(body);
     }
 
-    /** Finds the closest shape intersected by an origin-local simulation ray. */
+    /**
+     * Queries the nearest shape in this physics world, including other bodies in a shared scene.
+     * The world normalizes the ray direction; hit positions are relative to the simulation origin.
+     *
+     * @param origin ray origin relative to the simulation origin
+     * @param direction finite, nonzero ray direction in simulation axes
+     * @param maximumDistance finite positive search distance in simulation units
+     * @return the hit when the nearest shape maps to a simulation body; otherwise empty
+     * @throws NullPointerException if {@code origin} or {@code direction} is null
+     */
     public Optional<RayHit> raycast(Vector3f origin, Vector3f direction, float maximumDistance) {
         return world.raycast(origin, direction, maximumDistance);
     }
 
-    /** Raycasts from a double-precision world position without a large float cast. */
+    /**
+     * Raycasts from a double-precision host-world position. Hit positions use the
+     * simulation origin; convert with {@link #simulationToWorld(Vector3f)} for host coordinates.
+     *
+     * @param originX host-world X coordinate of the ray origin
+     * @param originY host-world Y coordinate of the ray origin
+     * @param originZ host-world Z coordinate of the ray origin
+     * @param direction finite, nonzero ray direction in simulation axes
+     * @param maximumDistance finite positive search distance in simulation units
+     * @return the hit when the nearest shape maps to a simulation body; otherwise empty
+     * @throws NullPointerException if {@code direction} is null
+     */
     public Optional<RayHit> raycastWorld(double originX, double originY, double originZ,
                                          Vector3f direction, float maximumDistance) {
         return world.raycast(world.worldToLocal(originX, originY, originZ), direction, maximumDistance);
     }
 
-    /** Starts a soft constraint at an origin-local point on a dynamic body. */
+    /**
+     * Creates a soft drag constraint at a point on a dynamic body. The physics world,
+     * including a shared scene, supports one active drag at a time.
+     *
+     * @param body target body in this physics world
+     * @param simulationPoint finite attachment point relative to the simulation origin
+     * @return whether the world started a drag for this body
+     * @throws NullPointerException if either argument is null
+     */
     public boolean beginDrag(Body body, Vector3f simulationPoint) {
         return world.beginDrag(body, simulationPoint);
     }
 
+    /**
+     * Starts a soft drag constraint using a double-precision host-world attachment point.
+     *
+     * @param body target body in this physics world
+     * @param x host-world X coordinate of the attachment point
+     * @param y host-world Y coordinate of the attachment point
+     * @param z host-world Z coordinate of the attachment point
+     * @return whether the world started a drag for this body
+     * @throws NullPointerException if {@code body} is null
+     */
     public boolean beginDragWorld(Body body, double x, double y, double z) {
         return world.beginDrag(body, world.worldToLocal(x, y, z));
     }
 
+    /**
+     * Starts a soft drag constraint at a simulation ray hit's point.
+     *
+     * @param hit hit from this physics world, or null when there is no hit
+     * @return whether a drag started on the hit body
+     */
     public boolean beginDrag(RayHit hit) {
         return world.beginDrag(hit);
     }
 
-    /** Updates the world-space mouse target and derives a bounded target velocity. */
+    /**
+     * Moves the active drag target in simulation coordinates. Pass the time since the
+     * previous target update; Box3D receives a minimum interval of one millisecond.
+     *
+     * @param worldTarget finite target point relative to the simulation origin
+     * @param frameSeconds elapsed time in seconds between target updates
+     * @throws NullPointerException if {@code worldTarget} is null
+     */
     public void updateDragTarget(Vector3f worldTarget, float frameSeconds) {
         world.updateDragTarget(worldTarget, frameSeconds);
     }
 
+    /**
+     * Moves the active drag target using a double-precision host-world point.
+     *
+     * @param x host-world X coordinate of the drag target
+     * @param y host-world Y coordinate of the drag target
+     * @param z host-world Z coordinate of the drag target
+     * @param frameSeconds elapsed time in seconds between target updates
+     */
     public void updateDragTargetWorld(double x, double y, double z, float frameSeconds) {
         world.updateDragTarget(world.worldToLocal(x, y, z), frameSeconds);
     }
 
+    /**
+     * Ends the physics world's active drag, including in a shared scene.
+     */
     public void endDrag() {
         world.endDrag();
     }
 
+    /**
+     * Reports the active drag state of the physics world, including in a shared scene.
+     *
+     * @return whether the world has an active drag
+     */
     public boolean dragging() {
         return world.dragging();
     }
 
+    /**
+     * Reads the active drag's body from the physics world.
+     *
+     * @return the dragged {@link Body}, including one belonging to another ragdoll in the same scene,
+     *     or null when no drag is active or the dragged body is a different simulation body type
+     */
     public Body draggedBody() {
         SimBody dragged = world.draggedBody();
         try {
@@ -337,10 +521,21 @@ public final class SkeletonRagdoll implements AutoCloseable {
         }
     }
 
+    /**
+     * Reads the settings the physics world applies when creating a drag.
+     *
+     * @return shared world settings for future drag constraints
+     */
     public DragSettings dragSettings() {
         return world.dragSettings();
     }
 
+    /**
+     * Sets the settings used for the next drag created by this physics world.
+     *
+     * @param dragSettings settings for future drag constraints
+     * @throws NullPointerException if {@code dragSettings} is null
+     */
     public void setDragSettings(DragSettings dragSettings) {
         world.setDragSettings(dragSettings);
     }
@@ -540,7 +735,15 @@ public final class SkeletonRagdoll implements AutoCloseable {
         world.setCollisionEnvironment(environment);
     }
 
-    /** Migrates this ragdoll and its bodies to another shared physics scene (or standalone if null). */
+    /**
+     * Migrates the ragdoll and its internal joints to another world, rebasing
+     * local positions to the new origin. Leaving a shared scene removes the old
+     * world's joints attached to these bodies; scene-added joints are not remounted.
+     * Leaving standalone mode closes the old standalone world.
+     *
+     * @param newScene destination scene, or {@code null} to run standalone
+     * @throws IllegalStateException if the ragdoll or destination is closed
+     */
     public void moveTo(ModelPhysicsScene newScene) {
         ensureOpen();
         if (newScene != null && newScene.closed()) throw new IllegalStateException("shared physics scene is closed");
@@ -601,7 +804,11 @@ public final class SkeletonRagdoll implements AutoCloseable {
         }
     }
 
-    /** Releases dragging and environment resources and restores the animated pose. */
+    /**
+     * Disables physics and releases this adapter from the skeleton. Closes an
+     * owned standalone world, but only detaches the ragdoll from a shared world.
+     * Repeated calls after closure have no effect.
+     */
     @Override
     public void close() {
         if (closed) return;
@@ -618,16 +825,19 @@ public final class SkeletonRagdoll implements AutoCloseable {
         }
     }
 
+    /** @return whether this adapter was closed directly or by its owning scene */
     public boolean closed() { return closed; }
 
     private void ensureOpen() {
         if (closed) throw new IllegalStateException("skeleton relaxation is closed");
     }
 
+    /** @return whether physics is enabled on this adapter, independently of world sleep state */
     public boolean enabled() {
         return enabled;
     }
 
+    /** @return whether the underlying world is sleeping, including when it is shared */
     public boolean sleeping() {
         return world.sleeping();
     }
@@ -637,25 +847,47 @@ public final class SkeletonRagdoll implements AutoCloseable {
         return world.sleepTime();
     }
 
+    /** @return whether automatic sleeping is enabled in the underlying world */
     public boolean sleepingEnabled() {
         return world.sleepingEnabled();
     }
 
-    /** Enables or disables automatic whole-island sleeping. */
+    /**
+     * Controls automatic sleeping for the underlying world, including other bodies in a shared
+     * scene. Disabling it also wakes the world.
+     *
+     * @param enabled whether automatic sleeping is enabled
+     */
     public void setSleepingEnabled(boolean enabled) {
         world.setSleepingEnabled(enabled);
     }
 
-    /** Configures whole-island sleeping using speeds in world units/sec and radians/sec. */
+    /**
+     * Updates the underlying world's automatic sleep thresholds. Box3D combines the two speeds
+     * into a per-body point speed threshold and uses its built-in sleep delay.
+     *
+     * @param linearSpeed linear threshold in world units per second
+     * @param angularSpeed angular threshold in radians per second
+     * @param delaySeconds legacy delay argument in seconds, validated for Box3D compatibility
+     * @throws IllegalArgumentException if any argument is negative or non-finite
+     */
     public void setSleepingThresholds(float linearSpeed, float angularSpeed, float delaySeconds) {
         world.setSleepingThresholds(linearSpeed, angularSpeed, delaySeconds);
     }
 
-    /** Wakes the complete articulated island after an external state change. */
+    /** Wakes the underlying world after an external state change, including other bodies if shared. */
     public void wake() {
         world.wake();
     }
 
+    /**
+     * Enables or disables physical pose writeback without detaching the adapter.
+     * Disabling clears the physical pose and disables these bodies in a shared
+     * world; enabling resets them from the current animation and IK target.
+     *
+     * @param enabled desired state; an unchanged value is a no-op on an open adapter
+     * @throws IllegalStateException if the ragdoll is closed
+     */
     public void setEnabled(boolean enabled) {
         ensureOpen();
         if (this.enabled == enabled) return;
@@ -677,7 +909,14 @@ public final class SkeletonRagdoll implements AutoCloseable {
         }
     }
 
-    /** Resets every body to the current animated/IK pose and clears velocity. */
+    /**
+     * Resets the ragdoll's bodies to their current cached or freshly evaluated
+     * targets, clears linear and angular velocity, and writes the pose to the
+     * skeleton. A standalone world also resets its step state; a shared world
+     * is woken without resetting its clock.
+     *
+     * @throws IllegalStateException if closed or if targets were invalidated after IK in an active pipeline
+     */
     public void reset() {
         ensureOpen();
         if (physicsScene == null) world.resetState();
@@ -695,7 +934,13 @@ public final class SkeletonRagdoll implements AutoCloseable {
         kinematicEvaluationFresh = false;
     }
 
-    /** Compatibility entry: every standalone relaxation advances through its owning standard pipeline. */
+    /**
+     * Advances a standalone ragdoll through its owning model pipeline.
+     * Advance a shared ragdoll through {@link ModelPhysicsScene#step(float)} instead.
+     *
+     * @param deltaSeconds elapsed seconds; disabled adapters and nonpositive or non-finite values do not step
+     * @throws IllegalStateException if the adapter is closed or is attached to a shared scene
+     */
     public void step(float deltaSeconds) {
         ensureOpen();
         if (physicsScene != null) {
@@ -705,7 +950,13 @@ public final class SkeletonRagdoll implements AutoCloseable {
         instance.tick(deltaSeconds);
     }
 
-    /** Integration service invoked by the standard physics slot, after the IK target is complete. */
+    /**
+     * Integrates a standalone ragdoll from the standard physics stage after IK has completed.
+     * Call {@link #step(float)} to advance the owning model pipeline from outside that stage.
+     *
+     * @param deltaSeconds elapsed seconds; integration requires an enabled adapter and a positive, finite value
+     * @throws IllegalStateException if closed, shared or outside the standalone physics stage
+     */
     public void stepPrepared(float deltaSeconds) {
         ensureOpen();
         if (!instance.getTickLoop().isEvaluating() || instance.getTickLoop().isSharedPhysics()
@@ -733,6 +984,12 @@ public final class SkeletonRagdoll implements AutoCloseable {
         return value.animationTargetCache;
     }
 
+    /**
+     * Writes the interpolated physics pose to the skeleton at the shared
+     * physics barrier without advancing the world again.
+     *
+     * @throws IllegalStateException if closed or outside the shared physics barrier
+     */
     public void finishSharedStep() {
         ensureOpen();
         if (!instance.getTickLoop().isSharedPhysics()) {
@@ -762,6 +1019,8 @@ public final class SkeletonRagdoll implements AutoCloseable {
      * Compatibility target refresh through the standard input/apply/IK stages.
      * Controllers within an evaluating pipeline consume captureAnimationTarget instead;
      * they never schedule another hierarchy solve.
+     *
+     * @throws IllegalStateException if closed or if targets were invalidated after IK in an active pipeline
      */
     public void evaluateAnimationTarget() {
         ensureOpen();
@@ -774,7 +1033,13 @@ public final class SkeletonRagdoll implements AutoCloseable {
         captureAnimationTarget();
     }
 
-    /** Copies the standard IK result into existing per-body buffers; never solves or mutates skeleton inputs. */
+    /**
+     * Refreshes per-body target buffers using the already evaluated pose and
+     * follower relationships. Reuses a current cache without re-solving IK or
+     * changing skeleton inputs.
+     *
+     * @throws IllegalStateException if closed or if the standard IK target is not current
+     */
     public void captureAnimationTarget() {
         ensureOpen();
         if (!skeleton.hasCurrentPoseTarget()) {
@@ -1381,9 +1646,21 @@ public final class SkeletonRagdoll implements AutoCloseable {
         }
     }
 
-    /** Cone swing plus signed axial twist limit, expressed in radians. */
+    /**
+     * Cone swing and signed twist limits for a joint's relative rotation.
+     *
+     * @param maxSwing maximum cone angle in radians, from zero through pi
+     * @param minTwist signed lower twist bound in radians
+     * @param maxTwist signed upper twist bound in radians; the ordered twist interval lies within [-pi, pi]
+     * @param stiffness correction weight from zero through one; not used to blend the result of {@link #clamp}
+     */
     public record SwingTwistLimit(float maxSwing, float minTwist, float maxTwist,
                                   float stiffness) implements BallJoint.RotationLimiter {
+        /**
+         * Validates the angular bounds and correction weight.
+         *
+         * @throws IllegalArgumentException if a component is non-finite or outside its documented range
+         */
         public SwingTwistLimit {
             if (!Float.isFinite(maxSwing) || maxSwing < 0f || maxSwing > Math.PI
                     || !Float.isFinite(minTwist) || !Float.isFinite(maxTwist)
@@ -1393,6 +1670,13 @@ public final class SkeletonRagdoll implements AutoCloseable {
             }
         }
 
+        /**
+         * Clamps swing and signed twist separately and recomposes the rotation.
+         *
+         * @param relativeRotation relative joint rotation to constrain
+         * @param twistAxis unit axis in the same joint frame
+         * @return new constrained quaternion; neither input is modified
+         */
         @Override
         public Quaternionf clamp(Quaternionf relativeRotation, Vector3f twistAxis) {
             Quaternionf deviation = Frames.canonical(relativeRotation);
@@ -1409,6 +1693,13 @@ public final class SkeletonRagdoll implements AutoCloseable {
             return Frames.canonical(swing.mul(new Quaternionf().rotationAxis(clampedTwist, twistAxis)));
         }
 
+        /**
+         * Measures the largest excess over the swing and twist bounds.
+         *
+         * @param relativeRotation relative joint rotation to measure
+         * @param twistAxis unit axis in the same joint frame
+         * @return angular excess in radians, or zero when the rotation is within both limits
+         */
         @Override
         public float violation(Quaternionf relativeRotation, Vector3f twistAxis) {
             Quaternionf canonical = Frames.canonical(relativeRotation);
@@ -1420,20 +1711,41 @@ public final class SkeletonRagdoll implements AutoCloseable {
                     Math.max(minTwist - twistAngle, twistAngle - maxTwist));
         }
 
+        /** @return maximum native cone angle in radians */
         @Override public float box3dConeAngle() { return maxSwing; }
+        /** @return lower native twist limit in radians */
         @Override public float box3dLowerTwistAngle() { return minTwist; }
+        /** @return upper native twist limit in radians */
         @Override public float box3dUpperTwistAngle() { return maxTwist; }
 
+        /** @return configured correction weight, in the interval from zero to one */
         @Override
         public float stiffness() {
             return stiffness;
         }
     }
 
-    /** One explicitly authored primary humanoid body. */
+    /**
+     * Selects one primary rigid body by its index in the physics definition
+     * and configures its connection to the parent.
+     *
+     * @param rigidBodyIndex nonnegative index of the selected body
+     * @param parentRigidBodyIndex fallback parent body index, or -1 if none is specified
+     * @param role anatomical role used to choose default limits
+     * @param rotationMinimum lower Euler bounds in radians, copied on construction
+     * @param rotationMaximum upper Euler bounds in radians, copied on construction
+     * @param swingTwistLimit optional cone and axial limit; {@code null} retains the Euler-box limit
+     */
     public record Registration(int rigidBodyIndex, int parentRigidBodyIndex, BodyRole role,
                                Vector3f rotationMinimum, Vector3f rotationMaximum,
                                SwingTwistLimit swingTwistLimit) {
+        /**
+         * Copies the Euler limits and validates the registration's local fields.
+         * Model membership is checked when building the ragdoll.
+         *
+         * @throws NullPointerException if the role or either Euler limit is null
+         * @throws IllegalArgumentException if an index is invalid or an Euler bound is non-finite
+         */
         public Registration {
             if (rigidBodyIndex < 0) throw new IllegalArgumentException("rigidBodyIndex must be non-negative");
             if (parentRigidBodyIndex < -1 || parentRigidBodyIndex == rigidBodyIndex) {
@@ -1447,18 +1759,41 @@ public final class SkeletonRagdoll implements AutoCloseable {
             }
         }
 
+        /**
+         * Uses the role's default angular limits.
+         *
+         * @param rigidBodyIndex index of the selected body
+         * @param parentRigidBodyIndex fallback parent body index, or -1
+         * @param role anatomical role supplying the limit defaults
+         */
         public Registration(int rigidBodyIndex, int parentRigidBodyIndex, BodyRole role) {
             this(rigidBodyIndex, parentRigidBodyIndex, role,
                     role.rotationMinimum(), role.rotationMaximum(), role.swingTwistLimit());
         }
 
-        /** Backwards-compatible authored Euler-box limit. */
+        /**
+         * Uses authored Euler bounds without a swing/twist constraint.
+         *
+         * @param rigidBodyIndex index of the selected body
+         * @param parentRigidBodyIndex fallback parent body index, or -1
+         * @param role anatomical role of the selected body
+         * @param rotationMinimum lower Euler bounds in radians
+         * @param rotationMaximum upper Euler bounds in radians
+         */
         public Registration(int rigidBodyIndex, int parentRigidBodyIndex, BodyRole role,
                             Vector3f rotationMinimum, Vector3f rotationMaximum) {
             this(rigidBodyIndex, parentRigidBodyIndex, role,
                     rotationMinimum, rotationMaximum, null);
         }
 
+        /**
+         * Uses role defaults for Euler bounds and an explicit cone and axial limit.
+         *
+         * @param rigidBodyIndex index of the selected body
+         * @param parentRigidBodyIndex fallback parent body index, or -1
+         * @param role anatomical role supplying the Euler defaults
+         * @param swingTwistLimit non-null angular limit for the joint
+         */
         public Registration(int rigidBodyIndex, int parentRigidBodyIndex, BodyRole role,
                             SwingTwistLimit swingTwistLimit) {
             this(rigidBodyIndex, parentRigidBodyIndex, role,
@@ -1466,11 +1801,19 @@ public final class SkeletonRagdoll implements AutoCloseable {
                     Objects.requireNonNull(swingTwistLimit, "swingTwistLimit"));
         }
 
+        /**
+         * Uses role defaults without supplying a fallback parent.
+         *
+         * @param rigidBodyIndex index of the selected body
+         * @param role anatomical role supplying the limit defaults
+         */
         public Registration(int rigidBodyIndex, BodyRole role) {
             this(rigidBodyIndex, -1, role);
         }
 
+        /** @return an independent copy of the lower Euler bounds in radians */
         @Override public Vector3f rotationMinimum() { return new Vector3f(rotationMinimum); }
+        /** @return an independent copy of the upper Euler bounds in radians */
         @Override public Vector3f rotationMaximum() { return new Vector3f(rotationMaximum); }
     }
 
@@ -1479,21 +1822,47 @@ public final class SkeletonRagdoll implements AutoCloseable {
      * every unregistered authored body/joint as secondary cloth, hair and
      * accessory motion. glTF profiles ignore that flag because glTF itself
      * does not define rigid-body physics.
+     *
+     * @param bodies nonempty list of primary registrations, copied into an unmodifiable list
+     * @param includeSecondaryBodies whether to keep compatible unregistered authored bodies and joints
      */
     public record Profile(List<Registration> bodies, boolean includeSecondaryBodies) {
+        /**
+         * Copies the registration list; model-specific validation is deferred
+         * until constructing the ragdoll.
+         *
+         * @throws NullPointerException if the list or an entry is null
+         * @throws IllegalArgumentException if the list is empty
+         */
         public Profile {
             bodies = List.copyOf(Objects.requireNonNull(bodies, "bodies"));
             if (bodies.isEmpty()) throw new IllegalArgumentException("profile must register at least one body");
         }
 
+        /**
+         * Creates a profile that simulates only the selected primary bodies.
+         *
+         * @param bodies nonempty list of primary registrations
+         */
         public Profile(List<Registration> bodies) {
             this(bodies, false);
         }
 
+        /**
+         * Creates a primary-only profile from one or more registrations.
+         *
+         * @param bodies registrations to snapshot
+         * @return profile with secondary bodies disabled
+         * @throws NullPointerException if the array or an entry is null
+         * @throws IllegalArgumentException if no registrations are supplied
+         */
         public static Profile of(Registration... bodies) {
             return new Profile(List.of(bodies));
         }
 
+        /**
+         * @return profile retaining compatible secondary bodies, or this instance if already enabled
+         */
         public Profile withSecondaryBodies() {
             return includeSecondaryBodies ? this : new Profile(bodies, true);
         }
@@ -1508,7 +1877,12 @@ public final class SkeletonRagdoll implements AutoCloseable {
     // Body and joint views
     // ------------------------------------------------------------------
 
-    /** One simulated rigid body backed by a common skeleton definition or generated profile shape. */
+    /**
+     * One simulated rigid body backed by a skeleton definition or a generated profile shape.
+     * Pose and velocity getters return snapshots of the fixed-step state. The {@code *Ref} methods
+     * expose live solver storage; use the snapshot getters to inspect state and the setters or
+     * {@link #teleport(Vector3f, Quaternionf)} to update it while waking the simulation.
+     */
     public static final class Body implements SimBody {
         private final RigidBody source;
         private final Bone bone;
@@ -1565,23 +1939,52 @@ public final class SkeletonRagdoll implements AutoCloseable {
             this.inverseLinearMass = source.mode() == 0 ? 0f : inverseMass;
         }
 
+        /** @return the body definition used to create this simulation body */
         public RigidBody source() { return source; }
+        /** @return the associated skeleton bone, or {@code null} for an unbound body */
         public Bone bone() { return bone; }
+        /** @return a copy of the current physics position relative to the simulation origin */
         public Vector3f position() { return new Vector3f(pose.position); }
+        /** @return a copy of the current rotation from body-local to simulation axes */
         public Quaternionf rotation() { return new Quaternionf(pose.rotation); }
+        /** @return a copy of the primitive dimensions in the layout described by {@link SimBody#shapeSizeRef()} */
         public Vector3f shapeSize() { return new Vector3f(shapeSize); }
+        /** @return a copy of the current linear velocity in simulation axes, in simulation units per second */
         public Vector3f linearVelocity() { return new Vector3f(linearVelocityRef()); }
+        /** @return a copy of the current angular velocity in simulation axes, in radians per second */
         public Vector3f angularVelocity() { return new Vector3f(angularVelocityRef()); }
 
+        /**
+         * Transforms a body-local point by the current physics pose. The result uses the
+         * simulation origin; use {@link SkeletonRagdoll#simulationToWorld(Vector3f)} to get host coordinates.
+         *
+         * @param localPoint point relative to the body
+         * @return a new origin-relative simulation point
+         */
         public Vector3f toWorldPoint(Vector3f localPoint) {
             return pose.rotation.transform(new Vector3f(localPoint)).add(pose.position);
         }
 
+        /**
+         * Applies the inverse of the current physics pose to an origin-relative point.
+         * Use {@link SkeletonRagdoll#worldToSimulation(double, double, double)} to convert host coordinates first.
+         *
+         * @param worldPoint point in origin-relative simulation coordinates
+         * @return a new point relative to this body
+         */
         public Vector3f toLocalPoint(Vector3f worldPoint) {
             return new Quaternionf(pose.rotation).invert()
                     .transform(new Vector3f(worldPoint).sub(pose.position));
         }
 
+        /**
+         * Wakes the simulation, moves this body and its kinematic followers, and aligns
+         * their previous and interpolation poses with the new poses. Their velocities reset to zero.
+         *
+         * @param position new body origin in simulation coordinates
+         * @param rotation new body-to-simulation orientation
+         * @throws NullPointerException if either argument is null
+         */
         public void teleport(Vector3f position, Quaternionf rotation) {
             wake.run();
             teleportPose(new Frames.Pose(Objects.requireNonNull(position, "position"),
@@ -1599,11 +2002,23 @@ public final class SkeletonRagdoll implements AutoCloseable {
             angularVelocity.zero();
         }
 
+        /**
+         * Wakes the simulation and copies a new linear velocity into this body.
+         *
+         * @param velocity velocity in simulation axes, in simulation units per second
+         * @throws NullPointerException if {@code velocity} is null
+         */
         public void setLinearVelocity(Vector3f velocity) {
             wake.run();
             linearVelocity.set(Objects.requireNonNull(velocity, "velocity"));
         }
 
+        /**
+         * Wakes the simulation and copies a new angular velocity into this body.
+         *
+         * @param velocity angular velocity in simulation axes, in radians per second
+         * @throws NullPointerException if {@code velocity} is null
+         */
         public void setAngularVelocity(Vector3f velocity) {
             wake.run();
             angularVelocity.set(Objects.requireNonNull(velocity, "velocity"));
@@ -1626,13 +2041,21 @@ public final class SkeletonRagdoll implements AutoCloseable {
         @Override public float angularDamping() { return source.angularDamping(); }
         @Override public float inverseLinearMass() { return inverseLinearMass; }
 
+        /** @return live solver storage for the body's current origin-relative position */
         @Override public Vector3f positionRef() { return pose.position; }
+        /** @return live solver storage for the origin-relative position at the previous physics state */
         @Override public Vector3f previousPositionRef() { return previousPose.position; }
+        /** @return live solver storage for the current body-to-simulation orientation */
         @Override public Quaternionf rotationRef() { return pose.rotation; }
+        /** @return live solver storage for the body-to-simulation orientation at the previous physics state */
         @Override public Quaternionf previousRotationRef() { return previousPose.rotation; }
+        /** @return live storage for the origin-relative position at the start of render interpolation */
         @Override public Vector3f interpolationPositionRef() { return interpolationPose.position; }
+        /** @return live storage for the orientation at the start of render interpolation */
         @Override public Quaternionf interpolationRotationRef() { return interpolationPose.rotation; }
+        /** @return live solver storage for linear velocity in simulation axes */
         @Override public Vector3f linearVelocityRef() { return linearVelocity; }
+        /** @return live solver storage for angular velocity in simulation axes */
         @Override public Vector3f angularVelocityRef() { return angularVelocity; }
 
         void wireWake(Runnable wakeCallback) {

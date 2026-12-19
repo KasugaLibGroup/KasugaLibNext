@@ -49,6 +49,9 @@ public final class Transform {
         this.translateZ = translateZ;
     }
 
+    /**
+     * @return unit scale, zero rotation and translation, with the default pivot
+     */
     public static Transform identity() {
         return new Transform(
                 1.0f, 1.0f, 1.0f, 0,
@@ -57,6 +60,22 @@ public final class Transform {
         );
     }
 
+    /**
+     * Constructs a shape transform with the pivot and translation expressed in blocks.
+     *
+     * @param scaleX finite positive X scale
+     * @param scaleY finite positive Y scale
+     * @param scaleZ finite positive Z scale
+     * @param rotationY Y rotation in degrees, one of 0, 90, 180 or 270
+     * @param pivotX X pivot in blocks
+     * @param pivotY Y pivot in blocks
+     * @param pivotZ Z pivot in blocks
+     * @param translateX final X translation in blocks
+     * @param translateY final Y translation in blocks
+     * @param translateZ final Z translation in blocks
+     * @return the transform, applied in scale, rotation and translation order
+     * @throws GeometryException if an argument is outside its supported range
+     */
     public static Transform ofBlocks(
             float scaleX,
             float scaleY,
@@ -83,6 +102,23 @@ public final class Transform {
         );
     }
 
+    /**
+     * Constructs a shape transform with the pivot and translation expressed in authoring pixels. Coordinates
+     * are converted at 16 pixels per block; scale remains dimensionless.
+     *
+     * @param scaleX finite positive X scale
+     * @param scaleY finite positive Y scale
+     * @param scaleZ finite positive Z scale
+     * @param rotationY Y rotation in degrees, one of 0, 90, 180 or 270
+     * @param pivotX X pivot in authoring pixels
+     * @param pivotY Y pivot in authoring pixels
+     * @param pivotZ Z pivot in authoring pixels
+     * @param translateX final X translation in authoring pixels
+     * @param translateY final Y translation in authoring pixels
+     * @param translateZ final Z translation in authoring pixels
+     * @return the transform, applied in scale, rotation and translation order
+     * @throws GeometryException if an argument is outside its supported range
+     */
     public static Transform fromPixels(
             double scaleX,
             double scaleY,
@@ -113,6 +149,14 @@ public final class Transform {
         return Objects.requireNonNull(shape, "shape").transform(this);
     }
 
+    /**
+     * Transforms and renormalizes a shape under an explicit budget.
+     *
+     * @param shape input solid
+     * @param budget limits on existing depth and output geometry
+     * @return the transformed shape
+     * @throws GeometryBudgetException if the geometry exceeds its budget
+     */
     public Shape apply(Shape shape, GeometryBudget budget) {
         return Objects.requireNonNull(shape, "shape").transform(this, budget);
     }
@@ -186,42 +230,72 @@ public final class Transform {
         );
     }
 
+    /**
+     * @return the positive multiplier along X before rotation
+     */
     public float scaleX() {
         return scaleX;
     }
 
+    /**
+     * @return the positive multiplier along Y before rotation
+     */
     public float scaleY() {
         return scaleY;
     }
 
+    /**
+     * @return the positive multiplier along Z before rotation
+     */
     public float scaleZ() {
         return scaleZ;
     }
 
+    /**
+     * @return the quarter-turn angle around Y in degrees: 0, 90, 180 or 270
+     */
     public int rotationY() {
         return rotationY;
     }
 
+    /**
+     * @return the X coordinate of the scale and rotation pivot, in blocks
+     */
     public float pivotX() {
         return pivotX;
     }
 
+    /**
+     * @return the Y coordinate of the scale and rotation pivot, in blocks
+     */
     public float pivotY() {
         return pivotY;
     }
 
+    /**
+     * @return the Z coordinate of the scale and rotation pivot, in blocks
+     */
     public float pivotZ() {
         return pivotZ;
     }
 
+    /**
+     * @return the X translation after scaling and rotation, in blocks
+     */
     public float translateX() {
         return translateX;
     }
 
+    /**
+     * @return the Y translation after scaling and rotation, in blocks
+     */
     public float translateY() {
         return translateY;
     }
 
+    /**
+     * @return the Z translation after scaling and rotation, in blocks
+     */
     public float translateZ() {
         return translateZ;
     }

@@ -17,23 +17,37 @@ import java.util.List;
  * material frames. Bones and morphs interpolate between keyframes (the time axis shaped by each
  * segment's {@link Easing}); material frames snap to the nearer keyframe.
  *
- * <p>This class owns the whole {@link AnimationClip} sampling logic (formerly the static
- * {@code AnimationSampler} utility, deleted). The {@code time} passed to {@link #sample} is already
- * normalized by the player (loop → modulo, non-loop → clamp) — this class performs <em>pure
- * interpolation only</em>, no loop semantics.
+ * <p>Callers supply clip-local time. This sampler does not wrap time or advance a clock.
+ * Camera channels are not part of the model pose.
  */
 public final class ClipSampler implements AnimationSampler<AnimationClip> {
 
+    /**
+     * Shared sampler for data-driven clips.
+     */
     public static final ClipSampler INSTANCE = new ClipSampler();
 
     private ClipSampler() {
     }
 
+    /**
+     * Reads the duration declared by the clip without adjusting it.
+     *
+     * @param data clip to inspect
+     * @return declared duration in seconds
+     */
     @Override
     public float duration(AnimationClip data) {
         return data.durationSeconds();
     }
 
+    /**
+     * Samples bone, morph, material-frame and visibility tracks without evaluating formulas.
+     *
+     * @param data clip to sample
+     * @param time clip-local time in seconds
+     * @return sampled model pose
+     */
     @Override
     public Pose sample(AnimationClip data, float time) {
         return sample(data, time, null);
@@ -48,7 +62,13 @@ public final class ClipSampler implements AnimationSampler<AnimationClip> {
      *
      * <p>The formula branch evaluates each non-blank axis via
      * {@code namespace.decodeFormula(axis).getResult()}. Blank axes fall back to the identity value
-     * for the channel (rotate 0 / translate 0 / scale 1).
+     * for the channel (rotate 0 / translate 0 / scale 1), as do axes that throw
+     * during evaluation. Variable values are assigned into the supplied namespace.
+     *
+     * @param data clip to sample
+     * @param time clip-local time in seconds, already normalized by the caller
+     * @param namespace writable namespace for formulas, or null to skip formula evaluation
+     * @return sampled model pose, without camera channels
      */
     public Pose sample(AnimationClip data, float time, @Nullable Namespace namespace) {
         Pose.Builder builder = new Pose.Builder();
@@ -199,7 +219,12 @@ public final class ClipSampler implements AnimationSampler<AnimationClip> {
         return last.frame();
     }
 
-    /** Mirrors {@code DefinitionStateMachineFactory.buildTransform}: translate → rotate(degrees) → scale. */
+    /**
+     * Builds a local transform by applying translation, rotation in degrees, and scale in that order.
+     *
+     * @param def data-driven transform definition
+     * @return new transform
+     */
     public static Transform toTransform(TransformDefinition def) {
         Transform transform = new Transform();
         transform.translate(def.translate().x, def.translate().y, def.translate().z);

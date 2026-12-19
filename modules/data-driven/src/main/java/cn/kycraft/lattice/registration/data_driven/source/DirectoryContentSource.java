@@ -17,10 +17,27 @@ public final class DirectoryContentSource implements ContentSource {
         this.delegate = delegate;
     }
 
+    /**
+     * Opens an unpacked directory using {@link SourceLimits#DEFAULT}.
+     *
+     * @param root unpacked directory root
+     * @param descriptor source identity and diagnostic metadata
+     * @return an open content view; the caller must close it
+     * @throws IOException if the source cannot be read or validated
+     */
     public static DirectoryContentSource open(Path root, SourceDescriptor descriptor) throws IOException {
         return open(root, descriptor, SourceLimits.DEFAULT);
     }
 
+    /**
+     * Opens an unpacked directory with explicit limits. Validates and lists the files beneath the root. File bytes are opened on demand.
+     *
+     * @param root unpacked directory root
+     * @param descriptor source identity and diagnostic metadata
+     * @param limits byte and entry bounds
+     * @return an open content view; the caller must close it
+     * @throws IOException if the source cannot be read or validated
+     */
     public static DirectoryContentSource open(
             Path root,
             SourceDescriptor descriptor,

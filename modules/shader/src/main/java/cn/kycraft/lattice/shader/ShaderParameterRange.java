@@ -7,6 +7,11 @@ package cn.kycraft.lattice.shader;
  * @param maximum inclusive upper bound
  */
 public record ShaderParameterRange(double minimum, double maximum) {
+    /**
+     * Creates a closed interval. An interval whose bounds are equal is allowed.
+     *
+     * @throws IllegalArgumentException if a bound is nonfinite or the minimum exceeds the maximum
+     */
     public ShaderParameterRange {
         if (!Double.isFinite(minimum) || !Double.isFinite(maximum)) {
             throw new IllegalArgumentException("Shader parameter range must be finite");
