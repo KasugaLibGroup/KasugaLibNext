@@ -30,10 +30,26 @@ public final class RigidBodyWorld implements AutoCloseable {
     public static final int DEFAULT_SUBSTEP_COUNT = 4;
     public static final int PROFILE_SUBSTEP_COUNT = 4;
 
+    /** Supplies per-step control and target poses to the running world. */
     public interface KinematicDriver {
+        /**
+         * Runs once before each fixed step. Forces queued here apply to that
+         * step; a single world update may execute multiple fixed steps.
+         *
+         * @param world world being stepped
+         */
         void beginStep(RigidBodyWorld world);
+        /**
+         * Supplies the requested pose for an enabled kinematic body.
+         *
+         * @param body kinematic body whose target is being evaluated
+         * @return non-null target position and rotation in simulation-local coordinates
+         */
         Pose kinematicTarget(SimBody body);
 
+        /**
+         * @return driver that performs no per-step work and uses each kinematic body's current pose as its target
+         */
         static KinematicDriver none() {
             return new KinematicDriver() {
                 @Override public void beginStep(RigidBodyWorld world) {}
@@ -74,6 +90,16 @@ public final class RigidBodyWorld implements AutoCloseable {
     private SimBody draggedBody;
     private boolean closed;
 
+    /**
+     * Creates a world and registers the initial bodies and ball joints. The
+     * lists are copied; their objects serve as the world's registration handles.
+     *
+     * @param bodies bodies to register before creating joints
+     * @param joints initial ball joints whose endpoints are in {@code bodies}
+     * @param substepCount native subdivisions per fixed step, from 1 through 50
+     * @throws NullPointerException if either list is null
+     * @throws IllegalArgumentException if the substep count is out of range or a joint endpoint is not registered
+     */
     public RigidBodyWorld(List<? extends SimBody> bodies,
                           List<? extends BallJoint> joints,
                           int substepCount) {
@@ -90,6 +116,14 @@ public final class RigidBodyWorld implements AutoCloseable {
         for (BallJoint joint : this.joints) backend.addJoint(joint);
     }
 
+    /**
+     * Registers a body in this simulation unless it is already present.
+     *
+     * @param body body to register
+     * @return true if the body was added, false if it was already registered
+     * @throws NullPointerException if {@code body} is null
+     * @throws IllegalStateException if the world is closed
+     */
     public boolean add(SimBody body) {
         ensureOpen();
         Objects.requireNonNull(body, "body");
@@ -99,6 +133,15 @@ public final class RigidBodyWorld implements AutoCloseable {
         return true;
     }
 
+    /**
+     * Unregisters a body and its attached joints. Ends an active drag on that
+     * body before removing its native handle.
+     *
+     * @param body body to unregister
+     * @return true if the body was removed, false if it was not registered
+     * @throws NullPointerException if {@code body} is null
+     * @throws IllegalStateException if the world is closed
+     */
     public boolean remove(SimBody body) {
         ensureOpen();
         if (!bodies.remove(Objects.requireNonNull(body, "body"))) return false;
@@ -115,6 +158,14 @@ public final class RigidBodyWorld implements AutoCloseable {
         return true;
     }
 
+    /**
+     * Registers a ball joint between two bodies already in this world.
+     *
+     * @param joint ball joint to register; supply each joint only once
+     * @throws NullPointerException if {@code joint} is null
+     * @throws IllegalArgumentException if either endpoint is not registered
+     * @throws IllegalStateException if the world is closed
+     */
     public void add(BallJoint joint) {
         ensureOpen();
         BallJoint value = Objects.requireNonNull(joint, "joint");
@@ -125,13 +176,29 @@ public final class RigidBodyWorld implements AutoCloseable {
         backend.addJoint(value);
     }
 
+    /**
+     * Unregisters the joint without removing its bodies. If the joint is
+     * absent, nothing changes.
+     *
+     * @param joint joint to remove
+     * @throws NullPointerException if {@code joint} is null
+     * @throws IllegalStateException if the world is closed
+     */
     public void remove(BallJoint joint) {
         ensureOpen();
         BallJoint value = Objects.requireNonNull(joint, "joint");
         if (joints.remove(value)) backend.removeJoint(value);
     }
 
-    /** Registers a weld/distance/revolute/prismatic joint between two world bodies. */
+    /**
+     * Registers a weld, distance, revolute or prismatic joint. An already
+     * registered joint is ignored.
+     *
+     * @param joint joint whose two endpoints are registered bodies
+     * @throws NullPointerException if {@code joint} is null
+     * @throws IllegalArgumentException if either endpoint is not registered
+     * @throws IllegalStateException if the world is closed
+     */
     public void add(PhysicsJoint joint) {
         ensureOpen();
         PhysicsJoint value = Objects.requireNonNull(joint, "joint");
@@ -143,14 +210,25 @@ public final class RigidBodyWorld implements AutoCloseable {
         backend.addJoint(value);
     }
 
+    /**
+     * Unregisters the joint without removing its bodies. If the joint is
+     * absent, nothing changes.
+     *
+     * @param joint joint to remove
+     * @throws NullPointerException if {@code joint} is null
+     * @throws IllegalStateException if the world is closed
+     */
     public void remove(PhysicsJoint joint) {
         ensureOpen();
         PhysicsJoint value = Objects.requireNonNull(joint, "joint");
         if (physicsJoints.remove(value)) backend.removeJoint(value);
     }
 
+    /** @return an unmodifiable live view of registered bodies, including disabled ones */
     public List<SimBody> bodies() { return Collections.unmodifiableList(bodies); }
+    /** @return an unmodifiable live view of registered ball joints */
     public List<BallJoint> joints() { return Collections.unmodifiableList(joints); }
+    /** @return an unmodifiable live view of registered non-ball physics joints */
     public List<PhysicsJoint> physicsJoints() { return Collections.unmodifiableList(physicsJoints); }
 
     /** @return an independent copy of the double-precision anchor added to local Box3D positions */
