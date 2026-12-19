@@ -20,6 +20,27 @@ record BbModelMaterialData(MaterialAlphaMode alphaMode, float alphaCutoff) imple
 
     static final float DEFAULT_ALPHA_CUTOFF = 0.5f;
 
+    record EmissiveMaps(BufferedImage albedo, BufferedImage specular) {}
+
+    /** Blockbench reserves alpha zero for holes. Remaining texels are solid, with 255 fully lit by the scene. */
+    static EmissiveMaps splitEmission(BufferedImage source) {
+        int width = source.getWidth();
+        int height = source.getHeight();
+        BufferedImage albedo = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        BufferedImage specular = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                int argb = source.getRGB(x, y);
+                int alpha = argb >>> 24;
+                int emission = alpha == 0 ? 0 : 255 - alpha;
+                albedo.setRGB(x, y, alpha == 0 ? argb : argb | 0xff000000);
+                // Match RenderState.getSpecularMapDefaultImage for the three non-emission channels.
+                specular.setRGB(x, y, (emission << 24) | 0x000a0a00);
+            }
+        }
+        return new EmissiveMaps(albedo, specular);
+    }
+
     static BbModelMaterialData from(@Nullable BufferedImage image) {
         if (image == null) {
             return new BbModelMaterialData(MaterialAlphaMode.OPAQUE, DEFAULT_ALPHA_CUTOFF);

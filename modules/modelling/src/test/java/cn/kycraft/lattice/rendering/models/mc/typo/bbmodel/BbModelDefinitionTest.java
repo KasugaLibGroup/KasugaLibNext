@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class BbModelDefinitionTest {
@@ -37,6 +38,18 @@ class BbModelDefinitionTest {
         );
 
         assertEquals(0, KsgBbModelLoader.textureReference(texture));
+        assertFalse(texture.emissive());
+    }
+
+    @Test
+    void readsEmissiveRenderModePerTexture() {
+        var textures = BbModelDefinition.parse("""
+                {"textures": [{}, {"render_mode": "emissive"}, {"render_mode": "default"}]}
+                """).textures();
+
+        assertFalse(textures.get(0).emissive());
+        assertTrue(textures.get(1).emissive());
+        assertFalse(textures.get(2).emissive());
     }
 
     @Test

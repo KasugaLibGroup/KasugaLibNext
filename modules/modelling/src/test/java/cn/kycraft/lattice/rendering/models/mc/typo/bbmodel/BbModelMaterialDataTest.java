@@ -27,6 +27,29 @@ class BbModelMaterialDataTest {
     }
 
     @Test
+    void separatesEmissionFromCoverageWithoutChangingTheSource() {
+        BufferedImage source = image(0x61112233, 0x00445566);
+        var maps = BbModelMaterialData.splitEmission(source);
+
+        assertEquals(0xFF112233, maps.albedo().getRGB(0, 0));
+        assertEquals(0x9E0A0A00, maps.specular().getRGB(0, 0));
+        assertEquals(0x00445566, maps.albedo().getRGB(1, 0));
+        assertEquals(0x000A0A00, maps.specular().getRGB(1, 0));
+        assertEquals(MaterialAlphaMode.MASK, BbModelMaterialData.from(maps.albedo()).alphaMode());
+        assertEquals(0x61112233, source.getRGB(0, 0));
+        assertEquals(MaterialAlphaMode.BLEND, BbModelMaterialData.from(source).alphaMode());
+    }
+
+    @Test
+    void opaqueAndBrightestEmissiveTexelsAreBothSolid() {
+        var maps = BbModelMaterialData.splitEmission(image(0xFF445566, 0x01778899));
+
+        assertEquals(MaterialAlphaMode.OPAQUE, BbModelMaterialData.from(maps.albedo()).alphaMode());
+        assertEquals(0, maps.specular().getRGB(0, 0) >>> 24);
+        assertEquals(254, maps.specular().getRGB(1, 0) >>> 24);
+    }
+
+    @Test
     void detectsTransparentPixelsInTheRealFanTexture() throws Exception {
         String input = Files.readString(findFanAsset());
         BbModelDefinition definition = BbModelDefinition.parse(input);
